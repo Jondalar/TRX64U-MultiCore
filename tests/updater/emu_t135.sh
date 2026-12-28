@@ -101,7 +101,7 @@ check s1_install installed --bit "$bit" --app "$app" --medium "$W/s1_sd.img" --m
 # S11: RUN/STOP on the first question; nothing is written, the updater asks the ESP32 for a reboot (Commodore's own start-up is the menu)
 cp "$W/sd_empty.img" "$W/s2_sd.img"
 run s2_no_first "$W/flash_vendor.bin" --usb-dir "$(stick all s2_no_first)" --usb-dir-work "$out/s2_no_first/usbwork" --sd "$W/s2_sd.img" < <(nav 3 2; cat <<'EOF'
-expect-c64 "Install Medium" 150000
+expect-c64 "Where to install?" 150000
 wait 500
 key runstop
 expect-c64 "Back to the menu" 20000

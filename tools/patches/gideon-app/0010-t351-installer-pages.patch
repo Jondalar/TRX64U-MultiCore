@@ -1,8 +1,7 @@
 diff --git a/software/application/update_u2p/trx_medium_serial.cc b/software/application/update_u2p/trx_medium_serial.cc
-index e559d4c..5c11d96 100644
 --- a/software/application/update_u2p/trx_medium_serial.cc
 +++ b/software/application/update_u2p/trx_medium_serial.cc
-@@ -20,3 +20,40 @@ BlockDevice *fm_updater_drive_block(const char *drive)
+@@ -20,3 +20,40 @@
      }
      return NULL;
  }
@@ -45,56 +44,98 @@ index e559d4c..5c11d96 100644
 +}
 diff --git a/software/application/update_u2p/trxpages.cc b/software/application/update_u2p/trxpages.cc
 new file mode 100644
-index 0000000..8a25337
 --- /dev/null
 +++ b/software/application/update_u2p/trxpages.cc
-@@ -0,0 +1,173 @@
+@@ -0,0 +1,317 @@
 +// T351: see trxpages.h.
 +#include "trxpages.h"
 +#include "trx_screen.h"
 +#include <string.h>
 +
-+static pg_cell_fn put;
-+static char line_text[26];
-+static int step_n, step_of;
-+static uint32_t bar_px;                 // pixels of the bar that are green
-+static bool bar_drawn;
++enum { A_NONE, A_SELECT, A_WARN };              // what pg_tick does with a cell
 +
-+static void text_at(int x, int y, int max, uint8_t color, const char *t)
++static pg_cell_fn put;
++static char title[PG_W + 1];
++static int step_n, step_of;
++static uint32_t bar_px;                         // pixels of the bar that are green
++static bool bar_drawn;
++static uint8_t sh_code[25][40], sh_color[25][40], sh_anim[25][40];
++static bool rainbow_on;
++static uint32_t rainbow_t0;
++
++static void cell(int x, int y, uint8_t code, uint8_t color, uint8_t anim = A_NONE)
++{
++    sh_code[y][x] = code;
++    sh_color[y][x] = color;
++    sh_anim[y][x] = anim;
++    put(x, y, code, color);
++}
++
++// max: the cells the text may take; inv = reversed letters (a selected row)
++static void text_at(int x, int y, int max, uint8_t color, const char *t, uint8_t anim = A_NONE, bool inv = false)
 +{
 +    const int len = (int)strlen(t);
 +    for (int i = 0; i < max && i < len; i++) {
-+        const uint8_t c = (len > max && i >= max - 2) ? '.' : (uint8_t)t[i];
-+        put(x + i, y, (c < 0x20 || c > 0x7E) ? '?' : c, color);
++        uint8_t c = (len > max && i >= max - 2) ? '.' : (uint8_t)t[i];
++        c = (c < 0x20 || c > 0x7E) ? '?' : c;
++        cell(x + i, y, inv ? c | 0x80 : c, color, anim);
 +    }
 +}
 +
-+void pg_init(pg_cell_fn cell, const char *line)
++static int right_len(const char *t)
 +{
-+    put = cell;
-+    strncpy(line_text, line, sizeof(line_text) - 1);
++    const int n = (int)strlen(t);
++    return n > PG_W ? PG_W : n;
++}
++
++static void text_right(int y, uint8_t color, const char *t, uint8_t anim = A_NONE, bool inv = false)
++{
++    const int n = right_len(t);
++    text_at(PG_X + PG_W - n, y, n, color, t, anim, inv);
++}
++
++static void blank_row(int y)
++{
++    for (int x = 0; x < 40; x++) {
++        cell(x, y, ' ', PG_GREY);
++    }
++}
++
++void pg_init(pg_cell_fn fn, const char *t)
++{
++    put = fn;
++    strncpy(title, t, sizeof(title) - 1);
 +    step_n = step_of = 0;
++    rainbow_on = false;
 +    pg_bar_reset();
 +}
 +
-+static void draw_line(void)
++static int step_text(char *s)                       // "Step 1 / 9"
 +{
-+    for (int x = 0; x < 40; x++) {
-+        put(x, SCR_LINE_ROW, ' ', PG_GREY);
-+    }
-+    text_at(PG_X, SCR_LINE_ROW, 24, PG_GREY, line_text);
-+    if (step_n) {                                   // "Step 1 / 9", its end above the end of the bar
-+        char s[16];
-+        int n = 0;
-+        const char *w = "Step ";
-+        while (*w) { s[n++] = *w++; }
++    int n = 0;
++    if (step_n) {
++        for (const char *w = "Step "; *w; w++) { s[n++] = *w; }
 +        if (step_n > 9) { s[n++] = (char)('0' + step_n / 10); }
 +        s[n++] = (char)('0' + step_n % 10);
 +        s[n++] = ' '; s[n++] = '/'; s[n++] = ' ';
 +        if (step_of > 9) { s[n++] = (char)('0' + step_of / 10); }
 +        s[n++] = (char)('0' + step_of % 10);
-+        s[n] = 0;
-+        text_at(PG_X + PG_W - n, SCR_LINE_ROW, n, PG_CYAN, s);
++    }
++    s[n] = 0;
++    return n;
++}
++
++static char head_text[PG_W + 1];
++static uint8_t head_color;
++
++static void draw_head(void)
++{
++    char s[16];
++    const int n = step_text(s), len = (int)strlen(head_text);
++    blank_row(PG_HEAD_ROW);
++    text_at(PG_X, PG_HEAD_ROW, PG_W, head_color, head_text, head_color == PG_YELLOW ? A_WARN : A_NONE);
++    if (n && len + 1 + n <= PG_W) {
++        text_at(PG_X + PG_W - n, PG_HEAD_ROW, n, PG_CYAN, s);
 +    }
 +}
 +
@@ -104,19 +145,17 @@ index 0000000..8a25337
 +        return;
 +    }
 +    const uint32_t full = bar_px / 8, part = bar_px % 8, whole = SCR_BAR_CELLS * 8;
-+    uint8_t code = ' ', color = PG_DARK;
++    uint8_t code = ' ';
 +    if ((uint32_t)i < full) {
 +        code = PG_FULL;
-+        color = PG_GREEN;
-+    } else if (bar_px < whole && bar_px > 0) {      // the dithered tip is eight pixels wide and moves with the end of the green
++    } else if (bar_px > 0 && bar_px < whole) {              // the tip: the cell the green ends in, dithered beyond it, and one more dithered cell
 +        if ((uint32_t)i == full) {
-+            code = part ? PG_TIP_A + part : PG_DITHER;
-+            color = part ? PG_GREEN : PG_DARK;
++            code = part ? PG_TIP + part : PG_DITHER;
 +        } else if ((uint32_t)i == full + 1 && part) {
-+            code = PG_TIP_B + part;
++            code = PG_DITHER;
 +        }
 +    }
-+    put(SCR_BAR_X + i, SCR_BAR_ROW, code, color);
++    cell(SCR_BAR_X + i, SCR_BAR_ROW, code, PG_GREEN);
 +}
 +
 +void pg_bar_reset(void)
@@ -146,15 +185,13 @@ index 0000000..8a25337
 +{
 +    step_n = step;
 +    step_of = total;
-+    draw_line();
++    draw_head();
 +}
 +
 +void pg_clear(void)
 +{
-+    for (int y = PG_TOP - 1; y < PG_TOP + PG_ROWS; y++) {
-+        for (int x = 0; x < 40; x++) {
-+            put(x, y, ' ', PG_GREY);
-+        }
++    for (int y = PG_TOP; y <= PG_FOOT_ROW; y++) {
++        blank_row(y);
 +    }
 +}
 +
@@ -162,117 +199,388 @@ index 0000000..8a25337
 +{
 +    for (int y = 0; y < SCR_FRAME_ROWS; y++) {
 +        for (int x = 0; x < 40; x++) {
-+            put(x, y, scr_code[y][x], scr_color[y][x]);
++            cell(x, y, scr_code[y][x], scr_color[y][x]);
 +        }
 +    }
-+    draw_line();
++    const int len = right_len(title);
++    for (int i = 0; i < len; i++) {                     // the version in reversed letters, in the middle of the bar
++        const int x = PG_X + (PG_W - len) / 2 + i;
++        cell(x, SCR_TITLE_ROW, (uint8_t)title[i] | 0x80, scr_color[SCR_TITLE_ROW][x]);
++    }
++    head_text[0] = 0;
++    head_color = PG_WHITE;
++    draw_head();
 +    bar_drawn = false;
 +    pg_bar(0, 1);
 +    pg_clear();
 +}
 +
-+void pg_row(int row, uint8_t color, const char *text)
++void pg_head(uint8_t color, const char *text)
 +{
-+    for (int x = 0; x < 40; x++) {
-+        put(x, PG_TOP + row, ' ', color);
-+    }
-+    text_at(PG_X, PG_TOP + row, PG_W, color, text);
++    pg_clear();
++    strncpy(head_text, text, sizeof(head_text) - 1);
++    head_color = color;
++    draw_head();
++}
++
++void pg_text(int row, uint8_t color, const char *text)
++{
++    blank_row(PG_TOP + row);
++    text_at(PG_X, PG_TOP + row, PG_W, color, text, color == PG_YELLOW ? A_WARN : A_NONE);
 +}
 +
 +void pg_right(int row, uint8_t color, const char *text)
 +{
-+    int n = (int)strlen(text);
-+    n = n > PG_W ? PG_W : n;
-+    text_at(PG_X + PG_W - n, PG_TOP + row, n, color, text);
++    text_right(PG_TOP + row, color, text);
 +}
 +
-+void pg_head(uint8_t color, const char *text)
++void pg_field(int row, const char *label, const char *value)
 +{
-+    pg_clear();
-+    pg_row(0, color, text);
++    blank_row(PG_TOP + row);
++    text_at(PG_X, PG_TOP + row, 9, PG_MID, label);
++    text_at(PG_X + 10, PG_TOP + row, PG_W - 10, PG_WHITE, value);
 +}
 +
-+void pg_pair(int row, int x, const char *const *ans, int n, int sel)
++#define SEL_X0 2                // the reversed bar of a selected row: one cell beside the text on both sides
++#define SEL_X1 38
++
++static void select_bar(int y, int x0, int x1)
 +{
-+    for (int i = 0; i < n; i++) {
-+        const int len = (int)strlen(ans[i]);
-+        put(x, PG_TOP + row, i == sel ? PG_CHECK : ' ', PG_GREEN);
-+        text_at(x + 2, PG_TOP + row, len, i == sel ? PG_GREEN : PG_GREY, ans[i]);
-+        x += len + 3;
++    for (int x = x0; x <= x1; x++) {
++        cell(x, y, PG_FULL, PG_GREEN, A_SELECT);
 +    }
 +}
 +
-+void pg_question(const char *head, const char *const *text, int rows, const char *const *ans, int n, int sel)
++void pg_answer(int row, const char *left, const char *mid, const char *right, bool selected)
 +{
-+    pg_head(PG_WHITE, head);
-+    for (int i = 0; i < rows; i++) {
-+        pg_row(2 + i, PG_GREY, text[i]);
++    const int y = PG_TOP + row;
++    const uint8_t color = selected ? PG_GREEN : PG_GREY, anim = selected ? A_SELECT : A_NONE;
++    blank_row(y);
++    if (selected) {
++        select_bar(y, SEL_X0, SEL_X1);
++        cell(PG_X, y, PG_CHECK_INV, color, anim);
 +    }
-+    int widest = 0;
-+    for (int i = 0; i < n; i++) {
-+        const int l = (int)strlen(ans[i]);
-+        widest = l > widest ? l : widest;
++    const int rn = right ? right_len(right) : 0;
++    int mx = 0;
++    if (mid) {                                          // column 20, further left when the right text is long
++        const int n = right_len(mid);
++        mx = PG_X + PG_W - rn - 1 - n;
++        mx = mx > 20 ? 20 : mx < 12 ? 12 : mx;
 +    }
-+    int x = PG_X + PG_W - widest;                       // column 24 as drawn; further left only for a long answer
-+    x = x > 24 ? 24 : x < 20 ? 20 : x;
-+    const int first = sel < PG_ANSWERS ? 0 : sel - PG_ANSWERS + 1;
-+    for (int i = first; i < n && i < first + PG_ANSWERS; i++) {
-+        const int y = PG_TOP + 1 + i - first;
-+        put(x - 2, y, i == sel ? PG_CHECK : ' ', PG_GREEN);
-+        text_at(x, y, PG_X + PG_W - x, i == sel ? PG_GREEN : PG_GREY, ans[i]);
++    const int end = mid ? mx : PG_X + PG_W - rn;
++    text_at(PG_X + 2, y, end - (PG_X + 2) - (rn || mid ? 1 : 0), color, left, anim, selected);
++    if (mid) {
++        text_at(mx, y, PG_X + PG_W - mx - (rn ? rn + 1 : 0), color, mid, anim, selected);
++    }
++    if (rn) {
++        text_right(y, color, right, anim, selected);
++    }
++}
++
++void pg_buttons(int row, const char *const *names, int sel)
++{
++    static const int col[2] = { PG_X + 2, PG_X + 13 };
++    const int y = PG_TOP + row;
++    blank_row(y);
++    for (int i = 0; i < 2; i++) {
++        if (i == sel) {
++            select_bar(y, col[i] - 3, col[i] + (int)strlen(names[i]));
++            cell(col[i] - 2, y, PG_CHECK_INV, PG_GREEN, A_SELECT);
++        }
++        text_at(col[i], y, (int)strlen(names[i]), i == sel ? PG_GREEN : PG_GREY, names[i], i == sel ? A_SELECT : A_NONE, i == sel);
++    }
++}
++
++void pg_item(int row, pg_state state, const char *name, const char *value)
++{
++    const int y = PG_TOP + row;
++    const uint8_t text = state == PG_DONE ? PG_GREY : state == PG_NOW ? PG_WHITE : PG_MID;
++    blank_row(y);
++    if (state == PG_DONE) {
++        cell(PG_X, y, PG_CHECK, PG_GREEN);
++    } else if (state == PG_NOW) {
++        cell(PG_X, y, '>', PG_CYAN);
++    }
++    const int n = right_len(value);
++    text_at(PG_X + 2, y, PG_W - 3 - n, text, name);
++    text_right(y, state == PG_NOW ? PG_CYAN : text, value);
++}
++
++void pg_part(int row, pg_state state, const char *name, const char *value)
++{
++    const int y = PG_TOP + row;
++    blank_row(y);
++    text_at(PG_X, y, PG_W - 1 - right_len(value), state == PG_DONE ? PG_GREY : state == PG_NOW ? PG_WHITE : PG_MID, name);
++    text_right(y, state == PG_DONE ? PG_GREEN : state == PG_NOW ? PG_CYAN : PG_MID, value);
++}
++
++void pg_foot(const char *left, const char *right)
++{
++    blank_row(PG_FOOT_ROW);
++    if (left) {
++        text_at(PG_X, PG_FOOT_ROW, PG_W, PG_MID, left);
++    }
++    if (right) {
++        text_right(PG_FOOT_ROW, PG_MID, right);
++    }
++}
++
++void pg_rainbow(uint32_t ms)
++{
++    rainbow_on = true;
++    rainbow_t0 = ms;
++}
++
++static void recolor(int x, int y, uint8_t color)
++{
++    if (sh_color[y][x] != color) {
++        sh_color[y][x] = color;
++        put(x, y, sh_code[y][x], color);
++    }
++}
++
++#define RAINBOW_ROWS 4          // the logo
++#define RAINBOW_MS   50         // per column
++
++void pg_tick(uint32_t ms)
++{
++    const uint8_t green = (ms / 800) & 1 ? PG_LGREEN : PG_GREEN, warn = (ms / 700) & 1 ? PG_WHITE : PG_YELLOW;
++    for (int y = PG_HEAD_ROW; y < 25; y++) {
++        for (int x = 0; x < 40; x++) {
++            if (sh_anim[y][x] != A_NONE) {
++                recolor(x, y, sh_anim[y][x] == A_SELECT ? green : warn);
++            }
++        }
++    }
++    if (rainbow_on) {
++        static const uint8_t bow[8] = { 2, 8, 7, 13, 5, 3, 14, 4 };
++        const int head = (int)((ms - rainbow_t0) / RAINBOW_MS);
++        for (int y = 0; y < RAINBOW_ROWS; y++) {
++            for (int x = 0; x < 40; x++) {
++                const int d = head - x;
++                recolor(x, y, (d >= 0 && d < 8 && sh_code[y][x] != ' ') ? bow[d] : scr_color[y][x]);
++            }
++        }
++        rainbow_on = head < 48;
 +    }
 +}
 diff --git a/software/application/update_u2p/trxpages.h b/software/application/update_u2p/trxpages.h
 new file mode 100644
-index 0000000..eda5c5a
 --- /dev/null
 +++ b/software/application/update_u2p/trxpages.h
-@@ -0,0 +1,43 @@
-+// T351: the pages of the first installer (D15: the look of docs/specs/T351-installer.petmate). Drawing only: no flash, no files, no keys. update_trx.cc fills the texts in;
-+// tests/updater/pages_dump.cc draws the same pages on the Mac. Rows 0-17 stay on every page (trx_screen.h), the six rows below them are the page's; a text starts in column 3 and
-+// ends before column 38, a longer one is cut with "..", so no name can break a page.
+@@ -0,0 +1,54 @@
++// T351: the pages of the first installer (D18: the look of docs/specs/T351-installer.petmate). Drawing only: no flash, no files, no keys. update_trx.cc fills in the texts
++// (trxtexts.h) and the data; tests/updater/pages_dump.cc draws the same pages on the Mac. Rows 0-11 stay on every page (trx_screen.h) except row 8, the heading and the step;
++// the body is rows 12-23 and row 24 is the hint. A text starts in column 3 and ends before column 38, a longer one is cut with "..", so no name can break a page.
 +#ifndef TRXPAGES_H
 +#define TRXPAGES_H
 +#include <stdint.h>
 +
-+#define PG_ROWS    6            // the page's own rows
-+#define PG_TOP     19
++#define PG_TOP     12           // screen row of body row 0
++#define PG_ROWS    12           // body rows
 +#define PG_X       3
 +#define PG_W       35
-+#define PG_ANSWERS 5            // answers seen at once; more of them scroll
++#define PG_HEAD_ROW 8
++#define PG_FOOT_ROW 24
 +
 +#define PG_WHITE  1
 +#define PG_CYAN   3
 +#define PG_GREEN  5
 +#define PG_YELLOW 7
-+#define PG_DARK   11
++#define PG_MID    12
++#define PG_LGREEN 13
 +#define PG_GREY   15
 +
-+#define PG_CHECK  0x19          // tools/installer_screen.py SHAPES
-+#define PG_FULL   0x1A
-+#define PG_DITHER 0x1B
-+#define PG_TIP_A  0x80          // n pixels solid, the rest dithered
-+#define PG_TIP_B  0x88          // n pixels dithered, the rest empty
++#define PG_CHECK      0x19      // tools/installer_screen.py
++#define PG_CHECK_INV  0x1A
++#define PG_DITHER     0x1B
++#define PG_FULL       0xA0
++#define PG_TIP        0x88      // PG_TIP + n: n pixels solid, the rest dithered
++
++enum pg_state { PG_DONE, PG_NOW, PG_WAIT };
 +
 +typedef void (*pg_cell_fn)(int x, int y, uint8_t code, uint8_t color);
 +
-+void pg_init(pg_cell_fn cell, const char *line);        // line: "Installer 0.4.0"
-+void pg_frame(void);                                    // the whole screen: logo, line, step, bar, empty rows below
++void pg_init(pg_cell_fn cell, const char *title);       // title: "MultiCore 0.4.0", in the bar under the logo
++void pg_frame(void);                                    // the whole screen: logo, bar, empty progress bar, empty body
 +void pg_step(int step, int total);                      // 0 = no step number
 +void pg_bar(uint32_t done, uint32_t total);             // draws only what changed; never goes back
 +void pg_bar_reset(void);
-+void pg_clear(void);                                    // the six rows
-+void pg_row(int row, uint8_t color, const char *text);  // one row, the rest of it empty
++void pg_clear(void);                                    // body and hint
++void pg_head(uint8_t color, const char *text);          // a new page: clears, then the heading; PG_YELLOW is a warning. A long heading takes the step's place.
++void pg_text(int row, uint8_t color, const char *text); // one body row, the rest of it empty; PG_YELLOW is a warning
 +void pg_right(int row, uint8_t color, const char *text);     // set right in the row, over what is there
-+void pg_head(uint8_t color, const char *text);
-+// a question: heading, up to four rows of text at the left, the answers at the right from row 1 on
-+void pg_question(const char *head, const char *const *text, int rows, const char *const *ans, int n, int sel);
-+// two answers side by side in one row, from column x on
-+void pg_pair(int row, int x, const char *const *ans, int n, int sel);
++void pg_field(int row, const char *label, const char *value);    // the summary
++// an answer: the whole row; mid may be NULL and stands at column 20 or further left, right ends at column 37
++void pg_answer(int row, const char *left, const char *mid, const char *right, bool selected);
++// two answers side by side in one row, at columns 5 and 16
++void pg_buttons(int row, const char *const *names, int sel);
++void pg_item(int row, pg_state state, const char *name, const char *value);     // a step of the work with its mark
++void pg_part(int row, pg_state state, const char *name, const char *value);     // a part of the flash
++void pg_foot(const char *left, const char *right);
++// D19: the selected row breathes, warnings change between yellow and white, and once a rainbow runs through the logo. Colour only; called while waiting and between two blocks.
++void pg_tick(uint32_t ms);
++void pg_rainbow(uint32_t ms);                           // starts the rainbow at this time
++
++#endif
+diff --git a/software/application/update_u2p/trxtexts.h b/software/application/update_u2p/trxtexts.h
+new file mode 100644
+--- /dev/null
++++ b/software/application/update_u2p/trxtexts.h
+@@ -0,0 +1,152 @@
++// T351: the words of the installer's pages, in one place, as the mock-up docs/specs/T351-installer.petmate has them: a change of wording is a change here. At most 35 letters a
++// line (the pages cut a longer one with ".."). The tests wait for some of them: tests/updater/emu_t351.py, installer_keys.sh, play_installer.py.
++#ifndef TRXTEXTS_H
++#define TRXTEXTS_H
++
++#define TX_TITLE        "MultiCore"                 // followed by the version of the package
++#define TX_TITLE_REST   "Restore"
++#define TX_FOOT         "CRSR select   RETURN next"
++#define TX_FOOT_CANCEL  "MENU button cancels"
++
++// 1: where to install
++#define TX_H_MEDIUM     "Where to install?"
++#define TX_SD_CARD      "SD card"
++#define TX_USB_STICK    "USB stick"
++#define TX_FREE         " free"
++static const char *const TX_MEDIUM_NEW[6] = { "A folder MultiCore is made on it,", "for cores, their ROMs and saves.", "", "The backup of your firmware goes to", "the same medium. Your own files on", "it are not touched." };
++static const char *const TX_MEDIUM_OLD[6] = { "Its folder cores stays in use,", "for cores, their ROMs and saves.", "", "The backup of your firmware goes to", "the same medium. Your own files on", "it are not touched." };
++
++// 2: the settings
++#define TX_H_SETTINGS   "Where to keep settings?"
++#define TX_SET_FOLDER   "MultiCore folder"
++#define TX_SET_FLASH    "Flash"
++#define TX_SET_MACHINE  "in the machine"
++static const char *const TX_SETTINGS[6] = { "In the folder they move with the", "medium and spare the flash chip.", "", "These are MultiCore's settings.", "Those of your firmware stay as they", "are, and the backup has them too." };
++
++// 3: power-on
++#define TX_H_POWER      "What starts at power-on?"
++#define TX_POWER_OLD    "Your old firmware"
++#define TX_POWER_MENU   "Boot menu"
++static const char *const TX_POWER[6] = { "With the old firmware the machine", "starts as you know it. Hold the C=", "key at power-on for the boot menu.", "", "You can change this at any time:", "boot menu, F8 System." };
++
++// 4: the cores beside the update file
++#define TX_H_CORES      "Copy the cores?"
++#define TX_YES_ALL      "Yes, all of them"
++#define TX_NO           "No"
++#define TX_GET_LATER    "get them with F5"
++#define TX_FOUND        "Found beside this file:"
++#define TX_MORE         "%d more"
++#define TX_OTHER_FPGA   "Not copied, for another FPGA: %d"
++#define TX_F5_1         "F5 in the boot menu loads cores"
++#define TX_F5_2         "from the net later."
++
++// 5: the summary
++#define TX_H_READY      "Ready to install"
++#define TX_MEDIUM       "Medium"
++#define TX_SETTINGS_L   "Settings"
++#define TX_POWERON      "Power-on"
++#define TX_CORES        "Cores"
++#define TX_NONE         "none"
++#define TX_BACKUP       "Backup"
++#define TX_BACKUP_ALL   "firmware and settings"
++#define TX_KEEP_FILE    "Keep your old update file at hand."
++#define TX_WARRANTY_1   "This writes the flash. The warranty"
++#define TX_WARRANTY_2   "of Gideon and Commodore ends."
++#define TX_CANCEL       "Cancel"
++#define TX_INSTALL      "Install"
++#define TX_RESTORE      "Restore"
++
++// 6-8: the work
++#define TX_H_SAVING     "Saving your firmware"
++#define TX_H_COPYING    "Copying the cores"
++#define TX_H_WRITING    "Writing the flash"
++#define TX_I_BACKUP     "Backup"
++#define TX_I_COPY       "Copy the cores"
++#define TX_I_FLASH      "Write the flash"
++#define TX_CHECKED      "checked"
++#define TX_VERIFIED     "verified"
++#define TX_WRITING      "writing"
++#define TX_CHECKING     "checking"
++#define TX_WAITING      "waiting"
++#define TX_TO           "To %s:"
++#define TX_COR_1        "Start it from the boot menu, or"
++#define TX_COR_2        "restore it there with R."
++#define TX_CFW_1        "Its .CFW file restores it:"
++#define TX_CFW_2        "pick it and Run Update."
++#define TX_NOT_YET      "The flash is not written yet."
++#define TX_NOW          "Now: %s"
++#define TX_READ_BACK_1  "Every file is read back and"
++#define TX_READ_BACK_2  "compared."
++#define TX_DO_NOT_OFF   "DO NOT SWITCH OFF!"
++#define TX_P_APP        "Application"
++#define TX_P_BIT        "Bitstream"
++#define TX_P_CFG        "Settings"
++#define TX_P_REC        "Recovery program"
++#define TX_PARTS        "Each part is read back and checked."
++
++// 9: the last page
++#define TX_H_INSTALLED  "Installed"
++#define TX_H_UPDATED    "Updated"
++#define TX_H_RESTORED   "Restored"
++#define TX_OFF_1        "The machine switches off by itself."
++#define TX_OFF_2        "Then switch it on again."
++#define TX_STARTS       "It starts %s."
++#define TX_STARTS_OLD   "It starts your old firmware."
++#define TX_HOLD         "Hold C= for the boot menu."
++#define TX_STARTS_MENU_1 "It starts the MultiCore boot menu,"
++#define TX_STARTS_MENU_2 "first with a short setup."
++#define TX_ADD_CORES    "Add your cores there."
++#define TX_WAY_BACK     "Way back: R on the backup, in F3."
++#define TX_WAY_BACK_CFW "Way back: the backup's .CFW file."
++#define TX_STARTS_FW    "It starts the firmware of"
++#define TX_OFF_IN       "Switching off in %d s."
++#define TX_OFF_NOW      "Switching off.."
++
++// the pages that have no drawing
++#define TX_H_WAIT       "One moment"
++#define TX_CHECK_FILE   "Checking this file"
++#define TX_READ_FLASH   "Reading the flash"
++#define TX_LOOKING      "Looking for an SD card or USB stick"
++#define TX_EMU          "EMULATOR TEST, NOT FOR A REAL BOARD"
++#define TX_H_REFUSED    "Not installed"
++#define TX_AS_IT_WAS    "Your firmware is as it was."
++#define TX_BACK         "Back"
++#define TX_GO_ON        "Go on"
++#define TX_TRY_AGAIN    "Try again"
++#define TX_START_NOW    "Start it now"
++#define TX_H_CANCELLED  "Cancelled"
++#define TX_NOTHING      "Nothing was written."
++#define TX_NOTHING_FLASH "Nothing was written to the flash."
++#define TX_TO_MENU      "Back to the menu.."
++#define TX_H_OLD_FW     "Old firmware"
++#define TX_NO_COR       "It cannot be kept as a core:"
++#define TX_STILL_BACKUP "Its backup is still written."
++#define TX_H_PACKAGE    "Package folder"
++#define TX_H_CORES_PAGE "Cores"
++#define TX_H_NOT_ALL    "Not every core was copied"
++#define TX_H_NO_MENU    "The boot menu is not written"
++#define TX_H_NO_ROOM    "No room for the backup"
++#define TX_H_REST_SET   "Restore the settings?"
++#define TX_H_READY_UPD  "Ready to update"
++#define TX_H_READY_REST "Ready to restore"
++#define TX_PACKAGE      "Package"
++#define TX_STAYS        "Stays"
++#define TX_STAYS_WHAT   "your settings and cores"
++#define TX_BACKUP_FIRST "made first, on %s"
++#define TX_BACKUP_NONE  "none: the flash has MultiCore"
++#define TX_REST_BOTH    "The firmware and your settings"
++#define TX_REST_FW      "The firmware, without its settings"
++#define TX_WRITES       "This writes the flash."
++#define TX_H_FAILED     "Flash NOT complete"
++#define TX_FAILED_WHAT  "The %s was not written."
++#define TX_KEEP_ON      "Do not switch off!"
++#define TX_H_START_MC   "Starting MultiCore"
++#define TX_H_START_OLD  "Starting the old firmware"
++static const char *const TX_FROM_MEM_MC[3] = { "MultiCore starts from memory.", "Run this file again then, or the", "backup:" };
++static const char *const TX_FROM_MEM_OLD[4] = { "The old firmware starts from", "memory. Install its own update file", "then, and answer Yes to", "\"Reformat Flash Disk?\"." };
++#define TX_NO_MEM_MC    "MultiCore cannot start from memory."
++#define TX_NO_MEM_OLD   "It cannot start from memory."
++#define TX_THE_BACKUP   "Backup:"
++#define TX_MANUAL       "Way back: manual, chapter 14."
 +
 +#endif
 diff --git a/software/application/update_u2p/update_trx.cc b/software/application/update_u2p/update_trx.cc
-index 7ee287b..a4c94da 100644
 --- a/software/application/update_u2p/update_trx.cc
 +++ b/software/application/update_u2p/update_trx.cc
 @@ -15,10 +15,10 @@
@@ -290,15 +598,16 @@ index 7ee287b..a4c94da 100644
   *
   * The package is one image in RAM: the updater (everything in front of _trx_manifest_start), then the
   * blobs the manifest names by offset. Nothing in the code depends on the size of the blobs, which is
-@@ -38,6 +38,7 @@
+@@ -38,6 +38,8 @@
  #include "usb_base.h"
  #include "trx_io.h"
  #include "sha256.h"
 +#include "trxpages.h"          // T351: the pages; this file fills them
++#include "trxtexts.h"
  #include "recovery_icon.h"      // T135 D8b: the one icon of every backup .cor, generated by tools/core_logos/recovery.py
  #include "file_device.h"
  #include "filesystem_fat.h"
-@@ -45,6 +46,7 @@
+@@ -45,6 +47,7 @@
  #include "setloc_mark.h"        // T358 D13: the marking itself, the same header the unit test runs
  #include "cfgfile.h"            // T299 D15: the host's .cfg writer (coreapp/src/cfgfile.cc; this folder's copy is the same file, tests/hostapp/run_hostcfg.sh compares them)
  
@@ -306,7 +615,7 @@ index 7ee287b..a4c94da 100644
  #include <string.h>
  #include <strings.h>
  
-@@ -75,7 +77,7 @@ static const struct trx_part *rg = &trx_parts[0];
+@@ -75,7 +78,7 @@
  
  #define C_TITLE "\033\030"   // orange: nothing of Gideon's or Commodore's updaters uses it
  #define C_OK    "\033\025"
@@ -315,7 +624,7 @@ index 7ee287b..a4c94da 100644
  #define C_HI    "\033\027"
  #define C_NORM  "\033\037"
  
-@@ -90,6 +92,232 @@ static uint8_t  io_buf[CHUNK];                         // the one chunk buffer:
+@@ -90,6 +93,313 @@
  static uint32_t page_buf[PAGE / 4];                    // page to program
  static uint32_t verify_buf[PAGE / 4];                  // page read back
  
@@ -325,6 +634,7 @@ index 7ee287b..a4c94da 100644
 +// say(): on the screen in log_view, else the last one is kept (last_line) and an error page shows it.
 +
 +static bool log_view;
++static char page_title[36];                                   // "MultiCore 0.4.0", in the bar under the logo
 +static char last_line[64];
 +
 +static void say(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
@@ -383,6 +693,8 @@ index 7ee287b..a4c94da 100644
 +static bool st_on[ST_N];
 +static int bar_q;                                             // cells of the bar the questions have taken; the work takes the rest
 +
++static uint32_t now_ms(void) { return (uint32_t)xTaskGetTickCount() * portTICK_PERIOD_MS; }      // for the colours of the pages (pg_tick)
++
 +static void go_step(step s)
 +{
 +    int n = 0, of = 0;
@@ -397,52 +709,70 @@ index 7ee287b..a4c94da 100644
 +    }
 +}
 +
-+// The one bar of the work (S5): bytes, weighted by how long they take. A phase ends where it was planned to end, so a retry neither moves the bar back nor past the next phase.
-+#define WK_FLASH 12u                                          // a byte into the flash (erase, program, read back) against a byte to or from a medium
-+static uint64_t wk_done, wk_end, wk_total;
++// ---- the steps of the work as a list, and the parts of the flash (D18)
 +
-+static void work_draw(void)
++enum work_item { IT_BACKUP, IT_COPY, IT_FLASH, IT_N };
++static struct { bool on; char value[20]; } item[IT_N];
++static int it_now;                                            // the step that runs; the ones in front of it are done, IT_N = all
++
++static void item_draw(int i)
 +{
-+    if (!wk_total) {
++    static const char *const name[IT_N] = { TX_I_BACKUP, TX_I_COPY, TX_I_FLASH };
++    if (!item[i].on || log_view) {
 +        return;
 +    }
-+    const uint32_t p = (uint32_t)(wk_done * 1000u / wk_total);
-+    pg_bar((uint32_t)bar_q * 1000u + (uint32_t)(PG_W - bar_q) * p, PG_W * 1000u);
++    int row = 0;
++    for (int k = 0; k < i; k++) {
++        row += item[k].on;
++    }
++    pg_item(row, i < it_now ? PG_DONE : i == it_now ? PG_NOW : PG_WAIT, name[i], item[i].value);
 +}
 +
-+static void work(uint32_t n)
++static void items_draw(void)
 +{
-+    if (!log_view && wk_total) {
-+        wk_done += n;
-+        if (wk_done > wk_end) {
-+            wk_done = wk_end;
++    for (int i = 0; i < IT_N; i++) {
++        item_draw(i);
++    }
++}
++
++static void item_value(int i, const char *v)
++{
++    snprintf(item[i].value, sizeof(item[i].value), "%s", v);
++    item_draw(i);
++}
++
++enum flash_part { PT_APP, PT_BIT, PT_CFG, PT_REC, PT_N };
++static struct { bool on; pg_state state; const char *word; } part[PT_N];
++static uint32_t fl_done, fl_total;                            // sectors of the flash step, as the list counts them
++
++static void parts_draw(void)
++{
++    static const char *const name[PT_N] = { TX_P_APP, TX_P_BIT, TX_P_CFG, TX_P_REC };
++    int row = 6;
++    for (int i = 0; i < PT_N; i++) {
++        if (part[i].on) {
++            pg_part(row++, part[i].state, name[i], part[i].word);
 +        }
-+        work_draw();
 +    }
 +}
 +
-+static void work_phase(uint64_t size)
++static void part_set(int i, pg_state state, const char *word)
 +{
-+    wk_done = wk_end;
-+    wk_end += size;
-+    work_draw();
++    part[i].state = state;
++    part[i].word = word;
++    parts_draw();
 +}
 +
-+static void page_mb(uint32_t done, uint32_t total)            // "2.1 / 4.2 MB" in the last row
++static void sector_done(void)
 +{
-+    if (!log_view) {
-+        char t[40];
-+        snprintf(t, sizeof(t), "%d.%d / %d.%d MB", (int)(done / 1000000), (int)(done / 100000 % 10), (int)(total / 1000000), (int)(total / 100000 % 10));
-+        pg_row(5, PG_CYAN, t);
++    if (!fl_total) {
++        return;
 +    }
-+}
-+
-+static void page_count(uint32_t done, uint32_t total)
-+{
-+    if (!log_view) {
-+        char t[40];
-+        snprintf(t, sizeof(t), "%d / %d", (int)done, (int)total);
-+        pg_row(5, PG_CYAN, t);
++    fl_done += fl_done < fl_total;
++    if (!(fl_done & 7) || fl_done == fl_total) {
++        char t[20];
++        snprintf(t, sizeof(t), "%d / %d", (int)fl_done, (int)fl_total);
++        item_value(IT_FLASH, t);
 +    }
 +}
 +
@@ -456,6 +786,49 @@ index 7ee287b..a4c94da 100644
 +    return push;
 +}
 +
++// The one bar of the work (S5): bytes, weighted by how long they take. A phase ends where it was planned to end, so a retry neither moves the bar back nor past the next phase.
++#define WK_FLASH 12u                                          // a byte into the flash (erase, program, read back) against a byte to or from a medium
++static uint64_t wk_done, wk_end, wk_total;
++static bool cancel_asked;                                     // the menu button was pressed during the work; acted on at cancel_point() only
++
++static void work_draw(void)
++{
++    if (!wk_total) {
++        return;
++    }
++    const uint32_t p = (uint32_t)(wk_done * 1000u / wk_total);
++    pg_bar((uint32_t)bar_q * 1000u + (uint32_t)(PG_W - bar_q) * p, PG_W * 1000u);
++}
++
++static void work(uint32_t n)                                   // called between two blocks: the place for the colours of the page (D19) and the button
++{
++    if (!log_view && wk_total) {
++        wk_done += n;
++        if (wk_done > wk_end) {
++            wk_done = wk_end;
++        }
++        work_draw();
++        pg_tick(now_ms());
++        if (menu_button()) {
++            cancel_asked = true;
++        }
++    }
++}
++
++static void work_phase(uint64_t size)
++{
++    wk_done = wk_end;
++    wk_end += size;
++    work_draw();
++}
++
++static void page_mb(uint32_t done, uint32_t total)            // "2.1 / 4.2 MB" in the backup's row
++{
++    char t[20];
++    snprintf(t, sizeof(t), "%d.%d / %d.%d MB", (int)(done / 1000000), (int)(done / 100000 % 10), (int)(total / 1000000), (int)(total / 100000 % 10));
++    item_value(IT_BACKUP, t);
++}
++
 +static int page_key(void)
 +{
 +    for (;;) {
@@ -466,6 +839,7 @@ index 7ee287b..a4c94da 100644
 +        if (menu_button()) {
 +            return KEY_BREAK;
 +        }
++        pg_tick(now_ms());
 +        wait_ms(20);
 +    }
 +}
@@ -498,57 +872,73 @@ index 7ee287b..a4c94da 100644
 +    menu_button();
 +}
 +
-+// text: three rows at the left; hint (or NULL): a fourth row for each answer. Returns the answer or -1.
-+static int ask(const char *head, const char *t0, const char *t1, const char *t2, const char *const *ans, int n, int sel, const char *const *hint = NULL)
++struct answer { const char *left, *mid, *right; };
++struct line { uint8_t color; const char *text; };
++
++#define ANSWERS_SEEN 3                                        // more of them scroll
++
++static const char *fpga_name(void);
++
++// A page with a choice: the answers from the first body row, the text below them; per (or NULL): other text for each answer. Returns the answer or -1.
++static int ask(uint8_t head_color, const char *head, const answer *a, int n, int sel, const line *text, int rows, const line *const *per = NULL)
 +{
 +    keys_forget();
-+    for (;;) {
-+        const char *text[4] = { t0, t1, t2, hint ? hint[sel] : "" };
-+        pg_question(head, text, 4, ans, n, sel);
-+        bool moved = false;
-+        while (!moved) {
-+            if (page_answer(page_key(), n, &sel, &moved)) {
-+                return sel;
-+            }
-+        }
-+    }
-+}
-+
-+// answers in one row of a page that is drawn already
-+static int ask_row(int row, int x, const char *const *ans, int n, int sel)
-+{
-+    keys_forget();
-+    for (;;) {
-+        pg_pair(row, x, ans, n, sel);
-+        bool moved = false;
-+        while (!moved) {
-+            if (page_answer(page_key(), n, &sel, &moved)) {
-+                return sel;
-+            }
-+        }
-+    }
-+}
-+
-+static void page_text(uint8_t head_color, const char *head, const char *r1, const char *r2, const char *r3, const char *r4)
-+{
++    const int seen = n < ANSWERS_SEEN ? n : ANSWERS_SEEN;
 +    pg_head(head_color, head);
-+    pg_row(1, PG_GREY, r1);
-+    pg_row(2, PG_GREY, r2);
-+    pg_row(3, PG_GREY, r3);
-+    pg_row(4, PG_GREY, r4);
++    pg_foot(TX_FOOT, fpga_name());
++    for (;;) {
++        const int first = sel < ANSWERS_SEEN ? 0 : sel - ANSWERS_SEEN + 1;
++        for (int i = 0; i < seen; i++) {
++            pg_answer(i, a[first + i].left, a[first + i].mid, a[first + i].right, first + i == sel);
++        }
++        const line *t = per ? per[sel] : text;
++        for (int i = 0; i < rows && seen + 1 + i < PG_ROWS; i++) {
++            pg_text(seen + 1 + i, t[i].color, t[i].text);
++        }
++        bool moved = false;
++        while (!moved) {
++            if (page_answer(page_key(), n, &sel, &moved)) {
++                return sel;
++            }
++        }
++    }
 +}
++
++// The summary's two answers side by side, on a page that is drawn already
++static int ask_buttons(const char *const *names)
++{
++    int sel = 0;
++    keys_forget();
++    for (;;) {
++        pg_buttons(11, names, sel);
++        bool moved = false;
++        while (!moved) {
++            if (page_answer(page_key(), 2, &sel, &moved)) {
++                return sel;
++            }
++        }
++    }
++}
++
++static const char *fpga_name(void) { return rg ? rg->name : NULL; }        // the part of this board, at the right of the hint row
 +
 +static int go_on_or_cancel(const char *head, const char *r1, const char *r2, const char *r3)
 +{
-+    static const char *const a[] = { "Cancel", "Go on" };
-+    page_text(PG_YELLOW, head, r1, r2, r3, "");
-+    return ask_row(5, PG_X, a, 2, 0);
++    static const answer a[] = { { TX_CANCEL, NULL, NULL }, { TX_GO_ON, NULL, NULL } };
++    const line t[] = { { PG_GREY, r1 }, { PG_GREY, r2 }, { PG_GREY, r3 } };
++    return ask(PG_YELLOW, head, a, 2, 0, t, 3);
++}
++
++static void wait_page(const char *what)
++{
++    pg_head(PG_WHITE, TX_H_WAIT);
++    pg_text(1, PG_GREY, what);
 +}
 +
  // ---- sums -------------------------------------------------------------------------------------
  
  static void crc_init(void)
-@@ -324,7 +552,7 @@ static const char *check_manifest(void)
+@@ -324,7 +634,7 @@
      raw_bit = (man->flags & TRX_FLAG_RAWBIT) != 0;
      if ((man->flags & ~(uint32_t)(TRX_FLAG_RESTORE | TRX_FLAG_RAWBIT | (v3 ? TRX_FLAG_TESTMENU : 0))) || (raw_bit && !restoring) ||
          (restoring && ((man->flags & TRX_FLAG_TESTMENU) || (v3 && man->bit2_len)))) {      // a restore bundle holds the one bitstream of the board it was made on (TRXPKG02 on the XC7A50T, TRXPKG03 on the XC7A100T)
@@ -557,7 +947,7 @@ index 7ee287b..a4c94da 100644
      }
      // the blobs: manifest, bitstream, app, config, recovery, second bitstream, 4-aligned, one behind the other (tools/trx_pkg.py layout, layout3)
      uint32_t bit_off = man_len, app_off = bit_off + pad4(man->bit_len), end = app_off + pad4(man->app_len);
-@@ -385,7 +613,7 @@ static const char *check_package(void)
+@@ -385,7 +695,7 @@
          return bad;
      }
      if (bit_header_len(bit, bs.len) != bs.len) {
@@ -566,7 +956,7 @@ index 7ee287b..a4c94da 100644
      }
      {   // T53 section 8, S3: the part the bitstream is made for is the running FPGA's. A TRXPKG02 of the first packages may carry a bitstream without an IDCODE (a test one); a TRXPKG03 never.
          uint32_t id = 0, ax = 0;
-@@ -406,32 +634,32 @@ static const char *check_package(void)
+@@ -406,32 +716,32 @@
          uint8_t want[RAW_HDR];
          raw_header_make(want, bs.len - RAW_HDR);
          if (memcmp(bit, want, RAW_HDR)) {
@@ -606,7 +996,7 @@ index 7ee287b..a4c94da 100644
      }
      uint32_t s = 0, x = 0;
      for (uint32_t i = 12; i < 12 + pad4(man->app_dlen); i += 4) {
-@@ -446,7 +674,7 @@ static const char *check_package(void)
+@@ -446,7 +756,7 @@
      bool found = walk_axss(rd_mem, (void *)bit, bs.len, &v);
      want_axss = !restoring || found;
      if (found ? v != bs.axss : (!restoring || bs.axss != 0)) {
@@ -615,7 +1005,7 @@ index 7ee287b..a4c94da 100644
      }
      return NULL;
  }
-@@ -469,11 +697,19 @@ static bool ro_refused(void)
+@@ -469,11 +779,19 @@
  {
      if (flash_ro) {
          ro_hits++;
@@ -636,7 +1026,7 @@ index 7ee287b..a4c94da 100644
  // programs one page of the source (zero padded to 0xFF at the end), reads it back, three tries
  static bool prog_page(Flash *fl, uint32_t addr, const uint8_t *src, uint32_t len, uint32_t index)
  {
-@@ -485,26 +721,37 @@ static bool prog_page(Flash *fl, uint32_t addr, const uint8_t *src, uint32_t len
+@@ -485,26 +803,37 @@
      memcpy(page_buf, src + off, n);
      int page = (int)(addr / PAGE + index);
      flash_touched = true;
@@ -679,7 +1069,22 @@ index 7ee287b..a4c94da 100644
  
  static uint32_t sector_crc(Flash *fl, uint32_t base, bool *blank)
  {
-@@ -532,7 +779,7 @@ static bool erase_sector_of(Flash *fl, uint32_t page_addr)
+@@ -520,6 +849,14 @@
+     return crc;
+ }
+ 
++static void cancel_point(const char *r2)
++{
++    const bool pressed = menu_button();
++    if (!log_view && (cancel_asked || pressed)) {
++        return_to_menu(TX_H_CANCELLED, TX_NOTHING_FLASH, r2);
++    }
++}
++
+ static bool erase_sector_of(Flash *fl, uint32_t page_addr)
+ {
+     if (ro_refused()) {
+@@ -532,7 +869,7 @@
      bool blank = true;
      uint32_t before = (prove && !flash_touched) ? sector_crc(fl, base, &blank) : 0;
      if (!fl->erase_sector(sector)) {
@@ -688,7 +1093,7 @@ index 7ee287b..a4c94da 100644
          flash_touched = true;                       // a chip that started an erase and did not finish has changed the sector
          return false;
      }
-@@ -541,11 +788,14 @@ static bool erase_sector_of(Flash *fl, uint32_t page_addr)
+@@ -541,11 +878,14 @@
          uint32_t after = sector_crc(fl, base, &now_blank);
          if (!now_blank) {
              if (flash_touched) {                                // the caller tries the whole step again, and says what the flash holds when that fails too
@@ -706,40 +1111,41 @@ index 7ee287b..a4c94da 100644
          }
      }
      flash_touched = true;
-@@ -559,9 +809,9 @@ static bool write_range(Flash *fl, uint32_t addr, const uint8_t *src, uint32_t l
+@@ -559,9 +899,8 @@
      const uint32_t pages = (len + PAGE - 1) / PAGE;
      const uint32_t spp = (uint32_t)fl->get_sector_size(0) / PAGE;       // pages per sector, 16
      const uint32_t sectors = (pages + spp - 1) / spp;
 -    console_print(screen, "Writing " C_HI "%s" C_NORM " (%d sectors)\n", what, sectors);
-+    pg_row(4, PG_GREY, what);
      if (!fl->need_erase() || spp != 16 || (addr % (spp * PAGE))) {
 -        console_print(screen, C_BAD "Unexpected flash geometry.\n" C_NORM);
 +        say(C_BAD "Unexpected flash geometry.\n" C_NORM);
          return false;
      }
      erase_proof_due = true;
-@@ -577,8 +827,9 @@ static bool write_range(Flash *fl, uint32_t addr, const uint8_t *src, uint32_t l
+@@ -577,9 +916,8 @@
                  return false;
              }
          }
 -        if ((s & 15) == 0) {
 -            console_print(screen, "  sector %d/%d  \r", s, sectors);
+-        }
 +        work(spp * PAGE * WK_FLASH);
-+        if ((s & 7) == 0) {
-+            page_count(s, sectors);
-         }
++        sector_done();
      }
      if (header_last) {
-@@ -588,7 +839,7 @@ static bool write_range(Flash *fl, uint32_t addr, const uint8_t *src, uint32_t l
+         for (uint32_t i = spp; i-- > 0;) {
+@@ -588,7 +926,9 @@
              }
          }
      }
 -    console_print(screen, "  done            \n");
-+    page_count(sectors, sectors);
++    if (header_last) {
++        sector_done();
++    }
      return true;
  }
  
-@@ -617,6 +868,7 @@ static bool verify_range(Flash *fl, uint32_t addr, uint32_t len, uint32_t want_c
+@@ -617,6 +957,7 @@
          fl->read_linear_addr((int)(addr + done), (int)n, io_buf);
          crc = crc_update(crc, io_buf, n);
          chk = chk_update(chk, io_buf, n);
@@ -747,21 +1153,20 @@ index 7ee287b..a4c94da 100644
      }
      return crc == want_crc && chk == want_chk;
  }
-@@ -672,7 +924,12 @@ static bool verify_app(Flash *fl)
+@@ -672,7 +1013,11 @@
  static void guard_cut_point(int n)
  {
      if (n == TRX_GUARD_CUT) {
 -        console_print(screen, "[emulator] power cut at guard point %d\n", n);
 +        char t[40];
 +        snprintf(t, sizeof(t), "[emulator] power cut at guard point %d", n);
-+        pg_row(1, PG_YELLOW, "");
 +        for (int i = 0; t[i]; i++) {
-+            page_cell(1 + i, PG_TOP + 1, (uint8_t)t[i], PG_YELLOW);
++            page_cell(1 + i, PG_TOP + PG_ROWS - 1, (uint8_t)t[i], PG_YELLOW);
 +        }
          for (;;) {
              vTaskDelay(200);
          }
-@@ -731,18 +988,17 @@ static bool write_record(Flash *fl)
+@@ -731,18 +1076,17 @@
  // erased), and the record last. A power cut anywhere in here leaves no record: the machine boots, the host writes both at its first menu start.
  static bool write_guard(Flash *fl)
  {
@@ -782,7 +1187,7 @@ index 7ee287b..a4c94da 100644
          return false;
      }
      if (!verify_app(fl)) {                                  // the record names the application as it is in the flash now
-@@ -768,10 +1024,17 @@ static void sums_feed(backup_sums *b, const uint8_t *p, uint32_t n)
+@@ -768,10 +1112,17 @@
      b->chk = chk_update(b->chk, p, n);
  }
  
@@ -801,7 +1206,7 @@ index 7ee287b..a4c94da 100644
          return false;
      }
      sums_feed(b, p, n);
-@@ -879,7 +1142,7 @@ static void cfw_prepare(Flash *fl)
+@@ -879,7 +1230,7 @@
          raw_header_make(raw_hdr, raw_len);
          plan.raw = true;
          plan.bit_len = RAW_HDR + raw_len;
@@ -810,7 +1215,7 @@ index 7ee287b..a4c94da 100644
      }
      if (plan.bit_len == 0 || plan.bit_len > BITSTREAM_SLOT + (plan.raw ? RAW_HDR : 0)) {
          plan.why = "the flash holds no bitstream";
-@@ -903,7 +1166,7 @@ static void cfw_prepare(Flash *fl)
+@@ -903,7 +1254,7 @@
      plan.app_head[1] = dlen;
      plan.app_head[2] = run;
      plan.app_len = 12 + pad4(dlen);
@@ -819,20 +1224,20 @@ index 7ee287b..a4c94da 100644
      if (plan.raw) {
          plan.bit_sums[0] = crc_update(0, raw_hdr, RAW_HDR);
          plan.bit_sums[1] = chk_update(0, raw_hdr, RAW_HDR);
-@@ -1045,6 +1308,12 @@ static void cfw_name(char *name, int n)
+@@ -1043,6 +1394,12 @@
+ {
+     bk_stem(name, BK_NAME_LEN, n);
      strcat(name, ".CFW");
- }
- 
++}
++
 +static bool file_sync(File *f)
 +{
 +    file_res = f->sync();
 +    return file_res == FR_OK;
-+}
-+
+ }
+ 
  static bool file_exists(const char *dir, const char *name)
- {
-     File *f = NULL;
-@@ -1068,26 +1337,25 @@ static bool cfw_to(Flash *fl, const char *dir, int n)
+@@ -1068,26 +1425,24 @@
      cfw_man_wire[mlen / 4 - 1] = crc_update(0, (const uint8_t *)cfw_man_wire, mlen - 4);
      FRESULT fres = fm->fopen(dir, name, FA_CREATE_NEW | FA_WRITE, &f);
      if (fres != FR_OK) {
@@ -843,7 +1248,6 @@ index 7ee287b..a4c94da 100644
      backup_sums b = { 0, 0 };
      bool ok = true;
 -    console_print(screen, "Writing the restore bundle %s\n", name);
-+    pg_row(3, PG_GREY, name);
      for (uint32_t done = 0; done < plan.total && ok; done += CHUNK) {
          uint32_t m = (plan.total - done < CHUNK) ? plan.total - done : CHUNK;
          cfw_fill(fl, done, io_buf, m);
@@ -862,11 +1266,11 @@ index 7ee287b..a4c94da 100644
      fm->fclose(f);
      if (ok) {
 -        console_print(screen, "Checking the bundle..\n");
-+        pg_row(5, PG_CYAN, "Checking the file");
++        item_value(IT_BACKUP, TX_CHECKING);
          ok = (fm->fopen(dir, name, FA_READ, &f) == FR_OK);
          if (ok) {
              uint32_t got = 0;
-@@ -1096,18 +1364,19 @@ static bool cfw_to(Flash *fl, const char *dir, int n)
+@@ -1096,18 +1451,19 @@
                  uint32_t m = (plan.total - done < CHUNK) ? plan.total - done : CHUNK;
                  cfw_fill(fl, done, io_buf, m);
                  ok = (f->read(cmp_buf, m, &got) == FR_OK) && got == m && !memcmp(io_buf, cmp_buf, m);
@@ -888,7 +1292,7 @@ index 7ee287b..a4c94da 100644
      return true;
  }
  
-@@ -1130,9 +1399,11 @@ static bool backup_to(Flash *fl, const char *dir, uint32_t installed_axss, char
+@@ -1130,7 +1486,7 @@
      }
      nr--;
      if (fres != FR_OK) {
@@ -896,12 +1300,8 @@ index 7ee287b..a4c94da 100644
 +        say("%s: %s\n", FileSystem::get_error_string(fres), name);
          return false;
      }
-+    pg_row(2, PG_GREY, dir);
-+    pg_row(3, PG_GREY, name);
      backup_sums b = { 0, 0 };
-     bool ok = true;
-     uint32_t hdr[BACKUP_HDR / 4];               // words, so the stores are aligned
-@@ -1152,8 +1423,9 @@ static bool backup_to(Flash *fl, const char *dir, uint32_t installed_axss, char
+@@ -1152,8 +1508,9 @@
          for (uint32_t done = 0; done < ranges[r][1] && ok; done += CHUNK) {
              fl->read_linear_addr((int)(ranges[r][0] + done), (int)CHUNK, io_buf);
              ok = file_put(f, io_buf, CHUNK, &b);
@@ -913,18 +1313,18 @@ index 7ee287b..a4c94da 100644
              }
          }
      }
-@@ -1163,15 +1435,12 @@ static bool backup_to(Flash *fl, const char *dir, uint32_t installed_axss, char
+@@ -1163,15 +1520,12 @@
      trailer_w[1] = b.crc;
      trailer_w[2] = b.chk;
      if (ok) {
 -        uint32_t done = 0;
 -        ok = (f->write(trailer, sizeof(trailer_w), &done) == FR_OK) && done == sizeof(trailer_w);
--    }
--    if (ok && f->sync() != FR_OK) {
--        ok = false;
 +        backup_sums end = { 0, 0 };
 +        ok = file_put(f, trailer, sizeof(trailer_w), &end) && file_sync(f);
      }
+-    if (ok && f->sync() != FR_OK) {
+-        ok = false;
+-    }
      fm->fclose(f);
      if (!ok) {
 -        console_print(screen, C_BAD "Writing the backup failed.\n" C_NORM);
@@ -932,12 +1332,12 @@ index 7ee287b..a4c94da 100644
          char full[80];
          snprintf(full, sizeof(full), "%s/%s", dir, name);
          fm->delete_file(full);
-@@ -1179,10 +1448,10 @@ static bool backup_to(Flash *fl, const char *dir, uint32_t installed_axss, char
+@@ -1179,10 +1533,10 @@
      }
  
      // read it back: the file on the medium, not the buffer, has to carry the sums
 -    console_print(screen, "Checking the backup file..\n");
-+    pg_row(5, PG_CYAN, "Checking the file");
++    item_value(IT_BACKUP, TX_CHECKING);
      fres = fm->fopen(dir, name, FA_READ, &f);
      if (fres != FR_OK) {
 -        console_print(screen, "Cannot reopen: %s\n", FileSystem::get_error_string(fres));
@@ -945,7 +1345,7 @@ index 7ee287b..a4c94da 100644
          return false;
      }
      backup_sums r = { 0, 0 };
-@@ -1197,6 +1466,7 @@ static bool backup_to(Flash *fl, const char *dir, uint32_t installed_axss, char
+@@ -1197,6 +1551,7 @@
          if (good) {
              sums_feed(&r, io_buf, want);
              total += want;
@@ -953,7 +1353,7 @@ index 7ee287b..a4c94da 100644
          }
      }
      if (good) {
-@@ -1205,7 +1475,7 @@ static bool backup_to(Flash *fl, const char *dir, uint32_t installed_axss, char
+@@ -1205,7 +1560,7 @@
      }
      fm->fclose(f);
      if (!good) {
@@ -962,7 +1362,7 @@ index 7ee287b..a4c94da 100644
          return false;
      }
      *out = b;
-@@ -1295,13 +1565,27 @@ static int list_places(uint32_t need, place *out, int max)
+@@ -1295,13 +1650,27 @@
  static char backup_dir[48];              // where the backup went (the cores medium is offered first with it)
  static char backup_name[BK_NAME_LEN];    // and the raw file's name, for the recap line
  
@@ -991,7 +1391,7 @@ index 7ee287b..a4c94da 100644
          if (backup_to(fl, pl[c].path, installed_axss, name, sums)) {
              strncpy(where, pl[c].path, 47);
              where[47] = 0;
-@@ -1313,33 +1597,6 @@ static bool backup_pass(Flash *fl, uint32_t installed_axss, char *where, backup_
+@@ -1313,33 +1682,6 @@
      return false;
  }
  
@@ -1025,7 +1425,7 @@ index 7ee287b..a4c94da 100644
  static void cfw_seg_add_to(cfw_seg *segs, int *n, uint32_t *cursor, uint32_t len, uint8_t kind, uint32_t addr)
  {
      if (len) {
-@@ -1364,7 +1621,7 @@ static void cfw_seg_add_to(cfw_seg *segs, int *n, uint32_t *cursor, uint32_t len
+@@ -1364,7 +1706,7 @@
  #define CORE_APP_ADDR  0x30000u         // cor_pack.py LARGE_APP_ADDR: load and entry of the application of a full bitstream
  #define CORE_MAN_MAX   2048u            // the host reads at most this much manifest
  #define BUNDLE_MAX     256              // T240 P2: files of the bundle folder the fill and the copy hold (under 40 KB of RAM; the flat files of a release are the cores of both parts, their source records and applications)
@@ -1034,7 +1434,7 @@ index 7ee287b..a4c94da 100644
  #define BOOT_TEXT_MAX  (BOOT_ENTRIES * 200 + 128)   // a core= line is at most path 95 + name 47 + size, mtime and digest fields: under 200
  
  static bool package_manages_cores(void)
-@@ -1533,7 +1790,7 @@ static void cor_prepare(Flash *fl)
+@@ -1533,7 +1875,7 @@
      cplan.bit_len = plan.raw ? plan.bit_len - RAW_HDR : plan.bit_len;     // the .bit file as it is in the flash, or the raw image
      cplan.app_dlen = plan.app_head[1];
      if (plan.app_head[0] != CORE_APP_ADDR || plan.app_head[2] != CORE_APP_ADDR) {
@@ -1043,7 +1443,7 @@ index 7ee287b..a4c94da 100644
          return;
      }
      uint32_t id = 0, ax = 0;
-@@ -1576,7 +1833,7 @@ static void cor_prepare(Flash *fl)
+@@ -1576,7 +1918,7 @@
      }
      snprintf(cplan.id, sizeof(cplan.id), "%s", cplan.stem);
      snprintf(cplan.flash_id, sizeof(cplan.flash_id), "%s", fl->get_type_string());
@@ -1052,7 +1452,7 @@ index 7ee287b..a4c94da 100644
      sha_flash(fl, BITSTREAM_ADDR, cplan.bit_len, cplan.bit_sha);
      sha_flash(fl, APP_ADDR + 12, cplan.app_dlen, cplan.app_sha);
      {
-@@ -1640,7 +1897,7 @@ static bool segs_to(Flash *fl, const char *dir, const char *name, const cfw_seg
+@@ -1640,7 +1982,7 @@
      File *f = NULL;
      FRESULT fres = fm->fopen(dir, name, FA_CREATE_ALWAYS | FA_WRITE, &f);
      if (fres != FR_OK) {
@@ -1061,7 +1461,7 @@ index 7ee287b..a4c94da 100644
          return false;
      }
      backup_sums b = { 0, 0 };
-@@ -1649,13 +1906,12 @@ static bool segs_to(Flash *fl, const char *dir, const char *name, const cfw_seg
+@@ -1649,13 +1991,12 @@
          uint32_t m = (total - done < CHUNK) ? total - done : CHUNK;
          seg_fill(fl, segs, nseg, done, io_buf, m);
          ok = file_put(f, io_buf, m, &b);
@@ -1079,7 +1479,7 @@ index 7ee287b..a4c94da 100644
      fm->fclose(f);
      if (ok) {
          ok = (fm->fopen(dir, name, FA_READ, &f) == FR_OK);
-@@ -1666,17 +1922,19 @@ static bool segs_to(Flash *fl, const char *dir, const char *name, const cfw_seg
+@@ -1666,17 +2007,19 @@
                  uint32_t m = (total - done < CHUNK) ? total - done : CHUNK;
                  seg_fill(fl, segs, nseg, done, io_buf, m);
                  ok = (f->read(cmp_buf, m, &got) == FR_OK) && got == m && !memcmp(io_buf, cmp_buf, m);
@@ -1100,7 +1500,7 @@ index 7ee287b..a4c94da 100644
      return true;
  }
  
-@@ -1703,6 +1961,7 @@ struct bundle_file {
+@@ -1703,6 +2046,7 @@
  static bundle_file bundle[BUNDLE_MAX];
  static int bundle_n;
  static int bundle_left_out;          // T240 P2: files of the folder that matched but did not fit into bundle[]
@@ -1108,7 +1508,7 @@ index 7ee287b..a4c94da 100644
  static bool bundle_cut;              // the folder could not be read to its end: files of the package may be missing in bundle[]
  static char bundle_dir[96];
  
-@@ -1797,14 +2056,17 @@ static bool find_bundle(const char *dir, int depth, bool *found)
+@@ -1797,16 +2141,19 @@
      }
      if (here) {
          bundle_n = 0;
@@ -1122,14 +1522,16 @@ index 7ee287b..a4c94da 100644
 -            if ((fi->attrib & AM_DIR) || (!src && !ext_is(fi, "COR") && !ext_is(fi, "CFW") && !ext_is(fi, "U2A")) || is_update_name(fi->lfname) || strlen(fi->lfname) >= sizeof(bundle[0].name) ||
 -                fi->size == 0 || fi->size > 0xFFFFFFF0ull) {
 +            if ((fi->attrib & AM_DIR) || (!src && !ext_is(fi, "COR") && !ext_is(fi, "CFW") && !ext_is(fi, "U2A")) || is_update_name(fi->lfname) || fi->size == 0 || fi->size > 0xFFFFFFF0ull) {
-+                continue;
-+            }
-+            if (strlen(fi->lfname) >= sizeof(bundle[0].name)) {
-+                bundle_long++;
                  continue;
              }
++            if (strlen(fi->lfname) >= sizeof(bundle[0].name)) {
++                bundle_long++;
++                continue;
++            }
              if (ext_is(fi, "CFW") && is_this_package(dir, fi->lfname, fi->size)) {
-@@ -1879,7 +2141,7 @@ static bool locate_bundle(void)
+                 continue;
+             }
+@@ -1879,7 +2226,7 @@
  // ---- copying
  
  // src_dir/name to dst_dir/to. 1 = copied, 0 = the same file was there already, -1 = failed
@@ -1138,7 +1540,7 @@ index 7ee287b..a4c94da 100644
  {
      FileManager *fm = FileManager::getFileManager();
      File *s = NULL, *d = NULL;
-@@ -1899,6 +2161,7 @@ static int copy_one(const char *src_dir, const char *name, const char *dst_dir,
+@@ -1899,6 +2246,7 @@
          s->seek(0);
      }
      if (same) {
@@ -1146,7 +1548,7 @@ index 7ee287b..a4c94da 100644
          fm->fclose(s);
          return 0;
      }
-@@ -1906,9 +2169,7 @@ static int copy_one(const char *src_dir, const char *name, const char *dst_dir,
+@@ -1906,9 +2254,7 @@
      for (uint32_t done = 0; ok && done < size; done += CHUNK) {
          uint32_t m = (size - done < CHUNK) ? size - done : CHUNK;
          ok = (s->read(io_buf, m, &got) == FR_OK) && got == m && (d->write(io_buf, m, &got2) == FR_OK) && got2 == m;
@@ -1157,7 +1559,7 @@ index 7ee287b..a4c94da 100644
      }
      if (ok && d->sync() != FR_OK) {
          ok = false;
-@@ -1922,6 +2183,7 @@ static int copy_one(const char *src_dir, const char *name, const char *dst_dir,
+@@ -1922,6 +2268,7 @@
          for (uint32_t done = 0; done < size && ok; done += CHUNK) {
              uint32_t m = (size - done < CHUNK) ? size - done : CHUNK;
              ok = (s->read(io_buf, m, &got) == FR_OK) && got == m && (d->read(cmp_buf, m, &got2) == FR_OK) && got2 == m && !memcmp(io_buf, cmp_buf, m);
@@ -1165,7 +1567,64 @@ index 7ee287b..a4c94da 100644
          }
          fm->fclose(d);
      } else {
-@@ -2043,14 +2305,14 @@ static void bundle_sort(void)
+@@ -1938,14 +2285,14 @@
+ }
+ 
+ // The name a .cor on the card says about itself ("name" in its manifest record), else the file name without its extension.
+-static void entry_name(const char *dir, const bundle_file &bf, char *out, int n)
++static void core_name(const char *dir, const char *file, bool is_cor, char *out, int n)
+ {
+     out[0] = 0;
+-    if (bf.is_cor) {
++    if (is_cor) {
+         File *f = NULL;
+         uint32_t got = 0;
+         FileManager *fm = FileManager::getFileManager();
+-        if (fm->fopen(dir, bf.to, FA_READ, &f) == FR_OK) {
++        if (fm->fopen(dir, file, FA_READ, &f) == FR_OK) {
+             static char buf[1536];
+             memset(buf, 0, sizeof(buf));
+             f->read(buf, sizeof(buf) - 1, &got);
+@@ -1965,7 +2312,7 @@
+         }
+     }
+     if (!out[0]) {
+-        snprintf(out, n, "%s", bf.to);
++        snprintf(out, n, "%s", file);
+         char *dot = strrchr(out, '.');
+         if (dot) {
+             *dot = 0;
+@@ -1976,6 +2323,11 @@
+             *c = '/';
+         }
+     }
++}
++
++static void entry_name(const char *dir, const bundle_file &bf, char *out, int n)
++{
++    core_name(dir, bf.to, bf.is_cor, out, n);
+ }
+ 
+ // T53 section 8 (S9): the part a .cor names ("idcode":"0362c093" in its manifest record, large cores). 0 = the .cor names none (a vendor .cfw, a small core): it is taken as before.
+@@ -2012,7 +2364,7 @@
+ }
+ 
+ static int core_wrong_part;                   // T53 S9: .cor files beside the update file that are for the other FPGA
+-static bool core_wrong_alone;                 // one of them has no twin for the running FPGA in the folder
++static int core_wrong_alone;                  // how many of them have no twin for the running FPGA in the folder
+ 
+ // The length of the name without "_100T.cor" or "_50T.cor" (upper and lower case alike) when that is how a file for `part` ends, else 0.
+ static uint32_t suffixed_stem(const char *name, const struct trx_part *part)
+@@ -2028,7 +2380,7 @@
+ static void bundle_sort(void)
+ {
+     core_wrong_part = 0;
+-    core_wrong_alone = false;
++    core_wrong_alone = 0;
+     for (int i = 0; i < bundle_n; i++) {
+         bundle_file &b = bundle[i];
+         int st = cor_part_state(bundle_dir, b);
+@@ -2043,14 +2395,14 @@
          for (int k = 0; k < bundle_n && bundle[i].is_cor && !bundle[i].skip; k++) {
              if (k != i && bundle[k].is_cor && !bundle[k].skip && strcasecmp(bundle[k].name, bundle[k].to) && !strcasecmp(bundle[i].to, bundle[k].to)) {
                  bundle[i].skip = true;
@@ -1182,7 +1641,7 @@ index 7ee287b..a4c94da 100644
      uint32_t col = 0;
      for (int i = 0; i < bundle_n; i++) {
          bundle_file &b = bundle[i];
-@@ -2059,10 +2321,10 @@ static void bundle_sort(void)
+@@ -2059,10 +2411,10 @@
          }
          uint32_t l = strlen(b.name), stem = 0;
          if (col && col + 1 + l > 38) {
@@ -1195,16 +1654,19 @@ index 7ee287b..a4c94da 100644
          col += l + (col ? 1 : 2);
          for (unsigned p = 0; p < sizeof(trx_parts) / sizeof(trx_parts[0]) && !stem; p++) {
              stem = suffixed_stem(b.name, &trx_parts[p]);
-@@ -2074,7 +2336,7 @@ static void bundle_sort(void)
+@@ -2072,9 +2424,9 @@
+         for (int k = 0; k < bundle_n && !twin; k++) {
+             twin = bundle[k].is_cor && !bundle[k].skip && strlen(bundle[k].to) == stem + 4 && !strncasecmp(bundle[k].to, b.name, stem);
          }
-         core_wrong_alone = core_wrong_alone || !twin;
+-        core_wrong_alone = core_wrong_alone || !twin;
++        core_wrong_alone += !twin;
      }
 -    console_print(screen, "\n");
 +    say("\n");
  }
  
  // ---- the flash disk and boot.cfg
-@@ -2105,6 +2367,36 @@ static bool mount_flash_disk(void)
+@@ -2105,6 +2457,36 @@
      return ok;
  }
  
@@ -1241,7 +1703,7 @@ index 7ee287b..a4c94da 100644
  struct cfg_entry {
      char name[48];
      char path[96];
-@@ -2128,33 +2420,83 @@ static void cfg_add(const char *name, const char *dir, const char *file, uint32_
+@@ -2128,33 +2510,83 @@
      e.size = size;
  }
  
@@ -1281,6 +1743,7 @@ index 7ee287b..a4c94da 100644
          n += snprintf(text + n, sizeof(text) - n, "core=%s|%s||%u|0|00000000\n", cfg_ent[i].path, cfg_ent[i].name, (unsigned)cfg_ent[i].size);
      }
 -    if (n <= 0 || n >= (int)sizeof(text)) {
+-        return false;
 +    n += snprintf(text + n, sizeof(text) - n, "end=%d\n", cfg_n);
 +    char p[SETLOC_PATH_MAX + 8], old[sizeof(p)];
 +    snprintf(p, sizeof(p), "%s", setloc_cpath(SETF_MENU_CFG));
@@ -1295,14 +1758,6 @@ index 7ee287b..a4c94da 100644
 +            }
 +            kept = io.rename(p, old);
 +        }
-+    }
-+    if (n >= (int)sizeof(text) || !setloc_save(io, SETF_MENU_CFG, text, n)) {
-+        if (kept) {
-+            io.remove(p);
-+            io.rename(old, p);
-+        }
-+        say("menu.cfg cannot be written\n");
-         return false;
      }
 -    FileManager *fm = FileManager::getFileManager();
 -    FileInfo fi(32);
@@ -1310,7 +1765,14 @@ index 7ee287b..a4c94da 100644
 -        fm->delete_file(BOOT_CFG_DIR "/" BOOT_CFG_NAME ".bak");
 -        fm->rename(BOOT_CFG_DIR "/" BOOT_CFG_NAME, BOOT_CFG_DIR "/" BOOT_CFG_NAME ".bak");
 -        console_print(screen, "The old boot.cfg is kept as boot.cfg.bak\n");
--    }
++    if (n >= (int)sizeof(text) || !setloc_save(io, SETF_MENU_CFG, text, n)) {
++        if (kept) {
++            io.remove(p);
++            io.rename(old, p);
++        }
++        say("menu.cfg cannot be written\n");
++        return false;
+     }
 -    uint32_t tr = 0;
 -    if (fm->save_file(true, BOOT_CFG_DIR, BOOT_CFG_NAME, (const uint8_t *)text, n, &tr) != FR_OK || tr != (uint32_t)n) {
 +    snprintf(p, sizeof(p), "%s", setloc_cpath(SETF_MENU_NEW));
@@ -1343,7 +1805,7 @@ index 7ee287b..a4c94da 100644
  }
  
  // ---- T299 D15: the update occasion of the MultiCore host ----------------------------------------------------------------------------
-@@ -2167,43 +2509,29 @@ static bool write_boot_cfg(void)
+@@ -2167,43 +2599,29 @@
  // or two media with one serial): nothing is written, anywhere; what is lost is the update tour, the host starts as after any update and plays no tour.
  #define HOST_CFG_MAX  8192
  
@@ -1396,7 +1858,7 @@ index 7ee287b..a4c94da 100644
  // T240 P3: the core folder of <dir>/<file> (a .cor): <dir>/<name>/ with roms/, saves/ and configs/, the set coreapp/src/corefolder.cc
  // corefolder_ensure() makes (T148, T198 D10). What exists stays. Returns false after saying on the screen which folder could not be made.
  static bool make_core_folder(const char *dir, const char *file)
-@@ -2211,7 +2539,7 @@ static bool make_core_folder(const char *dir, const char *file)
+@@ -2211,7 +2629,7 @@
      char base[200];
      int n = snprintf(base, sizeof(base), "%s/%s", dir, file);
      if (n <= 4 || n >= (int)sizeof(base) - 10) {
@@ -1405,7 +1867,7 @@ index 7ee287b..a4c94da 100644
          return false;
      }
      base[n - 4] = 0;                                          // without ".cor"
-@@ -2223,7 +2551,7 @@ static bool make_core_folder(const char *dir, const char *file)
+@@ -2223,7 +2641,7 @@
          snprintf(p, sizeof(p), "%s%s", base, subs[i]);
          FRESULT r = fm->create_dir(p);
          if (r != FR_OK && r != FR_EXIST) {
@@ -1414,7 +1876,7 @@ index 7ee287b..a4c94da 100644
              ok = false;
          }
      }
-@@ -2246,6 +2574,9 @@ static int record_of(const char *cor)
+@@ -2246,6 +2664,9 @@
      return -1;
  }
  
@@ -1424,7 +1886,7 @@ index 7ee287b..a4c94da 100644
  static void copy_source_records(const char *cores)
  {
      int written = 0, there = 0, failed = 0;
-@@ -2272,9 +2603,7 @@ static void copy_source_records(const char *cores)
+@@ -2272,9 +2693,7 @@
              there++;
              continue;
          }
@@ -1435,7 +1897,7 @@ index 7ee287b..a4c94da 100644
          if (r > 0) {
              written++;
          } else if (r == 0) {
-@@ -2283,161 +2612,405 @@ static void copy_source_records(const char *cores)
+@@ -2283,161 +2702,530 @@
              failed++;
          }
      }
@@ -1445,7 +1907,7 @@ index 7ee287b..a4c94da 100644
 +#ifdef TRX_EMU_TEST
 +    char t[48];
 +    snprintf(t, sizeof(t), "Records: %d new, %d there, %d failed", written, there, failed);      // tests/updater/emu_t512.sh
-+    pg_row(4, PG_GREY, t);
++    pg_text(9, PG_GREY, t);
 +    wait_ms(1500);
 +#endif
 +}
@@ -1464,12 +1926,21 @@ index 7ee287b..a4c94da 100644
 +    uint32_t free_clusters = 0, cluster_bytes = 0;
 +    if (FileManager::getFileManager()->get_free(&p, free_clusters, cluster_bytes) != FR_OK) {
 +        return 0;
-+    }
+     }
 +    return (uint64_t)free_clusters * cluster_bytes;
-+}
-+
+ }
+ 
+-// false = the person cancelled (nothing is written to the flash yet)
+-static bool install_cores(Flash *fl, uint32_t installed_axss)
 +static void size_text(char *out, int n, uint64_t bytes)      // "1.9 TB", "58 GB", "7.9 GB", "512 MB"
-+{
+ {
+-    char t[24], msg[96];
+-    cfg_n = 0;
+-    cfg_dropped = 0;
+-    bk_date_init();
+-    cfw_prepare(fl);                                          // what the flash holds, as a restore bundle (the .CFW beside the raw backup)
+-    if (!plan.ok) {
+-        console_print(screen, "No restore bundle: %s.\nThe raw backup is written.\n", plan.why);
 +    const uint32_t mb = (uint32_t)(bytes / 1000000u);
 +    if (mb >= 1000000) {
 +        snprintf(out, n, "%d.%d TB", (int)(mb / 1000000), (int)(mb / 100000 % 10));
@@ -1491,7 +1962,7 @@ index 7ee287b..a4c94da 100644
 +        char drive[8];
 +        snprintf(drive, sizeof(drive), "/%s", setloc_drive_name(i));
 +        free_bytes(drive);
-+    }
+     }
 +    fm_volumes_forget();
 +    const int n = fm_volumes(v, 8);
 +    med_n = 0;
@@ -1514,30 +1985,54 @@ index 7ee287b..a4c94da 100644
 +            }
 +        }
 +        wait_ms(1000);
-     }
++    }
 +    return false;
- }
- 
--// false = the person cancelled (nothing is written to the flash yet)
--static bool install_cores(Flash *fl, uint32_t installed_axss)
++}
++
 +static uint64_t room_base(void) { return (uint64_t)backup_need() + (su.have_cor ? cplan.total : 0) + 65536; }
 +
 +// The files the copy step writes: the cores, the applications, the vendor .cfw files.
 +static bool to_card(const bundle_file &b) { return !b.is_reg && !b.is_src && !b.skip; }
 +
++// "C128, C264, VIC-20, ..., 15 more": the names of the cores beside the update file in two rows
++static void core_names(char out[2][40])
++{
++    int left = su.cores, row = 0;
++    out[0][0] = out[1][0] = 0;
++    for (int i = 0; i < bundle_n && left; i++) {
++        if (!to_card(bundle[i]) || bundle[i].is_app) {
++            continue;
++        }
++        char name[24];
++        core_name(bundle_dir, bundle[i].name, bundle[i].is_cor, name, sizeof(name));
++        const int need = (int)strlen(name) + (out[row][0] ? 1 : 0) + (left > 1 ? 1 : 0);        // a blank in front, a comma behind
++        if (row == 0 && (int)strlen(out[0]) + need > PG_W) {
++            row = 1;
++        }
++        const int more = (row == 1 && left > 1) ? 9 : 0;                                        // " 99 more"
++        if (row == 1 && (int)(strlen(out[1]) + strlen(name)) + 1 + more > PG_W) {
++            break;
++        }
++        const int l = (int)strlen(out[row]);
++        snprintf(out[row] + l, 40 - l, "%s%s%s", l ? " " : "", name, left > 1 ? "," : "");
++        left--;
++    }
++    if (left) {
++        const int l = (int)strlen(out[1]);
++        out[1][l] = ' ';
++        snprintf(out[1] + l + (l ? 1 : 0), 40 - l - (l ? 1 : 0), TX_MORE, left);
++    }
++}
++
 +// The questions. false = the person cancelled.
 +static bool plan_setup(Flash *fl)
- {
--    char t[24], msg[96];
-+    char a[64], b[48], c[48];
++{
++    char a[64], b[48];
 +    memset(&su, 0, sizeof(su));
-     cfg_n = 0;
-     cfg_dropped = 0;
-     bk_date_init();
-     cfw_prepare(fl);                                          // what the flash holds, as a restore bundle (the .CFW beside the raw backup)
--    if (!plan.ok) {
--        console_print(screen, "No restore bundle: %s.\nThe raw backup is written.\n", plan.why);
--    }
++    cfg_n = 0;
++    cfg_dropped = 0;
++    bk_date_init();
++    cfw_prepare(fl);                                          // what the flash holds, as a restore bundle (the .CFW beside the raw backup)
      cor_prepare(fl);
 -    bool have_cor = cplan.ok;
 -    if (!have_cor) {
@@ -1638,100 +2133,28 @@ index 7ee287b..a4c94da 100644
 +            snprintf(a, sizeof(a), "No SD card and no USB stick found.");
 +            snprintf(b, sizeof(b), "Insert one with %s free.", need);
 +        }
-+        static const char *const retry[] = { "Try again", "Cancel" };
-+        page_text(PG_YELLOW, "Not installed", a, b, "", "");
-+        pg_row(4, PG_WHITE, "Your firmware is as it was.");
-+        if (ask_row(5, PG_X, retry, 2, 0) != 0) {
-+            return false;
-+        }
-+        page_text(PG_WHITE, "One moment", "", "Looking for an SD card or USB stick", "", "");
-+    }
-+    sel = 0;
-+    for (int i = nf; i-- > 0;) {                             // the medium with the update file is the first choice
-+        const char *n = med[fit[i]].v.name;
-+        const size_t l = strlen(n);
-+        if (bundle_dir[0] && !strncasecmp(bundle_dir + 1, n, l) && (bundle_dir[1 + l] == '/' || !bundle_dir[1 + l])) {
-+            sel = i;
-+        }
-+    }
-+    st_on[ST_MEDIUM] = nf > 1;
-+    st_on[ST_SETTINGS] = true;
-+    st_on[ST_POWER] = su.have_cor;
-+    st_on[ST_CORES] = st_on[ST_COPY] = su.files > 0;
-+    st_on[ST_READY] = st_on[ST_SAVE] = st_on[ST_FLASH] = st_on[ST_DONE] = true;
-+    if (nf > 1) {
-+        static char row[8][32], label[8][15];                  // 14 characters: the check mark of the answers stands in column 18
-+        const char *ans[8], *hint[8];
-+        size_t wide = 0;
-+        for (int i = 0; i < nf; i++) {
-+            const size_t l = strlen(med[fit[i]].v.name);
-+            wide = l > wide ? l : wide;
-+        }
-+        for (int i = 0; i < nf; i++) {
-+            const medium &m = med[fit[i]];
-+            char sz[16];
-+            size_text(sz, sizeof(sz), m.free);
-+            int n = snprintf(row[i], sizeof(row[i]), "/%s", m.v.name);
-+            while (n < (int)(wide + 1 + (wide > 5 ? 7 : 8) - strlen(sz)) && n < (int)sizeof(row[i]) - 9) {
-+                row[i][n++] = ' ';
-+            }
-+            snprintf(row[i] + n, sizeof(row[i]) - n, "%s", sz);
-+            char drive[16];
-+            snprintf(drive, sizeof(drive), "%s", m.v.name);
-+            if (char *cut = strchr(drive, '/')) {
-+                *cut = 0;
-+            }
-+            fm_updater_drive_label(drive, label[i], sizeof(label[i]));
-+            ans[i] = row[i];
-+            hint[i] = label[i];
-+        }
-+        go_step(ST_MEDIUM);
-+        sel = ask("Install Medium", "Use CRSR key", "to select where", "MultiCore lives", ans, nf, sel, hint);
-+        if (sel < 0) {
++        static const answer retry[] = { { TX_TRY_AGAIN, NULL, NULL }, { TX_CANCEL, NULL, NULL } };
++        const line t[] = { { PG_GREY, a }, { PG_GREY, b }, { PG_GREY, "" }, { PG_WHITE, TX_AS_IT_WAS } };
++        if (ask(PG_YELLOW, TX_H_REFUSED, retry, 2, 0, t, 4) != 0) {
              return false;
          }
++        wait_page(TX_LOOKING);
      }
 -    // one SD place and one USB place; the medium that holds the backup is the first choice
 -    int sd_i = -1, usb_i = -1;
 -    for (int i = 0; i < np; i++) {
 -        if (pl[i].sd && sd_i < 0) {
 -            sd_i = i;
-+    su.v = med[fit[sel]].v;
-+    su.sd = !strncasecmp(su.v.name, "sd", 2);
-+    snprintf(su.root, sizeof(su.root), "/%s", su.v.name);
-+    // T358 D12: one folder on a new medium; a MultiCore that is in the root already stays there
-+    snprintf(a, sizeof(a), "%s/MultiCore", su.root);
-+    snprintf(b, sizeof(b), "%s/cores", su.root);
-+    su.folder = (path_exists(a) || !path_exists(b)) ? "/MultiCore" : "";
-+    snprintf(su.cores_dir, sizeof(su.cores_dir), "%s%s/cores", su.root, su.folder);
-+
-+    // 2 the settings: a medium without a serial number cannot be named by the pointer, so there is one answer then. The answer names the folder; with a partition's name in it that is too long for the column
-+    if (!su.v.serial) {
-+        st_on[ST_SETTINGS] = false;
-+    } else {
-+        snprintf(a, sizeof(a), "%s%s", su.root, su.folder[0] ? su.folder : "/trx");
-+        const char *ans[2] = { "Flash (built in)", strlen(a) <= 18 ? a : "MultiCore folder" };
-+        static const char *const old[2] = { "touched. The backup has them too.", "touched. The backup has them too." };
-+        go_step(ST_SETTINGS);
-+        const int r = ask("Settings", "Where MultiCore", "keeps its own settings.", "The old firmware's settings are not", ans, 2, 0, old);
-+        if (r < 0) {
-+            return false;
++    sel = 0;
++    for (int i = nf; i-- > 0;) {                             // the medium with the update file is the first choice
++        const char *n = med[fit[i]].v.name;
++        const size_t l = strlen(n);
++        if (bundle_dir[0] && !strncasecmp(bundle_dir + 1, n, l) && (bundle_dir[1 + l] == '/' || !bundle_dir[1 + l])) {
++            sel = i;
          }
 -        if (!pl[i].sd && usb_i < 0) {
 -            usb_i = i;
-+        su.settings_in_mc = r == 1;
-+    }
-+
-+    // 3 what starts at power-on: without the old firmware as a core there is only the menu
-+    su.boot_menu = true;
-+    if (su.have_cor) {
-+        static const char *const ans[2] = { "Old firmware", "Boot menu" };
-+        go_step(ST_POWER);
-+        const int r = ask("Power On", "What starts when", "you switch the", "machine on", ans, 2, 0);
-+        if (r < 0) {
-+            return false;
-         }
-+        su.boot_menu = r == 1;
+-        }
      }
 -    int pick = (sd_i >= 0) ? sd_i : usb_i;
 -    if (sd_i >= 0 && usb_i >= 0) {
@@ -1739,35 +2162,50 @@ index 7ee287b..a4c94da 100644
 -        const char *names[] = { backup_on_sd ? " SD " : " USB ", backup_on_sd ? " USB " : " SD " };
 -        int r = user_interface->popup("Where should the backup and\nthe cores go?", 2, names, backup_on_sd ? "su" : "us");
 -        if (r == 0) {
-+
-+    // 4 the cores beside the update file
-+    if (su.files) {
-+        go_step(ST_CORES);
-+        if (med[fit[sel]].free < room_base() + bytes) {
-+            char need[16];
-+            size_text(need, sizeof(need), bytes + 999999);
-+            const int n = su.cores ? su.cores : apps;
-+            snprintf(a, sizeof(a), "%d %s%s found: %s, but", n, su.cores ? "core" : "app", n == 1 ? "" : "s", need);
-+            snprintf(b, sizeof(b), "%s has no room for that.", su.root);
-+            if (go_on_or_cancel("Cores", a, b, n == 1 ? "Go on without it?" : "Go on without them?") != 1) {
-+                return false;
++    st_on[ST_MEDIUM] = nf > 1;
++    st_on[ST_SETTINGS] = true;
++    st_on[ST_POWER] = su.have_cor;
++    st_on[ST_CORES] = st_on[ST_COPY] = su.files > 0;
++    st_on[ST_READY] = st_on[ST_SAVE] = st_on[ST_FLASH] = st_on[ST_DONE] = true;
++    if (nf > 1) {
++        static char label[8][16], drive[8][24], free_text[8][24];
++        static answer ans[8];
++        static line text[8][6];
++        static const line *per[8];
++        for (int i = 0; i < nf; i++) {
++            const medium &m = med[fit[i]];
++            char path[24], root[40], cores[40], sz[16];
++            snprintf(drive[i], sizeof(drive[i]), "/%s", m.v.name);
++            snprintf(path, sizeof(path), "%s", m.v.name);
++            if (char *cut = strchr(path, '/')) {
++                *cut = 0;
 +            }
-+        } else {
-+            static const char *const ans[2] = { "Yes", "No" };
-+            const int n = su.cores ? su.cores : apps;
-+            snprintf(c, sizeof(c), "%d %s%s found", n, su.cores ? "core" : "app", n == 1 ? "" : "s");
-+            snprintf(b, sizeof(b), "Others are not for the %s.", rg->name);               // the part of this board, for the person who took the archive of the other one
-+            const char *const other[2] = { b, b };
-+            const int r = ask("Cores", c, "with this file.", n == 1 ? "Copy it?" : "Copy them?", ans, 2, 0, core_wrong_alone ? other : NULL);
-+            if (r < 0) {
-+                return false;
++            label[i][0] = 0;
++            if (!strncasecmp(path, "sd", 2)) {
++                snprintf(label[i], sizeof(label[i]), "%s", TX_SD_CARD);
++            } else {
++                fm_updater_drive_label(path, label[i], 15);
 +            }
-+            su.copy = r == 0;
++            if (!label[i][0]) {
++                snprintf(label[i], sizeof(label[i]), "%s", TX_USB_STICK);
++            }
++            size_text(sz, sizeof(sz), m.free);
++            snprintf(free_text[i], sizeof(free_text[i]), "%s%s", sz, strlen(drive[i]) <= 6 ? TX_FREE : "");     // a partition's name leaves no room for the word
++            ans[i].left = label[i];
++            ans[i].mid = drive[i];
++            ans[i].right = free_text[i];
++            snprintf(root, sizeof(root), "%s/MultiCore", drive[i]);
++            snprintf(cores, sizeof(cores), "%s/cores", drive[i]);
++            const bool old_layout = !path_exists(root) && path_exists(cores);
++            for (int r = 0; r < 6; r++) {
++                text[i][r].color = PG_GREY;
++                text[i][r].text = old_layout ? TX_MEDIUM_OLD[r] : TX_MEDIUM_NEW[r];
++            }
++            per[i] = text[i];
 +        }
-+        st_on[ST_COPY] = su.copy;
-+    } else if (core_wrong_alone) {
-+        snprintf(b, sizeof(b), "another board. This is an %s.", rg->name);
-+        if (go_on_or_cancel("Cores", "All cores with this file are for", b, "Go on without them?") != 1) {
++        go_step(ST_MEDIUM);
++        sel = ask(PG_WHITE, TX_H_MEDIUM, ans, nf, sel, NULL, 6, per);
++        if (sel < 0) {
              return false;
          }
 -        bool chose_first = (r == 1);
@@ -1777,32 +2215,140 @@ index 7ee287b..a4c94da 100644
 -    snprintf(cores, sizeof(cores), "%s/cores", pl[pick].path);
 -    FileManager *fm = FileManager::getFileManager();
 -    FRESULT fr = fm->create_dir(cores);
+-    if (fr != FR_OK && fr != FR_EXIST) {
+-        console_print(screen, C_BAD "Cannot create %s: %s\n" C_NORM, cores, FileSystem::get_error_string(fr));
+-        user_interface->popup("Cannot create the cores folder.\nNothing is written to the flash.", BUTTON_OK);
+-        return false;
+-    }
+-    console_print(screen, "Cores folder " C_HI "%s" C_NORM "\n", cores);
+-    {   // the raw backup and the restore bundle go into the same folder (T135 D8a), then the .cor made from the same flash
++    su.v = med[fit[sel]].v;
++    su.sd = !strncasecmp(su.v.name, "sd", 2);
++    snprintf(su.root, sizeof(su.root), "/%s", su.v.name);
++    // T358 D12: one folder on a new medium; a MultiCore that is in the root already stays there
++    snprintf(a, sizeof(a), "%s/MultiCore", su.root);
++    snprintf(b, sizeof(b), "%s/cores", su.root);
++    su.folder = (path_exists(a) || !path_exists(b)) ? "/MultiCore" : "";
++    snprintf(su.cores_dir, sizeof(su.cores_dir), "%s%s/cores", su.root, su.folder);
++
++    // the medium's own name, for the settings question and the summary
++    char medium_name[16] = "";
++    {
++        char path[24];
++        snprintf(path, sizeof(path), "%s", su.v.name);
++        if (char *cut = strchr(path, '/')) {
++            *cut = 0;
++        }
++        if (!su.sd) {
++            fm_updater_drive_label(path, medium_name, 15);
++        }
++        if (!medium_name[0]) {
++            snprintf(medium_name, sizeof(medium_name), "%s", su.sd ? TX_SD_CARD : TX_USB_STICK);
++        }
++    }
++    line text[9];
++    auto grey = [&text](const char *const *t, int n) {
++        for (int i = 0; i < n; i++) {
++            text[i].color = PG_GREY;
++            text[i].text = t[i];
++        }
++    };
++
++    // 2 the settings: a medium without a serial number cannot be named by the pointer, so there is one answer then
++    if (!su.v.serial) {
++        st_on[ST_SETTINGS] = false;
++    } else {
++        const answer ans[2] = { { TX_SET_FOLDER, NULL, medium_name }, { TX_SET_FLASH, NULL, TX_SET_MACHINE } };
++        grey(TX_SETTINGS, 6);
++        go_step(ST_SETTINGS);
++        const int r = ask(PG_WHITE, TX_H_SETTINGS, ans, 2, 0, text, 6);
++        if (r < 0) {
++            return false;
++        }
++        su.settings_in_mc = r == 0;
++    }
++
++    // 3 what starts at power-on: without the old firmware as a core there is only the menu
++    su.boot_menu = true;
++    static char menu_name[40], old_name[24];
++    snprintf(menu_name, sizeof(menu_name), "%s", page_title);
++    snprintf(old_name, sizeof(old_name), "%s", su.have_cor ? cplan.name : "");
++    if (su.have_cor) {
++        const answer ans[2] = { { TX_POWER_OLD, NULL, old_name }, { TX_POWER_MENU, NULL, menu_name } };
++        grey(TX_POWER, 6);
++        go_step(ST_POWER);
++        const int r = ask(PG_WHITE, TX_H_POWER, ans, 2, 0, text, 6);
++        if (r < 0) {
++            return false;
++        }
++        su.boot_menu = r == 1;
++    }
++
++    // 4 the cores beside the update file
++    char what[32] = "", size[16];
++    size_text(size, sizeof(size), bytes + 999999);
++    if (su.cores && apps) {
++        snprintf(what, sizeof(what), "%d + %d apps, %s", su.cores, apps, size);
++    } else if (su.files) {
++        const int n = su.cores ? su.cores : apps;
++        snprintf(what, sizeof(what), "%d %s%s, %s", n, su.cores ? "core" : "app", n == 1 ? "" : "s", size);
++    }
++    if (su.files) {
++        go_step(ST_CORES);
++        if (med[fit[sel]].free < room_base() + bytes) {
++            const int n = su.cores ? su.cores : apps;
++            char need[16];
++            size_text(need, sizeof(need), bytes + 999999);
++            snprintf(a, sizeof(a), "%d %s%s found: %s, but", n, su.cores ? "core" : "app", n == 1 ? "" : "s", need);
++            snprintf(b, sizeof(b), "%s has no room for that.", su.root);
++            if (go_on_or_cancel(TX_H_CORES_PAGE, a, b, n == 1 ? "Go on without it?" : "Go on without them?") != 1) {
++                return false;
++            }
++        } else {
++            static char names[2][40], other[40];
++            core_names(names);
++            other[0] = 0;
++            if (core_wrong_alone) {
++                snprintf(other, sizeof(other), TX_OTHER_FPGA, core_wrong_alone);
++            }
++            const line t[] = { { PG_GREY, TX_FOUND }, { PG_WHITE, names[0] }, { PG_WHITE, names[1] }, { PG_GREY, "" }, { PG_GREY, other }, { PG_GREY, "" },
++                               { PG_GREY, TX_F5_1 }, { PG_GREY, TX_F5_2 } };
++            static char brief[32];                             // the answer's column is narrow: the cores only, and without the word when that is still too long
++            const int k = su.cores ? su.cores : apps;
++            snprintf(brief, sizeof(brief), "%d %s%s, %s", k, su.cores ? "core" : "app", k == 1 ? "" : "s", size);
++            if (strlen(brief) > 15) {
++                snprintf(brief, sizeof(brief), "%d, %s", k, size);
++            }
++            const answer ans[2] = { { TX_YES_ALL, NULL, brief }, { TX_NO, NULL, TX_GET_LATER } };
++            const int r = ask(PG_WHITE, TX_H_CORES, ans, 2, 0, t, 8);
++            if (r < 0) {
++                return false;
++            }
++            su.copy = r == 0;
++        }
++        st_on[ST_COPY] = su.copy;
++    } else if (core_wrong_alone) {
++        snprintf(b, sizeof(b), "another board. This is an %s.", rg->name);
++        if (go_on_or_cancel(TX_H_CORES_PAGE, "All cores with this file are for", b, "Go on without them?") != 1) {
++            return false;
++        }
++    }
 +
 +    // 5 the summary; nothing has been written up to here (S4)
 +    go_step(ST_READY);
-+    pg_head(PG_WHITE, "Ready to install");
-+    if (su.copy) {
-+        const int n = su.cores ? su.cores : apps;
-+        snprintf(a, sizeof(a), "%s: backup, %d %s%s%s", su.root, n, su.cores ? "core" : "app", n == 1 ? "" : "s", su.settings_in_mc ? ", settings" : "");
-+    } else {
-+        snprintf(a, sizeof(a), "%s: backup%s, no cores", su.root, su.settings_in_mc ? ", settings" : "");
-+    }
-+    const bool settings_apart = su.settings_in_mc && strlen(a) > PG_W;                     // a long volume name: the settings go to the next row
-+    if (settings_apart) {
-+        if (char *cut = strstr(a, ", settings")) {
-+            memmove(cut, cut + 10, strlen(cut + 10) + 1);
-+        }
-+    }
-+    pg_row(1, PG_GREY, a);
-+    pg_row(2, PG_GREY, su.boot_menu ? "Power on: Boot menu" : "Power on: Old firmware");
-+    if (settings_apart) {
-+        pg_right(2, PG_GREY, "+ settings");
-+    }
-+    pg_row(3, PG_GREY, "Keep your old update file at hand.");
-+    pg_row(4, PG_YELLOW, "Writes the flash. The warranty of");
-+    pg_row(5, PG_YELLOW, "Gideon and Commodore ends.");
-+    static const char *const ans[2] = { "Cancel", "Install" };
-+    if (ask_row(0, 20, ans, 2, 0) != 1) {
++    pg_head(PG_WHITE, TX_H_READY);
++    snprintf(a, sizeof(a), "%s (%s)", medium_name, su.root);
++    pg_field(0, TX_MEDIUM, strlen(a) <= PG_W - 10 ? a : su.root);
++    pg_field(1, TX_SETTINGS_L, su.settings_in_mc ? TX_SET_FOLDER : TX_SET_FLASH ", " TX_SET_MACHINE);
++    pg_field(2, TX_POWERON, su.boot_menu ? TX_POWER_MENU : old_name);
++    pg_field(3, TX_CORES, su.copy ? what : TX_NONE);
++    pg_field(4, TX_BACKUP, TX_BACKUP_ALL);
++    pg_text(6, PG_GREY, TX_KEEP_FILE);
++    pg_text(8, PG_YELLOW, TX_WARRANTY_1);
++    pg_text(9, PG_YELLOW, TX_WARRANTY_2);
++    pg_foot(NULL, fpga_name());
++    static const char *const ans[2] = { TX_CANCEL, TX_INSTALL };
++    if (ask_buttons(ans) != 1) {
 +        return false;
 +    }
 +
@@ -1816,16 +2362,31 @@ index 7ee287b..a4c94da 100644
 +static bool make_dir(const char *path)
 +{
 +    FRESULT fr = FileManager::getFileManager()->create_dir(path);
-     if (fr != FR_OK && fr != FR_EXIST) {
--        console_print(screen, C_BAD "Cannot create %s: %s\n" C_NORM, cores, FileSystem::get_error_string(fr));
--        user_interface->popup("Cannot create the cores folder.\nNothing is written to the flash.", BUTTON_OK);
++    if (fr != FR_OK && fr != FR_EXIST) {
 +        say("%s: %s\n", FileSystem::get_error_string(fr), path);
-         return false;
-     }
--    console_print(screen, "Cores folder " C_HI "%s" C_NORM "\n", cores);
--    {   // the raw backup and the restore bundle go into the same folder (T135 D8a), then the .cor made from the same flash
++        return false;
++    }
 +    return true;
 +}
++
++static void flash_value(void)                                  // what the flash step writes, in the list before it runs
++{
++    const uint32_t n = bit_flash_len() + man->app_len + (restoring ? (restore_cfg ? man->cfg_len : 0) : man->rec_len);
++    snprintf(item[IT_FLASH].value, sizeof(item[IT_FLASH].value), "%d.%d MB", (int)(n / 1000000), (int)(n / 100000 % 10));
++}
++
++static void copy_page(void)
++{
++    pg_head(PG_WHITE, TX_H_COPYING);
++    items_draw();
++    pg_text(7, PG_GREY, TX_READ_BACK_1);
++    pg_text(8, PG_GREY, TX_READ_BACK_2);
++    pg_text(10, PG_GREY, TX_NOT_YET);
++    pg_foot(TX_FOOT_CANCEL, NULL);
++}
++
++// The menu button during the backup and the copy: looked at between two files, so that no file is left open. Nothing is in the flash yet.
++static void cancel_point(const char *r2);
 +
 +// The work on the media and on the flash drive. false = the person stopped it; the bitstream and the application in the flash are untouched then.
 +static bool run_setup(Flash *fl, uint32_t installed_axss)
@@ -1835,9 +2396,30 @@ index 7ee287b..a4c94da 100644
 +    if (!medium_is_there()) {
 +        refuse("The medium that you chose is gone,", "or another one is in its place.", "Put it in and run this file again.");
 +    }
++    char file[40] = "";
++    if (su.have_cor) {
++        snprintf(file, sizeof(file), "%s.cor", cplan.stem);
++    }
++    cancel_asked = false;
++    memset(item, 0, sizeof(item));
++    item[IT_BACKUP].on = item[IT_FLASH].on = true;
++    item[IT_COPY].on = su.copy;
++    it_now = IT_BACKUP;
++    if (su.copy) {
++        snprintf(item[IT_COPY].value, sizeof(item[IT_COPY].value), "%d file%s", su.files, su.files == 1 ? "" : "s");
++    }
++    flash_value();
 +    go_step(ST_SAVE);
-+    pg_head(PG_WHITE, "Saving your firmware");
-+    pg_row(4, PG_GREY, "Its settings are in the backup too.");
++    pg_head(PG_WHITE, TX_H_SAVING);
++    items_draw();
++    char to[64];
++    snprintf(to, sizeof(to), TX_TO, cores);
++    pg_text(4, PG_GREY, to);
++    pg_text(5, PG_WHITE, su.have_cor ? file : "the whole flash, as TRXBK files");
++    pg_text(7, PG_GREY, su.have_cor ? TX_COR_1 : TX_CFW_1);
++    pg_text(8, PG_GREY, su.have_cor ? TX_COR_2 : TX_CFW_2);
++    pg_text(10, PG_GREY, TX_NOT_YET);
++    pg_foot(TX_FOOT_CANCEL, NULL);
 +    work_phase(su.save_work);
 +    say_nothing();
 +    snprintf(b, sizeof(b), "%s%s", su.root, su.folder);
@@ -1857,14 +2439,14 @@ index 7ee287b..a4c94da 100644
          strcpy(backup_name, bname);
 -        console_print(screen, C_OK "Backup %s\n  CRC32 %08X  CHK %08X\n" C_NORM, bname, bs.crc, bs.chk);
      }
++    cancel_point("The backup stays on the medium.");
      core_folders = 0;                                         // T240 P3: core folders made or found, and the ones that could not be made
      core_folders_failed = 0;
 -    if (have_cor) {
-+    if (su.have_cor) {
-         char file[40];
-         snprintf(file, sizeof(file), "%s.cor", cplan.stem);
+-        char file[40];
+-        snprintf(file, sizeof(file), "%s.cor", cplan.stem);
 -        console_print(screen, "Writing %s\n", file);
-+        pg_row(3, PG_GREY, file);
++    if (su.have_cor) {
 +        say_nothing();
          if (!segs_to(fl, cores, file, cor_segs, cplan.nseg, cplan.total)) {
 -            console_print(screen, C_BAD "Writing %s failed.\n" C_NORM, file);
@@ -1884,9 +2466,14 @@ index 7ee287b..a4c94da 100644
 -        if (bundle[i].is_reg || bundle[i].is_src || bundle[i].skip) {          // the registry app is written to the flash drive below, after boot.cfg; a source record after the core it belongs to (T512); bundle_sort named the files to skip
 +    int nr = 0, failed = 0;
 +    char first_bad[48] = "";
++    item[IT_BACKUP].value[0] = 0;
++    snprintf(item[IT_BACKUP].value, sizeof(item[IT_BACKUP].value), "%s", TX_CHECKED);
++    cancel_point("The backup stays on the medium.");
 +    if (su.copy) {
++        it_now = IT_COPY;
 +        go_step(ST_COPY);
-+        pg_head(PG_WHITE, "Copying the cores");
++        snprintf(item[IT_COPY].value, sizeof(item[IT_COPY].value), "0 / %d", su.files);
++        copy_page();
 +        work_phase(su.copy_work);
 +    }
 +    for (int i = 0; i < bundle_n && su.copy; i++) {
@@ -1898,8 +2485,17 @@ index 7ee287b..a4c94da 100644
 -        shown[20] = 0;
 -        snprintf(label, sizeof(label), "Copying %d/%d %s", i + 1, bundle_n, shown);
 -        console_print(screen, "%s\r", label);
-+        pg_row(2, PG_GREY, bundle[i].to);
-+        page_count(++nr, su.files);
++        cancel_point("The backup stays on the medium.");
++        {
++            char n[24], t[64];
++            snprintf(n, sizeof(n), "%d / %d", ++nr, su.files);
++            item_value(IT_COPY, n);
++            core_name(bundle_dir, bundle[i].name, bundle[i].is_cor, n, sizeof(n));
++            snprintf(t, sizeof(t), TX_NOW, n);
++            pg_text(4, PG_WHITE, t);
++            snprintf(t, sizeof(t), "%s, %d.%d MB", bundle[i].to, (int)(bundle[i].size / 1000000), (int)(bundle[i].size / 100000 % 10));
++            pg_text(5, PG_GREY, t);
++        }
          const char *to = cores;
          char apps[104];
 +        bool ok = true;
@@ -1931,7 +2527,7 @@ index 7ee287b..a4c94da 100644
              continue;
          }
          if (bundle[i].is_app) {
-@@ -2455,60 +3028,37 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
+@@ -2455,60 +3243,41 @@
          entry_name(cores, bundle[i], en, sizeof(en));
          cfg_add(en, cores, bundle[i].to, bundle[i].size);
      }
@@ -1947,27 +2543,31 @@ index 7ee287b..a4c94da 100644
 -        const char *names[] = { " No ", " Yes " };
 -        if (user_interface->popup("Not every file could be copied.\nGo on anyway?", 2, names, "ny") != 2) {
 +        snprintf(a, sizeof(a), "%d of %d files failed, the first:", failed, su.files);
-+        if (go_on_or_cancel("Not every core was copied", a, first_bad, "Nothing is in the flash yet.") != 1) {
++        if (go_on_or_cancel(TX_H_NOT_ALL, a, first_bad, "Nothing is in the flash yet.") != 1) {
              return false;
          }
-+        pg_head(PG_WHITE, "Copying the cores");
-+    }
-+    if (su.settings_in_mc) {
-+        snprintf(b, sizeof(b), "%s%s/trx", su.root, su.folder);
-+        make_dir(b);
-+    }
-+    say_nothing();
-+    const bool drive = mount_flash_disk();
-+    if (!drive) {
-+        say("The flash drive cannot be read.\n");
++        copy_page();
      }
 -    if (!mount_flash_disk() || !write_boot_cfg()) {
 -        console_print(screen, C_BAD "Cannot write Flash:/boot.cfg.\n" C_NORM);
 -        const char *names[] = { " No ", " Yes " };
 -        if (user_interface->popup("Flash:/boot.cfg cannot be written.\nThe cores stay on the medium.\nGo on anyway?", 2, names, "ny") != 2) {
++    if (su.settings_in_mc) {
++        snprintf(b, sizeof(b), "%s%s/trx", su.root, su.folder);
++        make_dir(b);
++    }
++    cancel_point("The backup stays on the medium.");
++    if (su.copy) {
++        snprintf(item[IT_COPY].value, sizeof(item[IT_COPY].value), "%d / %d", su.files - failed, su.files);
++    }
++    say_nothing();
++    const bool drive = mount_flash_disk();
++    if (!drive) {
++        say("The flash drive cannot be read.\n");
++    }
 +    if (!drive || !write_boot_cfg()) {
 +        su.boot_menu = su.menu_failed = true;                 // nothing names the old firmware as the one to start: the host shows its menu
-+        if (go_on_or_cancel("The boot menu is not written", last_line, "The cores are on the medium. You", "can add them in the menu later.") != 1) {
++        if (go_on_or_cancel(TX_H_NO_MENU, last_line, "The cores are on the medium. You", "can add them in the menu later.") != 1) {
              return false;
          }
 -    } else {
@@ -2010,7 +2610,7 @@ index 7ee287b..a4c94da 100644
  // ---- back to the menu the updater was started from ---------------------------------------------------------------------------------
  //
  // Run Update (filetype_u2p.cc) releases the launcher's user interface, quits the ESP32 and jumps into this image: the launcher is gone from
-@@ -2528,10 +3078,14 @@ static bool warranty_ok(void)
+@@ -2528,10 +3297,17 @@
  #define TRX_MENU_OFFSET   0xFF8u                     // HANDOVER_MENU_OFFSET
  #define TRX_MENU_MAGIC    0x554E454Du                // HANDOVER_MENU_MAGIC "MENU"
  
@@ -2023,12 +2623,15 @@ index 7ee287b..a4c94da 100644
 +        say("\n%s %s\nBack to the menu..\n", head, r1);
 +    } else {
 +        pg_step(0, 0);
-+        page_text(PG_WHITE, head, r1, r2, "", "Back to the menu..");
++        pg_head(PG_WHITE, head);
++        pg_text(1, PG_GREY, r1);
++        pg_text(2, PG_GREY, r2);
++        pg_text(4, PG_GREY, TX_TO_MENU);
 +    }
      wait_ms(1500);
      if (TRX_ICAP_ID_REG == 0x7A) {
          static const uint8_t seq[] = {
-@@ -2557,7 +3111,15 @@ static void return_to_menu(const char *why)
+@@ -2557,7 +3333,15 @@
          wifi_command_init();
          int answer = wifi_machine_reboot();
  #ifdef TRX_EMU_TEST
@@ -2039,13 +2642,13 @@ index 7ee287b..a4c94da 100644
 +            if (log_view) {
 +                say("[emulator] %s\n", t);
 +            } else {
-+                pg_row(5, PG_YELLOW, t);
++                pg_text(10, PG_YELLOW, t);
 +            }
 +        }   // ue2emu records the request; it does not restart in `run`
  #else
          (void)answer;
  #endif
-@@ -2567,47 +3129,6 @@ static void return_to_menu(const char *why)
+@@ -2567,47 +3351,6 @@
      }
  }
  
@@ -2093,7 +2696,7 @@ index 7ee287b..a4c94da 100644
  // T135 B1: "ours" is a stamp in the bitstream AND the word TRX64 in the application in the flash (ourfw.h); a stamp alone is also what a
  // self-built firmware carries (GitHub issue #6, "1.1.1+pkrl"). The application record is {load, length, entry} at APP_ADDR, its data follows.
  static bool installed_app_marked(Flash *fl)
-@@ -2648,26 +3169,147 @@ static void clear_log(void)
+@@ -2648,26 +3391,157 @@
      screen->move_cursor(0, 2);
  }
  
@@ -2127,9 +2730,7 @@ index 7ee287b..a4c94da 100644
 +    memset(&old_fw, 0, sizeof(old_fw));
 +    if (started_by_host() || (TRX_ICAP_ID_REG == 0x7A) != installed_app_marked(fl)) {
 +        return;
-     }
--    for (;;) {
--        vTaskDelay(200);
++    }
 +    fl->read_linear_addr((int)APP_ADDR, 12, h);
 +    const uint32_t load = get_le32(h), len = pad4(get_le32(h + 4)), entry = get_le32(h + 8);
 +    if (get_le32(h + 4) > OLD_APP_MAX - 12 || get_le32(h + 4) > APP_SLOT - 12 || !len || (load & 3) || (entry & 3) || load < 0x10000u || load + len > IMAGE_LOAD || entry < load || entry >= load + len) {
@@ -2141,7 +2742,7 @@ index 7ee287b..a4c94da 100644
 +        rd_flash(fl, APP_ADDR + 12 + done, n, (uint8_t *)old_app + done);
 +        rd_flash(fl, APP_ADDR + 12 + done, n, io_buf);
 +        crc = crc_update(crc, io_buf, n);
-     }
++    }
 +    old_fw.load = load;
 +    old_fw.len = len;
 +    old_fw.entry = entry;
@@ -2150,10 +2751,8 @@ index 7ee287b..a4c94da 100644
 +#if TRX_RAM_MUTANT
 +    old_app[len / 8] ^= 1;
 +#endif
- }
- 
--// The first erase of a write did not take: the chip is write protected (T53 8.3 F2). Nothing written yet = back to the menu; else the flash holds a mix and stays on this screen.
--static void stop_write_protected(uint32_t addr)
++}
++
 +static bool old_app_whole(void)
 +{
 +    return old_fw.ok && crc_update(0, (const uint8_t *)old_app, old_fw.len) == old_fw.crc;
@@ -2182,13 +2781,12 @@ index 7ee287b..a4c94da 100644
 +
 +static void start_old_app(bool ours) __attribute__((noreturn));
 +static void start_old_app(bool ours)
- {
--    console_print(screen, C_BAD "\nThe erase at %06X did not take:\nthe flash is write protected.\n" C_NORM, (unsigned)addr);
++{
 +    if (ours) {                                                // MultiCore shows its menu (as in return_to_menu), it does not start the default core: the person has an update to run
 +        volatile uint32_t *m = (volatile uint32_t *)(TRX_HANDOVER_PAGE + TRX_MENU_OFFSET);
 +        m[0] = TRX_MENU_MAGIC;
 +        m[1] = ~TRX_MENU_MAGIC;
-+    }
+     }
 +    esp32.EnableRunMode();                                     // the ESP32 as a firmware finds it after power-on; Run Update had quit it
 +    vTaskDelay(200);
 +    C64::getMachine()->release_ownership();
@@ -2200,68 +2798,83 @@ index 7ee287b..a4c94da 100644
 +// A step of the flash failed three times. ours: the flash held a MultiCore, whose way back is this file or the backup, not a vendor's update file. Returns when the person wants it tried again.
 +static void flash_failed(const char *what, bool ours)
 +{
-+    char head[40], t[40];
-     if (!flash_touched) {
--        return_to_menu("The firmware in the flash is unchanged.");
++    char head[40], t[48], w[40];
++    if (!flash_touched) {
 +        snprintf(head, sizeof(head), "Writing failed: %s", what);
 +        refuse(head, last_line, "");
 +    }
-+    snprintf(head, sizeof(head), "Flash NOT complete: %s", what);
-+    for (;;) {
-+        pg_head(PG_YELLOW, head);
++    snprintf(w, sizeof(w), TX_FAILED_WHAT, what);
+     for (;;) {
+-        vTaskDelay(200);
++        line text[8];
++        int n = 0;
++        auto add = [&text, &n](uint8_t color, const char *s) {
++            text[n].color = color;
++            text[n++].text = s;
++        };
++        add(PG_WHITE, w);
++        add(PG_GREY, "");
++        add(PG_YELLOW, TX_KEEP_ON);
 +        if (old_app_whole()) {
-+            static const char *const ans[] = { "Start it now", "Try again" };
++            static const answer ans[] = { { TX_START_NOW, NULL, NULL }, { TX_TRY_AGAIN, NULL, NULL } };
 +            if (ours) {
-+                pg_row(1, PG_YELLOW, "Do not switch off! MultiCore starts");
-+                pg_row(2, PG_GREY, "from memory. Run this file again");
-+                pg_row(3, PG_GREY, backup_name[0] ? "then, or the backup" : "then.");
-+                snprintf(t, sizeof(t), "%s.", backup_file());
-+                pg_row(4, PG_GREY, backup_name[0] ? t : "");
++                add(PG_GREY, TX_FROM_MEM_MC[0]);
++                add(PG_GREY, backup_name[0] ? TX_FROM_MEM_MC[1] : "Run this file again then.");
++                if (backup_name[0]) {
++                    snprintf(t, sizeof(t), "%s %s.", TX_FROM_MEM_MC[2], backup_file());
++                    add(PG_GREY, t);
++                }
 +            } else {
-+                pg_row(1, PG_YELLOW, "Do not switch off! The old firmware");
-+                pg_row(2, PG_GREY, "starts from memory. Install its own");
-+                pg_row(3, PG_GREY, "update file then, and answer Yes to");
-+                pg_row(4, PG_GREY, "\"Reformat Flash Disk?\".");
++                for (int i = 0; i < 4; i++) {
++                    add(PG_GREY, TX_FROM_MEM_OLD[i]);
++                }
 +            }
-+            const int r = ask_row(5, PG_X, ans, 2, 0);
++            const int r = ask(PG_YELLOW, TX_H_FAILED, ans, 2, 0, text, n);
 +            if (r == 0) {
-+                page_text(PG_WHITE, ours ? "Starting MultiCore" : "Starting the old firmware", "", "Do not switch off.", "", "");
++                pg_step(0, 0);
++                pg_head(PG_WHITE, ours ? TX_H_START_MC : TX_H_START_OLD);
++                pg_text(2, PG_YELLOW, TX_KEEP_ON);
 +                start_old_app(ours);
 +            } else if (r == 1) {
 +                return;
 +            }
 +        } else {
-+            static const char *const ans[] = { "Try again" };
-+            pg_row(1, PG_YELLOW, ours ? "Do not switch off! MultiCore" : "Do not switch off! The old firmware");
-+            pg_row(2, PG_GREY, "cannot start from memory. Backup:");
-+            pg_row(3, PG_GREY, backup_file());
-+            pg_row(4, PG_GREY, "Way back: manual, chapter 14.");
-+            if (ask_row(5, PG_X, ans, 1, 0) == 0) {
++            static const answer ans[] = { { TX_TRY_AGAIN, NULL, NULL } };
++            add(PG_GREY, ours ? TX_NO_MEM_MC : TX_NO_MEM_OLD);
++            add(PG_GREY, TX_THE_BACKUP);
++            add(PG_WHITE, backup_file());
++            add(PG_GREY, TX_MANUAL);
++            if (ask(PG_YELLOW, TX_H_FAILED, ans, 1, 0, text, n) == 0) {
 +                return;
 +            }
 +        }
      }
--    stop_failed("the flash is write protected");
-+}
-+
+ }
+ 
+-// The first erase of a write did not take: the chip is write protected (T53 8.3 F2). Nothing written yet = back to the menu; else the flash holds a mix and stays on this screen.
 +// The first erase of a write did not take and nothing has been written yet: the chip is write protected (T53 8.3 F2).
-+static void stop_write_protected(uint32_t addr)
-+{
+ static void stop_write_protected(uint32_t addr)
+ {
+-    console_print(screen, C_BAD "\nThe erase at %06X did not take:\nthe flash is write protected.\n" C_NORM, (unsigned)addr);
+-    if (!flash_touched) {
+-        return_to_menu("The firmware in the flash is unchanged.");
+-    }
+-    stop_failed("the flash is write protected");
 +    char t[40];
 +    snprintf(t, sizeof(t), "The erase at %06X did not take.", (unsigned)addr);
 +    refuse("The flash is write protected.", t, "");
  }
  
  // The title row is drawn by UserInterface::set_screen_title, centred by the length of the string it was given. A string with colour
-@@ -2680,26 +3322,10 @@ static void title_in_colour(void)
+@@ -2680,24 +3554,8 @@
      int w = screen->get_size_x();
      int pad = (w - (int)strlen(UPDATER_TITLE)) / 2;
      screen->move_cursor(pad < 0 ? 0 : pad, 0);
 -    console_print(screen, C_TITLE UPDATER_TITLE C_NORM);
 +    say(C_TITLE UPDATER_TITLE C_NORM);
      screen->move_cursor(0, 2);
- }
- 
+-}
+-
 -// One header line, centred on the screen's width, in the given colour. The text holds no escape codes, so its length is its width;
 -// spaces are added by hand (the firmware printf has no "%*s").
 -static void header_line(const char *colour, const char *text)
@@ -2276,12 +2889,10 @@ index 7ee287b..a4c94da 100644
 -    memset(sp, ' ', pad);
 -    sp[pad] = 0;
 -    console_print(screen, "%s%s%s\n", colour, sp, text);
--}
--
+ }
+ 
  // ---- T53 section 8: the test install ------------------------------------------------------------------------------------------------
- //
- // "Test install" shows what the machine and the package are, lists what "Install" would write, and backs up the whole flash (16 MiB) to a USB stick or SD card, reads the file back from the
-@@ -2783,7 +3409,7 @@ static void hex_lower(char *out, const uint8_t *d, int n)
+@@ -2783,7 +3641,7 @@
  
  static void region_line(const char *what, uint32_t from, uint32_t len)
  {
@@ -2290,7 +2901,7 @@ index 7ee287b..a4c94da 100644
      RPT("would write %s %06X-%06X (%u bytes)\n", what, from, from + (len ? len - 1 : 0), (unsigned)len);
  }
  
-@@ -2806,7 +3432,7 @@ static bool full_backup_to(Flash *fl, const char *dir, int *nr_out, char *name,
+@@ -2806,7 +3664,7 @@
      }
      nr--;
      if (fres != FR_OK) {
@@ -2299,7 +2910,7 @@ index 7ee287b..a4c94da 100644
          return false;
      }
      backup_sums b = { 0, 0 };
-@@ -2820,7 +3446,7 @@ static bool full_backup_to(Flash *fl, const char *dir, int *nr_out, char *name,
+@@ -2820,7 +3678,7 @@
  #endif
          ok = file_put(f, io_buf, CHUNK, &b);
          if (((done >> 12) & 255) == 0) {
@@ -2308,7 +2919,7 @@ index 7ee287b..a4c94da 100644
          }
      }
      if (ok && f->sync() != FR_OK) {
-@@ -2838,7 +3464,7 @@ static bool full_backup_to(Flash *fl, const char *dir, int *nr_out, char *name,
+@@ -2838,7 +3696,7 @@
                  fl->read_linear_addr((int)done, (int)CHUNK, io_buf);
                  ok = (f->read(cmp_buf, CHUNK, &got) == FR_OK) && got == CHUNK && !memcmp(io_buf, cmp_buf, CHUNK);
                  if (((done >> 12) & 255) == 0) {
@@ -2317,7 +2928,7 @@ index 7ee287b..a4c94da 100644
                  }
              }
              fm->fclose(f);
-@@ -2990,7 +3616,7 @@ static bool protection_ok(Flash *fl, bool report)
+@@ -2990,7 +3848,7 @@
      uint8_t sr1 = 0, sr2 = 0;
      uint32_t pf = 0, pt = 0;
      if (!flash_status(fl, &sr1, &sr2)) {
@@ -2326,7 +2937,7 @@ index 7ee287b..a4c94da 100644
          if (report) {
              RPT("flash protection: not read (chip is no W25Q128)\n");
          }
-@@ -2998,13 +3624,13 @@ static bool protection_ok(Flash *fl, bool report)
+@@ -2998,13 +3856,13 @@
      }
      w25q_protected(sr1, sr2, &pf, &pt);
      if (pf == pt) {
@@ -2342,7 +2953,7 @@ index 7ee287b..a4c94da 100644
      if (report) {
          RPT("flash protection: %06X-%06X\n", (unsigned)pf, (unsigned)(pt - 1));
      }
-@@ -3012,7 +3638,7 @@ static bool protection_ok(Flash *fl, bool report)
+@@ -3012,7 +3870,7 @@
      int n = install_regions(r);
      for (int i = 0; i < n; i++) {
          if (r[i].from < pt && pf < r[i].to) {
@@ -2351,7 +2962,7 @@ index 7ee287b..a4c94da 100644
              if (report) {
                  RPT("the %s (%06X-%06X) lies in the protected range\n", r[i].what, (unsigned)r[i].from, (unsigned)(r[i].to - 1));
              }
-@@ -3032,17 +3658,17 @@ static bool test_install(Flash *fl)
+@@ -3032,17 +3890,17 @@
      flash_ro = true;
      bk_date_init();
      clear_log();
@@ -2372,7 +2983,7 @@ index 7ee287b..a4c94da 100644
      if (!chip) {
          failed = 2;
          goto result;
-@@ -3058,7 +3684,7 @@ static bool test_install(Flash *fl)
+@@ -3058,7 +3916,7 @@
          fl->read_linear_addr((int)BITSTREAM_ADDR, sizeof(h), h);
          char kind[48], what[40];
          bool have_hdr = bit_field(h, sizeof(h), 'a', fld, sizeof(fld));
@@ -2381,7 +2992,7 @@ index 7ee287b..a4c94da 100644
          RPT("installed bitstream part %s idcode %08X\n", have_id ? part_name(id) : "none found", (unsigned)(id & TRX_IDCODE_MASK));
          if (have_hdr) {
              char dt[24];
-@@ -3069,7 +3695,7 @@ static bool test_install(Flash *fl)
+@@ -3069,7 +3927,7 @@
              snprintf(kind, sizeof(kind), have_id ? "raw image (no .bit header)" : "nothing to read");
              RPT("installed bitstream has no .bit header\n");
          }
@@ -2390,7 +3001,7 @@ index 7ee287b..a4c94da 100644
          if (have_stamp) {
              snprintf(what, sizeof(what), "stamp %08X", (unsigned)stamp);
              RPT("installed stamp %08X\n", (unsigned)stamp);
-@@ -3079,18 +3705,18 @@ static bool test_install(Flash *fl)
+@@ -3079,18 +3937,18 @@
          }
          if (rg->type == 3 && have_id && same_part(id, rg->idcode)) {
              bool is121 = is_com121(fl);
@@ -2413,7 +3024,7 @@ index 7ee287b..a4c94da 100644
          uint32_t bl = bit_flash_len();
          region_line("bitstream  ", BITSTREAM_ADDR, bl);
          bool fit = (bl <= BITSTREAM_SLOT) && (man->app_len <= APP_SLOT) && (APP_ADDR + APP_SLOT <= BACKUP_LOW_LEN);
-@@ -3101,14 +3727,14 @@ static bool test_install(Flash *fl)
+@@ -3101,14 +3959,14 @@
          }
          region_line("application", APP_ADDR, man->app_len);
          if (!fit) {
@@ -2430,7 +3041,7 @@ index 7ee287b..a4c94da 100644
          uint32_t need = FLASH_TOTAL + 0x10000;
          char msg[80];
          snprintf(msg, sizeof(msg), "No USB/SD with %d.%d MB free.\nInsert one. Retry?", (int)(need / 1000000), (int)((need / 100000) % 10));
-@@ -3121,14 +3747,14 @@ static bool test_install(Flash *fl)
+@@ -3121,14 +3979,14 @@
                  place pl[8];
                  int n = list_places(need, pl, 8);
                  for (int c = 0; c < n && !done; c++) {
@@ -2447,7 +3058,7 @@ index 7ee287b..a4c94da 100644
                      }
                  }
                  if (tried) {                                         // a medium was there and the copy failed: no ten tries of 16 MB, ask
-@@ -3140,13 +3766,13 @@ static bool test_install(Flash *fl)
+@@ -3140,13 +3998,13 @@
                  }
              }
              if (!done && user_interface->popup(msg, BUTTON_YES | BUTTON_NO) != BUTTON_YES) {
@@ -2463,7 +3074,7 @@ index 7ee287b..a4c94da 100644
          RPT("backup %s %u bytes, CRC32 %08X CHK %08X, read back from the medium and equal to the flash\n", name, (unsigned)FLASH_TOTAL, (unsigned)sums.crc, (unsigned)sums.chk);
          snprintf(backup_dir, sizeof(backup_dir), "%s", where);
          snprintf(backup_name, sizeof(backup_name), "%s", name);
-@@ -3173,7 +3799,7 @@ result:
+@@ -3173,7 +4031,7 @@
      RPT("flash writes refused: %d\nresult %s", ro_hits, pass ? "PASS\n" : "FAIL\n");
      if (!pass) {
          RPT("step %d failed\n", failed);
@@ -2472,7 +3083,7 @@ index 7ee287b..a4c94da 100644
      }
      {   // the report next to the backup; after an early failure on any medium with room for it
          char rname[BK_NAME_LEN], where[48];
-@@ -3204,20 +3830,20 @@ result:
+@@ -3204,20 +4062,20 @@
              }
          }
          if (pass) {
@@ -2498,7 +3109,7 @@ index 7ee287b..a4c94da 100644
          wait_return();
      }
      return pass;
-@@ -3231,8 +3857,8 @@ static void test_menu(Flash *fl)
+@@ -3231,8 +4089,8 @@
      bool passed = false;
      for (;;) {
          clear_log();
@@ -2509,278 +3120,68 @@ index 7ee287b..a4c94da 100644
          int r = user_interface->popup(passed ? "Test install passed.\nInstall is open." : "Install is locked.\nRun Test install first.", 3, names, keys);
          if (r == 1) {
              passed = test_install(fl);
-@@ -3242,7 +3868,232 @@ static void test_menu(Flash *fl)
+@@ -3242,261 +4100,445 @@
              }
              user_interface->popup("Install is locked.\nTest install has not passed yet.", BUTTON_OK);
          } else {
 -            return_to_menu("Cancelled. Nothing written.");
 +            return_to_menu("Cancelled.", "Nothing written.", "");
-+        }
-+    }
-+}
-+
+         }
+     }
+ }
+ 
+-// ---- main flow ----------------------------------------------------------------------------------
 +// Nothing was written to the flash and nothing will be: says why, waits for RETURN, goes back to the menu.
 +static void refuse(const char *r1, const char *r2, const char *r3)
 +{
-+    static const char *const back[] = { "Back" };
++    static const answer back[] = { { TX_BACK, NULL, NULL } };
 +    char why[2][64];                                           // r1, r2 may be last_line
 +    snprintf(why[0], sizeof(why[0]), "%s", r1);
 +    snprintf(why[1], sizeof(why[1]), "%s", r2);
-+    page_text(PG_YELLOW, "Not installed", why[0], why[1], r3, "");
-+    pg_row(4, PG_WHITE, "Your firmware is as it was.");
-+    ask_row(5, PG_X, back, 1, 0);
-+    return_to_menu("Not installed", "Nothing was written to the flash.", "");
++    const line t[] = { { PG_GREY, why[0] }, { PG_GREY, why[1] }, { PG_GREY, r3 }, { PG_GREY, "" }, { PG_WHITE, TX_AS_IT_WAS } };
++    ask(PG_YELLOW, TX_H_REFUSED, back, 1, 0, t, 5);
++    return_to_menu(TX_H_REFUSED, TX_NOTHING_FLASH, "");
 +}
-+
+ 
+-void do_update(void)
 +// "0.4.0" out of the package id, else the id
 +static void version_text(char *out, int n)
-+{
+ {
+-    crc_init();
+-    // T53 section 8: the flash map of the running FPGA, by its type; an unknown type is refused below, after the screen is up
+-    uint8_t fpgatype_id = getFpgaType();
+-    bool fpga_known = false;
+-    for (unsigned i = 0; i < sizeof(trx_parts) / sizeof(trx_parts[0]); i++) {
+-        if (trx_parts[i].type == fpgatype_id) {
+-            rg = &trx_parts[i];
+-            fpga_known = true;
 +    for (const char *p = pkg_id; *p; p++) {
 +        int dots = 0, l = 0;
 +        while ((p[l] >= '0' && p[l] <= '9') || (p[l] == '.' && l && p[l + 1] >= '0' && p[l + 1] <= '9')) {
 +            dots += p[l] == '.';
 +            l++;
-+        }
+         }
 +        if (dots == 2) {
 +            snprintf(out, n, "%s", p);
 +            out[l < n - 1 ? l : n - 1] = 0;
 +            return;
 +        }
 +        p += l ? l - 1 : 0;
-+    }
-+    snprintf(out, n, "%s", pkg_id);
-+}
-+
-+// The application, the bitstream and (a restore that asked for them) the settings: written, read back and compared, up to three times. NULL, or the part that failed.
-+static const char *write_firmware(Flash *fl)
-+{
-+    say_nothing();
-+    bool app_ok = false, bit_ok = false, cfg_ok = !restore_cfg;
-+    for (int attempt = 0; attempt < 3 && !(app_ok && bit_ok && cfg_ok); attempt++) {
-+        if (!app_ok) {
-+            app_ok = write_range(fl, APP_ADDR, app_blob(), man->app_len, true, "Application");
-+            if (app_ok) {
-+                pg_row(5, PG_CYAN, "Checking");
-+                app_ok = verify_app(fl);
-+            }
-+            if (!app_ok) {
-+                continue;           // never start the bitstream behind a bad application
-+            }
-+#if TRX_GUARD_MUTANT != 3 && TRX_GUARD_MUTANT != 4
-+            if ((restoring || man->rec_len) && !erase_sector_of(fl, RECORD_ADDR)) {
-+                app_ok = false;     // T265 D14: the old record names the old application; with the new one verified it would send the boot ROM to the old recovery copy, so it goes now.
-+                continue;           // A restore carries no record and writes none, so a newer record left behind would call the restored older application foreign (T53 review): it goes too.
-+            }
-+#endif
-+        }
-+        if (!bit_ok) {
-+            guard_cut_point(3);
-+            bit_ok = write_range(fl, BITSTREAM_ADDR, bit_flash_src(), bit_flash_len(), false, "Bitstream");
-+            if (bit_ok && raw_bit) {
-+                bit_ok = clear_slot_tail(fl, bit_flash_len());
-+            }
-+            if (bit_ok) {
-+                pg_row(5, PG_CYAN, "Checking");
-+                bit_ok = verify_bitstream(fl);
-+            }
-+        }
-+        if (!cfg_ok && app_ok && bit_ok) {                // last: a power loss here leaves default settings, the machine boots
-+            cfg_ok = write_range(fl, BACKUP_CFG_ADDR, cfg_blob(), man->cfg_len, false, "Settings");
-+            if (cfg_ok) {
-+                pg_row(5, PG_CYAN, "Checking");
-+                cfg_ok = verify_cfg(fl);
-+            }
-+        }
-+        if (app_ok && bit_ok && !verify_app(fl)) {        // the bitstream pass must not have disturbed the app
-+            app_ok = false;
-+        }
-+    }
-+    return !app_ok ? "application" : !bit_ok ? "bitstream" : !cfg_ok ? "settings" : NULL;
-+}
-+
-+static void flash_page(void)
-+{
-+    pg_head(PG_WHITE, "Writing the flash");
-+    pg_row(2, PG_YELLOW, "DO NOT SWITCH OFF!");
-+}
-+
-+static bool rec_missing;             // the recovery program or its record is not in the flash
-+
-+// Everything that goes into the flash behind the summary.
-+static void flash_step(Flash *fl, bool ours)
-+{
-+    go_step(ST_FLASH);
-+    flash_page();
-+    work_phase(flash_work());
-+    keep_old_app(fl);
-+#if TRX_GUARD_MUTANT == 3
-+    if (!restoring && man->rec_len && erase_sector_of(fl, RECORD_ADDR)) {
-+        write_record(fl);                               // negative control: the record before the application
-+    }
-+#endif
-+    while (const char *bad = write_firmware(fl)) {
-+        flash_failed(bad, ours);
-+        flash_page();
-+    }
-+    if (!restoring && man->rec_len) {
-+        bool guard_ok = false;
-+        for (int attempt = 0; attempt < 3 && !guard_ok; attempt++) {
-+            guard_ok = write_guard(fl);
-+        }
-+        rec_missing = !guard_ok;                        // the host writes both at its first menu start; the last page says so
-+    }
-+}
-+
-+// The last page. warn: up to two rows of what is not complete ("" = none), then two rows of what the next power-on brings. The machine switches off, later when there is a warning to read.
-+static void done_page(const char *head, const char *warn1, const char *warn2, const char *t1, const char *t2) __attribute__((noreturn));
-+static void done_page(const char *head, const char *warn1, const char *warn2, const char *t1, const char *t2)
-+{
-+    const int row = warn1[0] ? 4 : 3;
-+    go_step(ST_DONE);
-+    wk_done = wk_end = wk_total;
-+    work_draw();
-+    pg_head(PG_WHITE, head);
-+    if (warn1[0]) {
-+        pg_row(2, PG_YELLOW, warn1);
-+        pg_row(3, PG_YELLOW, warn2);
-+    }
-+    pg_row(row, PG_GREY, t1);
-+    pg_row(row + 1, PG_GREY, t2);
-+    pg_row(1, PG_GREY, "The machine switches off soon.");
-+    esp32.EnableRunMode();
-+    vTaskDelay(200);
-+    wifi_command_init();
-+    for (int s = warn1[0] ? 20 : 5; s > 0; s--) {
-+        char t[40];
-+        snprintf(t, sizeof(t), "The machine switches off in %d s.", s);
-+        pg_row(1, PG_GREY, t);
-+        wait_ms(1000);
-+    }
-+    pg_row(1, PG_GREY, "Switching off..");
-+    wifi_machine_off();
-+    for (;;) {
-+        vTaskDelay(200);
-+    }
-+}
-+
-+// The update of an installed MultiCore, a package whose application is not the host, and the restore of a backup: no questions about media and cores, the same pages with their own words (S10).
-+static void update_or_restore(Flash *fl, uint32_t installed_axss, bool multicore, bool no_backup)
-+{
-+    char a[48], ver[33];
-+    version_text(ver, sizeof(ver));
-+    st_on[ST_SETTINGS] = restoring && man->cfg_len;
-+    st_on[ST_READY] = st_on[ST_FLASH] = st_on[ST_DONE] = true;
-+    st_on[ST_SAVE] = !no_backup;
-+    if (st_on[ST_SETTINGS]) {
-+        static const char *const ans[2] = { "No", "Yes" };
-+        go_step(ST_SETTINGS);
-+        const int r = ask("Settings", "Restore your", "settings from", "the backup too?", ans, 2, 0);
-+        if (r < 0) {
-+            return_to_menu("Cancelled", "Nothing was written.", "");
-+        }
-+        restore_cfg = r == 1;
-+    }
-+    bk_date_init();
-+    place pl[1];
-+    if (!no_backup) {
-+        cfw_prepare(fl);
-+        for (;;) {
-+            bool found = false;
-+            for (int wait = 0; wait < 10 && !found; wait++) {        // a stick needs a few seconds to enumerate
-+                found = list_places(backup_need(), pl, 1) > 0;
-+                if (!found) {
-+                    wait_ms(1000);
-+                }
-+            }
-+            if (found) {
-+                break;
-+            }
-+            static const char *const retry[] = { "Try again", "Cancel" };
-+            char need[16];
-+            size_text(need, sizeof(need), (uint64_t)backup_need() + 999999);
-+            snprintf(a, sizeof(a), "with %s free. Insert one.", need);
-+            page_text(PG_YELLOW, "No room for the backup", "There is no SD card or USB stick", a, "", "");
-+            pg_row(4, PG_WHITE, "Your firmware is as it was.");
-+            if (ask_row(5, PG_X, retry, 2, 0) != 0) {
-+                return_to_menu("Cancelled", "Nothing was written.", "");
-+            }
-+        }
-+    }
-+    go_step(ST_READY);
-+    pg_head(PG_WHITE, restoring ? "Ready to restore" : "Ready to update");
-+    if (restoring) {
-+        pg_row(1, PG_GREY, pkg_id);
-+        pg_row(2, PG_GREY, restore_cfg ? "The firmware and your settings" : "The firmware, without its settings");
-+        pg_row(4, PG_YELLOW, "Writes the flash.");
-+    } else {
-+        snprintf(a, sizeof(a), "%s %s", multicore ? "MultiCore" : "Firmware", ver);
-+        pg_row(1, PG_GREY, a);
-+        pg_row(2, PG_GREY, "Your settings and cores stay.");
-+        pg_row(4, PG_YELLOW, multicore ? "Writes the flash. The warranty of" : "Writes the flash.");
-+        pg_row(5, PG_YELLOW, multicore ? "Gideon and Commodore ends." : "");
-+    }
-+    if (no_backup) {
-+        pg_row(3, PG_GREY, "No backup: flash holds MultiCore.");
-+    } else {
-+        snprintf(a, sizeof(a), "A backup is made first: %s", pl[0].path);
-+        pg_row(3, PG_GREY, a);
-+    }
-+    static const char *const ans_u[2] = { "Cancel", "Install" }, *const ans_r[2] = { "Cancel", "Restore" };
-+    if (ask_row(0, 20, restoring ? ans_r : ans_u, 2, 0) != 1) {
-+        return_to_menu("Cancelled", "Nothing was written.", "");
-+    }
-+    wk_done = wk_end = 0;
-+    const uint64_t save = no_backup ? 0 : 2ull * BACKUP_TOTAL + (plan.ok ? 2ull * plan.total : 0);
-+    wk_total = save + flash_work();
-+    if (!no_backup) {
-+        go_step(ST_SAVE);
-+        pg_head(PG_WHITE, "Saving your firmware");
-+        work_phase(save);
-+        backup_sums sums;
-+        char where[48], name[BK_NAME_LEN];
-+        if (!backup_pass(fl, installed_axss, where, &sums, name)) {
-+            refuse("The backup could not be written.", last_line, "Try another card or stick.");
-         }
-     }
- }
-@@ -3261,240 +4112,148 @@ void do_update(void)
-             fpga_known = true;
-         }
      }
 -    // the manifest's CRC first: the title shows the package id, and a broken manifest has none to show
-+    // the manifest's CRC first: the pages show the version of the package, and a broken manifest has none to show
-     bool man_ok = (check_manifest() == NULL);
-     const bool man_whole = man_ok || no_bit_for_fpga;           // no bitstream for this FPGA: the manifest is whole, the package is no use here
-     memset(pkg_id, 0, sizeof(pkg_id));
-     if (man_whole) {
-         memcpy(pkg_id, man->id, sizeof(man->id));
-+    }
-+    setup(UPDATER_TITLE, NULL, false);   // no flash drive, see setup()
-+    C64::getMachine()->set_colors(0, 0);
-+    screen->scroll_mode(false);
-+    char ver[33], t[40];
-+    version_text(ver, sizeof(ver));
-+    if (restoring) {
-+        snprintf(t, sizeof(t), "Restore");
-     } else {
+-    bool man_ok = (check_manifest() == NULL);
+-    const bool man_whole = man_ok || no_bit_for_fpga;           // no bitstream for this FPGA: the manifest is whole, the package is no use here
+-    memset(pkg_id, 0, sizeof(pkg_id));
+-    if (man_whole) {
+-        memcpy(pkg_id, man->id, sizeof(man->id));
+-    } else {
 -        strcpy(pkg_id, "(damaged)");
-+        snprintf(t, sizeof(t), "Installer %s", ver);
-+    }
-+    if (fpga_known) {                                         // " (50T)": which archive of a release fits this board, readable before anything is written
-+        size_t l = strlen(t);
-+        const size_t room = 24 - 3 - strlen(rg->name + 4);    // the line has 24 characters; a long version is cut, the FPGA is not
-+        l = l > room ? room : l;
-+        snprintf(t + l, sizeof(t) - l, " (%s)", rg->name + 4);
-     }
+-    }
 -    setup(UPDATER_TITLE, NULL, false);   // no flash drive, see setup(); the title is plain text: UserInterface centres it by its length
 -    title_in_colour();
-+    pg_init(page_cell, t);
-+    pg_frame();
-+    page_text(PG_WHITE, "One moment", "", "Checking this file", "", "");
-+#ifdef TRX_EMU_TEST
-+    pg_row(5, PG_YELLOW, "EMULATOR TEST, NOT FOR A REAL BOARD");
-+#endif
-     usb2.initHardware();
+-    usb2.initHardware();
++    snprintf(out, n, "%s", pkg_id);
++}
  
 -    // the header block centred under the title (Alex, 2026-10-24: "Kann die Kopfteile bitte ENDLICH mal mittig sitzen?")
 -    char line[64];
@@ -2802,37 +3203,30 @@ index 7ee287b..a4c94da 100644
 -    header_line("\033\024", line);
 -    console_print(screen, C_NORM "\n");
 -
-+    Flash *fl = get_flash();
- #ifdef TRX_EMU_TEST
-     // ue2emu emulates an S25FL128L (same 4K sectors, 256-byte pages); never in a tester package
+-#ifdef TRX_EMU_TEST
+-    // ue2emu emulates an S25FL128L (same 4K sectors, 256-byte pages); never in a tester package
 -    console_print(screen, C_BAD "EMULATOR TEST BUILD - NOT FOR A REAL BOARD\n" C_NORM);
 -    if (strcmp(flash2->get_type_string(), "Winbond W25Q128") != 0 && strcmp(flash2->get_type_string(), "Infineon S25FL128L") != 0) {
-+    if (strcmp(fl->get_type_string(), "Winbond W25Q128") != 0 && strcmp(fl->get_type_string(), "Infineon S25FL128L") != 0) {
- #else
+-#else
 -    if (strcmp(flash2->get_type_string(), "Winbond W25Q128") != 0) {
-+    if (strcmp(fl->get_type_string(), "Winbond W25Q128") != 0) {
- #endif
+-#endif
 -        user_interface->popup("Not the expected flash (W25Q128). Nothing written.", BUTTON_OK);
 -        goto off;
-+        refuse("This board has another flash chip:", fl->get_type_string(), "");
-     }
-     if (!fpga_known) {
+-    }
+-    if (!fpga_known) {
 -        user_interface->popup("Unknown FPGA type. Nothing written.", BUTTON_OK);
 -        goto off;
-+        refuse("This board has an unknown FPGA.", "", "");
-     }
-     if (no_bit_for_fpga) {                                    // S6: a package without a bitstream for the running FPGA writes nothing
+-    }
+-    if (no_bit_for_fpga) {                                    // S6: a package without a bitstream for the running FPGA writes nothing
 -        console_print(screen, C_BAD "This package has no bitstream for\nthe %s. Nothing written.\n" C_NORM, rg->name);
 -        user_interface->popup("No bitstream for this FPGA in\nthis package. Nothing written.", BUTTON_OK);
 -        goto off;
-+        refuse("This file is for another board.", "No bitstream for this FPGA:", rg->name);
-     }
+-    }
 -
 -    {
- #if TRX_PROT_SEAM && TRX_PROT_SEAM < 3
+-#if TRX_PROT_SEAM && TRX_PROT_SEAM < 3
 -        prot_seam();
-+    prot_seam();
- #endif
+-#endif
 -        console_print(screen, "\033\027Checking the package..\n\033\037");
 -        const char *bad = man_ok ? check_package() : check_manifest();
 -        if (bad) {
@@ -2847,28 +3241,12 @@ index 7ee287b..a4c94da 100644
 -            clear_log();
 -        }
 -        // T53 8.3 F2: before anything is asked or written (the machine setup below writes the flash drive), the chip's protection against the regions of this install
-+    if (const char *bad = man_ok ? check_package() : check_manifest()) {
-+        refuse("This file is damaged:", bad, "Copy it to the medium again.");
-+    }
-+    if ((man->flags & TRX_FLAG_TESTMENU) && !restoring) {
-+        log_view = true;
-+        user_interface->set_screen_title();
-+        title_in_colour();
-+        test_menu(fl);                                        // returns only when Install was chosen after a passed Test install
-+        log_view = false;
-+        pg_frame();
-+        page_text(PG_WHITE, "One moment", "", "Reading the flash", "", "");
-+    }
-+    // T53 8.3 F2: before anything is asked or written, the chip's protection against the regions of this install
- #if TRX_PROT_SEAM != 3
+-#if TRX_PROT_SEAM != 3
 -        if (!protection_ok(flash2, false)) {
 -            user_interface->popup("The flash is write protected.\nNothing written.", BUTTON_OK);
 -            goto off;
 -        }
-+    if (!protection_ok(fl, false)) {
-+        refuse("The flash is write protected.", "The installer does not lift it.", "");
-+    }
- #endif
+-#endif
 -        uint32_t installed_axss;
 -        show_installed(flash2, &installed_axss);
 -
@@ -2891,15 +3269,33 @@ index 7ee287b..a4c94da 100644
 -            clear_log();
 -            if (!install_cores(flash2, installed_axss)) {
 -                return_to_menu("Cancelled. Nothing written to the flash.");
--            }
++// The application, the bitstream and (a restore that asked for them) the settings: written, read back and compared, up to three times. NULL, or the part that failed.
++static const char *write_firmware(Flash *fl)
++{
++    say_nothing();
++    bool app_ok = false, bit_ok = false, cfg_ok = !restore_cfg;
++    for (int attempt = 0; attempt < 3 && !(app_ok && bit_ok && cfg_ok); attempt++) {
++        if (!app_ok) {
++            part_set(PT_APP, PG_NOW, TX_WRITING);
++            app_ok = write_range(fl, APP_ADDR, app_blob(), man->app_len, true, "Application");
++            if (app_ok) {
++                part_set(PT_APP, PG_NOW, TX_CHECKING);
++                app_ok = verify_app(fl);
+             }
 -        } else {
 -            if (!multicore && user_interface->popup(restoring ? "About to restore. Continue?" : "About to update. Continue?", BUTTON_YES | BUTTON_NO) != BUTTON_YES) {
 -                return_to_menu("Cancelled. Nothing written.");
--            }
++            if (!app_ok) {
++                continue;           // never start the bitstream behind a bad application
+             }
 -            if (restoring && man->cfg_len) {
 -                const char *names[] = { " No ", " Yes " };            // the first button is the default
 -                restore_cfg = user_interface->popup("Restore your settings from the backup?", 2, names, "ny") == 2;
--            }
++#if TRX_GUARD_MUTANT != 3 && TRX_GUARD_MUTANT != 4
++            if ((restoring || man->rec_len) && !erase_sector_of(fl, RECORD_ADDR)) {
++                app_ok = false;     // T265 D14: the old record names the old application; with the new one verified it would send the boot ROM to the old recovery copy, so it goes now.
++                continue;           // A restore carries no record and writes none, so a newer record left behind would call the restored older application foreign (T53 review): it goes too.
+             }
 -            clear_log();
 -            if (guest && ours) {
 -                // T135 B2: what the flash holds is the host, not the firmware that runs: a backup of it is a file that cannot bring the machine back
@@ -2914,40 +3310,19 @@ index 7ee287b..a4c94da 100644
 -            console_print(screen, "Backup in " C_OK "%s" C_NORM "\n  %s\n", backup_dir, backup_name);
 -            // cfw_prepare found a bitstream and an application: the bundle lies beside the raw file under the same name, on either FPGA
 -            console_print(screen, plan.ok ? "  Way back: run the .CFW beside it\n  with Run Update (not by cable).\n" : "  (a raw copy, not for the cable)\n");
-+    uint32_t installed_axss = 0;
-+    const bool stamped = walk_axss(rd_flash, fl, BITSTREAM_SLOT, &installed_axss);
-+    installed_axss = stamped ? installed_axss : 0;
-+
-+    // T135 D8: a MultiCore host over a firmware that is not ours (ourfw.h) sets the machine up: the questions, the medium, the backup as a core, the cores, the boot menu. Over our own firmware,
-+    // for a package whose application is not the host, and for a restore bundle there is the summary, the backup and the flash.
-+    const bool multicore = !restoring && package_manages_cores();
-+    const bool ours = ourfw_is_ours(stamped, installed_app_marked(fl));                   // T135 B1
-+    const bool guest = started_by_host();                                                      // T135 B2
-+    const bool setup_machine = multicore && !ours;
-+    if (setup_machine) {
-+        if (!plan_setup(fl)) {
-+            return_to_menu("Cancelled", "Nothing was written.", "Your firmware is as it was.");
-+        }
-+        if (!run_setup(fl, installed_axss)) {
-+            return_to_menu("Cancelled", "Nothing was written to the flash.", "The backup stays on the medium.");
-         }
-+    } else {
-+        // T135 B2: started by a host, the flash holds the host, not the firmware that runs: a backup of it is a file that cannot bring the machine back
-+        update_or_restore(fl, installed_axss, multicore, guest && ours);
-+    }
- 
+-        }
+-
 -        // again, now that the settings question is answered: this is the check right before the first write
-+    // again, now that the settings question is answered: this is the check right before the first write
- #if TRX_PROT_SEAM != 3
+-#if TRX_PROT_SEAM != 3
 -        if (!protection_ok(flash2, false)) {
 -            return_to_menu("The flash is write protected.\nNothing written.");
 -        }
--#endif
+ #endif
 -        bool app_ok = false, bit_ok = false, cfg_ok = !restore_cfg;
 -#if TRX_GUARD_MUTANT == 3
 -        if (!restoring && man->rec_len && erase_sector_of(flash2, RECORD_ADDR)) {
 -            write_record(flash2);                           // negative control: the record before the application
--        }
+         }
 -#endif
 -        for (int attempt = 0; attempt < 3 && !(app_ok && bit_ok && cfg_ok); attempt++) {
 -            if (!app_ok) {
@@ -2968,11 +3343,15 @@ index 7ee287b..a4c94da 100644
 -                    app_ok = false;     // T265 D14: the old record names the old application; with the new one verified it would send the boot ROM to the old recovery copy, so it goes now.
 -                    continue;           // A restore carries no record and writes none, so a newer record left behind would call the restored older application foreign (T53 review): it goes too.
 -                }
-+    if (!protection_ok(fl, false)) {
-+        refuse("The flash is write protected.", "The installer does not lift it.", "");
-+    }
- #endif
--            }
+-#endif
++        if (!bit_ok) {
++            part_set(PT_APP, PG_DONE, TX_VERIFIED);
++            guard_cut_point(3);
++            part_set(PT_BIT, PG_NOW, TX_WRITING);
++            bit_ok = write_range(fl, BITSTREAM_ADDR, bit_flash_src(), bit_flash_len(), false, "Bitstream");
++            if (bit_ok && raw_bit) {
++                bit_ok = clear_slot_tail(fl, bit_flash_len());
+             }
 -            if (!bit_ok) {
 -                if (attempt) {
 -                    console_print(screen, "Rewriting the bitstream (try %d)\n", attempt + 1);
@@ -2989,7 +3368,10 @@ index 7ee287b..a4c94da 100644
 -                if (!bit_ok) {
 -                    console_print(screen, C_BAD "Bitstream not verified.\n" C_NORM);
 -                }
--            }
++            if (bit_ok) {
++                part_set(PT_BIT, PG_NOW, TX_CHECKING);
++                bit_ok = verify_bitstream(fl);
+             }
 -            if (!cfg_ok && app_ok && bit_ok) {                // last: a power loss here leaves default settings, the machine boots
 -                if (attempt) {
 -                    console_print(screen, "Rewriting the settings (try %d)\n", attempt + 1);
@@ -3002,13 +3384,357 @@ index 7ee287b..a4c94da 100644
 -                if (!cfg_ok) {
 -                    console_print(screen, C_BAD "Settings not verified.\n" C_NORM);
 -                }
--            }
++            if (bit_ok) {
++                part_set(PT_BIT, PG_DONE, TX_VERIFIED);
+             }
 -            if (app_ok && bit_ok) {
 -                console_print(screen, "Verifying the application once more..\n");
 -            }
 -            if (app_ok && bit_ok && !verify_app(flash2)) {    // the bitstream pass must not have disturbed the app
 -                app_ok = false;
 -            }
+         }
+-        if (!(app_ok && bit_ok && cfg_ok)) {
+-            stop_failed(!app_ok ? "application" : !bit_ok ? "bitstream" : "settings");
+-        }
+-        if (!restoring && man->rec_len) {
+-            bool guard_ok = false;
+-            for (int attempt = 0; attempt < 3 && !guard_ok; attempt++) {
+-                guard_ok = write_guard(flash2);
++        if (!cfg_ok && app_ok && bit_ok) {                // last: a power loss here leaves default settings, the machine boots
++            part_set(PT_CFG, PG_NOW, TX_WRITING);
++            cfg_ok = write_range(fl, BACKUP_CFG_ADDR, cfg_blob(), man->cfg_len, false, "Settings");
++            if (cfg_ok) {
++                part_set(PT_CFG, PG_NOW, TX_CHECKING);
++                cfg_ok = verify_cfg(fl);
+             }
+-            if (guard_ok) {
+-                console_print(screen, C_OK "Recovery program and record written.\n" C_NORM);
+-            } else {
+-                console_print(screen, C_BAD "Recovery program and record not written: the host writes them at its first menu start.\n" C_NORM);
++            if (cfg_ok) {
++                part_set(PT_CFG, PG_DONE, TX_VERIFIED);
+             }
+         }
+-        console_print(screen, C_OK "\n%s OK, installed %s%s\n" C_NORM, restoring ? "Restore" : "Update", pkg_id, restore_cfg ? " with settings" : "");
+-        if (multicore) {
+-            mark_update_occasion();                           // T299 D15: the host's next start plays the update flow once
++        if (app_ok && bit_ok && !verify_app(fl)) {        // the bitstream pass must not have disturbed the app
++            app_ok = false;
+         }
+-        if (setup_machine && cplan.ok) {
+-            console_print(screen, "First start: %s\nC= at power-on shows the menu.\n", cplan.name);
+-        }
+-        if (cfg_n || core_folders) {                          // T240: the copy phase's lines are gone by now; the result stays on this screen
+-            console_print(screen, "Boot menu: %d entr%s\n", cfg_n, cfg_n == 1 ? "y" : "ies");
+-            if (cfg_dropped) {
+-                console_print(screen, C_BAD "%d core(s) not added: the menu holds %d.\n" C_NORM, cfg_dropped, BOOT_ENTRIES);
+-            }
+-            if (core_folders) {
+-                console_print(screen, "Core folders: %d, %d could not be made\n", core_folders, core_folders_failed);
+-            }
+-            if (core_wrong_part) {                            // the line of the copy phase is gone by now
+-                console_print(screen, "%s%d core(s) for another FPGA not copied\n" C_NORM, core_wrong_alone ? C_BAD : "", core_wrong_part);
+-            }
++    }
++    return !app_ok ? "application" : !bit_ok ? "bitstream" : !cfg_ok ? "settings" : NULL;
++}
++
++static void flash_page(void)
++{
++    pg_head(PG_WHITE, TX_H_WRITING);
++    items_draw();
++    pg_text(4, PG_YELLOW, TX_DO_NOT_OFF);
++    parts_draw();
++    pg_text(10, PG_GREY, TX_PARTS);
++}
++
++static bool rec_missing;             // the recovery program or its record is not in the flash
++
++// Everything that goes into the flash behind the summary.
++static void flash_step(Flash *fl, bool ours)
++{
++    it_now = IT_FLASH;
++    item[IT_FLASH].on = true;
++    const bool rec = !restoring && man->rec_len;
++    memset(part, 0, sizeof(part));
++    part[PT_APP].on = part[PT_BIT].on = true;
++    part[PT_CFG].on = restoring && restore_cfg;
++    part[PT_REC].on = rec;
++    for (int i = 0; i < PT_N; i++) {
++        part[i].state = PG_WAIT;
++        part[i].word = TX_WAITING;
++    }
++    const uint32_t sector = 4096;
++    fl_done = 0;
++    fl_total = (man->app_len + sector - 1) / sector + (bit_flash_len() + sector - 1) / sector + (rec ? (man->rec_len + sector - 1) / sector : 0) +
++               (part[PT_CFG].on ? (man->cfg_len + sector - 1) / sector : 0);
++    snprintf(item[IT_FLASH].value, sizeof(item[IT_FLASH].value), "0 / %d", (int)fl_total);
++    go_step(ST_FLASH);
++    flash_page();
++    work_phase(flash_work());
++    keep_old_app(fl);
++#if TRX_GUARD_MUTANT == 3
++    if (!restoring && man->rec_len && erase_sector_of(fl, RECORD_ADDR)) {
++        write_record(fl);                               // negative control: the record before the application
++    }
++#endif
++    while (const char *bad = write_firmware(fl)) {
++        flash_failed(bad, ours);
++        flash_page();
++    }
++    if (!restoring && man->rec_len) {
++        bool guard_ok = false;
++        part_set(PT_REC, PG_NOW, TX_WRITING);
++        for (int attempt = 0; attempt < 3 && !guard_ok; attempt++) {
++            guard_ok = write_guard(fl);
+         }
++        rec_missing = !guard_ok;                        // the host writes both at its first menu start; the last page says so
++        part_set(PT_REC, guard_ok ? PG_DONE : PG_WAIT, guard_ok ? TX_VERIFIED : "missing");
+     }
++}
+ 
+-off:
++// The last page. warn: up to two rows of what is not complete ("" = none), in place of the two rows about switching off; then up to four rows of what the next power-on brings.
++// The machine switches off, later when there is a warning to read. "Installed" sends a rainbow through the logo (D19).
++static void done_page(const char *head, const char *warn1, const char *warn2, const line *t, int n) __attribute__((noreturn));
++static void done_page(const char *head, const char *warn1, const char *warn2, const line *t, int n)
++{
++    go_step(ST_DONE);
++    wk_done = wk_end = wk_total;
++    work_draw();
++    it_now = IT_N;
++    snprintf(item[IT_FLASH].value, sizeof(item[IT_FLASH].value), "%s", TX_VERIFIED);
++    pg_head(PG_WHITE, head);
++    items_draw();
++    pg_text(4, warn1[0] ? PG_YELLOW : PG_GREY, warn1[0] ? warn1 : TX_OFF_1);
++    pg_text(5, warn1[0] ? PG_YELLOW : PG_GREY, warn1[0] ? warn2 : TX_OFF_2);
++    for (int i = 0; i < n; i++) {
++        pg_text(7 + i, t[i].color, t[i].text);
++    }
+     esp32.EnableRunMode();
+     vTaskDelay(200);
+     wifi_command_init();
+-    turn_off();
++    if (!strcmp(head, TX_H_INSTALLED)) {
++        pg_rainbow(now_ms());
++    }
++    for (int s = warn1[0] ? 20 : 5; s > 0; s--) {
++        char left[40];
++        snprintf(left, sizeof(left), TX_OFF_IN, s);
++        pg_text(11, PG_GREY, left);
++        for (const uint32_t end = now_ms() + 1000; (int32_t)(end - now_ms()) > 0;) {
++            pg_tick(now_ms());
++            wait_ms(20);
++        }
++    }
++    pg_text(11, PG_GREY, TX_OFF_NOW);
++    wifi_machine_off();
++    for (;;) {
++        vTaskDelay(200);
++    }
+ }
+ 
++// The update of an installed MultiCore, a package whose application is not the host, and the restore of a backup: no questions about media and cores, the same pages with their own words (S10).
++static void update_or_restore(Flash *fl, uint32_t installed_axss, bool multicore, bool no_backup)
++{
++    char a[48], ver[33];
++    version_text(ver, sizeof(ver));
++    st_on[ST_SETTINGS] = restoring && man->cfg_len;
++    st_on[ST_READY] = st_on[ST_FLASH] = st_on[ST_DONE] = true;
++    st_on[ST_SAVE] = !no_backup;
++    if (st_on[ST_SETTINGS]) {
++        static const answer ans[2] = { { TX_NO, NULL, NULL }, { "Yes", NULL, NULL } };
++        static const line t[2] = { { PG_GREY, "Restore your settings from the" }, { PG_GREY, "backup too?" } };
++        go_step(ST_SETTINGS);
++        const int r = ask(PG_WHITE, TX_H_REST_SET, ans, 2, 0, t, 2);
++        if (r < 0) {
++            return_to_menu(TX_H_CANCELLED, TX_NOTHING, "");
++        }
++        restore_cfg = r == 1;
++    }
++    bk_date_init();
++    place pl[1];
++    if (!no_backup) {
++        cfw_prepare(fl);
++        for (;;) {
++            bool found = false;
++            for (int wait = 0; wait < 10 && !found; wait++) {        // a stick needs a few seconds to enumerate
++                found = list_places(backup_need(), pl, 1) > 0;
++                if (!found) {
++                    wait_ms(1000);
++                }
++            }
++            if (found) {
++                break;
++            }
++            static const answer retry[] = { { TX_TRY_AGAIN, NULL, NULL }, { TX_CANCEL, NULL, NULL } };
++            char need[16];
++            size_text(need, sizeof(need), (uint64_t)backup_need() + 999999);
++            snprintf(a, sizeof(a), "with %s free. Insert one.", need);
++            const line t[] = { { PG_GREY, "There is no SD card or USB stick" }, { PG_GREY, a }, { PG_GREY, "" }, { PG_WHITE, TX_AS_IT_WAS } };
++            if (ask(PG_YELLOW, TX_H_NO_ROOM, retry, 2, 0, t, 4) != 0) {
++                return_to_menu(TX_H_CANCELLED, TX_NOTHING, "");
++            }
++        }
++    }
++    go_step(ST_READY);
++    pg_head(PG_WHITE, restoring ? TX_H_READY_REST : TX_H_READY_UPD);
++    char backup[40];
++    if (no_backup) {
++        snprintf(backup, sizeof(backup), "%s", TX_BACKUP_NONE);
++    } else {
++        snprintf(backup, sizeof(backup), TX_BACKUP_FIRST, pl[0].path);
++    }
++    if (restoring) {
++        pg_field(0, TX_PACKAGE, pkg_id);
++        pg_text(2, PG_WHITE, restore_cfg ? TX_REST_BOTH : TX_REST_FW);
++        pg_field(4, TX_BACKUP, backup);
++        pg_text(8, PG_YELLOW, TX_WRITES);
++    } else {
++        snprintf(a, sizeof(a), "%s %s", multicore ? "MultiCore" : "Firmware", ver);
++        pg_field(0, TX_PACKAGE, a);
++        pg_field(1, TX_STAYS, TX_STAYS_WHAT);
++        pg_field(2, TX_BACKUP, backup);
++        pg_text(8, PG_YELLOW, multicore ? TX_WARRANTY_1 : TX_WRITES);
++        if (multicore) {
++            pg_text(9, PG_YELLOW, TX_WARRANTY_2);
++        }
++    }
++    pg_foot(NULL, fpga_name());
++    static const char *const ans_u[2] = { TX_CANCEL, TX_INSTALL }, *const ans_r[2] = { TX_CANCEL, TX_RESTORE };
++    if (ask_buttons(restoring ? ans_r : ans_u) != 1) {
++        return_to_menu(TX_H_CANCELLED, TX_NOTHING, "");
++    }
++    wk_done = wk_end = 0;
++    const uint64_t save = no_backup ? 0 : 2ull * BACKUP_TOTAL + (plan.ok ? 2ull * plan.total : 0);
++    wk_total = save + flash_work();
++    cancel_asked = false;
++    memset(item, 0, sizeof(item));
++    item[IT_BACKUP].on = !no_backup;
++    item[IT_FLASH].on = true;
++    it_now = IT_BACKUP;
++    flash_value();
++    if (!no_backup) {
++        go_step(ST_SAVE);
++        pg_head(PG_WHITE, TX_H_SAVING);
++        items_draw();
++        pg_text(10, PG_GREY, TX_NOT_YET);
++        pg_foot(TX_FOOT_CANCEL, NULL);
++        work_phase(save);
++        backup_sums sums;
++        char where[48], name[BK_NAME_LEN];
++        if (!backup_pass(fl, installed_axss, where, &sums, name)) {
++            refuse("The backup could not be written.", last_line, "Try another card or stick.");
++        }
++        snprintf(item[IT_BACKUP].value, sizeof(item[IT_BACKUP].value), "%s", TX_CHECKED);
++        cancel_point("The backup stays on the medium.");
++    }
++}
++
++// ---- main flow ----------------------------------------------------------------------------------
++
++void do_update(void)
++{
++    crc_init();
++    // T53 section 8: the flash map of the running FPGA, by its type; an unknown type is refused below, after the screen is up
++    uint8_t fpgatype_id = getFpgaType();
++    bool fpga_known = false;
++    for (unsigned i = 0; i < sizeof(trx_parts) / sizeof(trx_parts[0]); i++) {
++        if (trx_parts[i].type == fpgatype_id) {
++            rg = &trx_parts[i];
++            fpga_known = true;
++        }
++    }
++    // the manifest's CRC first: the pages show the version of the package, and a broken manifest has none to show
++    bool man_ok = (check_manifest() == NULL);
++    const bool man_whole = man_ok || no_bit_for_fpga;           // no bitstream for this FPGA: the manifest is whole, the package is no use here
++    memset(pkg_id, 0, sizeof(pkg_id));
++    if (man_whole) {
++        memcpy(pkg_id, man->id, sizeof(man->id));
++    }
++    setup(UPDATER_TITLE, NULL, false);   // no flash drive, see setup()
++    C64::getMachine()->set_colors(0, 0);
++    screen->scroll_mode(false);
++    char ver[33];
++    version_text(ver, sizeof(ver));
++    if (restoring) {
++        snprintf(page_title, sizeof(page_title), "%s", TX_TITLE_REST);
++    } else {
++        snprintf(page_title, sizeof(page_title), "%s %s", TX_TITLE, ver);
++    }
++    pg_init(page_cell, page_title);
++    pg_frame();
++    wait_page(TX_CHECK_FILE);
++#ifdef TRX_EMU_TEST
++    pg_text(10, PG_YELLOW, TX_EMU);
++#endif
++    usb2.initHardware();
++
++    Flash *fl = get_flash();
++#ifdef TRX_EMU_TEST
++    // ue2emu emulates an S25FL128L (same 4K sectors, 256-byte pages); never in a tester package
++    if (strcmp(fl->get_type_string(), "Winbond W25Q128") != 0 && strcmp(fl->get_type_string(), "Infineon S25FL128L") != 0) {
++#else
++    if (strcmp(fl->get_type_string(), "Winbond W25Q128") != 0) {
++#endif
++        refuse("This board has another flash chip:", fl->get_type_string(), "");
++    }
++    if (!fpga_known) {
++        refuse("This board has an unknown FPGA.", "", "");
++    }
++    if (no_bit_for_fpga) {                                    // S6: a package without a bitstream for the running FPGA writes nothing
++        refuse("This file is for another board.", "No bitstream for this FPGA:", rg->name);
++    }
++#if TRX_PROT_SEAM && TRX_PROT_SEAM < 3
++    prot_seam();
++#endif
++    if (const char *bad = man_ok ? check_package() : check_manifest()) {
++        refuse("This file is damaged:", bad, "Copy it to the medium again.");
++    }
++    if ((man->flags & TRX_FLAG_TESTMENU) && !restoring) {
++        log_view = true;
++        user_interface->set_screen_title();
++        title_in_colour();
++        test_menu(fl);                                        // returns only when Install was chosen after a passed Test install
++        log_view = false;
++        pg_frame();
++        wait_page(TX_READ_FLASH);
++    }
++    // T53 8.3 F2: before anything is asked or written, the chip's protection against the regions of this install
++#if TRX_PROT_SEAM != 3
++    if (!protection_ok(fl, false)) {
++        refuse("The flash is write protected.", "The installer does not lift it.", "");
++    }
++#endif
++    uint32_t installed_axss = 0;
++    const bool stamped = walk_axss(rd_flash, fl, BITSTREAM_SLOT, &installed_axss);
++    installed_axss = stamped ? installed_axss : 0;
++
++    // T135 D8: a MultiCore host over a firmware that is not ours (ourfw.h) sets the machine up: the questions, the medium, the backup as a core, the cores, the boot menu. Over our own firmware,
++    // for a package whose application is not the host, and for a restore bundle there is the summary, the backup and the flash.
++    const bool multicore = !restoring && package_manages_cores();
++    const bool ours = ourfw_is_ours(stamped, installed_app_marked(fl));                   // T135 B1
++    const bool guest = started_by_host();                                                      // T135 B2
++    const bool setup_machine = multicore && !ours;
++    if (setup_machine) {
++        if (!plan_setup(fl)) {
++            return_to_menu(TX_H_CANCELLED, TX_NOTHING, TX_AS_IT_WAS);
++        }
++        if (!run_setup(fl, installed_axss)) {
++            return_to_menu(TX_H_CANCELLED, TX_NOTHING_FLASH, "The backup stays on the medium.");
++        }
++    } else {
++        // T135 B2: started by a host, the flash holds the host, not the firmware that runs: a backup of it is a file that cannot bring the machine back
++        update_or_restore(fl, installed_axss, multicore, guest && ours);
++    }
++
++    // again, now that the settings question is answered: this is the check right before the first write
++#if TRX_PROT_SEAM != 3
++    if (!protection_ok(fl, false)) {
++        refuse("The flash is write protected.", "The installer does not lift it.", "");
++    }
++#endif
 +    flash_step(fl, ours);
 +
 +    const char *note = "";
@@ -3022,30 +3748,15 @@ index 7ee287b..a4c94da 100644
 +        const int left = core_folders_failed + source_failed;
 +        if (su.menu_failed) {
 +            snprintf(w[nw++], sizeof(w[0]), "The boot menu could not be written.");
-         }
--        if (!(app_ok && bit_ok && cfg_ok)) {
--            stop_failed(!app_ok ? "application" : !bit_ok ? "bitstream" : "settings");
++        }
 +        if (cfg_dropped) {
 +            snprintf(w[nw++], sizeof(w[0]), "%d %s not in the menu.", cfg_dropped, cfg_dropped == 1 ? "core is" : "cores are");
 +        } else if (left) {
 +            snprintf(w[nw++], sizeof(w[0]), "%d core folder%s not complete.", left, left == 1 ? " is" : "s are");
-         }
--        if (!restoring && man->rec_len) {
--            bool guard_ok = false;
--            for (int attempt = 0; attempt < 3 && !guard_ok; attempt++) {
--                guard_ok = write_guard(flash2);
--            }
--            if (guard_ok) {
--                console_print(screen, C_OK "Recovery program and record written.\n" C_NORM);
--            } else {
--                console_print(screen, C_BAD "Recovery program and record not written: the host writes them at its first menu start.\n" C_NORM);
--            }
++        }
 +        if (reg_failed && nw < 2) {
 +            snprintf(w[nw++], sizeof(w[0]), "%d host app%s could not be copied.", reg_failed, reg_failed == 1 ? "" : "s");
-         }
--        console_print(screen, C_OK "\n%s OK, installed %s%s\n" C_NORM, restoring ? "Restore" : "Update", pkg_id, restore_cfg ? " with settings" : "");
--        if (multicore) {
--            mark_update_occasion();                           // T299 D15: the host's next start plays the update flow once
++        }
 +    }
 +    if (rec_missing) {
 +        if (nw == 0) {
@@ -3053,51 +3764,37 @@ index 7ee287b..a4c94da 100644
 +            snprintf(w[1], sizeof(w[1]), "MultiCore's menu writes it later.");
 +        } else {
 +            snprintf(w[1], sizeof(w[1]), "The recovery program is missing.");
-         }
--        if (setup_machine && cplan.ok) {
--            console_print(screen, "First start: %s\nC= at power-on shows the menu.\n", cplan.name);
++        }
 +    }
 +    if (setup_machine) {
-+        char l3[64];
++        const char *way = su.have_cor ? TX_WAY_BACK : TX_WAY_BACK_CFW;
 +        if (su.boot_menu) {
-+            done_page("Installed", w[0], w[1], "Switch it on: the MultiCore menu", su.menu_failed ? "comes up. Add your cores there." : "comes up, first with a short setup.");
-         }
--        if (cfg_n || core_folders) {                          // T240: the copy phase's lines are gone by now; the result stays on this screen
--            console_print(screen, "Boot menu: %d entr%s\n", cfg_n, cfg_n == 1 ? "y" : "ies");
--            if (cfg_dropped) {
--                console_print(screen, C_BAD "%d core(s) not added: the menu holds %d.\n" C_NORM, cfg_dropped, BOOT_ENTRIES);
--            }
--            if (core_folders) {
--                console_print(screen, "Core folders: %d, %d could not be made\n", core_folders, core_folders_failed);
--            }
--            if (core_wrong_part) {                            // the line of the copy phase is gone by now
--                console_print(screen, "%s%d core(s) for another FPGA not copied\n" C_NORM, core_wrong_alone ? C_BAD : "", core_wrong_part);
--            }
-+        snprintf(l3, sizeof(l3), "Switch it on: your %s", cplan.name);
-+        if (!strncasecmp(cplan.name, "backup", 6) || strlen(l3) > PG_W) {
-+            snprintf(l3, sizeof(l3), "Switch it on: your old firmware");
-         }
-+        done_page("Installed", w[0], w[1], l3, "starts. C= or fire held: the menu.");
-     }
--
--off:
--    esp32.EnableRunMode();
--    vTaskDelay(200);
--    wifi_command_init();
--    turn_off();
-+    if (restoring) {
-+        snprintf(t, sizeof(t), "%s starts.", pkg_id);
-+        done_page("Restored", "", "", "Switch it on: the firmware of", t);
++            const line l[] = { { PG_GREY, TX_STARTS_MENU_1 }, { PG_GREY, su.menu_failed ? TX_ADD_CORES : TX_STARTS_MENU_2 }, { PG_GREY, "" }, { PG_GREY, way } };
++            done_page(TX_H_INSTALLED, w[0], w[1], l, 4);
++        }
++        static char starts[48];
++        snprintf(starts, sizeof(starts), TX_STARTS, cplan.name);
++        if (!strncasecmp(cplan.name, "backup", 6) || strlen(starts) > PG_W) {
++            snprintf(starts, sizeof(starts), "%s", TX_STARTS_OLD);
++        }
++        const line l[] = { { PG_GREY, starts }, { PG_WHITE, TX_HOLD }, { PG_GREY, "" }, { PG_GREY, way } };
++        done_page(TX_H_INSTALLED, w[0], w[1], l, 4);
 +    }
-+    done_page("Updated", w[0], w[1], "Switch it on again.", note);
- }
- 
++    if (restoring) {
++        const line l[] = { { PG_GREY, TX_STARTS_FW }, { PG_WHITE, pkg_id } };
++        done_page(TX_H_RESTORED, "", "", l, 2);
++    }
++    const line l[] = { { PG_GREY, note } };
++    done_page(TX_H_UPDATED, w[0], w[1], l, 1);
++}
++
  extern "C" int ultimate_main(int argc, char *argv[])
+ {
+     // The app's clock, if it had one when it started us. Before anything prints the date or writes a file.
 diff --git a/target/u64ii/riscv/update_trx/Makefile b/target/u64ii/riscv/update_trx/Makefile
-index 92a8ac1..e34586b 100644
 --- a/target/u64ii/riscv/update_trx/Makefile
 +++ b/target/u64ii/riscv/update_trx/Makefile
-@@ -102,6 +102,7 @@ SRCS_CC	 =  u64ii_init.cc \
+@@ -102,6 +102,7 @@
  			usb_hid.cc \
  			\
  			update_trx.cc \
@@ -3105,7 +3802,7 @@ index 92a8ac1..e34586b 100644
  			cfgfile.cc \
  			fm_setio.cc \
  			mediasniff.cc \
-@@ -133,7 +134,7 @@ SRCS_ASMS = crt0.S port_asm.S
+@@ -133,7 +134,7 @@
  
  SRCS_6502 = 
  
