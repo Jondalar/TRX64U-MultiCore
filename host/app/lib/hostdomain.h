@@ -39,6 +39,7 @@ void hostapi_local_key(int k);
 // The screen tells the service that the arm with this token ended by itself (HArmEnd in hostmodel.h): the question about it closes, once, as the screen's answer.
 void hostapi_arm_end(uint32_t token, int how);
 // True while the key the screen handles now came from the board, false when it came from the API's queue.
+bool hostapi_watched();                  // a client of the UI service (the web page) is connected: it sees more than the rows on the screen
 bool hostapi_key_local();
 // The queue both paths fill and on_key / the modal waits drain. -1: none.
 int hostapi_pop_key();

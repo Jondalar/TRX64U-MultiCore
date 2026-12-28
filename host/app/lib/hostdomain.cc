@@ -1382,6 +1382,29 @@ public:
             return true;
         }
         const BootCfg &c = hc_cfg();
+        if (!strcmp(op, "move")) {                                // T360 D19: {ident, row, to}: the entry of that name at that place goes to place `to`
+            char ident[96], at[12], to[12], ref[16];
+            if (!jget(in, "ident", ident, sizeof(ident)) || !jget(in, "row", at, sizeof(at)) || !jget(in, "to", to, sizeof(to)) || to[0] < '0' || to[0] > '9' || atoi(to) >= g_m->rows("entry")) {
+                r->r = UR_BAD;
+                snprintf(r->why, sizeof(r->why), "ident, row and to are needed");
+                return true;
+            }
+            if (g_qn > 0) {                                       // one place is handed over at a time
+                r->r = UR_BUSY;
+                snprintf(r->why, sizeof(r->why), "keys are still waiting: try again");
+                return true;
+            }
+            snprintf(ref, sizeof(ref), "#%s", at);
+            const int row = row_by_ref("entry", ref, ident);
+            if (row < 0) {
+                r->r = UR_GONE;
+                snprintf(r->why, sizeof(r->why), "The list has changed.");
+                return true;
+            }
+            hc_ui_web_arg(atoi(to));
+            run_action_named("web.move", row, 0, r);
+            return true;
+        }
         if (!strcmp(op, "add")) {                                 // T360: add a core file to the boot menu (F3's A for a path of the page)
             char p[220], np[220];
             const char *why = "";
@@ -2085,6 +2108,8 @@ int hostapi_pop_key()
     g_key_local = true;
     return -1;
 }
+
+bool hostapi_watched() { return g_svc.nclients > 0; }
 
 bool hostapi_key_local() { return g_key_local; }
 

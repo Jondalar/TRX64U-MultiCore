@@ -446,3 +446,13 @@ inside the page in all six modes (row 434 of 439 at 480p). The short name is tes
 and `fatread.py`, which that repository does not have).
 
 **Board, 2026-12-28:** the update to host `afa19fb0` (step `h1_update`) and the access key (step `h1_key`): PASS (Alex, 2026-12-28, Board Test page).
+
+**D19 (Alex, 2026-12-28, translated): "Error in the web UI - with drag and drop I cannot really drag well in F7, it should "come loose", then I drag the row, and when I drop, the view
+updates, web and board."** Three causes: only the insertion edge was shown, the row itself stayed where it was; a drop was sent as one `entry.move_up/down` per
+place, each waiting for the board; and the list was drawn anew by every snapshot while a row was held, so the held row was lost. Now the row comes loose after 5 pixels and follows the pointer, the others make room, the page
+scrolls at its edges, Escape puts it back. A mouse takes the row anywhere, a finger by the handle. The drop is shown at once and is one intent, `web.menu.move {ident, row, to}`
+(`HCA_WEB_MOVE`): one change of the order on the board, whose list follows. Up and Down use the same move.
+
+**D20 (Alex, 2026-12-28, translated): "the status of the cores in F7 is not right either" and "I would like it to be cached".** The board read only the rows on its own screen (T223 D2) and
+every move made all states unknown, so the page showed `?`. Now a move takes the state, version and icon of both rows along; while a page is connected the board also reads the rows out of view,
+and the page gets them with the list's revision. The rows go into the row cache file (T229, the first 32 entries), so the next start shows them at once and checks each with one stat.

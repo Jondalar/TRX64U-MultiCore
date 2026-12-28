@@ -176,6 +176,7 @@ static int p_load(char *b, int cap) { if (!g_have_file) return -1; int n = (int)
 static bool p_save(const char *b, int n) { g_file.assign(b, n); g_have_file = true; return true; }
 
 // ---- helpers -----------------------------------------------------------------------------------------------------------------------------
+static int g_stub_web_arg = -1;
 static std::string g_sub[5][2] = { { "@A@", "" }, { "@V1@", "" }, { "@V2@", "" }, { "@PG@", "" }, { "@PO@", "" } };
 
 static UicReply submit(const char *js_in)
@@ -494,6 +495,20 @@ static void behaviour()
     ks = popped();
     CHECK(ks.size() == 2 && ks[0] == HC_ACT_KEY(HCA_NAV_EDIT) && ks[1] == HC_ACT_KEY(HCA_ENTRY_MOVE_UP));
     CHECK(M.log.size() == 1 && M.log[0] == "focus entry 1");
+    // T360 D19: a drop on the web page is one intent: the row is focused, then the entry goes to its place; a name that is not at that place is refused
+    drain_keys();
+    r = submit("{\"do\":\"op\",\"item\":\"web.menu.move\",\"args\":{\"ident\":\"no such entry\",\"row\":\"1\",\"to\":\"0\"}}");
+    CHECK_S(reply_r(r), "gone");
+    r = submit("{\"do\":\"op\",\"item\":\"web.menu.move\",\"args\":{\"ident\":\"x\",\"row\":\"1\"}}");
+    CHECK_S(reply_r(r), "bad");
+    M.v = HVW_EDIT;
+    M.log.clear();
+    r = submit(("{\"do\":\"op\",\"item\":\"web.menu.move\",\"args\":{\"ident\":\"" + M.entries[1] + "\",\"row\":\"1\",\"to\":\"0\"}}").c_str());
+    CHECK_S(reply_r(r), "taken");
+    pump();
+    ks = popped();
+    CHECK(ks.size() == 1 && ks[0] == HC_ACT_KEY(HCA_WEB_MOVE) && g_stub_web_arg == 0 && M.log.size() == 1 && M.log[0] == "focus entry 1");
+    drain_keys();
 
     // the settings: set by id, by field key, by short name; a refusal carries the model's word
     drain_keys();
@@ -1122,6 +1137,7 @@ const HcCfgOv &hc_cfgov(void) { return g_stub_ov; }
 void hc_cfgov_created(const char *name) { g_stub_ov_made = name; }
 int g_stub_name_kind = -1;
 char g_stub_name_path[220];
+void hc_ui_web_arg(int a) { g_stub_web_arg = a; }
 void hc_ui_web_name(int kind, const char *path) { g_stub_name_kind = kind; snprintf(g_stub_name_path, sizeof(g_stub_name_path), "%s", path); }
 // T360: the page's file operations that the board has no row action for (new folder, rename) and the add to the menu, as intents
 extern char g_stub_add_path[220];

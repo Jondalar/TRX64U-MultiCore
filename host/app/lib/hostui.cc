@@ -109,6 +109,7 @@
 #include "network_interface.h"
 #include "FreeRTOS.h"
 #include "task.h"
+#include <utility>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -638,7 +639,7 @@ static void lazy_mark(int i) { hc_lazy_mark(i); }
 static void lazy_window(void)
 {
     if (nv.view == V_MENU || nv.view == V_EDIT) {
-        hc_lazy_window(nv.view == V_MENU ? nv.mfirst : nv.efirst, nv.view == V_MENU ? MROWS : EROWS);
+        hc_lazy_window(nv.view == V_MENU ? nv.mfirst : nv.efirst, nv.view == V_MENU ? MROWS : EROWS, hostapi_watched());
     } else {
         hc_lazy_window(0, 0);                // another view: nothing but the default and the selection
     }
@@ -6109,6 +6110,13 @@ static void ue_note_out(void *, const char *text, int tone, bool net)
     hostapi_note(text, tone == HCT_BAD);
 }
 static void ue_lazy_reset(void *) { lazy_reset(); }
+static void ue_swapped(void *, int i, int j)
+{
+    std::swap(icon_p[i], icon_p[j]);
+    std::swap(icon_raw[i], icon_raw[j]);
+    std::swap(icon_c_ok[i], icon_c_ok[j]);
+    icons_gen++;
+}
 static void ue_lazy_mark(void *, int i) { lazy_mark(i); }
 static void ue_pq_hide(void *) { pq_hide(); }
 static bool ue_picture_set(void *, int hdmi, const char *how) { return picture_set(hdmi, how); }
@@ -6216,6 +6224,7 @@ static const HcUiEnv &ui_env_ref(void)
     env.show = ue_show;
     env.note_out = ue_note_out;
     env.lazy_reset = ue_lazy_reset;
+    env.swapped = ue_swapped;
     env.lazy_mark = ue_lazy_mark;
     env.pq_hide = ue_pq_hide;
     env.picture_set = ue_picture_set;

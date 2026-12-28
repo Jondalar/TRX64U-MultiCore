@@ -1436,6 +1436,17 @@ static void lazy256()
     run(256, &u256);
     CHECK(hc_cfg().n == 256 && s32 > 0 && fs.opens == o32 && fs.stats == s32 && u256 == u32);
     CHECK(hc_est(9) == ES_UNKNOWN && hc_est(255) == ES_UNKNOWN && hc_est(8) == ES_MISSING);       // the rows beyond the window are not read
+    // T360 D20: a move takes what was read of both rows along and reads nothing again; with the web page connected every row is read
+    fs.opens = fs.stats = 0;
+    HcLazy z;
+    CHECK(hc_entry_move(8, +1) == HCR_OK && hc_est(9) == ES_MISSING && hc_est(8) == ES_UNKNOWN);
+    CHECK(hc_entry_move(9, -1) == HCR_OK && hc_est(8) == ES_MISSING && hc_est(9) == ES_UNKNOWN);
+    CHECK(!hc_lazy_step(false, 0, &z) && fs.stats == 0);
+    hc_lazy_window(0, 9, true);
+    while (hc_lazy_step(false, 0, &z)) {
+    }
+    CHECK(hc_est(9) == ES_MISSING && hc_est(255) == ES_MISSING);
+    hc_lazy_window(0, 9);
 }
 
 // T352: F8 tab 5, the list of network drives, the keys' effects and the test's answer, over a fake board table

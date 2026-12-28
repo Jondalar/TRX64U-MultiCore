@@ -26,6 +26,7 @@ struct HcUiEnv {
     void (*show)(void *ctx, int view);                                       // the view is up: its widgets are shown (show_view)
     void (*note_out)(void *ctx, const char *text, int tone, bool net);       // a note was set: the console line and the service (net: the WiFi pages' note)
     void (*lazy_reset)(void *ctx);                                           // every entry is read again (icons too)
+    void (*swapped)(void *ctx, int i, int j);                                // entries i and j changed places (hc_entry_move did the core's part): the screen's icons too
     void (*lazy_mark)(void *ctx, int i);                                     // entry i is read again
     void (*picture_event)(void *ctx, int ev);                                // HvEvent: the picture changed by itself or by a key (reverted, followed): sync, box, note
     void (*pq_hide)(void *ctx);                                              // the picture question's box goes

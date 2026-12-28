@@ -69,7 +69,7 @@ enum HcCtx {
     X(CORES_DELETE, "cores.delete") X(CORES_IMPORT, "cores.import") X(CORES_YES, "cores.yes") X(CORES_NO, "cores.no") \
     X(NET_COLORS, "net.colors") \
     X(CONFIG_LIST, "config.list") X(CONFIG_START, "config.start") X(CONFIG_RENAME, "config.rename") X(CONFIG_DELETE, "config.delete") X(CONFIG_DEFAULT, "config.default") \
-    X(WEB_START, "web.start") X(WEB_DEFAULT, "web.default") X(WEB_VIDEO, "web.video") \
+    X(WEB_START, "web.start") X(WEB_DEFAULT, "web.default") X(WEB_VIDEO, "web.video") X(WEB_MOVE, "web.move") \
     X(FIND_OPEN, "find.open") X(FIND_KEY, "find.key") \
     X(COLORS_REPORT, "colors.report") X(COLORS_SINGLE, "colors.single") X(COLORS_MULTI, "colors.multi") X(COLORS_PATTERN, "colors.pattern") X(COLORS_CLOSE, "colors.close") \
     X(WIZ_NEXT, "wizard.next") X(WIZ_BACK, "wizard.back") \
@@ -319,7 +319,7 @@ bool hc_probe_unread(void);                              // the last hc_probe_st
 void hc_probe_state(int i);                              // (a) size and mtime of the directory entry, (b) the package header: the state. No part is hashed, no medium is listed.
 void hc_lazy_reset(void);                                // every entry is unknown again (a move, a removal, a late boot.cfg)
 void hc_lazy_mark(int i);                                // entry i is read again, its old state stays until the new one is in
-void hc_lazy_window(int first, int n);                   // T223 D2: the rows the reader may read besides the default and the selection (default: all)
+void hc_lazy_window(int first, int n, bool page = false);                   // T223 D2: the rows the reader may read besides the default and the selection (default: all)
 int hc_lazy_next(int sel_hint);                          // the entry the reader would take next (the default first, then `sel_hint`), -1
 struct MrRec;                                            // menurows.h (T229)
 enum { HCL_STATE = 1, HCL_ICON, HCL_MIGRATE, HCL_VERIFY };

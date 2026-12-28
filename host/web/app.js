@@ -130,7 +130,7 @@ function syncBoard() {
   if ((S.tab === 'F1' || S.tab === 'F7') && S.menu && k >= 0) {
     const e = S.menu.entries[k], t = board_rows().rows.find(r => r.focused)
     if (e && t && e.name === t.title) { if (!pendSel || pendSel.id === e.id) { S.sel = e.id; pendSel = null } }
-    else if (!S.menuStale) { S.menuStale = true; later() }                // the board's list is not the page's list: read it again
+    else if (!S.menuStale && !waitFor) { S.menuStale = true; later() }                // the board's list is not the page's list: read it again
   }
   if (S.tab === 'F8' && S.set && b.srev !== undefined && b.srev !== S.srev) { S.srev = b.srev; later() }          // the board changed a row, a value or a registry by its own keys: the list is read again
   if (S.tab === 'F3' && b.screen === 'browse' && typeof b.path === 'string') {
@@ -310,7 +310,7 @@ function menuView() {
  <section><div class="label">Power on</div>${row('Boot mode', edit ? `<select aria-label="Boot mode" id="boot">${['menu', 'auto', 'last'].map(x => `<option value="${x}" ${x === m.boot ? 'selected' : ''}>${x[0].toUpperCase() + x.slice(1)}</option>`).join('')}</select>` : esc(m.boot[0].toUpperCase() + m.boot.slice(1)))}
  <div class="meta">${m.boot === 'menu' ? 'Show the boot menu' : m.boot === 'last' ? 'Start the last machine' : m.def && entry(m.def) ? 'Start ' + esc(entry(m.def).name) : 'No default selected'}</div></section></aside>` : ''
   const open = edit ? 0 : m.entries.filter(c => !['ready', 'ok', 'hash ok', 'foreign', 'backup'].includes(c.state.toLowerCase())).length
-  return `<div class="layout"><div class="panel">${open ? `<div class="tools">${btn('checkall', 'Check ' + open + ' not ready', '')}</div>` : ''}<table><thead><tr><th>#</th><th>Machine</th><th>Config</th><th class="optional">Registry</th><th class="optional statuscell">Status</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>
+  return `<div class="layout"><div class="panel">${open ? `<div class="tools">${btn('checkall', 'Check ' + open + ' not ready', '')}</div>` : ''}<table class="${edit ? 'sort' : ''}"><thead><tr><th>#</th><th>Machine</th><th>Config</th><th class="optional">Registry</th><th class="optional statuscell">Status</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>
  ${!m.entries.length ? '<section>The boot menu is empty. Add a core on the board with F5 or F7.</section>' : !list.length ? '<section>No matching machines.</section>' : ''}</div>${aside}</div>`
 }
 function wantRoms(n) {
@@ -378,6 +378,7 @@ function stateView() {
 let shownState = ''
 function render() {
   if (dialog.open) return
+  if (S.drag) { if (S.tab === 'F7' && !bd?.open && !S.error && !stateView()) return; dragEnd() }       // the list stays as it is while a row is in the hand; the drop draws it
   $('#host').textContent = net.hello ? ['C64 Ultimate', net.hello.version].filter(Boolean).join(' · ') : ''
   $('#conn').textContent = net.taken ? 'Other device' : { online: net.token ? 'Connected' : 'No access', offline: 'Offline', away: 'Host away', connecting: 'Connecting' }[net.conn]
   $('nav').innerHTML = net.taken ? '' : Object.entries(pages).map(([k, v]) => btn('tab', `<kbd>${k}</kbd>${v}`, k, S.tab === k ? 'active' : '')).join('')
@@ -423,7 +424,6 @@ async function pickKey(id, key) {                                   // a key of 
   board({ do: 'key', key })
 }
 
-const move = reorder
 
 // ---- actions -------------------------------------------------------------------------------------------------------
 const base = p => p.slice(p.lastIndexOf('/') + 1)
@@ -443,7 +443,7 @@ async function action(a, n, el) {
     case 'bcfg': { const [id, k] = n.split('\n'); return pickKey(id, k) }
     case 'bnewcfg': return act('web.cfg.create', {})                   // the board's text entry opens for the name: it shows on both displays, either side types and answers
     case 'bcfgset': { if (!S.cfgId) S.cfgId = S.sel; if (!S.cfgId) return; return act('web.cfg.edit', { id: S.cfgId, config: n }) }          // the board closes its config list and shows the settings of the core
-    case 'up': case 'down': { const i = index(n), t = S.menu.entries[i + (a === 'up' ? -1 : 1)]; if (t) { S.sel = n; return reorder(n, t.id, a === 'down') } return }
+    case 'up': case 'down': return moveTo(n, index(n) + (a === 'up' ? -1 : 1))
     case 'rename': if (e) return rowOp('entry.rename', e.name, index(n))          // the board opens its name field; the page shows the board's, either side types
       return act('web.fs.rename', { path: n })                       // F3: the board opens its text entry; what is typed shows on both sides
     case 'remove': return rowOp('entry.remove', e.name, index(n))                  // the board asks; the question shows on both
@@ -499,17 +499,15 @@ async function boardRow(t, go) {
   }
   return false
 }
-async function reorder(id, target, after) {                           // a drag: the board's own move up/down, one step at a time, each when the board has made the one before
-  const from = index(id), to0 = index(target)
-  if (from < 0 || to0 < 0) return
-  const want = to0 < from ? (after ? to0 + 1 : to0) : (after ? to0 : to0 - 1), name = entry(id).name
-  for (let cur = from; cur !== want;) {
-    const step = want > cur ? 1 : -1
-    if (!await rowOp(step > 0 ? 'entry.move_down' : 'entry.move_up', name, cur)) break
-    cur += step
-    if (!await until(() => focusIndex() === cur)) break
-  }
-  refresh()
+async function moveTo(id, to) {                                    // T360 D19: one drop (or Up, Down) is one move: shown here at once, sent once, then the board's list is read
+  const m = S.menu, i = index(id), e = entry(id)
+  if (i < 0 || to < 0 || to >= m.entries.length) return
+  S.sel = id
+  if (to === i) return render()
+  m.entries.splice(to, 0, m.entries.splice(i, 1)[0])
+  pendSel = { id, tab: S.tab, t: Date.now() }; settleLater()
+  follow('web.menu.move'); render()
+  try { await op('web.menu.move', { ident: e.name, row: String(i), to: String(to) }) } catch (x) { waitFor = null; notDone(x); refresh() }
 }
 // A folder of F3: a child is entered with the board's own open, a way back with its own parent folder; the page follows the board's path.
 async function cdTo(p) {
@@ -641,34 +639,57 @@ for (const type of ['dragover', 'dragleave', 'drop']) document.addEventListener(
   if (type === 'drop') uploads([...e.dataTransfer.files])
 })
 
-// One move per drop: the handle is captured by the pointer (also on touch); the insertion edge is local, the host gets the move once, on release, with the list's revision.
-{
-  let drag
-  const clear = () => { document.querySelectorAll('.moving,.before,.after').forEach(r => r.classList.remove('moving', 'before', 'after')); drag = null; S.drag = false }
-  document.addEventListener('pointerdown', e => {
-    const h = e.target.closest('.grip')
-    if (!h || e.button !== 0 || drag) return
-    h.setPointerCapture(e.pointerId); drag = { id: e.pointerId, source: h.closest('tr') }; S.drag = true; drag.source.classList.add('moving')
-  })
-  document.addEventListener('pointermove', e => {
-    if (!drag || drag.id !== e.pointerId) return
-    const t = document.elementFromPoint(e.clientX, e.clientY)?.closest('tr[data-id]')
-    drag.target?.classList.remove('before', 'after'); drag.target = null
-    if (e.clientY < 45 || e.clientY > innerHeight - 45) window.scrollBy(0, e.clientY < 45 ? -24 : 24)
-    if (!t || t === drag.source) return
-    drag.target = t
-    const b = t.getBoundingClientRect(); drag.after = e.clientY >= b.top + b.height / 2
-    t.classList.add(drag.after ? 'after' : 'before')
-  })
-  document.addEventListener('pointerup', e => {
-    if (!drag || e.pointerId !== drag.id) return
-    const { source, target, after } = drag
-    clear()
-    if (target) { S.sel = source.dataset.id; move(source.dataset.id, target.dataset.id, after) }
-  })
-  document.addEventListener('pointercancel', clear)
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') clear() })
+// F7: a row is taken by its handle, with a mouse anywhere on the row. It comes loose and follows the pointer, the others make room, and the drop is one move (moveTo).
+let drag = null
+function dragEnd() {
+  if (!drag) return
+  cancelAnimationFrame(drag.raf); drag.ghost?.remove(); drag = null; S.drag = false
+  document.body.classList.remove('dragging')
 }
+function dragLoose() {
+  const r = drag.row, b = r.getBoundingClientRect(), t = document.createElement('table'), c = r.cloneNode(true)
+  drag.off = drag.y0 - b.top; drag.h = b.height; S.drag = true; drag.rev = S.menu.rev
+  ;[...r.cells].forEach((x, i) => { c.cells[i].style.width = x.getBoundingClientRect().width + 'px' })
+  t.className = 'ghost'; t.append(c); t.style.left = b.left + 'px'; t.style.width = b.width + 'px'
+  drag.ghost = t; document.body.append(t); document.body.classList.add('dragging'); r.classList.add('moving')
+  getSelection()?.removeAllRanges()
+  dragStep()
+}
+function dragStep() {                                               // every frame: the row in the hand, the gap, and the page when the pointer is at its edge
+  if (!drag?.ghost) return
+  const y = drag.y, edge = 60
+  if (y < edge) scrollBy(0, -Math.ceil((edge - y) / 4)); else if (y > innerHeight - edge) scrollBy(0, Math.ceil((y - innerHeight + edge) / 4))
+  drag.ghost.style.top = y - drag.off + 'px'
+  const mid = y - drag.off + drag.h / 2, r = drag.row, at = x => { const b = x.getBoundingClientRect(); return b.top + b.height / 2 }
+  while (r.previousElementSibling && mid < at(r.previousElementSibling)) r.previousElementSibling.before(r)
+  while (r.nextElementSibling && mid > at(r.nextElementSibling)) r.nextElementSibling.after(r)
+  drag.raf = requestAnimationFrame(dragStep)
+}
+document.addEventListener('pointerdown', e => {
+  const r = S.tab === 'F7' && !drag && e.button === 0 && e.target.closest('tr[data-id]')
+  if (!r || !(e.target.closest('.grip') || (e.pointerType === 'mouse' && !e.target.closest('button,a,input,select')))) return
+  drag = { id: e.pointerId, row: r, y0: e.clientY, y: e.clientY }
+})
+document.addEventListener('pointermove', e => {
+  if (!drag || drag.id !== e.pointerId) return
+  drag.y = e.clientY
+  if (drag.ghost || Math.abs(drag.y - drag.y0) < 5) return
+  if (!drag.row.isConnected) drag.row = document.querySelector(`tr[data-id="${CSS.escape(drag.row.dataset.id)}"]`)       // drawn anew between the press and the first move
+  if (!drag.row) return dragEnd()
+  document.documentElement.setPointerCapture(e.pointerId)            // not the row: it changes its place in the document
+  dragLoose()
+})
+document.addEventListener('pointerup', e => {
+  if (!drag || e.pointerId !== drag.id) return
+  const { ghost, row: r, rev } = drag, id = r.dataset.id, to = ghost ? [...r.parentNode.children].indexOf(r) : -1
+  dragEnd()
+  if (!ghost) return
+  if (rev !== S.menu.rev) { toast('The list has changed on the board.'); return render() }
+  moveTo(id, to)
+})
+document.addEventListener('pointercancel', () => { if (drag) { dragEnd(); render() } })
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && drag) { dragEnd(); render() } })
+document.addEventListener('dragstart', e => { if (e.target.closest?.('tr[data-id]')) e.preventDefault() })                  // the browser's own drag of an icon or of selected text
 
 // ---- the client's events -------------------------------------------------------------------------------------------
 let lastRev = 0

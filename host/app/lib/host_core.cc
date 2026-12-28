@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <strings.h>
+#include <utility>
 #include "configlist.h"
 #include "handover.h"
 #include "menurows.h"
@@ -158,6 +159,7 @@ static const HcKey KEYMAP[] = {
     LET(HCX_GLOBAL, 'v', PICTURE_STEP),
     // the old web page's commands (T106): intents no key reaches; the service queues them from the page's form (web.start / default: the row is focused first; video: the argument is hc_ui_web_arg)
     K(HCX_GLOBAL, HC_KEY_NONE, WEB_START), K(HCX_GLOBAL, HC_KEY_NONE - 1, WEB_DEFAULT), K(HCX_GLOBAL, HC_KEY_NONE - 2, WEB_VIDEO),
+    K(HCX_GLOBAL, HC_KEY_NONE - 4, WEB_MOVE),                // T360 D19: a row dropped on the web page: the entry is focused first, the place is hc_ui_web_arg
     K(HCX_GLOBAL, HC_KEY_NONE - 3, NAV_NET),                 // T328: the old F7 page's name: the service opens F8 tab 2 Network (no key)
     // a picture change waits: LEFT / ESC goes back at once (T187 D5, Q-D5.2), any other key keeps it (and is spent on that)
     K(HCX_PICTURE, KEY_LEFT, PICTURE_REVERT), K(HCX_PICTURE, KEY_ESCAPE, PICTURE_REVERT), K(HCX_PICTURE, KEY_BREAK, PICTURE_REVERT), K(HCX_PICTURE, HC_KEY_ANY, PICTURE_KEEP),
@@ -942,10 +944,12 @@ bool hc_cfg_try_load(int *save)
     return true;
 }
 
+namespace { void ent_swap(int i, int j); }
 // T347 D5: the order is in memory at once; the file is written when the keys have rested, when F7 is left and before a core starts. The default follows an entry (bootcfg_move).
 int hc_entry_move(int i, int dir)
 {
     bootcfg_move(&g_cfg, i, dir);
+    ent_swap(i, i + dir);                                    // T360 D20: what was read of the two rows goes with them; nothing is read again for a change of the order
     changed();
     g_edited = true;
     g_order_dirty = true;
@@ -1378,6 +1382,18 @@ Ent &E(int i)
 }
 uint8_t g_pend[BOOT_MAX];                               // 0 done, 1 = state and icon wait, 2 = the icon waits, 3 = a cached row waits for its stat (T229)
 bool g_mig_tried[BOOT_MAX];
+void ent_swap(int i, int j)
+{
+    if (i < 0 || j < 0 || i >= g_cfg.n || j >= g_cfg.n || i == j) {
+        return;
+    }
+    Ent &a = E(i), &b = E(j);
+    if (&a != &b) {                                     // no memory for the table: both are the scratch object
+        std::swap(a, b);
+    }
+    std::swap(g_pend[i], g_pend[j]);
+    std::swap(g_mig_tried[i], g_mig_tried[j]);
+}
 
 void say(const char *line)
 {
@@ -1646,7 +1662,8 @@ void hc_lazy_mark(int i)
 
 // T223 D2: only the rows on screen are read; the default and the selected row are read first.
 static int g_win_first = 0, g_win_n = BOOT_MAX;
-void hc_lazy_window(int first, int n) { g_win_first = first; g_win_n = n; }
+static bool g_win_page;
+void hc_lazy_window(int first, int n, bool page) { g_win_first = first; g_win_n = n; g_win_page = page; }
 
 int hc_lazy_next(int sel_hint)
 {
@@ -1663,6 +1680,11 @@ int hc_lazy_next(int sel_hint)
     }
     for (int i = 0; i < g_cfg.n; i++) {                // T229 Q6: a cached row out of view is stat-checked too (one stat; no row is read that was not read before)
         if (g_pend[i] == 3) {
+            return i;
+        }
+    }
+    for (int i = 0; g_win_page && i < g_cfg.n; i++) {  // T360 D20: the web page shows the whole list: the rows out of view too; as many as the cache file holds with their icon (it takes whole rows), the rest their state
+        if (g_pend[i] == 1 || (g_pend[i] && i < MR_MAX)) {
             return i;
         }
     }

@@ -115,6 +115,17 @@ void hc_ui_cfg_after(int r)
     }
 }
 
+// One step of an entry in the order: the cursor goes with it.
+static void move_step(int i, int dir)
+{
+    const int r = hc_entry_move(i, dir);
+    hc_nav_sel_step(dir);
+    hc_ui_cfg_after(r);
+    if (g_env.swapped) {
+        g_env.swapped(g_env.ctx, i, i + dir);
+    }
+}
+
 void hc_ui_refuse(int cor_res, const CorInfo &ci)
 {
     char t[160];
@@ -1561,6 +1572,19 @@ void hc_ui_input(int k, HcUiResult *res)
         }
         res->redraw = true;
         return;
+    case HCA_WEB_MOVE: {                                 // T360 D19: one drop on the web page is one change of the order, whatever the distance
+        const int to = g_web_arg;
+        int at = v.sel;
+        g_web_arg = WEB_ARG_NONE;
+        if (to < 0 || to >= cfg().n || at < 0 || at >= cfg().n || at == to) {
+            return;
+        }
+        for (const int dir = to > at ? 1 : -1; at != to; at += dir) {
+            move_step(at, dir);
+        }
+        res->redraw = true;
+        return;
+    }
     case HCA_WEB_VIDEO: {
         if (g_web_arg == WEB_ARG_NONE) {                 // no argument was handed over (a client other than the web page): nothing to apply
             return;
@@ -1735,16 +1759,12 @@ void hc_ui_input(int k, HcUiResult *res)
     case HCX_EDIT:
         if (int nr = hc_nav_act(ctx, act)) { selmove = (nr & HCN_SELMOVE) != 0; }
         else if (act == HCA_ENTRY_MOVE_UP) {
-            int r = hc_entry_move(v.sel, -1);
-            if (v.sel > 0) hc_nav_sel_step(-1);
-            hc_ui_cfg_after(r);
-            g_env.lazy_reset(g_env.ctx);
+            if (v.sel > 0) {
+                move_step(v.sel, -1);
+            }
         } else if (act == HCA_ENTRY_MOVE_DOWN) {
             if (v.sel + 1 < cfg().n) {
-                int r = hc_entry_move(v.sel, +1);
-                hc_nav_sel_step(+1);
-                hc_ui_cfg_after(r);
-                g_env.lazy_reset(g_env.ctx);
+                move_step(v.sel, +1);
             }
         } else if (act == HCA_ENTRY_DEFAULT && v.sel < cfg().n) {
             hc_ui_cfg_after(hc_entry_default(v.sel));

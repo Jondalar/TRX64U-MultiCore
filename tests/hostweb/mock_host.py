@@ -511,6 +511,14 @@ def do_intent(b):
     if d == "op":
         e = entries()
         names = [x["name"] for x in e]
+        if item == "web.menu.move":
+            i, t = int(a.get("row", -1)), int(a.get("to", -1))
+            if not (0 <= i < len(e) and 0 <= t < len(e)) or e[i]["name"] != a.get("ident"):
+                return {"r": "gone", "why": "The list has changed."}
+            e.insert(t, e.pop(i))
+            B["focus"] = t
+            st["rev"] += 1
+            return {"r": "taken"}
         if item.startswith("entry.") or item == "config.list":
             i = int(a["row"]) if a.get("row", "").isdigit() else (names.index(a["ident"]) if a.get("ident") in names else -1)
             if i < 0 or i >= len(e) or e[i]["name"] != a.get("ident"):
