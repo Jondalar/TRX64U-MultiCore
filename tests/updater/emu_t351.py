@@ -412,16 +412,20 @@ def s6_nomenu():
 
 def s6_norec():
     r = Run("s6_norec", "S6: the recovery program cannot be written: the last page says so; an older menu.cfg is kept as menu.bak")
-    usb = use(r, A.usbfail, "usb")
-    names = os.listdir(os.path.join(A.w, "d_usbfail"))
-    f0, old = os.path.join(r.d, "f0.bin"), os.path.join(r.d, "menu_old.cfg")
-    clone(A.flash, f0)
+    old = os.path.join(r.d, "menu_old.cfg")
     open(old, "w").write("# TRX64 boot menu list\ndefault=0\ncore=/SD/cores/old.cor|Old||1|0|00000000\nend=1\n")
-    subprocess.check_call([sys.executable, "-I", os.path.join(HERE, "fatwrite.py"), "put", f0, "trx/menu.cfg", old], stdout=subprocess.DEVNULL)
-    fa = r.emu(nav(3, names, "norec.ue2") + pages(cores=None, pic=False) + page("The recovery program is missing.", "", "1_norec"), f0, usb=[usb])
+    files = {"norec.ue2": A.pkgs + "/norec.ue2", "MultiCore/trx/menu.cfg": old}            # T383: the list lies in the folder of the medium
+    usb = image("norecusb", fill("norecusb", files), "128M", "5C5C0107")
+    names = os.listdir(os.path.join(A.w, "d_norecusb"))
+    fa = r.emu(nav(3, names, "norec.ue2") + pages(cores=None, pic=False) + page("The recovery program is missing.", "", "1_norec"), A.flash, usb=[usb])
     d = open(fa, "rb").read()
-    r.ok(emu_check.flash_file(d, "trx/menu.bak") == open(old).read(), "menu.bak is the older list, byte-equal")
-    r.ok("commodore-110.cor" in (emu_check.flash_file(d, "trx/menu.cfg") or ""), "menu.cfg is the new one")
+    m = emu_check.Medium(usb)
+    try:
+        t = m.root + "/MultiCore/trx/"
+        r.ok(os.path.exists(t + "menu.bak") and open(t + "menu.bak").read() == open(old).read(), "menu.bak is the older list, byte-equal")
+        r.ok("commodore-110.cor" in open(t + "menu.cfg").read(), "menu.cfg is the new one")
+    finally:
+        m.close()
     r.ok(d[0x21F000:0x21F010] == b"\xff" * 16, "no record stands beside the half recovery program")
     return r.done()
 

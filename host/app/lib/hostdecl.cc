@@ -91,7 +91,7 @@ const HAction ACTIONS[] = {
     FIELD("set.wifi_open", "WiFi page", HVW_SET, "settings.wifi", 1, 0, "opens the WiFi page"),
     FIELD("set.eth_open", "Ethernet page", HVW_SET, "settings.eth", 1, 0, "opens the Ethernet page (T328 D13)"),
     FIELD("set.esp_inspect", "Inspect a .cfw / .ue2 for the ESP32", HVW_SET, "settings.esp", 1, HAF_FLOW, "opens the File Browser to pick the file"),
-    FIELD("set.mcfolder", "MultiCore folder", HVW_SET, "settings.mcfolder", 1, HAF_FLOW, "moves the cores and the settings to another medium or folder; asks first"),
+    FIELD("set.mcfolder", "MultiCore folder", HVW_SET, "settings.mcfolder", 1, HAF_FLOW, "puts everything into the MultiCore folder, or moves all to another medium or folder; asks first"),
     FIELD("set.cores_open", "Cores and ROMs page", HVW_SET, "settings.cores", 1, 0, "opens the page"),
     FIELD("set.setup_open", "Setup wizard", HVW_SET, "settings.setup", 1, 0, "starts the setup wizard at page 1 (T294)"),
     FIELD("set.report", "Write the bug report", HVW_SET, "settings.report", 1, HAF_FLOW, "report/<date-time>.txt in the MultiCore folder, else on the SD card or a USB stick"),

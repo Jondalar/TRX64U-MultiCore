@@ -536,7 +536,7 @@ static void take_job(void)
         CHECK(g_tpick.n >= 2 && !strcmp(g_tpick.item[0].a, "Put everything into the folder") && strstr(g_tpick.sub, "Outside it: the settings, 1 file."));
         CHECK(!press(j, 11000, KEY_RETURN));
         j->step(none);
-        CHECK(j->state == HCJ_ASKING && !strcmp(j->page.title, "Put everything into one folder?") && strstr(j->page.line[1], "Settings, passwords, keys"));
+        CHECK(j->state == HCJ_ASKING && !strcmp(j->page.title, "Put everything into the folder?") && strstr(j->page.line[1], "Settings, passwords and keys"));
         CHECK(press(j, 14000, KEY_ESCAPE) && vfs.files.count("/Usb0/patches/one.txp") && g_note == "Cancelled. Nothing was moved.");
         delete j;
         vfs.files.erase("/Usb0/patches/one.txp");

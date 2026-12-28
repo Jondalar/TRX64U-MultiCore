@@ -92,7 +92,7 @@ namespace {
 
 class CheckAllJob : public HcJob {
 public:
-    explicit CheckAllJob(const HcFoEnv &fe) : HcJob(*fe.base), fo(fe), i(0), todo(0), ready(0), bad(0), changed(false), stopped(false), step_done(0), step_total(0), shown(-1)
+    explicit CheckAllJob(const HcFoEnv &fe) : HcJob(*fe.base), fo(fe), i(0), todo(0), ready(0), bad(0), changed(false), stopped(false), told(false), step_done(0), step_total(0), shown(-1)
     {
         kind = 11;
         list.clear();
@@ -126,7 +126,7 @@ private:
     HcLines list;
     HcPage pg;
     int i, todo, ready, bad;                 // todo: how many were not green when the job began
-    bool changed, stopped;
+    bool changed, stopped, told;                // told: the counts of a stopped check are in the list
     uint32_t step_done, step_total;
     int shown;
     uint8_t old_[BOOT_MAX];                  // the entries whose stored size, time or hash is new: their row is read again
@@ -241,7 +241,7 @@ bool CheckAllJob::run()
     state = HCJ_RESULT;
     for (;;) {
         if (stopped) {
-            snprintf(t, sizeof(t), "Stopped: %d ready, %d not, %d not checked", ready, bad, todo - ready - bad);
+            snprintf(t, sizeof(t), "%s", "Check stopped");
         } else if (!todo) {
             snprintf(t, sizeof(t), "%s", "Nothing to check");
         } else if (!bad) {
@@ -249,7 +249,13 @@ bool CheckAllJob::run()
         } else {
             snprintf(t, sizeof(t), "%d ready, %d not", ready, bad);
         }
-        if (!list.n) {
+        if (stopped && !told) {
+            char c[64];
+            snprintf(c, sizeof(c), "%d ready, %d not, %d not checked.", ready, bad, todo - ready - bad);
+            list.add(HCT_INK, c);
+            told = true;
+        }
+        if (!list.n || (stopped && !bad && list.n == 1)) {
             list.add(HCT_INK, stopped ? "Run the check again to check the rest." : todo ? "Every checked file is complete." : "Every core of the menu is ready.");
         }
         list.draw(env, stopped || bad ? HCT_WARN : HCT_OK, t, "RETURN back", "Close");

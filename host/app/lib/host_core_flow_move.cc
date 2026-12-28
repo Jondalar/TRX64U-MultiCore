@@ -220,7 +220,7 @@ private:
     bool closed;
     McEnv me;
     McPlan pl;
-    McPlace from, to, place[4], vol[8];
+    McPlace from, to, half, place[4], vol[8];   // half: where an unfinished copy went
     int id[5], nplace, nvol, left;
     PickSub pick;
     ReturnGuard ret;
@@ -295,7 +295,7 @@ void MoveJob::outside()
 {
     char a[80], l[124], x[24];
     int n = 0;
-    hp_page(&pg, HCT_HOST, "Put everything into one folder?");
+    hp_page(&pg, HCT_HOST, same_folder(from, to) ? "Put everything into the folder?" : "Put everything into /MultiCore?");
     place_text(to, a, sizeof(a));
     snprintf(l, sizeof(l), "Folder: %s", a);
     n = wrap(n, HCT_INK, l);
@@ -303,11 +303,12 @@ void MoveJob::outside()
         hp_line(&pg, n++, HCT_MUTED, "Cores, ROMs, saves: renamed, nothing is copied.");
     }
     if (set_too) {
-        hp_line(&pg, n++, HCT_MUTED, "Settings, passwords, keys: from the flash.");
+        snprintf(l, sizeof(l), "Settings, passwords and keys go there too. The %s must then stay in.", !strncasecmp(to.vol, "SD", 2) ? "card" : "stick");
+        n = wrap(n, HCT_WARN, l);
     }
     if (tidy.files) {
         mb_text(tidy.bytes, x, sizeof(x));
-        snprintf(l, sizeof(l), "Patches, reports, updates%s: %d file%s%s%s.", tidy.flash ? ", registry app" : "", tidy.files, tidy.files == 1 ? "" : "s", tidy.bytes ? ", " : "", tidy.bytes ? x : "");
+        snprintf(l, sizeof(l), "%d file%s%s%s%s: patches, reports, updates%s.", tidy.files, tidy.files == 1 ? "" : "s", tidy.bytes ? " (" : "", tidy.bytes ? x : "", tidy.bytes ? ")" : "", tidy.flash ? ", programs" : "");
         n = wrap(n, HCT_MUTED, l);
     }
     if (pl.over) {
@@ -434,12 +435,11 @@ bool MoveJob::run()
     }
     id[pick.n] = MCW_ALL;
     snprintf(pick.row[pick.n++], sizeof(pick.row[0]), "%s", "Move all to another medium or folder");
-    left = mc_unfinished(me, &to);                                        // 1, -1: a copy the power (or a stick) cut
+    left = mc_unfinished(me, &half);                                        // 1, -1: a copy the power (or a stick) cut
     if (left) {
         id[pick.n] = -1;
         snprintf(pick.row[pick.n++], sizeof(pick.row[0]), "%s", left > 0 ? "Remove the unfinished copy" : "Forget the unfinished copy");
-        snprintf(sub, sizeof(sub), "Not finished: the copy to %s%s.", to.vol, to.folder);
-        to = from;
+        snprintf(sub, sizeof(sub), "Now: %s. Not finished: the copy to %s%s.", a, half.vol, half.folder);
     }
     pick.begin(we, "MultiCore folder", sub);
     HJ_SUB(pick);
@@ -546,7 +546,7 @@ go:
         pick.n = 2;
         snprintf(pick.row[0], sizeof(pick.row[0]), "%s", "Keep the old copy");
         snprintf(pick.row[1], sizeof(pick.row[0]), "%s", "Delete the old copy");
-        pick.begin(we, "Moved and checked", pl.what == MCW_ALL ? "The old folder is not used any more." : "Cores older than SDK 0.8.0 still read them.");
+        pick.begin(we, "Moved and checked", pl.what == MCW_ALL ? "The old folder is not used any more." : "Older cores still read the settings there.");
         HJ_SUB(pick);
         state = HCJ_RUNNING;
         if (pick.result == 1) {

@@ -390,21 +390,27 @@ struct line { uint8_t color; const char *text; };
 
 static const char *fpga_name(void);
 
-// A page with a choice: the answers from the first body row, the text below them; per (or NULL): other text for each answer. Returns the answer or -1.
-static int ask(uint8_t head_color, const char *head, const answer *a, int n, int sel, const line *text, int rows, const line *const *per = NULL)
+// A page with a choice: the answers from the first body row, the text below them; per (or NULL): other text for each answer; most: so many answers are in view, pos: the text row that says which
+// of them when there are more (-1: none). Returns the answer or -1.
+static int ask(uint8_t head_color, const char *head, const answer *a, int n, int sel, const line *text, int rows, const line *const *per = NULL, int most = ANSWERS_SEEN, int pos = -1)
 {
     keys_forget();
-    const int seen = n < ANSWERS_SEEN ? n : ANSWERS_SEEN;
+    const int seen = n < most ? n : most;
     pg_head(head_color, head);
     pg_foot(back_on ? TX_FOOT_BACK : n > 1 ? TX_FOOT : TX_FOOT_ONE, back_on ? NULL : fpga_name());
     for (;;) {
-        const int first = sel < ANSWERS_SEEN ? 0 : sel - ANSWERS_SEEN + 1;
+        const int first = sel < most ? 0 : sel - most + 1;
         for (int i = 0; i < seen; i++) {
             pg_answer(i, a[first + i].left, a[first + i].mid, a[first + i].right, first + i == sel);
         }
         const line *t = per ? per[sel] : text;
         for (int i = 0; i < rows && seen + 1 + i < PG_ROWS; i++) {
             pg_text(seen + 1 + i, t[i].color, t[i].text);
+        }
+        if (pos >= 0 && n > seen) {
+            char p[24];
+            snprintf(p, sizeof(p), TX_FO_POS, first + 1, first + seen, n);
+            pg_text(seen + 1 + pos, PG_GREY, p);
         }
         bool moved = false;
         while (!moved) {
@@ -3016,7 +3022,7 @@ static int ask_folder_name(void)
             char p[sizeof(su.root) + FOLDER_NAME_MAX + 2];
             snprintf(p, sizeof(p), "%s/%s", su.root, name);
             if (!len || !folder_name_ok(name) || !strcasecmp(name, "cores")) {
-                pg_text(6, PG_YELLOW, len ? TX_FO_BAD : TX_FO_EMPTY);
+                pg_text(6, PG_YELLOW, len ? TX_FO_NO : TX_FO_EMPTY);
             } else if (path_exists(p) && !is_dir(p)) {
                 pg_text(6, PG_YELLOW, TX_FO_FILE);
             } else {                                          // a folder of that name is there already: it is that one
@@ -3054,8 +3060,8 @@ static int ask_folder_page(void)
         }
         ans[r_new] = { TX_FO_OTHER, NULL, sel < 0 ? su.folder + 1 : "" };     // the name typed before, when a person comes back
         snprintf(more, sizeof(more), TX_FO_MORE, fo_more);
-        const line t[] = { { PG_GREY, TX_FO_1 }, { PG_GREY, TX_FO_2 }, { PG_GREY, "" }, { PG_GREY, fo_n ? TX_FO_3 : "" }, { PG_GREY, fo_more ? more : "" } };
-        const int r = ask(PG_WHITE, TX_H_FOLDER, ans, n, sel < 0 ? r_new : sel, t, 5);
+        const line t[] = { { PG_GREY, TX_FO_1 }, { PG_GREY, TX_FO_2 }, { PG_GREY, "" }, { PG_GREY, fo_more ? more : "" } };
+        const int r = ask(PG_WHITE, TX_H_FOLDER, ans, n, sel < 0 ? r_new : sel, t, 4, NULL, 6, 2);
         if (r < 0) {
             return r;
         }
