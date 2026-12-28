@@ -97,6 +97,9 @@ Nothing is out silently. Items the source core does not have and this spec leave
 - **S6:** `sim/type/run.sh` types on both keyboards against the person's ROMs and reads what the 7041 hands to the 7020: ALL PASS 12-27 (short, overlapping and long presses).
 - **0.1.1 built 12-28** (trx64-mc/exelvision f9240e8a, run 52197721949, bitstreams of run 52195207935): WNS 0.232 ns on the XC7A50T (72.9 % LUT), 0.433 ns on the XC7A100T (37.5 %). Test package for
   Elrondo46 handed to Alex. Not on a board yet.
+- **0.1.2 built 12-28** (branch `del-and-sound`, 71e92a21, run 52299758978; not merged), after the tester's "Del key is not ok" and "Sound is low volume and not exact" (#376). WNS 0.351 ns (XC7A50T), 0.226 ns (XC7A100T).
+  The EXL's DEL takes the character under the cursor: INST/DEL and USB Backspace now send cursor left, then DEL; SHIFT + INST/DEL and USB Delete stay the EXL's DEL. The start-up tune is the speech chip's, mixed at an eighth of
+  full scale at most: now ten times instead of twice (tune +14 dB), a CIC filter in front of the 48 kHz rate. Simulated; open: board, and what "not exact" is compared with. Package `exelvision-test-0.1.2.zip`.
 - **D18 (Alex, 12-27, translated: "Yes please")** the public repository `trx64-mc/exelvision`, built on Hetzner. Version 0.1.1, SDK 0.9.0, both FPGA parts, no pre-release from a push.
 
 ---
