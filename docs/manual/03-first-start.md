@@ -75,12 +75,12 @@ the first of `wizardFlow.toml` and `updateFlow.toml` whose `occasion` names it, 
 count from the live list (`3 ROM files are missing for VIC-20.`, or `No ROM file is missing.`); `Done`, which lists what this update changed on the machine (its `rows`), then, under
 `Changed in this run`, what you changed during the run, if anything.
 
-3.2.8a One page more, `Your settings`, comes before `Done` when your settings are in the flash and the SD card or a USB stick has a MultiCore folder (the titles then say `Update <n>/4`). It asks whether the boot menu, the settings and the saved passwords move into that folder. This spares the flash, and a power cut while saving cannot damage the boot menu any more. The card or stick must then stay in the board: without it the board starts with defaults and says so (8.19.3).
+3.2.8a One page more, `Your settings`, comes before `Done` when your settings are in the flash and the SD card or a USB stick has a MultiCore folder (the titles then say `Update <n>/4`). It asks whether the boot menu, the settings and the saved passwords move into that folder, and with them the patches, bug reports and `.txu` files that lie outside it. This spares the flash, and a power cut while saving cannot damage the boot menu any more. The card or stick must then stay in the board: without it the board starts with defaults and says so (8.19.3).
 
 - `Leave them in the flash` is selected. **RETURN** goes on, and the host does not ask again.
 - `Move them to the SD card` (or `USB stick`): **UP**, then **RETURN**. The move runs as in 8.20.3 and 8.20.4, and the board restarts.
 
-When settings are in that folder already, the page says that the move replaces them. Without a card or stick the host does not ask; it asks at a later start that finds one, once. A new installation is not asked. F8, tab 3, `MultiCore folder` moves the settings at any time, and back (8.20).
+When settings are in that folder already, the page says that the move replaces them. Without a card or stick the host does not ask; it asks at a later start that finds one, once. A new installation is not asked. F8, tab 3, `MultiCore folder` moves the settings at any time (8.20).
 
 3.2.9 A tour shows the real menu. A small panel lies over the page; a frame in the colour of the `host` label marks the element the panel talks about (a
 row, a key of the key bar, an item of the rail, a row of F8). The title is `Setup <n>/<N> - <tour>`; inside the whole setup that is the only counter, the run's. A tour played by itself (8.11) has the tour's own title and shows its position at the right

@@ -8,8 +8,8 @@
 // A file has a class (D3, Alex's decision of the spec):
 //   MOVE    a setting the person may keep on the SD card or the stick: its path follows the pointer;
 //   SECRET  moves like MOVE (Alex, T358 D5: the keys and passwords go through the block too); the class only says "never in a report, a backup or a copy";
-//   STAY    must stay in the flash whatever the pointer says: what the rescue and the start need before any medium is up (hostrecovery.*, the pointer, the core slots), and what the update
-//           writes with a program of its own that cannot take this block (registry.u2a, netdrives.u2a: they could live in the MultiCore folder, see the inventory).
+//   STAY    must stay in the flash whatever the pointer says: what the rescue and the start need before any medium is up (hostrecovery.*, the pointer, the core slots), and the
+//           place of registry.u2a and netdrives.u2a from before T383: they live in the MultiCore folder (setloc_app_dir); the flash is read when the folder has none.
 // A STAY file has its path here as a string literal macro (SETLOC_<NAME>), so a log line may be built from it; a MOVE or SECRET file has none: its path is asked of SetPath.
 //
 // The pointer (D2, D6, D8): a small file in the flash, settings.ptr: the medium of the MultiCore folder (sd|usb, by its volume serial; absent: today's search for the cores) and where the settings

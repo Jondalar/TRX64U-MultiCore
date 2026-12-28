@@ -68,7 +68,7 @@
 -	FRESULT delete_file_impl(PathInfo &pathInfo);
 +	FRESULT fopen_impl(PathInfo &pathInfo, uint8_t flags, File **, bool priv = false, bool sole = false);
 +    // T358 finding 3: the folders one task holds (hold_paths): nobody else writes, renames, deletes or makes anything at or below them
-+    enum { FM_HELD_MAX = 6 };
++    enum { FM_HELD_MAX = 18 };
 +    char held_paths[FM_HELD_MAX][FM_PRIVATE_PATH];
 +    int  held_n = 0;
 +    void *held_by = 0;

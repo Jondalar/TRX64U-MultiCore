@@ -569,10 +569,10 @@ static bool add_move(void)
         snprintf(to, sizeof(to), "the %s", o.where);
     }
     snprintf(g_m->move_text, sizeof(g_m->move_text),
-             "The boot menu, the settings and the saved passwords are in the flash of the board. They can move to the MultiCore folder on %s.\n\n"
+             "The boot menu, the settings and the saved passwords are in the flash of the board. They can move to the MultiCore folder on %s, with the patches, reports and updates.\n\n"
              "This spares the flash, and a power cut while saving cannot damage the boot menu any more.\n"
              "The %s must then stay in the board. Without it the board starts with defaults and says so.\n\n"
-             "F8, MultiCore folder can do this later, and back again. After a move the board restarts.", to, med);
+             "F8, MultiCore folder can do this later. After a move the board restarts.", to, med);
     if (o.several) {
         snprintf(g_m->move_yes, sizeof(g_m->move_yes), "Move them");
     } else {

@@ -279,6 +279,20 @@ int main()
         McTidy t;
         CHECK(!mc_tidy(env(), 0, home, true, &t) && t.kept == 1 && strstr(t.err, "prkl.txp") && F["/SD/patches/prkl.txp"].d == "PATCH" && F["/SD/MultiCore/patches/prkl.txp"].d == "OTHER");
     }
+    where = "T383 the folders held during the move";
+    {
+        static char p[MC_FOLDERS_MAX][SETLOC_PATH_MAX];
+        world("/MultiCore", false);
+        int n = mc_folders(at("/SD/MultiCore"), at("/USB0/MultiCore"), true, p);
+        std::set<string> h(p, p + n);
+        CHECK(n <= MC_FOLDERS_MAX && (int)h.size() == n);        // none twice
+        for (const char *q : { "/SD/MultiCore/cores", "/SD/MultiCore/trx", "/USB0/MultiCore/cores", "/USB0/MultiCore/cores.new", "/USB0/MultiCore/trx", "/Flash/trx", "/SD/patches", "/SD/report", "/SD/txu", "/SD/MultiCore/patches", "/USB0/txu" }) {
+            CHECK(h.count(q));
+        }
+        n = mc_folders(at("/USB0/A"), at("/SD/B"), true, p);     // a stick and the card, both with folders of their own
+        CHECK(n <= MC_FOLDERS_MAX && std::set<string>(p, p + n).count("/SD/txu"));
+        printf("T383 held: at most %d folders\n", n);
+    }
     where = "S15 use a folder";
     world("/A/B", false);
     McPlace none = at("/SD"), f[4];

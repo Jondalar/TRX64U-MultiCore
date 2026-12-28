@@ -70,8 +70,10 @@ bool mc_run(const McEnv &e, McPlan *pl);
 // The old place goes: only files whose copy is at the new one and that did not change since they were copied. After mc_run.
 void mc_delete_old(const McEnv &e, McPlan *pl);
 void mc_plan_free(McPlan *pl);
-// The folders of a plan (or of a move that is about to be planned) nobody else may write to while it runs; returns how many (at most 6).
-int mc_folders(const McPlace &from, const McPlace &to, bool settings_flash, char out[6][SETLOC_PATH_MAX]);
+// The folders of a plan (or of a move that is about to be planned) nobody else may write to while it runs; returns how many. T383: patches, report and txu
+// beside the cores and in the root of both volumes and of the card, too: mc_tidy brings them in.
+#define MC_FOLDERS_MAX 18
+int mc_folders(const McPlace &from, const McPlace &to, bool settings_flash, char out[MC_FOLDERS_MAX][SETLOC_PATH_MAX]);
 // A copy to another medium that was cut before the pointer: 0 none, 1 its medium is there, -1 it is not. *to: where it went.
 int mc_unfinished(const McEnv &e, McPlace *to);
 // The copy that is not complete goes (cores.new, when its medium is there), and the note about it. Whatever has the name cores there stays.

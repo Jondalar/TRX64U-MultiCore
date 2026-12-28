@@ -1275,7 +1275,7 @@ void mc_plan_free(McPlan *pl)
     pl->nseen = pl->cseen = 0;
 }
 
-int mc_folders(const McPlace &from, const McPlace &to, bool settings_flash, char out[6][SETLOC_PATH_MAX])
+int mc_folders(const McPlace &from, const McPlace &to, bool settings_flash, char out[MC_FOLDERS_MAX][SETLOC_PATH_MAX])
 {
     int n = 0;
     mc_path(from, "cores", out[n++], SETLOC_PATH_MAX);
@@ -1287,6 +1287,18 @@ int mc_folders(const McPlace &from, const McPlace &to, bool settings_flash, char
     }
     if (settings_flash) {
         snprintf(out[n++], SETLOC_PATH_MAX, "%s", SETLOC_FLASH_TRX);
+    }
+    McPlace at[4] = { from, from, to, from };                           // the folder now, the root of its volume, the root of the new one's, the root of the card
+    at[1].folder[0] = at[2].folder[0] = at[3].folder[0] = 0;
+    snprintf(at[3].vol, sizeof(at[3].vol), "%s", "SD");
+    for (int i = 0; i < 4; i++) {
+        bool dup = false;
+        for (int k = 0; k < i; k++) {
+            dup = dup || same_place(at[k], at[i]);
+        }
+        for (int s = 0; s < TS_N && !dup; s++) {
+            mc_path(at[i], TIDY_SUB[s], out[n++], SETLOC_PATH_MAX);
+        }
     }
     return n;
 }

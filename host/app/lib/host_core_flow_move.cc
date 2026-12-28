@@ -186,13 +186,13 @@ private:
     // From before the plan until the restart nothing else writes: an upload would go to the old place, or be deleted with it
     bool close_gate()
     {
-        static char p[6][SETLOC_PATH_MAX];
-        const char *q[6];
+        static char p[MC_FOLDERS_MAX][SETLOC_PATH_MAX];
+        const char *q[MC_FOLDERS_MAX];
         if (!gate.uploads_stop()) {
             snprintf(pl.err, sizeof(pl.err), "%s", "An upload from the browser is still running. Try again when it is done.");
             return false;
         }
-        const int n = mc_folders(from, to, setloc_medium() == SETM_FLASH && pl.what != MCW_ALL, p);
+        const int n = mc_folders(from, to, setloc_medium() == SETM_FLASH && (one || pl.what != MCW_ALL), p);
         for (int i = 0; i < n; i++) {
             q[i] = p[i];
         }
@@ -532,7 +532,7 @@ go:
         pl.settings_after = true;
     }
     memset(&tidy, 0, sizeof(tidy));
-    if ((one || pl.what == MCW_ALL) && !pl.err[0]) {                     // T383: patches, reports, updates and the registry app
+    if ((one || asked() || pl.what == MCW_ALL) && !pl.err[0]) {                     // T383: patches, reports, updates and the registry app
         if (!mc_tidy(me, &was, pl.to, true, &tidy)) {
             flog(env, "[host] move: %s", tidy.err);
         }
