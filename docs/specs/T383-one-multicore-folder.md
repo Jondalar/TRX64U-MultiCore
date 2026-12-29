@@ -49,7 +49,8 @@ Consequence to know: without the medium the host has no menu, no network setting
 - **D9 (Alex, 2026-12-29, translated): "In 0.4.0 the settings must be in the debug log too." and "The start log must go into the MultiCore folder too from 0.4.0. All logs, yes?"** Checked: `startlog.txt`, `menutime.txt` and
   the bug reports of host and cores (cores from SDK 0.9.1) go to `report/` of the MultiCore folder. New, from #539 (a report without a start log; its SD slot was listed but had seen no command): the start log falls back to the SD
   card, then to the first USB medium that takes it. Each start holds the settings of F8, WiFi, the ESP32 module's version, the core started and how, and whether the start asked for by the last power cycle was taken; the report
-  holds the settings. Web PIN, access key and registry URLs are never written.
+  holds the settings. Web PIN, access key and registry URLs are never written. The report also holds the lines of the
+  flash page (Alex, 2026-12-29, "Yes"); `GET /v1/report` gives them as last read. No read-back of the core copy: T297 D14 stands (it made the start slower).
 
 ## §4 Deliberately out
 

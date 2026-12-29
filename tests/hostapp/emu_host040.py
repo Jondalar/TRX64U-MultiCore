@@ -1172,8 +1172,15 @@ def f_pin(scr, page, fl0, im):
     row(s + "T383 D9 the report has the settings", st == 200 and all(w in rep for w in want), "; ".join(w for w in want if w not in rep))
     row(s + "T383 D9 ... and the start log of the stick", "last start by power cycle: " in rep and "settings: Boot behaviour: " in rep, "")
     row(s + "T383 D9 ... and neither the PIN nor the key", "4711" not in rep and b.e.tok not in rep, "")
+    b.tab(1)
+    b.go("settings.report")
+    b.e.ctl("wait 6000", 60)
+    b.pic("pin-6-report")
     b.end()
     t = tree(u0)
+    txt = [k for k in t if k.startswith("/report/") and k.endswith(".txt") and "log" not in k and "menutime" not in k]
+    raw = open(u0, "rb").read()
+    row(s + "T383 D9 the report written at the board names the flash drive", len(txt) == 1 and b"Flash Slots: bitstream " in raw and b"Flash Check: " in raw, str(txt))
     logs = sorted(k for k in t if k.lower().endswith(("startlog.txt", "menutime.txt")))
     row(s + "T383 D9 no card: both logs lie on the stick", logs == ["/report/menutime.txt", "/report/startlog.txt"], str(logs))
 

@@ -2099,7 +2099,7 @@ static int s_pitch1, s_sh1;                                 // T53 D4: tab 1's p
 static int s_pitch2, s_sh2;                                 // T360: tab 2's (its data boxes above six rows)
 static int s_rows_sh;                                       // the height the row boxes have now (they are resized when tab 1 comes or goes)
 static TrxHelp s_help;                                      // the info text (and the note, in its place) sits under the rows that are shown, not under all slots (T265 P4, T239.6 S9)
-static void fill_snapshot(WebSnapshot *w);
+static void fill_snapshot(WebSnapshot *w, bool report);
 
 // ---- T148 D7: the page "Cores and ROMs" in the settings (coremaint.cc does the reading and the removing) -----------------------
 // Opens over the settings rows. LIST: one line per core, then what belongs to no core, then what is there twice; UP/DOWN scroll. DEL asks to
@@ -5080,7 +5080,7 @@ static void go(View v)
 // ---- the network side (T106): one writer, and it is this task --------------------------------------
 // The web task only reads the snapshot below and leaves a command behind; nothing there touches the
 // menu, the settings or the picture. Published whenever anything it shows has changed.
-static void fill_snapshot(WebSnapshot *wp)
+static void fill_snapshot(WebSnapshot *wp, bool report)       // report: the bug report at the board, the flash drive is read for it
 {
     WebSnapshot &w = *wp;
     memset(&w, 0, sizeof(w));
@@ -5128,7 +5128,8 @@ static void fill_snapshot(WebSnapshot *wp)
         }
         w.cfgtext[o] = 0;
     }
-    hc_settings_text(w.settext, sizeof(w.settext));
+    const int stn = hc_settings_text(w.settext, sizeof(w.settext));
+    hc_fh_report_text(w.settext + stn, (int)sizeof(w.settext) - stn, report);
     w.net = c_net;
     snprintf(w.ip, sizeof(w.ip), "%s", c_ip);
     w.usb = c_usb;
@@ -5161,7 +5162,7 @@ static void web_snapshot(void)
 {
     WebSnapshot *w = (WebSnapshot *)malloc(sizeof(WebSnapshot));         // T347 D6: ~60 KB with 256 entries: from the heap, not a static
     if (w) {
-        fill_snapshot(w);
+        fill_snapshot(w, false);
         web_publish(w);
         free(w);
     }
@@ -6248,7 +6249,7 @@ static bool ue_busy(void *) { return fmt_active; }
 static bool ue_report(void *, char *name, int ncap, char *why, int wcap)
 {
     static WebSnapshot rs;
-    fill_snapshot(&rs);
+    fill_snapshot(&rs, true);
     return hostreport_write(&rs, name, ncap, why, wcap);
 }
 static void ue_report_dir(void *, char *out, int cap) { snprintf(out, cap, "%s", hostreport_dir()); }

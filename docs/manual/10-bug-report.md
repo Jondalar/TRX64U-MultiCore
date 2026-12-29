@@ -53,7 +53,7 @@ then the first USB medium that takes it. A start in `startlog.txt` holds what th
 | Header | `TRX64 bug report (host app)`, the date |
 | Versions | Host application and build date, host key of the bitstream, board, core (`none running`) |
 | Network and storage | Network state and address, SD card, USB, the media text |
-| Settings | `Boot behaviour` (`Auto`, `Last` or `Menu`), `Auto entry` (index), `Picture`, the settings of the System page (**F8**), WiFi and the version of the ESP32 module, then the stored settings (the text of `boot.cfg`, then the two lines of `boot.state`: `boot=` and `last=`) |
+| Settings | `Boot behaviour` (`Auto`, `Last` or `Menu`), `Auto entry` (index), `Picture`, the settings of the System page (**F8**), WiFi and the version of the ESP32 module, the state of the flash drive (8.16.4; over the network as it was last read), then the stored settings (the text of `boot.cfg`, then the two lines of `boot.state`: `boot=` and `last=`) |
 | Boot menu | One line per entry: index, `(auto)`, name, path and state; then size and SHA-256 as stored when the entry was added |
 | Start log | The text of `startlog.txt` (10.3.3), or `(no startlog.txt: no medium took the file)` |
 | Log | The last lines that the host application printed: up to 200 lines or 16 KB, whichever is smaller |
