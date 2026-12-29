@@ -3,7 +3,7 @@
 T374 (the makers' firmware in F5) and T358 part B (S7, S12, S13, S15: the MultiCore folder moved, renamed, named; a power cut in the copy; S17: the question after an update),
 T382 (the settings of one stock firmware taken over into another).
 
-  tests/hostapp/emu_host040.py <images dir> <out dir> --kit=DIR --cors=DIR [--only=boot,check,roms,fw,tab3,damaged,moves,ask,take] [--old=ELF] [--screens=480p60,720p60] [--no-page] [--no-net-fw]
+  tests/hostapp/emu_host040.py <images dir> <out dir> --kit=DIR --cors=DIR [--only=boot,check,roms,fw,tab3,damaged,moves,ask,take,pin] [--old=ELF] [--screens=480p60,720p60] [--no-page] [--no-net-fw]
 
 --old: the released 0.3.9 as an emulator build (tag v0.3.9); part `ask` starts it once before the new host, so its flash is what an update finds (without it the host.cfg of 0.3.9 is written by hand).
 <images dir>: hostapp_emu.elf and registry.u2a of one build (tools/dev.sh riscv leaves the ELF in the builder's .dev-out/trxapps, tools/dev.sh emu copies both). --kit: ci/emu_kit.sh. --cors: a folder
@@ -1136,8 +1136,50 @@ def f_take(scr, page):
     b.end()
 
 
+def f_pin(scr, page, fl0, im):
+    """T360 D21: the web PIN at the board (row, entry, refusal, store). T383 D9 (#539): a board with a stick and no card: the logs go to the stick and hold the settings, no PIN and no key."""
+    s = scr + " "
+    u0, f = os.path.join(W, scr + "-pin-u0.img"), os.path.join(W, scr + "-pin.bin")
+    subprocess.check_call(["cp", "-c", im["u0"], u0])
+    shutil.copy(fl0, f)
+    b = Board("pin", scr, f, ["--usb", u0], page)
+    b.e.ctl("wait 20000", 120)                                           # the menu timing is written once the reader is idle
+    pin = lambda p: b.e.js("POST", "/v1/ui/pin", {"pin": p})
+    vals = lambda: json.dumps(b.e.st().get("items", []), ensure_ascii=False)
+    row(s + "D21 without a PIN the board says so", pin("4711")[0] == 409, str(pin("4711")[0]))
+    b.tab(2)
+    b.e.keys(*["down"] * 5)
+    b.pic("pin-1-row", True)
+    row(s + "D21 the row Web PIN: not set", titles(b, "") == ["Web PIN"] and "not set" in vals(), str(titles(b, "")))
+    b.e.keys("return", "1", "2")
+    b.pic("pin-2-entry")
+    b.e.keys("return")
+    time.sleep(1)
+    b.pic("pin-3-refused")
+    row(s + "D21 two digits are no PIN", pin("4711")[0] == 409, "")
+    b.tab(2)
+    b.go("settings.webpin")
+    b.e.keys("4", "7", "1", "1")
+    b.pic("pin-4-entry-full")
+    b.e.keys("return")
+    time.sleep(1.5)
+    b.pic("pin-5-stored", True)
+    good, bad = pin("4711"), [pin("%04d" % n)[0] for n in range(12)]
+    row(s + "D21 the PIN gives the key, wrong ones are refused without a pause", good[0] == 200 and good[1].get("key") == b.e.tok and set(bad) == {403} and pin("4711")[0] == 200, str(bad))
+    st, body, _ = b.e.http("GET", "/v1/report")
+    rep = body.decode("latin1") if isinstance(body, bytes) else body
+    want = ["Core program: SD card", "Web PIN: set", "Script access: set", "Boot behaviour: ", "ESP32 module: ", "WiFi: "]
+    row(s + "T383 D9 the report has the settings", st == 200 and all(w in rep for w in want), "; ".join(w for w in want if w not in rep))
+    row(s + "T383 D9 ... and the start log of the stick", "last start by power cycle: " in rep and "settings: Boot behaviour: " in rep, "")
+    row(s + "T383 D9 ... and neither the PIN nor the key", "4711" not in rep and b.e.tok not in rep, "")
+    b.end()
+    t = tree(u0)
+    logs = sorted(k for k in t if k.lower().endswith(("startlog.txt", "menutime.txt")))
+    row(s + "T383 D9 no card: both logs lie on the stick", logs == ["/report/menutime.txt", "/report/startlog.txt"], str(logs))
+
+
 def main():
-    only = OPT.get("--only", "boot,check,roms,fw,tab3,damaged,moves,ask,take").split(",")
+    only = OPT.get("--only", "boot,check,roms,fw,tab3,damaged,moves,ask,take,pin").split(",")
     shutil.copy(os.path.join(IMG, "hostapp_emu.elf"), os.path.join(W, "hostapp_emu.elf"))
     for m, k in (("TRXVSTAMP", "hostapp"), ("TRXHSTAMP", "host"), ("TRXBSTAMP", "bundle")):
         v = subprocess.check_output([os.path.join(ROOT, "ci", "version.sh"), k]).decode().strip()
@@ -1187,6 +1229,7 @@ def main():
         part("moves", lambda: f_moves(scr, page, fl0, im))
         part("ask", lambda: f_ask(scr, page, fl0))
         part("take", lambda: f_take(scr, page))
+        part("pin", lambda: f_pin(scr, page, fl0, im))
     bad = [r for r in REP if r.startswith("FAIL")]
     print("emu_host040: %d rows, %d FAIL" % (len(REP), len(bad)))
     if "--keep" not in OPT:

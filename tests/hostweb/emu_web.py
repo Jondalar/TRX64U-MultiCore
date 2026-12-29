@@ -177,7 +177,7 @@ class Emu:
 
     def make_key(self, pic=None):
         """RETURN on the row Access key and RETURN on its question; the board is back on F1 after it."""
-        for k in ("f8", "2") + ("down",) * 5 + ("return",):
+        for k in ("f8", "2") + ("down",) * 6 + ("return",):
             self.key(k, 700)
         if pic:
             self.png(pic + "-question")
