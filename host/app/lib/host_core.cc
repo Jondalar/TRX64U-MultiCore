@@ -1245,6 +1245,9 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
             hc_record(ln);
         }
         if (!staged) {
+            if (plan.check[0] && g_plat.record_flush) {
+                g_plat.record_flush();                          // D17: the finding is on the medium although nothing was started
+            }
             return why;
         }
         out->staged = true;

@@ -188,8 +188,8 @@ static const char *sv_why(sv_result_t r, bool app)
     if (r == SV_READ) {
         return "cannot read the firmware file";
     }
-    return app ? "application: SHA-256 mismatch on every read: the package is damaged or the medium is unreliable"
-               : "bitstream: SHA-256 mismatch on every read: the package is damaged or the medium is unreliable";   // only a read that is hashed can mismatch
+    return app ? "The program was read wrong three times: damaged file or unreliable medium."
+               : "The bitstream was read wrong three times: damaged file or unreliable medium.";   // only a read that is hashed can mismatch
 }
 
 // T290 D3: the copy of a stock firmware's bitstream in the flash drive gets dual SPI and the faster configuration clock, and its CRC made right

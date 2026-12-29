@@ -1204,7 +1204,7 @@ def f_copy(scr, fl0, im):
     subprocess.check_call(["cp", "-c", im["u0"], u0])
     shutil.copy(fl0, f)
     cor = open(os.path.join(CORS, "amiga.cor"), "rb").read()
-    chunk = next(cor[o:o + 64] for o in range(1000000, 2000000, 4096) if len(set(cor[o:o + 64])) > 40)      # inside the bitstream
+    chunk = next(cor[o:o + 64] for o in range(2000000, 3000000, 4096) if len(set(cor[o:o + 64])) > 40)      # inside the bitstream
 
     def start(name, toggle=False, stays=False):
         b = Board("copy-" + name, scr, f, ["--usb", u0])
