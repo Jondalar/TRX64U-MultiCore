@@ -51,6 +51,9 @@ Consequence to know: without the medium the host has no menu, no network setting
   card, then to the first USB medium that takes it. Each start holds the settings of F8, WiFi, the ESP32 module's version, the core started and how, and whether the start asked for by the last power cycle was taken; the report
   holds the settings. Web PIN, access key and registry URLs are never written. The report also holds the lines of the
   flash page (Alex, 2026-12-29, "Yes"); `GET /v1/report` gives them as last read. No read-back of the core copy: T297 D14 stands (it made the start slower).
+- **D10 (Alex, 2026-12-29, translated): "It only says working in the popover ... a progress bar should go there please."** On the same medium the move only renames, so nothing reported progress. Now one bar runs over its steps
+  (settings, the paths in the cores' folders, patches/reports/updates), each with a line that says what is happening; a copy to another medium keeps its own bar by bytes. The new steps cannot be stopped: the page says
+  `Do not switch off`. `McEnv::step`, unit `T383 D10 steps` in `test_mcmove.cc`.
 
 ## §4 Deliberately out
 

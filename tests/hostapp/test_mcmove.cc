@@ -180,6 +180,14 @@ static void whole(const char *say)
         CHECK(F[d + "/configs/auto.cfg"].d == "Mount DF0=ro " + d + "/disks/a.adf\n");
     }
 }
+// T383 D10: what the progress bar is drawn from
+struct Steps { int calls[3], last[3], total[3]; bool back; };
+static void count_step(void *ctx, int phase, const char *what, int done, int total)
+{
+    Steps &s = *(Steps *)ctx;
+    s.back = s.back || (s.calls[phase] && done < s.last[phase]) || !what[0] || (total && done >= total);
+    s.calls[phase]++; s.last[phase] = done; s.total[phase] = total;
+}
 static McPlace at(const char *p) { McPlace x; CHECK(mc_volume(env(), p, &x)); return x; }
 static bool go(int what, const char *to, McPlan *pl)
 {
@@ -240,6 +248,29 @@ int main()
     cuts("S7 settings to the card", "", false, MCW_TO_FOLDER, 0, "/SD/cores", "/SD/trx");
     cuts("S7 settings to the flash", "/MultiCore", true, MCW_TO_FLASH, 0, "/SD/MultiCore/cores", "/Flash/trx");
 
+    where = "T383 D10 steps";
+    {
+        static McPlan pl;
+        world("", true);
+        for (int i = 0; i < 20; i++) { mk("/SD/cores/x" + std::to_string(i)); }      // more folders than one page of a listing
+        file("/SD/txu/host.txu", "HOST");
+        int dirs = 0;
+        for (Files::iterator i = F.begin(); i != F.end(); ++i) { dirs += i->second.dir && !strcasecmp(up(i->first).c_str(), "/SD/cores"); }
+        Steps s;
+        memset(&s, 0, sizeof(s));
+        McEnv e = env();
+        e.ctx = &s;
+        e.step = count_step;
+        McPlace f[4];
+        McTidy t;
+        const McPlace to = at("/SD/MultiCore");
+        CHECK(mc_places(e, f, 4) >= 1 && mc_plan(e, MCW_ALL, f[0], to, &pl) && pl.rename && mc_run(e, &pl));
+        CHECK(s.calls[MCP_SETTINGS] == SETF_COUNT && s.calls[MCP_PATHS] == dirs && s.total[MCP_PATHS] == dirs && dirs > 20);
+        CHECK(mc_tidy(e, &f[0], to, true, &t) && t.files >= 1 && s.calls[MCP_TIDY] >= 1 && !s.back);
+        start();
+        whole("steps");
+        printf("T383 steps: %d settings, %d folders, %d files\n", s.calls[0], s.calls[1], s.calls[2]);
+    }
     where = "T383 tidy";
     for (int stick = 0; stick < 2; stick++) {
         int cut = 0;

@@ -250,7 +250,35 @@ struct FixCtx {
     const McEnv *e;
     const char *from, *to;
     bool ok;
+    size_t root;                                                        // length of the cores folder's path
+    int done, total;                                                    // its folders, for McEnv::step
 };
+int count_dirs(const McEnv &e, const char *path)                        // directly in it; a listing has its folders first
+{
+    enum { N = 16 };
+    HostPageEntry *en = (HostPageEntry *)malloc(sizeof(HostPageEntry) * (N + 1));
+    int k = 0, n = N;
+    if (!en) {
+        return 0;
+    }
+    memset((void *)&en[N], 0, sizeof(en[N]));
+    en[N].dir = true;
+    while (n == N) {
+        n = e.page(path, en[N].name, en[N].dir, en, N, 0);
+        for (int i = 0; i < n; i++) {
+            if (!en[i].dir) {
+                n = 0;
+                break;
+            }
+            k += strcmp(en[i].name, ".") && strcmp(en[i].name, "..");
+        }
+        if (n == N) {
+            en[N] = en[N - 1];
+        }
+    }
+    free(en);
+    return k;
+}
 bool ends(const char *p, const char *suffix)
 {
     const size_t l = strlen(p), k = strlen(suffix);
@@ -260,6 +288,9 @@ bool fix_visit(void *ctx, const char *path, bool dir, uint64_t)
 {
     FixCtx &f = *(FixCtx *)ctx;
     if (dir) {
+        if (f.e->step && strlen(path) > f.root && !strchr(path + f.root + 1, '/')) {
+            f.e->step(f.e->ctx, MCP_PATHS, path + f.root + 1, f.done++, f.total);
+        }
         return true;
     }
     char p[FO_PATH_MAX];
@@ -366,6 +397,9 @@ struct SetCopy {
     void all()
     {
         for (int f = 0; f < SETF_COUNT && ok; f++) {
+            if (!measure && !del && e->step) {
+                e->step(e->ctx, MCP_SETTINGS, setloc_name((SetFile)f), f, SETF_COUNT);
+            }
             if (moves(f)) {
                 one(setloc_name((SetFile)f), f, cache_file(f));
             }
@@ -602,7 +636,7 @@ bool finish(const McEnv &e, const Journal &j, McPlan *pl, char *err, int n)
     }
     bool ok = true;
     if (j.rename) {
-        FixCtx f = { &e, a, b, true };
+        FixCtx f = { &e, a, b, true, strlen(b), 0, e.step ? count_dirs(e, b) : 0 };
         Walk w(e, false, fix_visit, &f);
         ok = w.run(b) && f.ok;
     }
@@ -841,6 +875,9 @@ void tidy_file(TidyCtx &c, const char *src, uint64_t size)
         if (!fs.stat(dst, &st) || st.dir || st.size != size || (c.run && !same_file(*c.e, src, dst))) {
             return tidy_kept(c, name, "another file of that name is in the folder already");
         }
+    }
+    if (c.run && c.e->step) {
+        c.e->step(c.e->ctx, MCP_TIDY, name, c.t->files, 0);
     }
     c.t->files++;
     if (!d && !c.same_vol) {

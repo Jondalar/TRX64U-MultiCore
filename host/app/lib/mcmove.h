@@ -27,7 +27,10 @@ struct McEnv {
     uint32_t buf_size;
     bool (*tick)(void *ctx, const char *what, uint64_t done, uint64_t total);      // true: stop (asked only while stopping changes nothing)
     void *ctx;
+    // T383 D10: what has no bytes to count (a move on the same medium): `done` of `total` in one of three phases, `total` 0 in MCP_TIDY (mc_tidy's count says it). Null: nobody looks.
+    void (*step)(void *ctx, int phase, const char *what, int done, int total);
 };
+enum McPhase { MCP_SETTINGS = 0, MCP_PATHS, MCP_TIDY };                 // the settings' copies; the paths in the cores' config files; patches, reports and updates
 
 struct McPlace {
     char vol[SETLOC_VOL_MAX];                  // "SD", "USB0", "SD/Part2"

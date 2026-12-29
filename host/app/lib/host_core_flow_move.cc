@@ -158,6 +158,7 @@ public:
         me.buf = fe.buf;
         me.buf_size = fe.buf_size;
         me.tick = tick;
+        me.step = step;
         me.ctx = this;
         memset(&to, 0, sizeof(to));
         memset(&from, 0, sizeof(from));
@@ -174,6 +175,7 @@ protected:
 
 private:
     static bool tick(void *ctx, const char *what, uint64_t done, uint64_t total);
+    static void step(void *ctx, int phase, const char *what, int done, int total);
     void say(int tone, const char *title, const char *l0, const char *hint)
     {
         hp_page(&pg, tone, title);
@@ -234,13 +236,51 @@ private:
     McTidy tidy;
     McPlace was;                                                         // where MultiCore lay before the move: its patches, reports and updates come along
     void outside();
+    int phase = -1, base = 0, weights = 0, ntidy = 0;                    // T383 D10: one bar over the steps of a move that copies no cores
     int rline = 5;                                                       // where the restart's countdown stands on the end page
 };
+
+static const int STEP_WEIGHT[] = { 20, 50, 30 };                         // McPhase: their share of the bar
+
+void MoveJob::step(void *ctx, int phase, const char *what, int done, int total)
+{
+    static const char *const text[] = { "Moving the settings ...", "Adapting the cores' settings ...", "Moving patches, reports and updates ..." };
+    MoveJob &j = *(MoveJob *)ctx;
+    const uint32_t t = j.env.now ? j.env.now(j.env.ctx) : 0;
+    const bool first = phase != j.phase;
+    if (first) {
+        j.base += j.phase < 0 ? 0 : STEP_WEIGHT[j.phase];
+        j.phase = phase;
+    }
+    if (phase == MCP_TIDY) {
+        total = j.ntidy;
+    }
+    int pct = total > 0 ? (done < total ? done : total) * STEP_WEIGHT[phase] / total : 0;
+    pct = j.weights ? (j.base + pct) * 100 / j.weights : 0;
+    pct = pct > 100 ? 100 : pct;
+    if (!first && pct == j.shown && t - j.last <= 250) {
+        return;
+    }
+    j.shown = pct;
+    j.last = t ? t : 1;
+    hp_page(&j.pg, HCT_HOST, "MultiCore folder");
+    hp_line(&j.pg, 0, HCT_INK, text[phase]);
+    hp_line(&j.pg, 1, HCT_MUTED, what);
+    j.pg.bar = pct;
+    fw_pct(j.pg.pct, sizeof(j.pg.pct), (unsigned)pct);
+    snprintf(j.pg.hint, sizeof(j.pg.hint), "%s", "Do not switch off");
+    draw(j.env, j.pg, true);
+    idle(j.env);
+}
 
 bool MoveJob::tick(void *ctx, const char *what, uint64_t done, uint64_t total)
 {
     MoveJob &j = *(MoveJob *)ctx;
     char l[124], a[24], b[24];
+    if (j.phase >= 0) {                                                  // a file within a step: its page stays, and nothing is stopped half way
+        idle(j.env);
+        return false;
+    }
     j.stopped = j.stopped || abort_key(j.env);
     const int pct = total ? (int)(done * 100 / total) : -1;
     const uint32_t t = j.env.now ? j.env.now(j.env.ctx) : 0;
@@ -511,9 +551,20 @@ go:
     shown = -1;
     stopped = false;
     hp_page(&pg, HCT_HOST, "MultiCore folder");
-    hp_line(&pg, 0, HCT_INK, "Working ...");
+    hp_line(&pg, 0, HCT_INK, "Starting ...");
+    pg.bar = 0;
+    fw_pct(pg.pct, sizeof(pg.pct), 0);
+    snprintf(pg.hint, sizeof(pg.hint), "%s", "Do not switch off");
     draw(env, pg, true);
     HJ_YIELD();
+    if (one || asked() || pl.what == MCW_ALL) {
+        mc_tidy(me, &was, pl.what ? pl.to : to, false, &tidy);
+        ntidy = tidy.files;
+    }
+    phase = -1;
+    base = 0;
+    weights = (pl.what == MCW_TO_FOLDER || pl.what == MCW_TO_FLASH || (one && set_too) || (pl.what == MCW_ALL && pl.settings_in_mc) ? STEP_WEIGHT[MCP_SETTINGS] : 0) +
+              (pl.what == MCW_ALL && pl.rename ? STEP_WEIGHT[MCP_PATHS] : 0) + (ntidy ? STEP_WEIGHT[MCP_TIDY] : 0);
     mc_places(me, place, 4);
     if (pl.what && !mc_run(me, &pl) && !pl.switched && !pl.begun) {
         flog(env, "[host] move: %s", pl.err);
@@ -551,6 +602,7 @@ go:
         state = HCJ_RUNNING;
         if (pick.result == 1) {
             ok_run = true;
+            phase = -1;
             last = 0;
             tick(this, "", 0, 0);
             mc_delete_old(me, &pl);
