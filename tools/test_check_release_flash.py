@@ -11,6 +11,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import hostpack as H  # noqa: E402
 import trx_pkg as P  # noqa: E402
 import txu_pack as X  # noqa: E402
 from test_cor_pack import full_bit  # noqa: E402
@@ -59,6 +60,26 @@ class FlashTest(unittest.TestCase):
             rc, o = self.run_it(txus, **kw)
             self.assertEqual(rc, 1, o)
             self.assertIn(text, o)
+
+    def test_recovery_in_a_packed_host_application(self):
+        # T355: the recovery program is found in the unpacked application; another one is a FAIL, packed or not
+        def slot(k):                                                             # a recovery slot image: record, data, CRC-32
+            r = struct.pack("<III", 0x30000, 3000, 0x30000) + bytes(i * k % 251 for i in range(3000))
+            return r + struct.pack("<I", P.crc32(r))
+        rec = slot(7)
+        data = b"\x11" * 4000 + b"TRXVSTAMP:" + b"0.4.0".ljust(H.FIELD, b"\0") + rec + b"\x22" * 4002
+        data += b"\0" * (-len(data) % 4)
+        plain = struct.pack("<III", H.APP_BASE, len(data), H.APP_BASE) + data
+        packed = H.pack(plain, H.test_stub())
+        self.assertNotIn(rec, packed)
+        for a in (plain, packed):
+            t50, t100, r = self.txu("p_50T.txu", A, a), self.txu("p_100T.txu", B, a), self.w("hostrecovery.bin", a)
+            for got, want in ((rec, 0), (slot(11), 1)):
+                img = bytes(range(256)) * 4 + P.build_blobs(A, a, "0.4.0", "x", "x", rec=got, bit2=B)
+                f = self.w("r.ue2", struct.pack("<III", P.RECORD_LOAD, len(img), P.RECORD_LOAD) + img)
+                p = subprocess.run([sys.executable, os.path.join(HERE, "check_release_flash.py"), "--txu", t50, "--txu", t100, "--recovery", r, f], capture_output=True, text=True)
+                self.assertEqual(p.returncode, want, p.stdout + p.stderr)
+                self.assertIn("is the one inside the host app" if not want else "is not the one the host application carries", p.stdout)
 
 
 if __name__ == "__main__":
