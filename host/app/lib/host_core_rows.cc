@@ -1276,7 +1276,7 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         char pin[UIC_PIN_LEN + 1], key[UIC_TOKEN_LEN + 1];
         const bool have = hc_pin_text(pin), unread = !have && !hc_key_text(key) && hc_key_unread();
         snprintf(v, sizeof(v), "%s", have ? pin : unread ? "cannot be read now" : "not set");
-        help = have ? "The web page asks for these four digits once in each browser. RETURN changes them; browsers that are in stay in."
+        help = have ? "The web page asks for these four digits once in each browser. RETURN changes them; browsers that are in stay in until a new access key is made."
                     : unread ? "The file with the PIN cannot be read now: is the card or stick with the settings in?"
                              : "The first visit of the web page sets the four digits, or RETURN does it here.";
         break;

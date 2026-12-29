@@ -57,6 +57,9 @@ Nothing yet. Files of others in `/Flash` are not touched.
 
 ## §5 Built
 
+- **D9 (2026-12-29).** Build bacb7a209: RISC-V build, update packages and the fast test tier green. `emu_host040.py --only=pin`, 480p60 and 720p60, on a board with a stick and no card: 17 rows, 0 FAIL
+  (`no card: both logs lie on the stick`, `the report has the settings`, `neither the PIN nor the key`). Open: the board.
+
 - **Paths.** `setloc_home`, `setloc_own_sub`, `setloc_app_dir` (`coreapp/src/setloc.h`): patches, reports, `.txu` files and the programs of host and cores are asked for in the folder the pointer names, then at
   the old place. Without a pointer the old places count alone. The host update writes `registry.u2a` into the folder, `netdrives.u2a` into the folder and the flash (D4).
 - **F8, `MultiCore folder` (D7).** First row `Put everything into /MultiCore` (old layout) or `Put everything into the folder`; it is there only while something lies outside. `mc_tidy` (`mcmove.cc`) moves what is ours

@@ -463,3 +463,5 @@ PIN is the second line of `ui.token` (`pin=1234`), so the safe exchange, the mov
 Network has the row `Web PIN` (entry field, digits shown). A new PIN lets open browsers in; a new key keeps the PIN and logs them out. A core checks the PIN of the same file and cannot set one; its page asks for it once it is built with
 this SDK. The pause for wrong access keys (D17) stays. Proof: `uicore` (`t_pin`), the page in Safari against the made-up board; open: emulator, board.
 
+D21 proofs (2026-12-29): `emu_host040.py --only=pin` at 480p60 and 720p60 PASS (row, entry, two digits refused, stored, twelve wrong PINs refused without a pause, the right one gives the key); UX review PASS, its one wording
+finding (how browsers are logged out) built in after that run. Not checked: 1080p, the states "cannot be read now" and "not stored" on a picture, a core's page with a PIN. Open: the board.
