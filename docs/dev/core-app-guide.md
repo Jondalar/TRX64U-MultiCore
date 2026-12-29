@@ -2,7 +2,7 @@
 
 From zero to a `.cor` with the SDK, step by step: [The TRX64 SDK, step by step](sdk-guide.md).
 
-**SDK version (2026-11-28):** this guide was read at SDK 0.4.6 (base 3.4); the SDK is now 0.6.0, base API 4.0. Base 4.0 loads no library file and has no `api->trx`, `api->c64`, `api->lib->find` and `cor_pack.py --lib` (SDK `README.md`, "What is new in 0.6.0"); sections 2, 3, 6, 13, 14, 17, 18, 20, 21, 25 and 26 still describe base 3 where they name a library file (`.u2a` of kind lib, record 7, `<root>/trx/lib`) or one of these.
+**SDK version (2026-11-28):** this guide was read at SDK 0.4.6 (base 3.4); the SDK is now 0.10.0, base API 4.6 (2026-12-29; what changed in each version: "What is new in ..." in the SDK's `README.md`). Since base 4.0 an application loads no library file, and there is no `api->trx`, `api->c64`, `api->lib->find` and `cor_pack.py --lib` (SDK `README.md`, "What is new in 0.6.0"); sections 2, 3, 6, 13, 14, 17, 18, 20, 21, 25 and 26 still describe base 3 where they name a library file (`.u2a` of kind lib, record 7, `<root>/trx/lib`) or one of these.
 
 This guide is for a developer who adds a core to the generic core application, inside this repository or outside it with the TRX64 SDK, or who
 changes what that application offers a core. It is read off the code of branch `t239.3` at `e61ed6b88` (the SDK of the coming 0.4.6, base API 3.4)
