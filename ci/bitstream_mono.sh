@@ -2,10 +2,10 @@
 # Stage `bit-mono`: the full bitstream of every core with delivery = "cfw" in its core.toml (T113 Q12, T115), in vivado-env:2024.1.
 #
 #   ci/bitstream_mono.sh [core ...]      the named cores, or every core with delivery = "cfw"
-#   ci/bitstream_mono.sh --ue2 <core>    one core for the XC7A100T (Ultimate 64 Elite II, T53 section 8 P5; UE2_INPUT=true asks for it, as for `ci/bitstream.sh ue2`):
-#                                        the core's build_mono.tcl is copied into the build directory with its part, FPGA type and bitstream name replaced (tools/mono_part.py: each
-#                                        exactly once, or the run stops), so no core's script and no 50T key moves. Stage dir bit-mono-ue2, cache entry mono-<core>_100t-<key> (the key
-#                                        has the part in it), files <core>_mono_100t.bit and <core>_mono_100t.*; the entry of a 50T build is never taken instead. Not a lane, not in the package.
+#   ci/bitstream_mono.sh --lane <core>_100t   that core for the XC7A100T (T53 D6), a core whose descriptor names t100 (parts); a lane of its own (stage dir large-<core>_100t,
+#                                        reds filed under it): the core's build_mono.tcl is copied into the build directory with its part, FPGA type and bitstream name replaced
+#                                        (tools/mono_part.py: each exactly once, or the run stops), so no core's script and no 50T key moves. Cache entry
+#                                        mono-<core>_100t-<key> (the key has the part in it), files <core>_mono_100t.bit and <core>_mono_100t.*; the entry of a 50T build is never taken instead.
 #   ci/bitstream_mono.sh --lane <core>   one lane (T100 D10): that core only, stage dir large-<core>, reds filed as large-<core>. The lane runs
 #                                        when the plan says so (app or the core's own sources); when it did not fire, the entry is handed over
 #                                        from the cache and a core without any entry is built and marked, as for every unnamed target.
@@ -30,11 +30,11 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 part=xc7a50tfgg484-1; suffix=""; ue2=""
 stage=bit-mono; lane=""
 if [ "${1:-}" = --lane ]; then lane="${2:?--lane <core>}"; stage="large-$lane"; shift 2; set -- "$lane"; fi
-if [ "${1:-}" = --ue2 ]; then
-  [ "$#" -eq 2 ] || { echo "--ue2 takes one core" >&2; exit 2; }
-  [ "$("$ROOT/ci/select.sh" ue2)" = yes ] || { echo "bit-mono-ue2 skipped: not asked for (UE2_INPUT=true asks)"; exit 0; }
-  ue2=1; part=xc7a100tfgg484-1; suffix=_100t; stage=bit-mono-ue2; shift
-fi
+case "$lane" in
+  *_100t) set -- "${lane%_100t}"
+          core_toml_of "$ROOT" parts t100 | grep -qx "$1" || { echo "$1: its descriptor does not name t100 (parts): no bitstream for the XC7A100T" >&2; exit 2; }
+          ue2=1; part=xc7a100tfgg484-1; suffix=_100t ;;
+esac
 out="$(stage_dir "$stage")"
 cores=("$@")
 if [ "${#cores[@]}" -eq 0 ]; then
@@ -54,27 +54,27 @@ red_reset "$stage"
 for core in "${cores[@]}"; do
   [ "$(python3 "$ROOT/tools/core_toml.py" get "$core" delivery)" = cfw ] || { echo "$core: delivery is not \"cfw\"" >&2; exit 2; }
   [ -f "$ROOT/cores/$core/mono/build_mono.tcl" ] || { echo "cores/$core/mono/build_mono.tcl is missing" >&2; exit 2; }
-  if [ -n "${CI_COLLECT_ONLY:-}" ] && named_keys_on; then K="$(named_key mono "$core")"; else K="$(mono_key "$part" "$core")"; fi      # T276 P2
+  if [ -n "${CI_COLLECT_ONLY:-}" ] && named_keys_on; then K="$(named_key mono "$core$suffix")"; else K="$(mono_key "$part" "$core")"; fi      # T276 P2
   entry="$cache/mono-$core$suffix-$K"
-  named=""; if [ -n "$ue2" ] || plan_has "large:$core" || plan_has "lane:large:$core"; then named=1; fi
+  named=""; if plan_has "large:$core" || plan_has "lane:large:$core"; then named=1; fi
   echo "::group::mono $core $K"
   if [ ! -f "$entry/DONE" ] && [ -z "$named" ]; then
     # not named: the newest entry of this core instead of a build (a moved key, but the plan did not name the core)
-    old="$(ls -td "$cache/mono-$core"-*/ 2>/dev/null | while read -r d; do [ -f "${d}DONE" ] && { echo "${d%/}"; break; }; done || true)"
+    old="$(ls -td "$cache/mono-$core$suffix"-*/ 2>/dev/null | while read -r d; do [ -f "${d}DONE" ] && { echo "${d%/}"; break; }; done || true)"
     if [ -n "$old" ]; then
       echo "mono $core: the plan did not name it and the key $K has no entry: using the newest one, $old (built from $(cat "$old/from")). NOT the current key: the core's files or a shared file moved since."
-      plan_note "$out" "large:$core" "from the cache, older key $(basename "$old") (not named by the plan)"
+      plan_note "$out" "large:$core$suffix" "from the cache, older key $(basename "$old") (not named by the plan)"
       entry="$old"
     fi
   fi
   if [ -f "$entry/DONE" ]; then
     echo "mono cache hit $core $K (built from $(cat "$entry/from")); no synthesis, placement or routing"
-    case "$entry" in *"-$K") plan_note "$out" "large:$core" "cache hit$([ -n "$named" ] || echo ' (not named by the plan)')" ;; esac
+    case "$entry" in *"-$K") plan_note "$out" "large:$core$suffix" "cache hit$([ -n "$named" ] || echo ' (not named by the plan)')" ;; esac
   elif [ -n "${CI_COLLECT_ONLY:-}" ]; then
     echo "mono $core $K is not in the cache: NOT built (collect only reads)"
-    echo "::endgroup::"; failed="$failed $core"; mark_red "$stage" "$core" "not in the cache (collect builds nothing)"; plan_note "$out" "large:$core" "RED: not in the cache"; continue
+    echo "::endgroup::"; failed="$failed $core"; mark_red "$stage" "$core$suffix" "not in the cache (collect builds nothing)"; plan_note "$out" "large:$core$suffix" "RED: not in the cache"; continue
   else
-    if [ -n "$named" ]; then plan_note "$out" "large:$core" "building (named)"; else plan_note "$out" "large:$core" "cache miss of an unnamed target: building"; fi
+    if [ -n "$named" ]; then plan_note "$out" "large:$core$suffix" "building (named)"; else plan_note "$out" "large:$core$suffix" "cache miss of an unnamed target: building"; fi
     echo "mono cache miss $core $K: building the flat design"
     BUILD_WHY=""
     heavy_lock required
@@ -96,13 +96,13 @@ for core in "${cores[@]}"; do
     bit="$b/${core}_mono${suffix}.bit"
     if [ "$(cat "$b/vivado.rc" 2>/dev/null)" = 124 ]; then
       echo "mono $core: stopped at the time limit"
-      echo "::endgroup::"; failed="$failed $core"; mark_red "$stage" "$core" "timeout (stopped at the limit of a large core)"; plan_note "$out" "large:$core" "RED: timeout"; continue
+      echo "::endgroup::"; failed="$failed $core"; mark_red "$stage" "$core$suffix" "timeout (stopped at the limit of a large core)"; plan_note "$out" "large:$core$suffix" "RED: timeout"; continue
     fi
     if [ ! -f "$bit" ] || [ ! -f "$b/timing.rpt" ]; then
       echo "mono $core: no bitstream; post-synthesis utilization:"
       grep -E "^\| (Slice LUTs|LUT as Memory|Slice Registers|Block RAM Tile|DSPs|Bonded IOB) " "$b/utilization_synth.rpt" 2>/dev/null || true
       tail -40 "$b/vivado.log" 2>/dev/null || true
-      echo "::endgroup::"; failed="$failed $core"; mark_red "$stage" "$core" "no bitstream"; plan_note "$out" "large:$core" "RED: no bitstream"; continue
+      echo "::endgroup::"; failed="$failed $core"; mark_red "$stage" "$core$suffix" "no bitstream"; plan_note "$out" "large:$core$suffix" "RED: no bitstream"; continue
     fi
     wns="$(wns_of "$b/timing.rpt")"
     echo "WNS mono $core: $wns ns"
@@ -110,7 +110,7 @@ for core in "${cores[@]}"; do
     if wns_fails "$wns"; then
       echo "timing failed for mono $core (WNS $wns ns); worst paths:"
       worst_paths "$b/timing.rpt"
-      echo "::endgroup::"; failed="$failed $core"; mark_red "$stage" "$core" "timing failed (WNS $wns ns)"; plan_note "$out" "large:$core" "RED: timing"; continue
+      echo "::endgroup::"; failed="$failed $core"; mark_red "$stage" "$core$suffix" "timing failed (WNS $wns ns)"; plan_note "$out" "large:$core$suffix" "RED: timing"; continue
     fi
     tmp="$(mktemp -d)"
     cp "$bit" "$tmp/${core}_mono${suffix}.bit"

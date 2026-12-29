@@ -5,7 +5,7 @@
 MEMORY
 {
     memory : ORIGIN = 0x03000000, LENGTH = 0x01000000
-    ram    : ORIGIN = 0x03600000, LENGTH = 0x00A00000
+    ram    : ORIGIN = 0x03800000, LENGTH = 0x00800000
 }
 
 OUTPUT_FORMAT( "elf32-littleriscv",
@@ -108,7 +108,10 @@ SECTIONS
      address in the code may sit behind them. The updater copies the fixed part (everything in front of
      the blobs) into the bundle it writes. Hence .data runs in the region ram, above the biggest possible
      image (crt0 copies it there), which also keeps the loaded copy of it unmodified; .bss and the heap
-     follow it there. */
+     follow it there.
+     T53 D6: 0x03800000 holds the largest package with both bitstreams, see image_worst() in tools/trx_pkg.py (its
+     IMAGE_LIMIT is this address). The firmware that loads the file reads the record straight to 0x03000000 and
+     keeps 0x03000000-0x03BFFFFF for it (__updater_limit of its linker.x); its cartridge ROM lies behind that. */
   _trx_image_limit = ORIGIN(ram);
 
   /* initialized read/write data, accessed in RAM, placed in ROM, copied during boot */

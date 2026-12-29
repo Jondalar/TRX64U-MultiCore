@@ -151,9 +151,29 @@ static void unreadable(void)
     printf("  unreadable folder: the sentence is shown, then taken away\n");
 }
 
+// T358 review: a damaged entry in the middle of a folder: what was read before it is shown and can be used, and the note says that it is not all
+static int part_list(const char *path, HostDirEntry *out, int max, int *total)
+{
+    const int n = fake_list(path, out, max, total);
+    return strstr(path, "/Bad") ? -1 - n : n;
+}
+static void read_in_part(void)
+{
+    HcNavPlatform pw = { part_list, fake_exists, fake_arm_end, fake_key_local, 0, fake_gone, fake_heap, why_text };
+    hc_nav_init(&pw);
+    char why[200] = {0};
+    g_nfake = 2000;                                  // longer than the first buffer: read again into the larger one
+    hc_browse_goto("/Bad/games", why, 200);
+    CHECK(hc_nav().bn == 2001 && hc_nav().bwhy && strstr(hc_nav().note, "to its end") && hc_nav().note_tone == HCT_BAD, "%d rows, '%s'", hc_nav().bn, hc_nav().note);
+    g_nfake = 5;
+    hc_browse_goto("/Usb0/snes", why, 200);
+    CHECK(!hc_nav().note[0] && hc_nav().bn == 6, "a whole folder takes the sentence away: '%s'", hc_nav().note);
+}
+
 int main()
 {
     unreadable();
+    read_in_part();
     HcNavPlatform p = { fake_list, fake_exists, fake_arm_end, fake_key_local, 0, fake_gone, fake_heap };
     hc_nav_init(&p);
     run(784, 0xFFFFFFFFu, false);

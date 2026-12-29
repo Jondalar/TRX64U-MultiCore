@@ -33,6 +33,8 @@ with **RETURN**.
 | **RIGHT** | Open the configs of the selected `.cor` (4.11). Only when it has configs |
 | **V** | Open the Picture page (4.4.3) |
 
+5.2.1a When a folder is damaged and cannot be read to its end, the list shows what was read, and the note says `The folder could not be read to its end`. The files in the list can be used. The web page says the same, and FTP ends the listing with `451`. Copy your files to another medium and format this one.
+
 5.2.2 Keys that depend on the selection:
 
 | Key | Selection | Action |
@@ -47,6 +49,7 @@ with **RETURN**.
 | **R** | `.cfw`, `.ue2`, a backup `.cor` | Restore the firmware of the board (9.4) |
 | **U** | `.txu` | Update the host (9.3) |
 | **Z** | `.zip` | Unzip (5.10) |
+| **H** | a folder that holds `cores` | Use it as the MultiCore folder (8.20.6) |
 
 5.2.3 The footer line shows the keys that work for the selection:
 
@@ -169,6 +172,9 @@ as in 4.5. A `.cfw` or `.ue2` asks `Start full firmware?` first. A refused file 
 | **RETURN** | On a folder: open it. On `..` or on a file: copy or move into the folder shown in the path line |
 | **<-**, **RUN/STOP** | Cancel. Nothing changes |
 
+The other keys of the File Browser (**A**, **C**, **DEL**, **F** and so on) do nothing in a pick. The panel on the right says what **RETURN** does on the
+selected row.
+
 ![The target pick for a copy: the path line reads Copy to, the footer lists the keys of the pick](img/host-copy-pick.png)
 
 *Figure 5-4. Target pick for a copy. The path line reads `Copy to: /USB0/firmware`. The footer does not list **RIGHT**, which also opens a folder.*
@@ -197,6 +203,7 @@ files exist), `the file system refused`.
 
 5.6.7 `Flash:/boot.cfg` is the boot menu. The host does not copy, move or delete it here. The note reads
 `Flash:/boot.cfg is the boot menu itself and is not copied or moved here`. The same holds for its list, `Flash:/trx/menu.cfg`, and for `Flash:/trx/menu.new`, the copy the list is written to first (8.9.7).
+The recovery copy (`Flash:/trx/hostrecovery.app` and its two side files) is not moved, deleted or replaced here either, and nothing is copied over one of these files.
 
 ## 5.7 Delete
 

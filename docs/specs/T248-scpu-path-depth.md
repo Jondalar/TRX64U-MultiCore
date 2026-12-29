@@ -1,7 +1,7 @@
 # T248 — c64scpu: the class table in LUTs and the decimal adder with a carry select, so the path into the 65C816 is shorter
 
 **Status:** IN PROGRESS (2026-11-21). Asked by Alex, 2026-11-21.
-Open (one line, as in the TODO table): Parked since 11-21: S4 timing FAIL (+0.648 ns of +3); the next step needs Alex
+Open (one line, as in the TODO table): No 0.6.1 (50T WNS 0.007 < 0.2, D4); branch t248-adder goes with the next change of the core's gateware
 **Repo:** TRX64U-MultiCore — the core `cores/c64scpu/`: `scpu_cfgtab.v` (made by `tools/scpu_cfgtab.py`) and
 `cpu/s816_addsubbcd.vhd` (made by `tools/scpu_vendor816.py`). No application code.
 **Number:** T248.
@@ -134,3 +134,28 @@ the .cor of S4.
   runs, Master's Boom in play crashes as with the earlier cores (T241 §5 on `t241-s2-irq`). The `.cor` of run 44854024836 was not on
   the board; against the earlier board runs nothing changed. S5 PASS.
 - **Open:** the next step after S4 (with Alex).
+
+## §6 Taken up again, 2026-12-27
+
+- **Occasion:** the XC7A100T build of 0.6.0 has a WNS of +0.043 ns, the XC7A50T build +0.178 ns (an earlier one +0.009 ns). The worst
+  paths are those of §1: class table or cache -> data mux -> decimal adder -> `P`/`Y`. The change of November was never merged.
+- **D4 (Alex, 2026-12-27, translated: "Go ahead.")** on the proposal: 0.6.0 stays as it is; 0.6.1 brings the adder with a carry select, the
+  same results and cycles, for both FPGAs; one build of both, then his board test; the path of the CPU's enable is not touched. The
+  change is dropped when the build leaves less than 0.2 ns. This replaces the +3 ns of S4.
+- **D5 (Claude):** P1 (the class table in LUTs), decided and board tested in November, goes with it: it takes the block RAM's read time off
+  the same path. The proposal of 12-27 named only the adder.
+- Repository `trx64-mc/c64scpu`, branch `t248-adder`, on `sdk-0.9.0` (0.6.0). The reference of S2/S3 is now in the core's `sim/`
+  (`addsubbcd_ref.vhd`), because the SNES core's sources are not in that repository.
+- **S1 PASS** (12-27): "S1 PASS 4096/4096".
+- **Benches PASS** (GitHub, 12-27, on 64e9f66/b5ed3a5): S2 524288/524288, S3 4194304/4194304, `run_base`, `run_emu`, `run_speed` (1 and 20 MHz), `run_map`, `run_irq`.
+- **Both bitstreams** (run 52181988044, commit b5ed3a5), against 0.6.0:
+
+  | | XC7A50T 0.6.0 | XC7A50T 0.6.1 | XC7A100T 0.6.0 | XC7A100T 0.6.1 |
+  |---|--:|--:|--:|--:|
+  | WNS of the design | 0.178 | **0.007** | 0.043 | 0.267 |
+  | worst reported path into the 65C816 (`sid2x_mmcm`) | 0.178 | 0.318 | 0.043 | 0.622 |
+
+  The path of this spec is better on both. On the XC7A50T the design's worst paths are now others: `rmii_clock` (Ethernet) 0.007 ns and the overlay's text into the
+  picture (`hout/ovl/cy` -> `hout/pxl/yl`, `pix_mmcm`) 0.013 ns, both outside the CPU.
+- **D4 applied:** the build leaves less than 0.2 ns on the XC7A50T, so there is no 0.6.1 and no board test. 0.6.0 stays. The change waits on the branch `t248-adder` for the next change of
+  this core's gateware, which has to be built anyway.

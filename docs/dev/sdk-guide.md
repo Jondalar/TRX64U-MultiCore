@@ -12,7 +12,7 @@ three TOML files, a library of two source files and the SDK's pad library. You c
 the tree with the partial cores (T284).
 
 **What was run.** The steps were first run on 2026-11-28 with SDK 0.6.0 (`sdk-0.6.0-3624ec20`) on `ddt_novic`. Since 0.4.x every core is a
-large core ([ADR-0065](../adr/0065-large-cores-only-from-0-4.md)); on 2026-12-19 sections 4, 8 and 9 were rewritten around `nes`. Only the results marked with a
+large core ([ADR-0065](../adr/0065-large-cores-only-from-0-4.md)); on 2026-12-19 sections 4, 8 and 9 were rewritten around `nes`; on 2026-12-29 section 1 was run with SDK 0.10.0. Only the results marked with a
 date were re-run on `nes`. Every other figure of the old run (sizes, byte counts, host keys, pipeline links) was dropped, because it could not be re-measured.
 The tag at each command says where:
 
@@ -30,29 +30,29 @@ A starter core in a repository of its own, which only shows its menu, is planned
 and of the gateware blocks; this repository takes its copy from there (`tools/foundation_sync.py`, the commit is in `FOUNDATION`) and pins the release
 (`sdk.pin`, `tools/sdk_pin.py`). A release `sdk-<version>` holds `trx64-sdk-<version>.tar.gz`, the sub-app `unzip.u2a` and `SHA256SUMS`.
 
-1.2 Take the newest. This guide uses `sdk-0.7.0`: SDK 0.7.0, base API 4.5.
+1.2 Take the newest. This guide uses `sdk-0.10.0`: SDK 0.10.0, base API 4.6.
 
 1. Make a working folder. Download the package and its checksums. **[Mac]**
 
    ```sh
    mkdir trx64 && cd trx64
-   R=https://github.com/trx64-mc/sdk-foundation/releases/download/sdk-0.7.0
-   curl -LO $R/trx64-sdk-0.7.0.tar.gz
+   R=https://github.com/trx64-mc/sdk-foundation/releases/download/sdk-0.10.0
+   curl -LO $R/trx64-sdk-0.10.0.tar.gz
    curl -LO $R/SHA256SUMS
    shasum -a 256 -c SHA256SUMS --ignore-missing
    ```
 
-   Result: `trx64-sdk-0.7.0.tar.gz: OK`.
+   Result: `trx64-sdk-0.10.0.tar.gz: OK`.
 
 2. Unpack it. Set `SDK` to its folder. **[Mac]**
 
    ```sh
-   tar -xzf trx64-sdk-0.7.0.tar.gz
-   export SDK=$PWD/trx64-sdk-0.7.0
+   tar -xzf trx64-sdk-0.10.0.tar.gz
+   export SDK=$PWD/trx64-sdk-0.10.0
    head -2 $SDK/VERSION
    ```
 
-   Result: `sdk 0.7.0` and `base_api 4.5`. The line `commit` names the source commit.
+   Result: `sdk 0.10.0` and `base_api 4.6`. The line `commit` names the source commit.
 
 ## 2. Install the tools
 
@@ -243,6 +243,8 @@ and for every core `start`, `coreloop` and `install`. A host takes none of the c
   (the objects are named by stem: rename the file). `tools/libtab.py mapcheck` checks the link map against the choice: every source of a block taken is in the link, no source of a block not taken is.
 - A core without a block has none of its rows and operations: a remote call of an operation of an absent block answers "no such operation". A core without `[freeze]` in its record has no machine to hold: its menu opens
   over a machine that keeps running, the status chip and the session box say RUNNING, and the sound is not muted.
+- The web page of the running core is the block `web` (SDK 0.10.0, issue 515): `http://<board>/` shows the core's menu, media and settings, made from your `desc.toml`; there is nothing to write for it. A browser gets in with the
+  board's PIN and a script with the access key; both are made in the host (0.4.0 or newer: F8, tab Network) and hold for the host and every core. A core without a network sets `no_network = true` in `[core]` and has neither.
 - The Ultimate's REST routes are the block `ultimate_rest` (SDK 0.8.0, issue 505): the alias rows (`machine:`, `runners:`, `drives/`, `streams/`, `configs/`), `GET /v1/version`, `GET /v1/drives`, `GET` and `POST /v1/machine:input` and the
   `apps` rows (`api.md` 5.7). Every core has them by default, as before. A core that does not want them sets `no_ultimate_rest = true` in `[core]` of its `desc.toml`: the block is not linked (no `ultimate_rest` line in
   `sdkblocks.txt`), each of these paths answers 404 `No such route` like any path nobody knows, and `GET /v1/info` says `"ultimate_rest":false` (the member is missing when the routes are there). `/v1/ui`, `ops`, `state`,
@@ -260,17 +262,7 @@ and for every core `start`, `coreloop` and `install`. A host takes none of the c
 6.1 The menu simulator shows the menu of your core on your computer, from `desc.toml`. A hook does nothing in it, and an operation
 shows its row without running. The first start compiles the application natively; later starts compile only what changed.
 
-6.2 **SDK 0.6.0 only; fixed from the next SDK release:** the package's simulator lacks three files and stops at `srclist: tools/core_toml.py lanes failed`
-(section 11). Add them once: **[Mac]**
-
-```sh
-M=$SDK/menusim
-B=https://raw.githubusercontent.com/Jondalar/TRX64U-MultiCore/main
-mkdir -p $M/cores $M/app/sdkpkg/maps $M/host-app/software/components
-curl -sSL -o $M/tools/core_toml.py $B/tools/core_toml.py
-curl -sSL -o $M/host-app/software/components/u64_str.h $B/host-app/software/components/u64_str.h
-cp $SDK/maps/*.map.toml $M/app/sdkpkg/maps/
-```
+6.2 Start it (SDK 0.6.0 needed three more files here; every later release has them).
 
 1. Open the menu in a window. Change `desc.toml` and press **Cmd+R** (**Ctrl+R** elsewhere): the menu is built again.
    (Not run for this guide: it opens a window.)
@@ -446,9 +438,6 @@ in the package. **[Mac]** (2026-12-19, with `nes` in this tree then): `toml_a_li
 | `FileNotFoundError: [Errno 2] No such file or directory: 'out/desc.bin'` | 5 | The folder `out` does not exist | `mkdir -p out` first |
 | `app_build: the source nes.cc of a library of mycore/sdk.toml is in the package's base/ and in none of (no --src)` | 5 | `--src` is missing | Name the folder of your sources: `--src mycore/lib` |
 | `sdk_core_app: FAILED: no riscv32-unknown-elf-gcc: the app of nes is linked with the compiler of the build image` | 5.1 | The repository's script without `--no-link` and no compiler | `--no-link`, or a compiler |
-| `srclist: tools/core_toml.py lanes failed` | 6 | SDK 0.6.0: the simulator lacks `tools/core_toml.py` and a `cores` folder | 6.2 |
-| `descrec: .../menusim/coreapp/gateware/shared.toml: .../menusim/app/sdkpkg/maps: No such file or directory` | 6 | SDK 0.6.0: the simulator lacks the module maps | 6.2 |
-| `fatal error: '../../host-app/software/components/u64_str.h' file not found` | 6 | SDK 0.6.0: the simulator lacks `u64_str.h` | 6.2 |
 | `menusim: SDL2 not found - brew install sdl2` | 6 | No SDL2 (from the code, not seen) | Install SDL2 |
 | `rtl_check: block ..., property ... (dir r): byte +0x1 (...) has no read in the RTL` | 8 | The RTL does not read that byte, or answers a constant 0 there | Change the property or the RTL until the check passes |
 | `Partial core from 0.3.x: get its large version in F5 Download.` | 10 | The `.cor` holds a partial bitstream (a 0.3.x core). The host refuses it and stages nothing (`coreapp/src/cor.cc`) | Build the core as a large core (section 9) |

@@ -14,7 +14,8 @@ sys.path.insert(0, HERE)
 from fakegh import FakeGH  # noqa: E402
 
 K = lambda c: "%016x" % c
-NAMES = ["host-" + K(1), "aux-" + K(2), "mono-third-" + K(3), "mono-diag-" + K(4)]
+NAMES = ["host-" + K(1), "aux-" + K(2), "mono-third-" + K(3), "mono-diag-" + K(4),
+         "mono-host_100t-" + K(5), "mono-diag_100t-" + K(6)]          # T53 D6: the XC7A100T's, names of their own
 IMPORTS = ["imp-trx64u-" + K(7), "imp-trx64uk-" + K(8)]
 
 
@@ -32,7 +33,7 @@ class EntryNamesTest(unittest.TestCase):
         try:
             plan = os.path.join(self.tmp, "plan.json")
             open(plan, "w").write('{"version": 1}')
-            env = {"PATH": os.environ["PATH"], "PLAN_JSON_FILE": plan, "WORK_ORDER_OUT": os.path.join(self.tmp, "wo.json"), "ORDER_KEYS": self.keys, "ORDER_IMPORTS": self.imports,
+            env = {"PATH": os.environ["PATH"], "PLAN_JSON_FILE": plan, "VIVADO_HOST": "builder", "WORK_ORDER_OUT": os.path.join(self.tmp, "wo.json"), "ORDER_KEYS": self.keys, "ORDER_IMPORTS": self.imports,
                    "MC_BUILDS_REPO": gh.repo, "BUILDS_API": gh.base, "ORDER_SHA": "a" * 40, "ENTRY_NAMES_OUT": self.out}
             r = subprocess.run([sys.executable, os.path.join(HERE, "order.py")], env=env, capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -52,6 +53,8 @@ class EntryNamesTest(unittest.TestCase):
         self.assertEqual(self.fetch_names("large:diag"), [NAMES[3]])
         self.assertEqual(self.fetch_names("large:third"), [NAMES[2]])
         self.assertEqual(self.fetch_names("host"), [NAMES[0], NAMES[1]])
+        self.assertEqual(self.fetch_names("large:host_100t"), [NAMES[4]])
+        self.assertEqual(self.fetch_names("large:diag_100t"), [NAMES[5]])
 
     def named(self, *args, names=True):
         env = {"PATH": os.environ["PATH"], "HOME": os.environ.get("HOME", "/")}
@@ -61,7 +64,7 @@ class EntryNamesTest(unittest.TestCase):
 
     def test_named_key(self):
         open(self.out, "w").write("\n".join(NAMES + IMPORTS) + "\n")
-        for args, want in (("host", K(1)), ("aux", K(2)), ("mono diag", K(4)), ("mono third", K(3))):
+        for args, want in (("host", K(1)), ("aux", K(2)), ("mono diag", K(4)), ("mono third", K(3)), ("mono host_100t", K(5)), ("mono diag_100t", K(6))):
             r = self.named(*args.split())
             self.assertEqual((r.returncode, r.stdout.strip()), (0, want), r.stderr)
         for args in (("mono", "nope"), ("core", "diag"), ("bogus",)):          # set but not in the file: red, never a silent compute

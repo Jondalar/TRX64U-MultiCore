@@ -410,7 +410,7 @@ bool RestartSub::step(HcJob &j)
         }
         hp_line(&pg, line - 1, HCT_WARN, a);
         hp_line(&pg, line, HCT_INK, "Switch the power off and on to start it.");
-        snprintf(pg.hint, sizeof(pg.hint), "any key returns to the File Browser");
+        snprintf(pg.hint, sizeof(pg.hint), "%s", then);
         draw(e, pg);
         pc = 3;
     case 3: {

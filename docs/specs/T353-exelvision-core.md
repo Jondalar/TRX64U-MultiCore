@@ -88,7 +88,20 @@ Nothing is out silently. Items the source core does not have and this spec leave
 
 ## §5 Decisions taken while building
 
-(empty)
+- **2026-12-27, first board test of 0.1.0 (Elrondo46, told by Alex): the core cannot be used from its input.** Reproduced in simulation with the real ROMs: a key with SHIFT was sent only when
+  it was held longer than the 100 ms the SHIFT went out, and the SHIFT then stuck to the next key. The benches had checked the key path only against our own tables.
+- **D16 (Claude) Every press is sent whole:** `exelvision_kbd.v` finds the press (table and modifiers are read when the key goes down), `exelvision_keys.v` sends the modifier and its release, then
+  the key and its release, from a queue of eight. A modifier alone is sent when it is let go without a key.
+- **D17 (Claude) SHIFT + digit on the C64 keyboard types what the C64's key says** (`"` on 2), like the other punctuation. The EXL's own signs of these keys: tap SHIFT, then the digit.
+  e-grave and a-grave were missing in the table.
+- **S6:** `sim/type/run.sh` types on both keyboards against the person's ROMs and reads what the 7041 hands to the 7020: ALL PASS 12-27 (short, overlapping and long presses).
+- **0.1.1 built 12-28** (trx64-mc/exelvision f9240e8a, run 52197721949, bitstreams of run 52195207935): WNS 0.232 ns on the XC7A50T (72.9 % LUT), 0.433 ns on the XC7A100T (37.5 %). Test package for
+  Elrondo46 handed to Alex. Not on a board yet.
+- **0.1.2 built 12-28** (branch `del-and-sound`, 71e92a21, run 52299758978; merged and released 12-28 as `exelvision-v0.1.2`, in the registry as a `test` entry for both FPGA parts, Alex, translated: "put the Exelvision core into the registry with test"), after the tester's "Del key is not ok" and "Sound is low volume and not exact" (#376). WNS 0.351 ns (XC7A50T), 0.226 ns (XC7A100T).
+  The EXL's DEL takes the character under the cursor: INST/DEL and USB Backspace now send cursor left, then DEL; SHIFT + INST/DEL and USB Delete stay the EXL's DEL. The start-up tune is the speech chip's, mixed at an eighth of
+  full scale at most: now ten times instead of twice (tune +14 dB), a CIC filter in front of the 48 kHz rate. Simulated; open: board, and what "not exact" is compared with. Package `exelvision-test-0.1.2.zip`.
+- **0.1.3 (proposed 12-28, waits for Alex):** the app of 0.1.2 has no row for the disk unit, the mouse and the Exeltel (bits 2, 3 and 0 of `cfg.flags0`), so S10, S12 and S18 cannot pass with it.
+- **D18 (Alex, 12-27, translated: "Yes please")** the public repository `trx64-mc/exelvision`, built on Hetzner. Version 0.1.1, SDK 0.9.0, both FPGA parts, no pre-release from a push.
 
 ---
 ## Feasible, with one condition (research 2026-12-22)

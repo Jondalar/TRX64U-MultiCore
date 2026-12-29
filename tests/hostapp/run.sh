@@ -13,6 +13,7 @@ CXX="${CXX:-c++}"
 # is unchanged. cc_block wraps the ones that are shell functions (compile and run, recorded whole), the keyed helpers (bc_control, mutant)
 # use the compiler's dependency list. T174 D5.4: negative controls remain only for flash operations and persistence (ci/controls.allow.d/hostapp.allow).
 source "$ROOT/tests/ctlcache.sh"
+source "$ROOT/tests/keepgoing.sh"; kg_wrap cc_block
 CC_SUITE=hostapp
 trap 'cc_summary; rm -rf "$T"' EXIT
 CC_EXTRA="$HB/sha256.c"   # what $T/sha256.o is made of
@@ -146,6 +147,13 @@ c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$T/test_startfile" "$ROOT/tests/hostap
 return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block test_startfile t_test_startfile
+# T351: the installer's pages with made-up data and the longest names: no text leaves its columns, no line of trxtexts.h is longer than a row
+t_installer_pages() {
+  local d="$ROOT/vendor/gideon/software/application/update_u2p"
+  c++ -std=gnu++11 -Wall -I"$d" -o "$T/pages_dump" "$ROOT/tests/updater/pages_dump.cc" "$d/trxpages.cc" 2>&1
+  "$T/pages_dump" > /dev/null
+}
+cc_block installer_pages t_installer_pages
 # T135 B1/B2: "ours" is the stamp AND the word TRX64 in the application; the updater's copy of ourfw.h is the same file
 t_test_ourfw() {
   cmp -s "$H/ourfw.h" "$ROOT/vendor/gideon/software/application/update_u2p/ourfw.h" || { echo "FAIL: ourfw.h differs between host-app and vendor/gideon (update_trx.cc)" >&2; exit 1; }
@@ -216,7 +224,7 @@ cc_block uires t_uires
 # T106: the page and the JSON the host application answers with, and the routes a form drives.
 t_test_webui() {
   c++ -std=gnu++11 -Wall -DWEBUI_NO_BOARD=1 -DVIDEOMODE_NO_BOARD=1 -I"$H" -I"$HB" -I"$ROOT/app/video" -o "$T/test_webui" \
-    "$ROOT/tests/hostapp/test_webui.cc" "$H/webui.cc" "$HB/bugreport.cc" "$ROOT/app/video/videomode.cc" 2>&1
+    "$ROOT/tests/hostapp/test_webui.cc" "$H/webui.cc" "$H/webapi.cc" "$HB/svcjson.cc" "$HB/bugreport.cc" "$ROOT/app/video/videomode.cc" 2>&1
   "$T/test_webui" "$H/webui.cc" "$H/webui.h" "$H/webnet.cc"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
@@ -226,13 +234,13 @@ cc_block test_webui t_test_webui
 # No negative control: not a flash or persistence operation (T174 D5.4).
 t_test_hostcore() {
   c++ -std=gnu++11 -Wall -Wextra -I"$H" -I"$HB" -I"$ROOT/app/video" -I"$ROOT/host-app/software/io/c64" -o "$T/test_hostcore" "$ROOT/tests/hostapp/test_hostcore.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" \
-    "$H/host_core.cc" "$H/host_core_nd.cc" "$H/menulist.cc" "$H/host_core_txp.cc" "$H/txp.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o" 2>&1
+    "$H/host_core.cc" "$H/host_core_nav.cc" "$H/host_core_nd.cc" "$H/menulist.cc" "$H/host_core_txp.cc" "$H/txp.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o" 2>&1
   "$T/test_hostcore" "$T/large.cor"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block test_hostcore t_test_hostcore
 # T347 S4: the move of the list from boot.cfg to menu.cfg writes menu.cfg first; a cut after any single write leaves a whole list. The control writes boot.cfg without the lines first: the test finds the lost list.
-HCC_SRC=("$ROOT/tests/hostapp/hostcore_stubs.cc" "$H/host_core.cc" "$H/host_core_nd.cc" "$H/menulist.cc" "$H/host_core_txp.cc" "$H/txp.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o")
+HCC_SRC=("$ROOT/tests/hostapp/hostcore_stubs.cc" "$H/host_core.cc" "$H/host_core_nav.cc" "$H/host_core_nd.cc" "$H/menulist.cc" "$H/host_core_txp.cc" "$H/txp.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o")
 HCC_FLAGS=(-std=gnu++11 -Wall -Wextra -I"$H" -I"$HB" -I"$ROOT/app/video" -I"$ROOT/host-app/software/io/c64")
 hc_control() { cc_no_controls && return 0;   # name, file to mutate (host_core.cc), sed expression
   local name="$1" file="$2" expr="$3" key srcs=() s
@@ -252,6 +260,8 @@ hc_control() { cc_no_controls && return 0;   # name, file to mutate (host_core.c
   cc_store "$name" "$key" "$T/rl_hc_$name"
 }
 hc_control hc_menu_boot_first host_core.cc 's|^    if (!list_write()) {|    g_menu_ok = true; if (!boot_write() \|\| !list_write()) {|'
+# T360: a settings file that a power cut left between its two renames is put right by every start; without the call the direct start finds no file.
+hc_control hc_cfg_settle_left_out host_core.cc 's/if (g_plat.settle_cfg \&\& /if (false \&\& /'
 
 # GitHub #93 (T209 spec section "File Browser, n entries"): the File Browser lists a folder of 784 / 3000 entries and pages to its end; what the heap budget cuts is said on a last row.
 # No negative control: not a flash or persistence operation (T174 D5.4).
@@ -300,7 +310,7 @@ cc_block test_txp t_test_txp
 
 # T271 S2, S4-S8 (D5, D7, D12, D14, D16): the app patches in the host core over a fake file system with the real files: the bitstream hash stored with an entry, the registering and the delete of the
 # file browser, the Config overlay's patch rows, the default and the start, the ESP32 question and its remembered pair. Negative controls below: persistence only (T174 D5.4).
-TXH_SRC=("$ROOT/tests/hostapp/hostcore_stubs.cc" "$H/host_core.cc" "$H/host_core_txp.cc" "$H/host_core_txp_page.cc" "$H/txp.cc" "$H/host_core_cfgov.cc" "$HB/configlist.cc" "$H/host_core_flow_fileops.cc" "$H/host_core_flow_patch.cc" "$HB/fileops.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o")
+TXH_SRC=("$ROOT/tests/hostapp/hostcore_stubs.cc" "$H/host_core_flow_move.cc" "$H/mcmove.cc" "$H/host_core.cc" "$H/host_core_txp.cc" "$H/host_core_txp_page.cc" "$H/txp.cc" "$H/host_core_cfgov.cc" "$HB/configlist.cc" "$H/host_core_flow_check.cc" "$H/host_core_flow_fileops.cc" "$H/host_core_flow_patch.cc" "$HB/fileops.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o")
 TXH_FLAGS=(-std=gnu++11 -Wall -Wextra -Wno-unused-parameter -I"$H" -I"$HB" -I"$HS/filesystem" -I"$LE" -I"$KBD" -I"$ROOT/app/video" -I"$ROOT/host-app/software/io/c64")
 t_test_txp_host() {
   c++ "${TXH_FLAGS[@]}" -o "$T/test_txp_host" "$ROOT/tests/hostapp/test_txp_host.cc" "${TXH_SRC[@]}" 2>&1
@@ -330,7 +340,7 @@ txp_control txp_ack_not_saved host_core_txp.cc 's|return ack_save() ? HCR_OK : H
 txp_control txp_ack_on_no host_core_txp.cc 's|if (!yes \|\| r < 0) {|if (r < 0) {|'
 # D7: the bitstream's SHA-256 is stored with the entry when the firmware is added; D12: deleting the file takes it out of the default of every core
 txp_control txp_hash_not_stored host_core_flow_fileops.cc 's|return add_entry(e, name, path, sha, size, 0, "firmware", old_name);|return add_entry(e, name, path, "", size, 0, "firmware", old_name);|'
-txp_control txp_delete_keeps_default host_core_flow_fileops.cc 's|hc_entry_defcfg(k, "");|(void)k;|'
+txp_control txp_delete_keeps_default host_core_txp.cc 's|hc_entry_defcfg(k, "");|(void)k;|'
 
 # T192 D23: the gate. hostui.cc changes no state outside host_core, acts on no key itself and carries no hand-written legend; what is not cut is the ledger.
 t_check_host_cut() {
@@ -343,7 +353,7 @@ cc_block check_host_cut t_check_host_cut
 # T192.1 Q5 / S19: the same routes on the shared transport (coreapp/src: the HTTP reader, the WS framing, the JSON writer), driven with raw requests
 t_test_webnet() {
   c++ -std=gnu++11 -Wall -DWEBUI_NO_BOARD=1 -DVIDEOMODE_NO_BOARD=1 -DNET_ALLOC=webnet_test_alloc -include "$ROOT/tests/hostapp/webnet_alloc.h" -I"$H" -I"$HB" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -I"$ROOT/app/video" -o "$T/test_webnet" \
-    "$ROOT/tests/hostapp/test_webnet.cc" "$H/webnet.cc" "$H/webui.cc" "$HB/bugreport.cc" "$ROOT/app/video/videomode.cc" \
+    "$ROOT/tests/hostapp/test_webnet.cc" "$H/webnet.cc" "$H/webapi.cc" "$H/webfile.cc" "$H/webpkg.cc" "$H/webui.cc" "$HB/bugreport.cc" "$ROOT/app/video/videomode.cc" \
     "$ROOT/coreapp/src/httpreq.cc" "$ROOT/coreapp/src/svcjson.cc" "$ROOT/coreapp/src/wsproto.cc" \
     "$ROOT/uicore/uic_json.cc" "$ROOT/uicore/uic_sha.cc" "$ROOT/uicore/uic_svc.cc" "$ROOT/uicore/uic_net.cc" 2>&1
   "$T/test_webnet"
@@ -351,12 +361,25 @@ t_test_webnet() {
 }
 cc_block test_webnet t_test_webnet
 
+# T360 E: the settings editor's engine against the record of a real core (VIC-20's description, compiled by tools/descrec.py, read by the SDK's descrec_parse)
+t_test_webcset() {
+  mkdir -p "$T/webcset"
+  python3 -I "$ROOT/tools/descrec.py" drivers "$ROOT/coreapp/gateware/shared.toml" "$T/webcset" --maps "$ROOT/app/sdkpkg/maps" > /dev/null || return 1
+  python3 -I "$ROOT/tools/descrec.py" basetab "$ROOT/coreapp/gateware/shared.toml" "$T/webcset" > /dev/null || return 1
+  python3 -I "$ROOT/tools/descrec.py" compile "$ROOT/tests/coreapp/golden/vc20/desc.toml" "$T/webcset/vc20.rec" > /dev/null || return 1
+  c++ -std=gnu++11 -Wall -Wno-unused-function -I"$T/webcset" -I"$ROOT/host-app/software/io/c64" -I"$H" -I"$HB" -I"$ROOT/app/edit" -I"$ROOT/app/video" -I"$ROOT/uicore" -o "$T/test_webcset" \
+    "$ROOT/tests/hostapp/test_webcset.cc" "$H/host_core_webcset.cc" "$H/host_core_setov.cc" "$HB/descrec.cc" "$HB/overlay.cc" "$HB/cfgfile.cc" "$HB/svcjson.cc" 2>&1
+  "$T/test_webcset" "$T/webcset/vc20.rec"
+  return 0
+}
+cc_block test_webcset t_test_webcset
+
 # T192 D21: the host's API from its declaration against a fake model with the real service (uicore) underneath: every page / item / action has an id and an
 # intent that reaches the model, the destructive ones ask first, flows are questions and jobs, text entry, the token. No negative control: not a flash or
 # persistence operation (T174 D5.4).
 t_test_hostapi() {
-  c++ -std=gnu++11 -Wall -Wextra -Wno-unused-parameter -g -I"$H" -I"$HB" -I"$ROOT/app/video" -I"$ROOT/uicore" -I"$ROOT/host-app/software/io/c64" -o "$T/test_hostapi" \
-    "$ROOT/tests/hostapp/test_hostapi.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" "$H/host_core.cc" "$H/host_core_nd.cc" "$H/menulist.cc" "$H/host_core_txp.cc" "$H/txp.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o" "$H/hostdecl.cc" "$H/hostdomain.cc" "$ROOT/uicore/uic_json.cc" "$ROOT/uicore/uic_sha.cc" "$ROOT/uicore/uic_svc.cc" "$ROOT/uicore/uic_net.cc" 2>&1
+  c++ -std=gnu++11 -Wall -Wextra -Wno-unused-parameter -g -I"$H" -I"$HB" -I"$ROOT/app/edit" -I"$ROOT/app/video" -I"$ROOT/uicore" -I"$ROOT/host-app/software/io/c64" -o "$T/test_hostapi" \
+    "$ROOT/tests/hostapp/test_hostapi.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" "$H/host_core.cc" "$H/host_core_nd.cc" "$H/menulist.cc" "$H/host_core_txp.cc" "$H/txp.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o" "$H/hostdecl.cc" "$H/hostdomain.cc" "$H/webapi.cc" "$H/webfsops.cc" "$H/webfile.cc" "$HB/fileops.cc" "$HB/httpreq.cc" "$HB/svcjson.cc" "$ROOT/uicore/uic_json.cc" "$ROOT/uicore/uic_sha.cc" "$ROOT/uicore/uic_svc.cc" "$ROOT/uicore/uic_net.cc" 2>&1
   "$T/test_hostapi"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
@@ -371,6 +394,55 @@ t_test_nettransport() {
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block test_nettransport t_test_nettransport
+
+# T360 B/1: the page's file transfer (webfile.cc) through the real HTTP reader over a RAM disk; the controls (flash and persistence: what an upload may leave on a medium) follow the mutant helper below
+t_test_webfile() {
+  c++ -std=gnu++11 -Wall -Wno-unused-function -I"$H" -I"$HB" -o "$T/test_webfile" "$ROOT/tests/hostapp/test_webfile.cc" "$H/webfile.cc" "$H/webapi.cc" "$HB/httpreq.cc" "$HB/svcjson.cc" 2>&1
+  "$T/test_webfile"
+  return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
+}
+cc_block test_webfile t_test_webfile
+
+# T360 B/2: the page's file operations (webfsops.cc) over a RAM disk
+t_test_webfsops() {
+  c++ -std=gnu++11 -Wall -Wno-unused-function -I"$ROOT/tests/hostapp" -I"$H" -I"$HB" -o "$T/test_webfsops" "$ROOT/tests/hostapp/test_webfsops.cc" "$H/webfsops.cc" "$H/webfile.cc" "$H/webapi.cc" "$HB/fileops.cc" "$T/sha256.o" "$HB/httpreq.cc" "$HB/svcjson.cc" 2>&1
+  "$T/test_webfsops"
+  return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
+}
+cc_block test_webfsops t_test_webfsops
+
+# T360 (review of 2026-12-26): the settings file that neither a failed read nor a power cut loses
+t_test_cfgswap() {
+  c++ -std=gnu++11 -Wall -Wno-unused-function -I"$ROOT/tests/hostapp" -I"$H" -I"$HB" -o "$T/test_cfgswap" "$ROOT/tests/hostapp/test_cfgswap.cc" 2>&1
+  "$T/test_cfgswap"
+}
+cc_block test_cfgswap t_test_cfgswap
+
+# T360 D17: a new access key never destroys the old one before it is safe
+t_test_keyfile() {
+  c++ -std=gnu++11 -Wall -Wno-unused-function -I"$ROOT/tests/hostapp" -I"$H" -I"$HB" -I"$ROOT/uicore" -o "$T/test_keyfile" "$ROOT/tests/hostapp/test_keyfile.cc" 2>&1
+  "$T/test_keyfile"
+}
+cc_block test_keyfile t_test_keyfile
+# ... and the way before it, the old file removed first, must be seen
+c_keyfile_old_first() {
+  mkdir -p "$T/kf"
+  sed -e 's|^    void \*h = fo->open_write(fresh);|    fo->remove(path);\n&|' "$H/keyfile.h" > "$T/kf/keyfile.h"
+  cmp -s "$T/kf/keyfile.h" "$H/keyfile.h" && { echo "CONTROL keyfile_old_first: the sed changed nothing" >&2; exit 1; }
+  c++ -std=gnu++11 -w -I"$T/kf" -I"$ROOT/tests/hostapp" -I"$H" -I"$HB" -I"$ROOT/uicore" -o "$T/kf/t" "$ROOT/tests/hostapp/test_keyfile.cc" 2>&1
+  "$T/kf/t" > "$T/kf/log" 2>&1 && { echo "CONTROL keyfile_old_first: the test PASSED against the mutant" >&2; exit 1; }
+  grep -q '^FAIL' "$T/kf/log" || { echo "CONTROL keyfile_old_first: no red check" >&2; exit 1; }
+  echo "control keyfile_old_first: fails as it must ($(grep -c '^FAIL' "$T/kf/log") check(s) red)"
+}
+cc_no_controls || CC_KIND=control cc_block keyfile_old_first c_keyfile_old_first
+
+# T360: one page of a folder in constant memory (hostpage.h): 6000 entries, every one once, in order
+t_test_hostpage() {
+  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$T/test_hostpage" "$ROOT/tests/hostapp/test_hostpage.cc" 2>&1
+  "$T/test_hostpage"
+  return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
+}
+cc_block test_hostpage t_test_hostpage
 
 # T101 S3: the list window and the browser's file-name test (S1, the scan, is gone: T101 S10)
 t_test_discover() {
@@ -680,8 +752,28 @@ t_test_fatexpand() {
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block test_fatexpand t_test_fatexpand
+
+# #540: a folder that grows upload by upload on FAT32 and exFAT, and what one false zero read does to it; the check of the stick's answer that keeps such a read out (usb_bot.h).
+t_test_fatdirgrow() {
+  if [ -f "$FFS/ff.c" ]; then
+    mkdir -p "$T/ffd"
+    : > "$T/ffd/FreeRTOS.h"; : > "$T/ffd/semphr.h"
+    sed -E -e "s/^(#define FF_FS_REENTRANT)[[:space:]]+1/\1 0/" -e "s/^(#define FF_MAX_SS)[[:space:]]+4096/\1 512/" "$ROOT/vendor/gideon/software/chan_fat/full/ffconf.h" > "$T/ffd/ffconf.h"
+    for c in ff ffunicode ffsystem; do
+      cc -w -O1 -I"$T/ffd" -I"$FFS" -I"$ROOT/vendor/gideon/software/filesystem" -c -o "$T/ffd/$c.o" "$FFS/$c.c"
+    done
+    c++ -std=gnu++11 -O1 -Wall -I"$T/ffd" -I"$FFS" -I"$ROOT/vendor/gideon/software/filesystem" -o "$T/test_fatdirgrow" \
+      "$ROOT/tests/hostapp/test_fatdirgrow.cc" "$T/ffd/ff.o" "$T/ffd/ffunicode.o" "$T/ffd/ffsystem.o" 2>&1
+    "$T/test_fatdirgrow"
+  else
+    echo "SKIPPED test_fatdirgrow: vendor/gideon/software is missing (tools/gideon_sources.sh)"
+  fi
+  c++ -std=gnu++11 -Wall -I"$ROOT/host-app/software/io/usb" -o "$T/test_usbbot" "$ROOT/tests/hostapp/test_usbbot.cc" 2>&1
+  "$T/test_usbbot"
+}
+cc_block test_fatdirgrow t_test_fatdirgrow
 # T115 D7 S10: the logo of a .cfw row (built in by design name, a sidecar of exactly 2048 bytes replaces it); the header must be the logo files
-python3 "$ROOT/tools/gen_cfw_icons.py" --check
+kg_check python3 "$ROOT/tools/gen_cfw_icons.py" --check
 ICONT="$ROOT/tests/hostapp/test_cfwicon.cc"
 ICONARGS=("$ROOT/tools/core_logos/u64/icon.rgb565" "$ROOT/tools/core_logos/trx64/icon.rgb565" "$ROOT/tools/core_logos/firmware/icon.rgb565")
 t_test_cfwicon() {
@@ -723,6 +815,13 @@ MUTARGS=()
 mutant fat_gap_allowed "$H/fatwalk.cc" 's|if (next != c + 1) {|if (false) {|' "$FATT"
 mutant fat_odd_entry "$H/fatwalk.cc" 's|((c \& 1) ? v >> 4 : v \& 0xFFF)|(v \& 0xFFF)|' "$FATT"
 mutant fat_long_chain "$H/fatwalk.cc" 's|} else if (next < eoc) {|} else if (false) {|' "$FATT"
+WFT="$ROOT/tests/hostapp/test_webfile.cc"
+mutant webfile_part_skipped "$H/webfile.cc" 's|"%s%s", t.path, WEBFILE_UP_EXT|"%s%s", t.path, ""|' "$WFT" "$H/webapi.cc" "$HB/httpreq.cc" "$HB/svcjson.cc"
+mutant webfile_room_unchecked "$H/webfile.cc" 's|room < (uint64_t)len + WEBFILE_SLACK|false|' "$WFT" "$H/webapi.cc" "$HB/httpreq.cc" "$HB/svcjson.cc"
+mutant webfile_host_file_open "$H/webfile.cc" 's/if (use != WFU_READ \&\& hostown(t->path, use == WFU_AWAY)) {/if (false) {/' "$WFT" "$H/webapi.cc" "$HB/httpreq.cc" "$HB/svcjson.cc"
+mutant webfile_flash_unlimited "$H/webfile.cc" 's|in_flash(t.path) \&\& (uint64_t)len > WEBFILE_FLASH_MAX|false|' "$WFT" "$H/webapi.cc" "$HB/httpreq.cc" "$HB/svcjson.cc"
+WFO="$ROOT/tests/hostapp/test_webfsops.cc"
+mutant webfsops_host_file_renamed "$H/webfsops.cc" 's|why, WFU_AWAY)|why, WFU_READ)|' "$WFO" "$H/webfile.cc" "$H/webapi.cc" "$HB/fileops.cc" "$T/sha256.o" "$HB/httpreq.cc" "$HB/svcjson.cc"
 # T358 D1: the record's decision (corerec.cc over the fake drive of test_legacyhave): the places, the sampled sectors, the room, the record's CRC, an older host's stamp file
 LHT="$ROOT/tests/hostapp/test_legacyhave.cc"
 LHO=("$H/legacyhave.cc" "$H/fatwalk.cc" "$H/cfw.cc" "$HB/cor.cc" "$HB/handover.cc" "$T/sha256.o")
@@ -738,8 +837,8 @@ cc_block fmt t_fmt
 t_pages() { bash "$ROOT/tests/hostapp/pages_lint.sh" "$H/hostui.cc"; return 0; }
 cc_block pages_lint t_pages
 # T101 S7: the host app names no machine
-python3 "$ROOT/tests/hostapp/neutral.py" --selftest
-python3 "$ROOT/tests/hostapp/neutral.py"
+kg_check python3 "$ROOT/tests/hostapp/neutral.py" --selftest
+kg_check python3 "$ROOT/tests/hostapp/neutral.py"
 # T139: BlockDevice_Flash::write erases every sector of a run (fake flash with erase semantics); the control is the old single erase.
 # The bench builds the class (everything above "BlockDevice *flashdisk_blk;"); the registration with the FileManager below it is board code.
 FWS="$ROOT/vendor/gideon/software"
@@ -787,6 +886,43 @@ t_test_coremaint() {
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block test_coremaint t_test_coremaint
+
+# T373 (#516): the import of ROM files, over a RAM disk
+t_test_romimport() {
+  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -o "$T/test_romimport" "$ROOT/tests/hostapp/test_romimport.cc" "$H/romimport.cc" "$H/coremaint.cc" "${CMX[@]}" 2>&1
+  "$T/test_romimport" || return 1
+  # the folder of dropped files is deleted at the end: without the look at its mark, and with a failed stat taken for "not there", the test must fail
+  local n=0 m
+  for m in 's/if (!hc_roms_drop_ours(fs, dir)) {/if (false) {/' 's/: !cfgswap_absent(&fs, folder)) {/: false) {/'; do
+    n=$((n + 1))
+    sed "$m" "$H/romimport.cc" > "$T/romimport_m$n.cc"
+    cmp -s "$T/romimport_m$n.cc" "$H/romimport.cc" && { echo "FAIL control $n changed nothing"; return 1; }
+    c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -o "$T/test_romimport_m$n" "$ROOT/tests/hostapp/test_romimport.cc" "$T/romimport_m$n.cc" "$H/coremaint.cc" "${CMX[@]}" 2>&1 || return 1
+    if "$T/test_romimport_m$n" > /dev/null 2>&1; then echo "FAIL control $n was not noticed"; return 1; fi
+  done
+  echo "test_romimport: 2 controls noticed"
+}
+cc_block test_romimport t_test_romimport
+
+# T358 part B (S7, S12, S13, S15): MultiCore's folder and settings to another place, the power cut after every write. Persistence, so with controls: ten changed copies of mcmove.cc must fail.
+t_test_mcmove() {
+  local src="$ROOT/tests/hostapp/test_mcmove.cc" one
+  mcm_build() { c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -o "$1" "$src" "$2" "$HB/fileops.cc" "$HB/bootcfg.cc" "$HB/configlist.cc" "$T/sha256.o" 2>&1; }
+  mcm_build "$T/test_mcmove" "$H/mcmove.cc" && "$T/test_mcmove" || return 1
+  local -a M=('s/return same && off == n;/return true;/' 's/if (!pl->again \&\& !journal_write(e, \*pl))/if (false)/' 's/ok = fix_settings(e, j.settings/ok = true || fix_settings(e, j.settings/'
+              's/|| !d.e->fs->stat(n, \&b) || b.dir ||/||/' 's/if (!pointer_names(e, j.to) \&\& !write_pointer/if (false \&\& !write_pointer/' 's/mc_path(pl->to, MC_COPYING, c.to/mc_path(pl->to, "cores", c.to/'
+              's/ok = ok \&\& d > 0 \&\& e->fs->remove(dst);/;/'
+              's/|| !seen_same(d.pl, path, a) ||/||/' 's/if (!have \&\& !del \&\& !cfgswap_absent(e->fs, src))/if (false)/' 's/if (n < 0) {/if (false) {/')
+  for one in "${!M[@]}"; do
+    sed "${M[$one]}" "$H/mcmove.cc" > "$T/mcmove_m$one.cc"
+    cmp -s "$T/mcmove_m$one.cc" "$H/mcmove.cc" && { echo "FAIL control $one changed nothing"; return 1; }
+    mcm_build "$T/mcmove_m$one" "$T/mcmove_m$one.cc" || return 1
+    "$T/mcmove_m$one" > /dev/null 2>&1 && { echo "FAIL control $one was not noticed"; return 1; }
+    echo "control $one noticed"
+  done
+  return 0
+}
+cc_block test_mcmove t_test_mcmove
 # T294: the setup wizard's pure parts (flow file, the .cfg item it reads, folders, the cores) and its ROM list with the foot's text, over a RAM disk; the built-in
 # flow is host/app/wizardFlow.toml
 t_test_wizard() {
@@ -934,7 +1070,7 @@ cc_block wifireply t_wifireply
 RPT_SRCS=(hostreport.cc hostreport_live.cc bugreport.cc webui.cc)
 rpt_build() {   # dir (holds the sources, mutated or not), out
   c++ -std=gnu++11 -w -DWEBUI_NO_BOARD=1 -DVIDEOMODE_NO_BOARD=1 -I"$1" -I"$H" -I"$HB" -I"$ROOT/app/video" -o "$2" "$ROOT/tests/hostapp/test_report.cc" \
-    "$1/hostreport.cc" "$1/hostreport_live.cc" "$1/bugreport.cc" "$1/webui.cc" "$H/boardinfo.cc" "$H/startfile.cc" "$H/directboot.cc" "$ROOT/app/video/videomode.cc" 2>&1
+    "$1/hostreport.cc" "$1/hostreport_live.cc" "$1/bugreport.cc" "$1/webui.cc" "$H/webapi.cc" "$HB/svcjson.cc" "$H/boardinfo.cc" "$H/startfile.cc" "$H/directboot.cc" "$ROOT/app/video/videomode.cc" 2>&1
 }
 t_rpt_ok() {
   mkdir -p "$T/rpt_ok"
@@ -1032,3 +1168,4 @@ cc_block wt_ok t_wt_ok wt_build
 hc_control ml_unsafe_order menulist.cc 's|^    if (!write_file(fs, MENUNEW_PATH, text, n)|    fs->remove(MENUCFG_PATH); if (!write_file(fs, MENUNEW_PATH, text, n)|'
 hc_control ml_no_readback menulist.cc 's|!reads_back(fs, MENUNEW_PATH, text, n)|0|'
 hc_control ml_new_ignored menulist.cc 's|} else if (whole(b, t)) {|} else if (0 \&\& whole(b, t)) {|'
+kg_end

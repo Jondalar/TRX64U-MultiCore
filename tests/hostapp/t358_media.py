@@ -5,6 +5,7 @@
                                              FAT32 at 67, exFAT at 100, of the volume in the first partition (or of sector 0, a volume with no table)
   t358_media.py multipart SRC OUT SPEC...    a card of several partitions (T358 D15, #504): the volume of SRC (MBR + one volume) copied into each partition whose SPEC is `fat:<hex serial>`, a partition of
                                              another kind for `junk` (type 0x07, a boot sector that is no FAT) or `linux` (type 0x83, empty); the table lists them in the order given
+  t358_media.py cutdir IMG NAME              damage the folder NAME (8.3, upper case) of the root of a FAT16 or FAT32 image: its second cluster is no cluster any more, so a listing breaks there
   t358_media.py ptr FLASH TEXT [raw]         write /Flash/trx/settings.ptr (the pointer, with its check line; raw: as given) into the flash image (tests/updater/fatwrite.py put)
   t358_media.py file FLASH PATH              print the file /flash/PATH of the image ("NONE" when it is not there)
   t358_media.py hostcfg FLASH                the host.cfg of the image, "NONE" when it is not there
@@ -85,9 +86,36 @@ def multipart(src, out, specs):
         o.truncate(pos * 512)
 
 
+def cut_dir(img, name):
+    with open(img, "r+b") as f:
+        m = f.read(512)
+        base = 0 if m[0] in (0xEB, 0xE9) else struct.unpack("<I", m[454:458])[0] * 512
+        f.seek(base)
+        v = f.read(512)
+        spc, res, nfat, nroot, fs16 = v[13], struct.unpack("<H", v[14:16])[0], v[16], struct.unpack("<H", v[17:19])[0], struct.unpack("<H", v[22:24])[0]
+        fat32 = fs16 == 0
+        fsz = struct.unpack("<I", v[36:40])[0] if fat32 else fs16
+        root = base + (res + nfat * fsz) * 512
+        data = root + nroot * 32
+        f.seek(data + (struct.unpack("<I", v[44:48])[0] - 2) * spc * 512 if fat32 else root)
+        d = f.read(spc * 512 if fat32 else nroot * 32)
+        e = next(d[i:i + 32] for i in range(0, len(d), 32) if d[i:i + 11] == name.encode().ljust(11) and d[i + 11] & 0x10)
+        c = struct.unpack("<H", e[26:28])[0] | (struct.unpack("<H", e[20:22])[0] << 16 if fat32 else 0)
+        w = 4 if fat32 else 2
+        for k in range(nfat):
+            f.seek(base + (res + k * fsz) * 512 + c * w)
+            old = int.from_bytes(f.read(w), "little")
+            if old & 0xFFF8 == 0xFFF8:
+                raise SystemExit("cutdir: %s has one cluster only" % name)
+            f.seek(-w, 1)
+            f.write((1).to_bytes(w, "little"))
+
+
 def main(a):
     if a[0] == "serial":
         set_serial(a[1], a[2], a[3])
+    elif a[0] == "cutdir":
+        cut_dir(a[1], a[2])
     elif a[0] == "multipart":
         multipart(a[1], a[2], a[3:])
     elif a[0] == "ptr":

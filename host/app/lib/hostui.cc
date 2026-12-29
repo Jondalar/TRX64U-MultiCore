@@ -2,6 +2,7 @@
 #include "boardinfo.h"
 #include "drawgate.h"
 #include "hostdomain.h"
+#include "webfile.h"
 #include "hostdecl.h"
 #include "host_core.h"
 #include "host_core_cfgov.h"
@@ -12,6 +13,9 @@
 #include "host_core_flow_convert.h"
 #include "host_core_flow_esp.h"
 #include "host_core_flow_fileops.h"
+#include "host_core_flow_check.h"
+#include "host_core_flow_move.h"
+#include "host_core_flow_roms.h"
 #include "host_core_flow_wifi.h"
 #include "host_core_flow_zip.h"
 #include "host_core_flow_guard.h"
@@ -26,11 +30,14 @@
 #include "menu_pictos.h"
 #include "host_core_ui.h"
 #include "host_core_wiz.h"
+#include "wizard.h"
 #include "tour.h"
 #include "coach.h"
 #include "wizpanel.h"
 #include "hostsetup.h"
 #include "host_core_dl.h"
+#include "host_core_web.h"
+#include "host_core_webcfg.h"
 #include "host_core_fh.h"
 #include "flashhealth_board.h"
 #include "stageguard.h"
@@ -65,6 +72,8 @@
 #include "discover.h"
 #include "fmt.h"
 #include "fmtconfirm.h"
+#include "cfgswap.h"
+#include "mcmove.h"
 #include "mediaglue.h"
 #include "flashfmt.h"
 #include "mediaui.h"
@@ -100,6 +109,7 @@
 #include "network_interface.h"
 #include "FreeRTOS.h"
 #include "task.h"
+#include <utility>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -278,12 +288,18 @@ static void matrix_follow_setting(void)
 // T192 D21: every key reaches the handlers through the service's key path (hostdomain.h): the board's own key enters as a `key` intent, a remote one is
 // queued by its intent, and what comes out of the queue is what on_key and the modal waits read. Nothing here changes what a key does.
 static bool g_key_usb;                                // the key the last host_getch* returned came from the USB keyboard's queue (T348 D1)
+static unsigned g_local_keys;                            // how many keys of the board itself were given out: a question that ended without one ended by itself (question_gone)
+static int got_key(int k)
+{
+    g_local_keys += k >= 0 && hostapi_key_local();
+    return k;
+}
 static int host_getch_nowait(void)
 {
     g_key_usb = false;
     int q = hostapi_pop_key();
     if (q >= 0) {
-        return q;
+        return got_key(q);
     }
     int k = system_usb_keyboard.getch();
     const bool usb = k >= 0;
@@ -295,7 +311,7 @@ static int host_getch_nowait(void)
         hostapi_local_key(k);
         const int r = hostapi_pop_key();
         g_key_usb = usb && r == k;                      // the key that went in is the key that came out
-        return r;
+        return got_key(r);
     }
     return -1;
 }
@@ -306,7 +322,7 @@ static int host_getch(void)
     g_key_usb = false;
     int q = hostapi_pop_key();
     if (q >= 0) {
-        return q;
+        return got_key(q);
     }
     int k = system_usb_keyboard.getch();
     const bool usb = k >= 0;
@@ -318,7 +334,7 @@ static int host_getch(void)
         hostapi_local_key(k);
         const int r = hostapi_pop_key();
         g_key_usb = usb && r == k;
-        return r;
+        return got_key(r);
     }
     return -1;
 }
@@ -623,7 +639,7 @@ static void lazy_mark(int i) { hc_lazy_mark(i); }
 static void lazy_window(void)
 {
     if (nv.view == V_MENU || nv.view == V_EDIT) {
-        hc_lazy_window(nv.view == V_MENU ? nv.mfirst : nv.efirst, nv.view == V_MENU ? MROWS : EROWS);
+        hc_lazy_window(nv.view == V_MENU ? nv.mfirst : nv.efirst, nv.view == V_MENU ? MROWS : EROWS, hostapi_watched());
     } else {
         hc_lazy_window(0, 0);                // another view: nothing but the default and the selection
     }
@@ -692,6 +708,17 @@ static void mt_report(void)
     static char b[4096];
     int n = snprintf(b, sizeof(b), "T229 menu timing, ms since the host began\npicture shown t+%u, menu built t+%u, first frame t+%u, reader idle t+%u\n",
                      g_mt.t_pic, g_mt.t_built, g_mt.t_frame, g_mt.t_idle);
+    // T355: the start in milliseconds of the ITU timer (since the bitstream was configured; 16 bit): where the application began and where the menu was, whatever the image was
+    const BootTime &bt = boottime_info();
+    const uint32_t sb = bt.sched - bt.sched_tick;       // the ITU ms of startlog_ms() == 0
+    if (bt.stub) {
+        n += snprintf(b + n, sizeof(b) - n, "boot (ITU ms): packed image %u -> %u bytes; stub entry %u, unpacked +%u, checked +%u, cache +%u, application first line %u\n", (unsigned)bt.in_len,
+                      (unsigned)bt.out_len, (unsigned)bt.entry, (unsigned)(bt.unpacked - bt.entry), (unsigned)(bt.checked - bt.unpacked), (unsigned)(bt.jump - bt.checked), (unsigned)bt.app_first);
+    } else {
+        n += snprintf(b + n, sizeof(b) - n, "boot (ITU ms): unpacked image; application first line %u\n", (unsigned)bt.app_first);
+    }
+    n += snprintf(b + n, sizeof(b) - n, "boot (ITU ms): scheduler %u, picture %u, menu built %u, first frame %u, reader idle %u\n", (unsigned)bt.sched, (unsigned)(sb + g_mt.t_pic),
+                  (unsigned)(sb + g_mt.t_built), (unsigned)(sb + g_mt.t_frame), (unsigned)(sb + g_mt.t_idle));
     n += snprintf(b + n, sizeof(b) - n, "row cache: %s\n", g_mt.rows_total < 0 ? g_mt.rows_why : "");
     if (g_mt.rows_total >= 0) {
         n += snprintf(b + n - 1, sizeof(b) - n, "%d of %d entries from the cache file\n", g_mt.rows_loaded, g_mt.rows_total) - 1;
@@ -710,12 +737,20 @@ static void mt_report(void)
     }
     printf("%s", b);
     FoFs *fo = hostfs_fo();
+    slog_flush();                                    // it finds the medium that takes the logs
     if (fo) {
-        fo->make_dir(setloc_sd_sub("report"));
+        fo->make_dir(hostreport_log_dir());
     }
-    bool ok = hostfs_save(setloc_sd_sub("report"), "menutime.txt", b, n);
+    bool ok = hostfs_save(hostreport_log_dir(), "menutime.txt", b, n);
     if (ok) {
         g_mt.reported = true;
+        if (bt.stub) {
+            startrec_event("boot timing (ITU ms): packed %u -> %u bytes, stub entry %u, unpacked +%u, checked +%u, cache +%u, application first line %u, first frame %u", (unsigned)bt.in_len,
+                           (unsigned)bt.out_len, (unsigned)bt.entry, (unsigned)(bt.unpacked - bt.entry), (unsigned)(bt.checked - bt.unpacked), (unsigned)(bt.jump - bt.checked),
+                           (unsigned)bt.app_first, (unsigned)(sb + g_mt.t_frame));
+        } else {
+            startrec_event("boot timing (ITU ms): unpacked image, application first line %u, first frame %u", (unsigned)bt.app_first, (unsigned)(sb + g_mt.t_frame));
+        }
         startrec_event("menu timing: picture t+%u, built t+%u, frame t+%u, idle t+%u, longest pass %u ms (menutime.txt)", g_mt.t_pic, g_mt.t_built, g_mt.t_frame, g_mt.t_idle, g_mt.pass_max);
         slog_flush();
     } else if (++g_mt.tries >= 5) {
@@ -750,6 +785,7 @@ static void rows_load(void)
     if (buf && rec) {
         int len = hostfs_load(MR_PATH, (char *)buf, (int)cap);
         if (len >= 0) {
+            len = (int)mr_content_len(buf, (uint32_t)len);
             uint32_t crc;
             int cnt = 0;
             MrResult r = mr_decode(buf, (uint32_t)len, rows_key(), rec, MR_MAX, &cnt);
@@ -818,7 +854,10 @@ static void rows_save(void)
                 printf("[host] menu rows: same as the file, not written (%d records, %d bytes)\n", n, len);
             } else {
                 uint32_t t0 = now_ms();
-                bool ok = hostfs_save(MR_DIR, MR_FILE, buf, len);
+                if (splash_on && hostfs_exists(MS_PATH)) {
+                    hostfs_fo()->remove(MS_PATH);                    // the picture an older host kept: it is not shown any more (snap_tick), its room is the rows'
+                }
+                bool ok = hostfs_save_cache(MR_DIR, MR_FILE, buf, len, (int)cap);      // written in place: a power cut in it costs these rows, never another file
                 if (ok) {
                     rows_file_known = true;
                     rows_file_crc = crc;
@@ -940,6 +979,7 @@ static bool startable(int i) { return hc_startable(i); }
 static void set_note(const char *s, int tone) { hc_ui_note(s, tone); }
 
 // T358 S8: the medium of the settings that was missing at the start is looked for every two seconds; found, the person is told to restart (nothing read at the start is read again under them).
+static bool setloc_said;               // the person was told that the medium is missing
 static void setloc_ui_poll(void)
 {
     static uint32_t last;
@@ -948,16 +988,26 @@ static void setloc_ui_poll(void)
     }
     last = now_ms();
     if (fm_setloc_poll()) {
-        set_note(setloc_late_notice(), HCT_WARN);
+        if (setloc_global().settings_in_mc) {
+            set_note(setloc_late_notice(), HCT_WARN);
+        } else if (setloc_said) {                                // only the MultiCore folder is on it: nothing to restart for, and nothing to say when nobody was told that it is missing
+            set_note(setloc_late_notice(), HCT_OK);
+        }
+        setloc_said = false;                                     // taken out again it is news again
+        return;
+    }
+    if (!setloc_said && setloc_notice()[0] && !setloc_notice_early(now_ms())) {
+        setloc_said = true;
+        set_note(setloc_notice(), HCT_BAD);
     }
 }
 
 static void cfg_after(int r) { hc_ui_cfg_after(r); }
 
 // The core's side of the board: where boot.cfg is, and what a change of the entries ends on the screen.
-// -1: there or unknown (the flash disk is late, a read failed), -2: certainly absent (the flash disk lists and has no such file): the same answers as the list's (T347 review)
+// -1: there or unknown (the flash disk is late, a read failed), -2: certainly absent (its folder was read to the end and has no such file): the same answers as the list's (T347 review)
 #ifndef HOSTUI_RENDER_TEST
-static int core_absent_or_unknown(const char *path) { HostDirEntry r[1]; return hostfs_exists(path) || hostfs_list("/Flash", r, 1, false) < 0 ? -1 : -2; }
+static int core_absent_or_unknown(const char *path) { return cfgswap_absent(hostfs_fo(), path) ? -2 : -1; }
 #else
 static int core_absent_or_unknown(const char *) { return -1; }        // the render bench's listings are counted: its boot.cfg that is not there stays "not read yet", as before
 #endif
@@ -966,16 +1016,39 @@ static int core_cfg_load(char *buf, int cap)
     int n = hostfs_load(BOOTCFG_PATH, buf, cap);
     return n >= 0 ? n : core_absent_or_unknown(BOOTCFG_PATH);
 }
-static bool core_cfg_save(const char *text, int n) { const SetPath p(SETF_BOOT_CFG); return hostfs_save(p.dir, p.name, text, n); }
+// #528: a save of the menu that failed while another task holds the flash drive (the check after the start, up to a minute): kept in memory only, so a power cut would lose it.
+// save_held_pass writes it once the drive is free.
+static bool g_save_held;
+static bool save_kept(bool ok)
+{
+    if (!ok && fdrive_holder()) {
+        g_save_held = true;
+    }
+    return ok;
+}
+static void save_held_pass(uint32_t t)
+{
+    static uint32_t look;
+    if (!g_save_held || t - look < 1000 || fdrive_holder()) {
+        return;
+    }
+    look = t;
+    g_save_held = false;                                          // refused again: the hooks below set it again
+    if (hc_cfg_save_all() == HCR_OK) {
+        printf("[host] boot menu: saved now, the flash drive is free\n");
+        hc_ui_note("Boot menu saved", HCT_OK);
+    }
+}
+static bool core_cfg_save(const char *text, int n) { const SetPath p(SETF_BOOT_CFG); return save_kept(hostfs_save(p.dir, p.name, text, n)); }
 #ifndef HOSTUI_RENDER_TEST
 // T347 D1, D3: menu.cfg and its safe write (menulist.cc: menu.new written and read back, then it takes the name). Absent is certain only when the flash disk is mounted.
 static int core_list_load(char *buf, int cap) { return menulist_load(hostfs_fo(), buf, cap); }
-static bool core_list_save(const char *text, int n) { return menulist_save(hostfs_fo(), text, n); }
+static bool core_list_save(const char *text, int n) { return save_kept(menulist_save(hostfs_fo(), text, n)); }
 static bool core_list_keep(void) { return menulist_keep(hostfs_fo()); }
 #endif
-static int core_state_load(char *buf, int cap) { return hostfs_load(BOOTSTATE_PATH, buf, cap); }
-static bool core_state_save(const char *text, int n) { const SetPath p(SETF_BOOT_STATE); return hostfs_save(p.dir, p.name, text, n); }
-static void core_cfg_changed(void) { arm_drop(HARM_END_GONE); }       // the entries changed: an arm on one of them does not hold
+static int core_state_load(char *buf, int cap) { return hostfs_load_sure(BOOTSTATE_PATH, buf, cap); }
+static bool core_state_save(const char *text, int n) { const SetPath p(SETF_BOOT_STATE); return save_kept(hostfs_save(p.dir, p.name, text, n)); }
+static void core_cfg_changed(void) { arm_drop(HARM_END_GONE); hc_ui_list_changed(); }       // the entries changed: an arm on one of them does not hold
 static void core_log(const char *line) { printf("%s\n", line); }
 static uint32_t core_now(void) { return now_ms(); }
 static bool core_start_file(const char *cor_path, const char *text, int n)      // T223 D4: "<medium>/trx64-start.txt" beside the large core's medium root
@@ -988,25 +1061,45 @@ static bool core_start_file(const char *cor_path, const char *text, int n)      
     *slash = 0;
     return hostfs_save(path, slash + 1, text, n);
 }
+static bool core_folder_make(const char *cor_path, char *failed, int cap) { return wz_folder_make(*hostfs_fo(), cor_path, failed, cap); }      // #541
 static void core_record(const char *line) { startrec_event("%s", line); }
 static void core_record_flush(void);
 #ifdef HOSTUI_RENDER_TEST
+#define CORE_TAKE 0
 #define CORE_SEESAW 0                                                 // the render bench and the menu simulator have no flash store to swap
 #define CORE_LIST_LOAD 0                                              // T347: ... and keep the whole menu in their one boot.cfg (hostfs of the bench: one file for it)
 #define CORE_LIST_SAVE 0
 #define CORE_LIST_KEEP 0
+#define CORE_SETTLE 0
 #else
 #include "cfgseesaw.h"
+static const HcTakeIo core_take = { cs_board_last, cs_board_has, cs_board_take };    // T382
+#define CORE_TAKE &core_take
 #define CORE_SEESAW cs_board_switch                                   // T304 D1-D4: the settings seesaw of the stock firmwares
 #define CORE_LIST_LOAD core_list_load
 #define CORE_LIST_SAVE core_list_save
 #define CORE_LIST_KEEP core_list_keep
+#define CORE_SETTLE hc_web_cfg_settle
 #endif
 static const HcPlatform core_plat = { core_cfg_load, core_cfg_save, core_cfg_changed, &board_fs, core_log, core_now, core_start_file, core_state_load, core_state_save,
-                                      core_record, core_record_flush, CORE_SEESAW, CORE_LIST_LOAD, CORE_LIST_SAVE, CORE_LIST_KEEP, hostfs_pointer_save };
+                                      core_record, core_record_flush, CORE_SEESAW, CORE_LIST_LOAD, CORE_LIST_SAVE, CORE_LIST_KEEP, hostfs_pointer_save, core_folder_make, CORE_SETTLE };
 
 // ... and of the navigation: the folder listing, and what the screen drops when the list is read anew.
-static int nav_list(const char *path, HostDirEntry *out, int max, int *total) { return hostfs_list_n(path, out, max, false, total); }
+static int nav_list(const char *path, HostDirEntry *out, int max, int *total)
+{
+    bool cut = false;
+    int n = hostfs_list_n(path, out, max, false, total, &cut);
+#ifndef HOSTUI_RENDER_TEST
+    bool again = false;
+    for (int i = 0; i < n; i++) {                               // T360: a file that an upload replaced when the power went is put right before the rows are shown
+        char p[260];
+        snprintf(p, sizeof(p), "%s/%s", path, out[i].name);
+        again = (!out[i].dir && webfile_settle(p)) || again;
+    }
+    n = again ? hostfs_list_n(path, out, max, false, total, &cut) : n;
+#endif
+    return cut && n >= 0 ? -1 - n : n;                          // HcNavPlatform::list: read in part
+}
 static uint32_t nav_free_heap(void) { return media_free_heap(); }
 static bool nav_exists(const char *path) { return hostfs_exists(path); }
 static void nav_arm_end(uint32_t token, int how) { hostapi_arm_end(token, how); }
@@ -1260,7 +1353,7 @@ static void update_chips(void)
 #define foot_wm hc_foot(HCF_WM)
 #define foot_pm hc_foot(HCF_PM)
 static const int foot_all[] = { HCF_MENU, HCF_BROWSE, HCF_EDIT, HCF_DOWNLOAD, HCF_SET, HCF_SET_TAB, HCF_ET, HCF_BR_TXU, HCF_BR_ZIP, HCF_BR_INSPECT, HCF_BR_CFW, HCF_BR_BACKUP, HCF_BR_MEDIA, HCF_BR_PLAIN, HCF_BR_FILE,
-                                HCF_BR_DIR, HCF_BR_PICK_COPY, HCF_BR_PICK_MOVE, HCF_BR_ASK, HCF_BR_ASK_REG, HCF_BR_TXP, HCF_CFG_PATCH, HCF_CM_LIST, HCF_CM_EMPTY, HCF_CM_ASK1, HCF_CM_ASK2, HCF_WM, HCF_BR_PATCH, HCF_SET_ASK, HCF_SET_ACT, HCF_SET_JOB, HCF_SET_WRITE };
+                                HCF_BR_DIR, HCF_BR_PICK_COPY, HCF_BR_PICK_MOVE, HCF_BR_PICK_ROMS, HCF_BR_ASK, HCF_BR_ASK_REG, HCF_BR_TXP, HCF_CFG_PATCH, HCF_CM_LIST, HCF_CM_EMPTY, HCF_CM_ASK1, HCF_CM_ASK2, HCF_WM, HCF_BR_PATCH, HCF_SET_ASK, HCF_SET_ACT, HCF_SET_JOB, HCF_SET_WRITE };
 
 static lv_obj_t *vhold;                         // T229: the views built after the first frame live in this container (below the overlay): adding a child to the screen
                                                 // would put the overlay out of last place, and moving it back redraws the whole screen (600-800 ms on the board)
@@ -1413,7 +1506,7 @@ static void update_edit(void)
         }
     }
     state_status(e_note);
-    set_foot(foot_label, hc_edit_foot());              // the hint follows the selected row (config of this core only if it has configs)
+    set_foot(foot_label, hc_edit_foot());              // the hint follows the selected row (RIGHT configs, not on a foreign firmware)
 }
 
 static void build_browse(void)
@@ -1499,6 +1592,11 @@ static void browse_sub_update(void)
     static const char *const zip_full = "Media and files. A adds to the menu, C copy, M move, DEL delete, F format, Z unzip.";
     static const char *const base_compact = "A adds to the menu, C copy, M move, DEL delete, F format.";
     static const char *const zip_compact = "A adds to the menu, C copy, M move, DEL delete, F format, Z unzip.";
+    if (nv.br_mode != HCB_NORMAL) {                          // a pick: none of those keys acts, the line says what is chosen
+        trx_lbl_set(b_sub, nv.br_mode == HCB_INSPECT ? "Choose a .cfw or .ue2 file." : hc_fo_pick_roms() ? "Choose the folder that is searched for ROM files."
+                           : hc_fo_pick_mc() ? "Choose the folder that MultiCore moves to." : hc_fo_pick_move() ? "Choose the folder to move to." : "Choose the folder to copy to.");
+        return;
+    }
     HcBrowseRow sel;
     bool zip = hc_browse_row(nv.bsel, &sel) && sel.mark[0] != '>' && hc_is_zip_name(sel.name) && !hc_browse_at_media();
     const char *t = COMPACT ? base_compact : base_full;
@@ -1551,7 +1649,7 @@ static int set_top(void) { return COMPACT ? 4 : 8; }       // the tab strip's y 
 static int set_y0(void) { return set_top() + trx_tabstrip_h() + (COMPACT ? 8 : 12); }   // the first row (tab 1) or the data box (tab 2)
 static int set_data_h(void) { return trx_kvp_h(3) + (COMPACT ? 6 : 8) + trx_kvp_h(4) + (COMPACT ? 6 : 8); }
 // T53 8.1 D4: tab 1's information box "Board" above the rows: two columns of two lines (left FPGA and FPGA ID, right Flash and Flash ID), little padding, because the
-// eleven rows of tab 1 give the room: the box costs tab 1 rows height, the other tabs none (tab 1 has a pitch of its own, s_pitch1)
+// twelve rows of tab 1 give the room: the box costs tab 1 rows height, the other tabs none (tab 1 has a pitch of its own, s_pitch1)
 #define BD_KV 4
 static lv_obj_t *b_box, *b_val[BD_KV];
 static int board_box_h(void) { return 2 * (COMPACT ? 19 : 22) + (COMPACT ? 8 : 10); }
@@ -1869,6 +1967,7 @@ static void dl_paint(void *)
         update_download();
     }
     trx_lv_handler();
+    hostapi_progress();                                           // the page's snapshot follows the bar: the install runs inside the UI task
 }
 static bool dl_abort(void *) { return abort_key(); }
 static void dl_update_txu(void *, const char *path);
@@ -1969,7 +2068,7 @@ static void net_note(const char *s, int tone)
     hostapi_note(nv.nnote, tone == HCT_BAD);
 }
 
-static const HcRowsPlatform rows_plat = { hostapi_rest_text, net_note, APP_VERSION_STRING, APP_HOST_VERSION_STRING };
+static const HcRowsPlatform rows_plat = { hostapi_rest_text, net_note, APP_VERSION_STRING, APP_HOST_VERSION_STRING, hostapi_key_text, hostapi_key_unread, hostapi_pin_text };
 
 static void update_net(void)                                // the data boxes of tab 2
 {
@@ -1990,15 +2089,17 @@ static void update_net(void)                                // the data boxes of
 static TrxBoxRow s_row[SET_SLOTS];
 static lv_obj_t *s_cell[SET_SLOTS][3];            // T352: tab 5's rows put server, access and state in columns of their own (a row's value with tabs in it)
 static int s_cell_x[3], s_cell_w[3];
+static int s_vx;                                            // the value column of the rows (set by build_settings)
 static lv_obj_t *s_key[SET_SLOTS];                          // T328 D5: the letter of an action row (B, P, O) in a keycap at the right of the row
 static lv_obj_t *s_div;                                     // T328 D11: the divider above the actions
 static TrxTabStrip s_tabs;                                  // T328 D4: F8's tab strip
 static int s_pitch, s_sh, s_gap;                            // the rows' pitch, their box height, the divider's gap (set by build_settings)
-static int s_pitch3;                                        // T327 S7: tab 3's pitch (its data box is taller than tab 2's)
+static int s_pitch3, s_sh3;                                 // T327 S7: tab 3's pitch and row box height (its data box is taller than tab 2's)
 static int s_pitch1, s_sh1;                                 // T53 D4: tab 1's pitch and row box height (the Board box above its rows)
+static int s_pitch2, s_sh2;                                 // T360: tab 2's (its data boxes above six rows)
 static int s_rows_sh;                                       // the height the row boxes have now (they are resized when tab 1 comes or goes)
 static TrxHelp s_help;                                      // the info text (and the note, in its place) sits under the rows that are shown, not under all slots (T265 P4, T239.6 S9)
-static void fill_snapshot(WebSnapshot *w);
+static void fill_snapshot(WebSnapshot *w, bool report);
 
 // ---- T148 D7: the page "Cores and ROMs" in the settings (coremaint.cc does the reading and the removing) -----------------------
 // Opens over the settings rows. LIST: one line per core, then what belongs to no core, then what is there twice; UP/DOWN scroll. DEL asks to
@@ -2105,6 +2206,27 @@ static bool wz_host_set(const char *section, const char *item, const char *label
     hc_picture_load_default(-1, -1);
     return true;
 }
+// T358 D19: the question whether the settings leave the flash
+static HcMoveOffer g_move_offer;
+static bool g_moveq_unsaved;                    // T358 D19: the answer is not on the drive yet (the background check of the flash holds it): move_ask_pass writes it again
+static bool wz_move_offer(void *, HcMoveOffer *o)
+{
+    const bool ok = hs_move_ask_due() && hc_move_offer(o);
+    g_move_offer = *o;
+    return ok;
+}
+static const char *wz_move_answer(void *, bool yes)
+{
+    if (!yes) {
+        g_moveq_unsaved = !hs_move_ask_done();
+        return 0;
+    }
+    if (const char *b = hc_fh_blocked()) {                       // as the row in F8
+        return b;
+    }
+    hc_ui_env().flow(hc_ui_env().ctx, HUF_MCMOVE, g_move_offer.over ? "settings+" : "settings", 0);
+    return 0;
+}
 static const HcWizEnv &wiz_env_ref(void)
 {
     static HcWizEnv env;
@@ -2116,6 +2238,8 @@ static const HcWizEnv &wiz_env_ref(void)
     env.log = wz_log;
     env.host_get = hs_item_get;
     env.host_set = wz_host_set;
+    env.move_offer = wz_move_offer;
+    env.move_answer = wz_move_answer;
     env.ctx = 0;
     return env;
 }
@@ -2337,22 +2461,29 @@ static void build_settings(void)
     int pitch = COMPACT ? 29 : 34, sh = COMPACT ? 26 : 30;
     const int y0 = set_y0(), gap = COMPACT ? 8 : 12, dh = set_data_h();
     int nw = 290, vx = 330;
-    {                                               // S9 (R1, R2): the longest tab (eleven rows and the divider's gap, T328 D4) and the info area (four lines, the longest text at 480p; the note takes its place) fit the page;
-                                                    // tab 2 (the data boxes and five rows, T331 P5) too; the rows give, the page does not scroll
+    {                                               // S9 (R1, R2): the longest tab (twelve rows and the divider's gap, T328 D4) and the info area (four lines, the longest text at 480p; the note takes its place) fit the page;
+                                                    // tab 2 has a pitch of its own below; the rows give, the page does not scroll
         int help_h = 4 * lv_font_get_line_height(F_SMALL) + 4, avail = CH - 4 - y0 - help_h;
         const int lh = lv_font_get_line_height(F_TEXT);
         int fit = pitch;
         if (HC_SET_TAB_ROWS_MAX * pitch + gap > avail) {
             fit = (avail - gap) / HC_SET_TAB_ROWS_MAX;
         }
-        if (dh + 5 * pitch > avail && (avail - dh) / 5 < fit) {
-            fit = (avail - dh) / 5;
-        }
         if (fit < pitch) {
             pitch = fit < lh + 1 ? lh + 1 : fit;        // a box of the row text's whole line and a gap of 1; a canvas this small is not a mode the host has
             sh = pitch - 3 < lh ? pitch - 1 : pitch - 3; // the box holds the whole line (descenders too): the gap gives
         }
-        // T53 D4: tab 1 has the Board box above its eleven rows. The other tabs keep the pitch they had without it; tab 1 takes a pitch of its own, the largest that fits
+        // T360: tab 2 has the data boxes above its rows and a pitch of its own, the largest that fits
+        int k2[HC_SET_KINDS_CAP];
+        const int n2 = hc_set_kinds_of_tab(1, k2);
+        s_pitch2 = pitch;
+        s_sh2 = sh;
+        if (n2 && dh + n2 * pitch > avail) {
+            const int f2 = (avail - dh) / n2;
+            s_pitch2 = f2 < lh + 1 ? lh + 1 : f2;
+            s_sh2 = s_pitch2 - 3 < lh ? s_pitch2 - 1 : s_pitch2 - 3;
+        }
+        // T53 D4: tab 1 has the Board box above its twelve rows. The box costs the other tabs nothing; tab 1 takes a pitch of its own, the largest that fits
         s_pitch1 = pitch;
         s_sh1 = sh;
         if (board_data_h() + HC_SET_TAB_ROWS_MAX * pitch + gap > avail) {
@@ -2360,8 +2491,9 @@ static void build_settings(void)
             s_pitch1 = f1 < lh + 1 ? lh + 1 : f1;
             s_sh1 = s_pitch1 - 3 < lh ? s_pitch1 - 1 : s_pitch1 - 3;
         }
-        // T327 S7: tab 3 has its data box above its rows: its rows take a pitch of their own when they need less (the boxes keep their height, a gap of 2 at least)
+        // T327 S7: tab 3 has its data box above its rows: its rows take a pitch of their own when they need less (the boxes keep their height while a gap of 2 is left)
         int k3[HC_SET_KINDS_CAP], n3 = hc_set_kinds_of_tab(2, k3), p3 = pitch;
+        s_sh3 = sh;
         {                                           // T327 Q10: the rows with the core copy shown (the most the page lays out), whether or not the drive has one
             bool has = false;
             for (int i = 0; i < n3; i++) {
@@ -2371,7 +2503,10 @@ static void build_settings(void)
         }
         if (fh_data_h() + n3 * pitch + gap > avail && n3) {
             p3 = (avail - fh_data_h() - gap) / n3;
-            p3 = p3 < sh + 2 ? sh + 2 : p3;
+            if (p3 < sh + 2) {                      // T358: eight rows at 480p: the boxes give too, so that the help keeps its lines
+                p3 = p3 < lh + 1 ? lh + 1 : p3;
+                s_sh3 = p3 - 3 < lh ? p3 - 1 : p3 - 3;
+            }
         }
         s_pitch3 = p3;
     }
@@ -2389,6 +2524,7 @@ static void build_settings(void)
         nw = lw + 4;
         vx = 14 + nw + 12;
     }
+    s_vx = vx;
     BSTEP {
         const char *titles[HC_SET_TABS];
         for (int t = 0; t < HC_SET_TABS; t++) {
@@ -2505,8 +2641,8 @@ static void update_settings(void)
     }
     int k[HC_SET_KINDS_CAP], n = hc_set_kinds(k);
     hc_nav_clamp_ssel(n);
-    const int pitch = fh ? s_pitch3 : board ? s_pitch1 : s_pitch;
-    rows_resize(board ? s_sh1 : s_sh);
+    const int pitch = fh ? s_pitch3 : board ? s_pitch1 : net ? s_pitch2 : s_pitch;
+    rows_resize(fh ? s_sh3 : board ? s_sh1 : net ? s_sh2 : s_sh);
     const int div = hc_set_divider(nv.stab), ybase = set_y0() + (board ? board_data_h() : net ? set_data_h() : fh ? fh_data_h() : 0);
     const char *help = "";
     for (int i = 0; i < SET_SLOTS; i++) {
@@ -2534,6 +2670,28 @@ static void update_settings(void)
                     *q = 0;
                     cell[nc++] = q + 1;
                 }
+            }
+            int x = s_vx, room = CW - s_vx - 20;
+            if (k[i] == SK_WEBKEY && trx_text_w(cell[0], F_TEXT) + 4 > room) {      // T360 D17: the key is shown in full: where the column is too narrow (480p, 576p) it starts right of the row's name
+                x = 14 + trx_text_w(name, F_TEXT) + 10;
+                room = CW - x - 6;
+            }
+            const lv_font_t *vf = F_TEXT;
+            if (k[i] == SK_WEBKEY && trx_text_w(cell[0], vf) + 4 > room) {          // T360 D18: still too wide (which letters a key has decides): the small font, then the one whose 40 characters always fit (320 px)
+                vf = trx_text_w(cell[0], F_SMALL) + 4 > room ? &lv_font_unscii_8 : F_SMALL;
+            }
+            const int vy = lv_obj_get_style_y(s_row[i].name, LV_PART_MAIN) + (lv_font_get_line_height(F_TEXT) - lv_font_get_line_height(vf)) / 2;
+            if (lv_obj_get_style_text_font(s_row[i].val, LV_PART_MAIN) != vf) {
+                lv_obj_set_style_text_font(s_row[i].val, vf, LV_PART_MAIN);
+                lv_obj_set_height(s_row[i].val, lv_font_get_line_height(vf));
+                lv_label_set_text(s_row[i].val, "");                               // the same text gets its width anew
+            }
+            if (lv_obj_get_style_y(s_row[i].val, LV_PART_MAIN) != vy) {
+                lv_obj_set_y(s_row[i].val, vy);
+            }
+            if (lv_obj_get_style_x(s_row[i].val, LV_PART_MAIN) != x) {
+                lv_obj_set_x(s_row[i].val, x);
+                lv_obj_set_user_data(s_row[i].val, (void *)(intptr_t)room);
             }
             trx_lbl_set(s_row[i].val, cell[0]);
             for (int c = 0; c < 3; c++) {
@@ -2793,13 +2951,14 @@ static void rename_set(const HcRenamePage &p)
 {
     EN(A_RENAME);
     trx_entry_head(&rn, p.head, 0, 0);
-    hostapi_entry(p.head, rn_for_path, p.typed, "RETURN saves    <- cancels    LEFT/RIGHT HOME END move    INS blank");
+    hostapi_entry(p.head, rn_for_path, p.typed, p.msg[0] ? p.msg : "RETURN saves    <- cancels    LEFT/RIGHT HOME END move    INS blank");   // a refusal ("A config of that name exists.") shows on the page too
     trx_entry_input(&rn, p.typed, p.cur);
     trx_entry_msg(&rn, p.msg);
 }
 static void rn_draw(void *, const HcRenamePage &p, bool first)
 {
     if (first) {
+        lv_obj_move_foreground(rn_root);             // a config's name or a setting's text is typed while the config or settings overlay is up: the entry stands on it, not behind it
         {
             TrxPage page(rn_root);
             trx_entry_head(&rn, 0, p.sub, 0);
@@ -2916,6 +3075,11 @@ static void wifi_pick_show(const HcWifiPick &p, bool fresh)
     }
     hostapi_pick(p.title, labels, p.n < HCW_PICK_MAX ? p.n : HCW_PICK_MAX, p.sel, p.sub);
     if (p.cfgov) {
+        const char *badges[HCW_PICK_MAX];
+        for (int i = 0; i < p.n && i < HCW_PICK_MAX; i++) {
+            badges[i] = p.item[i].c[0] ? p.item[i].c : p.item[i].b;       // "auto", or what a patch row says ("Patch", why it is greyed)
+        }
+        hostapi_pick_cfg(badges, p.msg, p.msgtone, hc_cfgov().ask != 0);
         if (fresh) {
             TrxPage page(oc_root);
             oc_fill(p);
@@ -2935,7 +3099,7 @@ static void wifi_pick_show(const HcWifiPick &p, bool fresh)
 static void we_draw(const HcWifiEntry &e)
 {
     EN(A_WIFI);
-    hostapi_entry(e.title, e.sub, e.shown, e.keys);
+    hostapi_entry(e.title, e.sub, e.shown, e.msg[0] ? e.msg : e.keys, e.secret);          // a refusal ("This is needed.") shows on the page too, as on the board
     set_foot(foot_label, e.keys);                          // the entry's keys are the foot's: the page behind is covered
     trx_entry_input(&we, e.row, -1);
     trx_entry_msg(&we, e.msg);
@@ -3120,6 +3284,7 @@ static TrxConfirm cf;     // T115: the confirm panel of a full firmware
 #define cf_title (cf.title)
 #define cf_text (cf.text)
 #define cf_hint (cf.hint)
+#define CF_START "RETURN starts    any other key cancels"
 // T111: the pages of the format (warning and name, last chance, progress, result): one resident panel, red while it asks, on the top layer
 #define FM_LINES 8
 // fm.root is the scrim: the whole content area in the page's solid background (the view behind and its note do not show, D11); fm.box is the page,
@@ -3143,7 +3308,7 @@ static void build_start(void)
         trx_start_build(&st, 1);
     }
     BSTEP {
-        trx_confirm_build(&cf, trx_overlay(), (SW - w) / 2, 150 + (SH - 540) / 2, w, 200, "RETURN starts    any other key cancels");
+        trx_confirm_build(&cf, trx_overlay(), (SW - w) / 2, 150 + (SH - 540) / 2, w, 200, CF_START);
     }
     const int wz_w = SW - NAV_W - 20 < 780 ? SW - NAV_W - 20 : 780;     // T299 D17: the panel lies in the content area: rail, header and key bar stay visible
     const int wz_h = SH - TOP_H - FOOT_H - 12;
@@ -3876,6 +4041,47 @@ static void st_before_jump(void *, bool) { }
 static void st_cfg_failed(void *) { cfg_after(HCR_SAVE_FAILED); }          // the moved order could not be written before the start: the same note as any failed save
 static const HcStartHooks menu_start_hooks = { progress, st_abort_key, st_pause, st_settle, st_lap, st_before_jump, NULL, st_cfg_failed };
 
+// T360: the machine is about to go (a core starts, the power is switched): no new upload, and the one that runs ends with this sentence for its page and its part removed. An upload whose
+// client is silent ends after the transport's 5 s. False: it did not end (a slow network drive): then the machine stays.
+#ifndef HOSTUI_RENDER_TEST
+static bool uploads_stop(const char *why)
+{
+    webfile_up_stop(why);
+    const uint32_t t0 = now_ms();
+    while (webfile_up_running() && now_ms() - t0 < 8000) {
+        vTaskDelay(pdMS_TO_TICKS(20));
+    }
+    if (webfile_up_running()) {
+        printf("[host] an upload of the page did not end\n");
+        webfile_up_stop(0);
+        return false;
+    }
+    return true;
+}
+static void uploads_go(void) { webfile_up_stop(0); }
+#else
+static bool uploads_stop(const char *) { return true; }
+static void uploads_go(void) { }
+#endif
+static bool move_uploads_stop(void) { return uploads_stop("The board moves the MultiCore folder now. The file was not kept: send it again afterwards."); }
+static void move_decided(void) { hs_move_ask_done(); }
+static const HcMoveGate move_gate = { move_uploads_stop, uploads_go, hostfs_hold, move_decided };
+static uint32_t g_power_t;                               // when the module took the command: the power goes about a second later; when it does not, web_hold_poll lets uploads in again
+static bool power_now(bool off, const char **why)
+{
+    if (!uploads_stop("The board is switched off or started again now. The file was not kept: send it again when the board is back.")) {
+        *why = "an upload from the browser is still running";
+        return false;
+    }
+    hc_order_flush();
+    if (!(off ? esp_power_off(why) : esp_power_cycle(why))) {
+        uploads_go();
+        return false;
+    }
+    g_power_t = now_ms() | 1;
+    return true;
+}
+
 // T115: a full firmware (.cfw). Same screen, its own steps; nothing is handed over unless every check passed.
 static void start_full(const char *path, const char *title, bool verify)
 {
@@ -3888,11 +4094,20 @@ static void start_full(const char *path, const char *title, bool verify)
     printf("[host] %s from %s (full firmware)\n", tt, path);
     start_screen_open(tt);
     start_screen_update(true);
+    if (!uploads_stop("The board starts a core now. The file was not kept: send it again when the menu is back.")) {
+        start_fail("an upload from the browser is still running", false);
+        return;
+    }
     const HcStartEntry entry = { path, true, 0, verify };
     HcStartOutcome oc;
     const char *why = hc_start_sequence(entry, HC_START_MENU, menu_start_hooks, &oc);
+    uploads_go();
     start_fail(why, !verify && !oc.staged);
 }
+
+// A question that ended by itself (its time was over, the browser answered or took it back): a key of the board pressed for it just then is not for the screen behind it (key_quiet)
+static uint32_t g_quiet_t;
+static void question_gone(void) { g_quiet_t = now_ms() | 1; }
 
 // T115 D5 (Q2): the way back is a power cycle, and nothing else is said. RETURN starts, any other key leaves it.
 static char last_confirm[200];
@@ -3907,6 +4122,7 @@ static bool confirm_full(const char *title)
             TrxPage page(cf_root);
             trx_lbl_set(cf_title, "Start full firmware?");
             trx_lbl_set(cf_text, last_confirm);
+            trx_lbl_set(cf_hint, CF_START);
         }
         trx_lv_handler();
     }
@@ -3914,6 +4130,9 @@ static bool confirm_full(const char *title)
     hostapi_ask(last_confirm, KEY_RETURN, KEY_ESCAPE, hc_ui_remote_ask());      // a remote start: no after 60 s; RETURN at the board: no time-out
     while ((k = host_getch()) < 0) {
         vTaskDelay(20);
+    }
+    if (!hostapi_key_local()) {
+        question_gone();
     }
     hostapi_ask("", 0, 0);
     if (cf_root) {
@@ -3934,6 +4153,33 @@ static void slog_flush(void)
     }
 }
 static void core_record_flush(void) { slog_flush(); }
+// T383 D9: the settings and what became of the last power cycle, after the decision's own lines
+static void slog_facts(void)
+{
+    startrec_event("last start by power cycle: %s", legacy_fast_text());
+    wifi_net_status(&c_wifi);
+    static char t[1024];
+    hc_settings_text(t, sizeof(t));
+    char l[180];
+    int o = 0;
+    for (char *p = t; *p;) {                                 // several settings on a line: the block is small
+        char *e = strchr(p, '\n');
+        if (!e) {
+            break;
+        }
+        *e = 0;
+        const int n = (int)strlen(p);
+        if (o && o + n + 3 >= (int)sizeof(l)) {
+            startrec_event("settings: %s", l);
+            o = 0;
+        }
+        o += snprintf(l + o, sizeof(l) - o, "%s%s", o ? "; " : "", p);
+        p = e + 1;
+    }
+    if (o) {
+        startrec_event("settings: %s", l);
+    }
+}
 static const char *start_origin = "menu (key or network request)";
 static void slog_started(void)
 {
@@ -3993,6 +4239,8 @@ static void overlay_state_forget(void)
 }
 // The key a page takes as its "yes" (T192: the service answers a page's question with it); RETURN unless the page's flow sets another before it draws.
 static int fm_yes_key = KEY_RETURN;
+static bool fm_scroll;                                        // T373: the page of the next draw scrolls, and what its RETURN does (HcPage::scroll, ::yes); one draw only
+static char fm_yes_text[16];
 
 // The page as the service sees it (hostdomain.h): the same lines the panel shows, without colours.
 static void fm_tell(const FmPage &pg)
@@ -4012,7 +4260,11 @@ static void fm_tell(const FmPage &pg)
     hp.bar = pg.bar;
     snprintf(hp.pct, sizeof(hp.pct), "%s", pg.pct);
     // A page that only says what happened ("any key returns ...") asks nothing destructive; every other page that waits is a question whose yes writes or replaces.
-    bool destructive = pg.bar < 0 && strncmp(pg.hint, "any key", 7) != 0;
+    bool destructive = pg.bar < 0 && strncmp(pg.hint, "any key", 7) != 0 && strcmp(fm_yes_text, "Close") != 0;
+    hp.scroll = fm_scroll;
+    snprintf(hp.yes, sizeof(hp.yes), "%s", fm_yes_text);
+    fm_scroll = false;
+    fm_yes_text[0] = 0;
     hostapi_page(hp, fm_yes_key, KEY_ESCAPE, destructive);
     fm_yes_key = KEY_RETURN;                                  // one draw only
     hostapi_pump();                                           // a progress page is drawn between steps: the service runs, a remote cancel arrives
@@ -4071,6 +4323,152 @@ static void fm_close(void)
         trx_lv_handler();
     }
 }
+
+// ---- T360 D13: what the board holds while the browser works ------------------------------------------------------------------------------------------------
+// The settings overlay (opened from the page; one state in host_core_webcfg.cc, drawn here in the manner of the config overlay) and an upload that runs (a page of F5's reads, fm_draw): BACK there
+// ends the overlay or cancels the upload. Not a modal loop: each pass of the main loop looks (web_hold_poll), the keys come through on_key (web_hold_key), the service and every other task go on.
+// 1 the settings overlay, 2 an upload.
+static struct { int kind; uint32_t drawn; uint32_t rev; } wh;
+static bool sj_active(void);
+#ifndef HOSTUI_RENDER_TEST
+static void web_hold_page(const char *title, const char *l0, const char *l1, const char *hint, int bar, const char *pct, bool force)
+{
+    FmPage pg;
+    memset(&pg, 0, sizeof(pg));
+    snprintf(pg.title, sizeof(pg.title), "%s", title);
+    pg.border = C_HOST;
+    snprintf(pg.line[0], sizeof(pg.line[0]), "%s", l0);
+    pg.lcol[0] = C_INK;
+    snprintf(pg.line[1], sizeof(pg.line[1]), "%s", l1);
+    pg.lcol[1] = C_MUTED;
+    pg.bar = bar;
+    snprintf(pg.pct, sizeof(pg.pct), "%s", pct);
+    snprintf(pg.hint, sizeof(pg.hint), "%s", hint);
+    fm_draw(pg, force);
+    trx_lv_handler();
+}
+#endif
+static void ww_pick_end(void *);
+static void setov_draw(bool fresh)
+{
+    EN(A_WIFI);
+    HcSetView v;
+    hc_setov_view(&v);
+    TrxCfgItem it[OC_MAX];
+    const int n = v.n < OC_MAX ? v.n : OC_MAX;
+    for (int i = 0; i < n; i++) {
+        it[i].name = v.row[i].name;
+        it[i].autob = false;
+        it[i].patch = v.row[i].kind == HC_SETROW_HEAD ? 6 : v.row[i].kind == HC_SETROW_SAVED ? 3 : v.row[i].kind == HC_SETROW_DEFAULT ? 4 : 5;
+        it[i].patch_text = v.row[i].value;
+    }
+    const TrxCfgFill f = { v.title, v.sub, tone_col(HCT_MUTED), it, n, v.sel, v.msg, tone_col(v.tone) };
+    if (fresh) {
+        TrxPage page(oc_root);
+        trx_cfgov_fill(&oc, f);
+    } else {
+        trx_cfgov_fill(&oc, f);
+    }
+    set_foot(foot_label, v.legend);
+    trx_lv_handler();
+}
+#ifdef HOSTUI_RENDER_TEST
+void hostui_test_setov_draw(bool fresh) { setov_draw(fresh); }          // the bench draws the settings overlay of the state hc_setov_start made
+#endif
+#ifndef HOSTUI_RENDER_TEST
+static void web_hold_poll(void)
+{
+    if (g_power_t && now_ms() - g_power_t > 15000) {            // the power did not go
+        g_power_t = 0;
+        uploads_go();
+    }
+    if (sj_active() || fmt_active || hostapi_flow_running()) {
+        wh.drawn = 0;                                           // another page of the board is up: nothing is drawn over it (an upload goes on without it); the overlay is drawn again after it
+        return;
+    }
+    char sel[220];
+    WebUpState us;
+    const bool so = hc_setov_is_open();
+    const bool up = !so && webfile_up_state(&us);
+    const int want = so ? 1 : up ? 2 : 0;
+    if (want != wh.kind) {
+        if (wh.kind == 1) {
+            ww_pick_end(0);
+            need_full = true;
+            if (!want) {
+                hc_web_cfg_back();                              // the settings were opened from the core's config list: closing them returns to it
+                if (hc_cfgov_is_open()) {
+                    hc_ui_cfgov_draw(true);
+                    hc_ui_changed();
+                }
+            }
+        } else if (wh.kind) {
+            fm_close();
+            need_full = true;
+        }
+        if (want == 1) {
+            hostapi_pick_end();                                 // the config overlay the page opened it from is gone (HWC_EDIT closed it): the service's pick list with it
+        }
+        wh.kind = want;
+        wh.drawn = 0;
+        hostapi_hold(want == 2 ? "upload" : 0);
+    }
+    if (!want && webfile_up_finished(sel, sizeof(sel))) {         // an upload ended (seen or not: a small one is over within a pass): the rows are read again and the new file is the cursor's, here as in the page
+        const char *bn = strrchr(sel, '/');
+        if (hc_nav().view == HCV_BROWSE && hc_nav().br_mode == HCB_NORMAL) {
+            browse_load();
+            for (int i = 0; bn && i < hc_nav().bn; i++) {
+                if (!strcmp(hc_nav().bl[i].name, bn + 1)) {
+                    hc_nav_set_bsel(i);
+                    break;
+                }
+            }
+            need_full = true;
+        }
+    }
+    if (!want) {
+        return;
+    }
+    const uint32_t t = now_ms();
+    if (want == 1) {
+        if (!wh.drawn || wh.rev != hc_setov_rev()) {
+            setov_draw(!wh.drawn);
+            hc_ui_changed();                                    // the service publishes the same rows to the page
+            wh.rev = hc_setov_rev();
+            wh.drawn = t | 1;
+        }
+    } else if (want == 2 && (!wh.drawn || t - wh.drawn >= 200)) {
+        char l0[140], l1[64];
+        snprintf(l0, sizeof(l0), "%s", us.name);
+        const int bar = us.total ? (int)(us.got * 100 / us.total) : 0;
+        snprintf(l1, sizeof(l1), "%d %s, into the folder open here", bar, "%");          // the firmware's printf has no %% (it prints both)
+        web_hold_page("Upload from the browser", l0, l1, "<- or ESC cancels", bar, "", !wh.drawn);
+        wh.drawn = t | 1;
+    }
+}
+// A key while the board holds a page: the settings overlay takes every key (UP/DOWN, LEFT/RIGHT, RETURN, BACK = ESC or RUN/STOP; RETURN on a text opens the board's text entry), BACK cancels an upload.
+static bool web_hold_key(int k)
+{
+    if (hc_setov_is_open()) {
+        const int r = hc_setov_key(k);
+        if (r == HC_SETOV_TEXT) {
+            int mx;
+            hc_ui_web_name(3, hc_setov_text(&mx));
+        }
+        return true;
+    }
+    if (!wh.kind) {
+        return false;
+    }
+    if (k == KEY_ESCAPE || k == KEY_LEFT || k == KEY_BREAK) {
+        webfile_up_cancel();
+    }
+    return true;
+}
+#else
+static void web_hold_poll(void) { }
+static bool web_hold_key(int) { return false; }
+#endif
 
 // A command from the network meanwhile: answered, not kept (the mailbox holds one; left in it, it would start a core the moment the format ends).
 static void fm_service(void)
@@ -4160,6 +4558,8 @@ static void fe_draw(void *, const HcPage &p, bool force)
 {
     FmPage pg;
     page_to_fm(p, &pg);
+    fm_scroll = p.scroll;
+    snprintf(fm_yes_text, sizeof(fm_yes_text), "%s", p.yes);
     fm_draw(pg, force);
 }
 static int fe_getch_nowait(void *) { return host_getch_nowait(); }
@@ -4177,12 +4577,12 @@ static uint8_t *fe_bit_buf(void *) { return FW_BIT_BUF; }
 static uint8_t *fe_app_buf(void *) { return FW_APP_BUF; }
 static CorSource *fe_open(void *, const char *path) { return board_fs.open(path); }
 static int fe_list(void *, const char *dir, HostDirEntry *out, int max, bool only_bundles) { return hostfs_list(dir, out, max, only_bundles); }
-static bool fe_power_cycle(void *, const char **why) { hc_order_flush(); return esp_power_cycle(why); }
+static bool fe_power_cycle(void *, const char **why) { return power_now(false, why); }
 static bool fe_flash_locked(void *) { return flashprot_is_locked(); }          // #499: a host update asks before it reads the file
 static bool sj_granted_now(void);
 static bool fe_ask_once(void *) { return flashprot_ask(false, flashprot_enabled(), sj_granted_now()) == FPA_ONCE; }   // #499: the setting is on, the chip is open: asks, unless this update was allowed at F5
 static bool fe_updated(void *) { return hs_wizard_mark_update(); }        // T299 D15: the next start plays the update flow once
-static bool ue_power(void *, bool off, const char **why) { hc_order_flush(); return off ? esp_power_off(why) : esp_power_cycle(why); }     // T305
+static bool ue_power(void *, bool off, const char **why) { return power_now(off, why); }     // T305
 // T327 D10: F8 > Format flash drive. The drive's lock is held throughout (it waits for the boot check and the recovery copy's writer); the fast-start record names files
 // on the drive, so it is cleared first; then mediaglue lets go of the drive and formats it. Nothing is kept: the person copies the files back by FTP.
 static bool ue_format_flash(void *, const char **why)
@@ -4256,6 +4656,9 @@ static int ww_entry_vis(void *) { return wifi_entry_vis(); }
 static bool ww_list_up(void *) { return wl_root && !lv_obj_has_flag(wl_root, LV_OBJ_FLAG_HIDDEN); }
 static void ww_draw_pick(void *, const HcWifiPick &p, bool fresh)
 {
+    if (fresh && fm.root && fm.up) {                          // T358: a list after a page of the same flow (the bar of the move, then "Keep the old copy"): the page lies over the list
+        fm_close();
+    }
     wifi_pick_show(p, fresh);
     trx_lv_handler();
 }
@@ -4323,6 +4726,24 @@ static void fo_progress_ui(void *, int pct, const char *label, const char *text)
         trx_lbl_col(b_note, note_color());
         trx_lv_handler();
     }
+}
+// T360: the page's copy or move runs in slices; between them this draws the progress line and keeps the screen and the keys alive (a pass at most every 150 ms)
+static bool web_job_tick(const char *text)
+{
+    static uint32_t last;
+    const uint32_t t = now_ms();
+    if (t - last < 150) {
+        return false;
+    }
+    last = t;
+    const int k = host_getch_nowait();
+    if (k == KEY_ESCAPE || k == KEY_BREAK) {
+        hostapi_local_key(KEY_ESCAPE);                   // the abort key of a cancelable flow: the job ends as cancelled
+    }
+    set_note(text, HCT_MUTED);
+    refresh_current();
+    trx_lv_handler();
+    return true;
 }
 static void fo_busy(void *, const char *text)
 {
@@ -4402,7 +4823,7 @@ static void guard_poll_note(void)
 // ue_flow starts a job and returns; the loop steps it (sj_pump) instead of reading keys, so the UI task is never inside a flow: a flow waits where it asks and the loop
 // goes round. While a job runs nothing else of the UI runs (no key starts a core: fmt_active), as when the flows were one modal call each; what the person
 // sees and presses is the same. sj_finish is what each flow's function did after the call.
-enum { SJ_RESTORE = 1, SJ_UPDATE, SJ_CONVERT, SJ_INSPECT, SJ_FORMAT, SJ_RENAME, SJ_WIFI, SJ_UNZIP, SJ_REPAIR, SJ_UNLOCK };
+enum { SJ_RESTORE = 1, SJ_UPDATE, SJ_CONVERT, SJ_INSPECT, SJ_FORMAT, SJ_RENAME, SJ_WIFI, SJ_UNZIP, SJ_REPAIR, SJ_UNLOCK, SJ_CHECKALL, SJ_ROMS, SJ_MCMOVE, SJ_TAKE };
 static struct {
     HcJob *job;
     FlowScope *scope;
@@ -4421,7 +4842,7 @@ static void sj_finish(void)
 {
     HcJob *j = sj.job;
     bool ok = j->ok;
-    bool resume = false;
+    bool resume = false, pick_folder = false, overlay = false;
     switch (sj.kind) {
     case SJ_RESTORE:
         fm_close();
@@ -4458,6 +4879,22 @@ static void sj_finish(void)
         }
         browse_load();
         break;
+    case SJ_ROMS:                                          // T373: back on Cores and ROMs, read again (from the board's action as from the page's dropped files)
+        fm_close();
+        fmt_active = false;
+        hc_ui_cores_reopen();
+        break;
+    case SJ_MCMOVE:                                        // T358 D9: only a move that did not happen comes back here (a done one restarts the board)
+        pick_folder = hc_move_wants_folder(j);
+        fm_close();
+        fmt_active = false;
+        break;
+    case SJ_TAKE:                                          // T382: back on the config overlay, whose message line says how it went (drawn below, when the job is gone)
+        fm_close();
+        fmt_active = false;
+        overlay = hc_cfgov_is_open();
+        break;
+    case SJ_CHECKALL:
     case SJ_INSPECT:
         fm_close();
         fmt_active = false;
@@ -4496,6 +4933,12 @@ static void sj_finish(void)
     delete sj.scope;                                       // the service's flow ends with the call, as the old function's scope did
     sj.scope = 0;
     need_full = true;
+    if (overlay) {
+        hc_ui_cfgov_draw(true);
+    }
+    if (pick_folder) {
+        hc_ui_mc_pick_start();
+    }
     if (resume) {                                          // #499: F5 goes on with the host update the person allowed once
         g_once_arm = true;
         hc_dl_resume();
@@ -4510,8 +4953,13 @@ static bool sj_pump(void)
     }
     HcJobIn in;
     in.key = -1;
+    const bool asking = sj.job->state == HCJ_ASKING;
+    const unsigned keys = g_local_keys;
     if (!sj.job->step(in)) {
         return false;
+    }
+    if (asking && keys == g_local_keys) {
+        question_gone();
     }
     sj_finish();
     return true;
@@ -4576,6 +5024,30 @@ static void sj_start(int kind, const char *arg, int index = 0)
         hc_ui_changed();
         sj.job = hc_zip_job(*hostzip_env(&flow_env), sj.arg);
         break;
+    case SJ_CHECKALL:
+        sj.scope = new FlowScope("check", "all cores", true);
+        fmt_active = true;
+        hc_ui_changed();
+        sj.job = hc_checkall_job(fo_env);
+        break;
+    case SJ_ROMS:
+        sj.scope = new FlowScope("roms", base_of(sj.arg), true);
+        fmt_active = true;
+        hc_ui_changed();
+        sj.job = hc_roms_job(fo_env, *host_cores(), sj.arg, index != 0);
+        break;
+    case SJ_MCMOVE:
+        sj.scope = new FlowScope("move", "MultiCore folder", true);
+        fmt_active = true;
+        hc_ui_changed();
+        sj.job = hc_move_job(fo_env, wifi_env_ref(), move_gate, sj.arg);
+        break;
+    case SJ_TAKE:
+        sj.scope = new FlowScope("settings", "take over", true);
+        fmt_active = true;
+        hc_ui_changed();
+        sj.job = hc_take_job(flow_env, wifi_env_ref());
+        break;
     case SJ_REPAIR:
         sj.scope = new FlowScope("repair", "host application", true);
         fmt_active = true;
@@ -4608,7 +5080,7 @@ static void go(View v)
 // ---- the network side (T106): one writer, and it is this task --------------------------------------
 // The web task only reads the snapshot below and leaves a command behind; nothing there touches the
 // menu, the settings or the picture. Published whenever anything it shows has changed.
-static void fill_snapshot(WebSnapshot *wp)
+static void fill_snapshot(WebSnapshot *wp, bool report)       // report: the bug report at the board, the flash drive is read for it
 {
     WebSnapshot &w = *wp;
     memset(&w, 0, sizeof(w));
@@ -4656,6 +5128,8 @@ static void fill_snapshot(WebSnapshot *wp)
         }
         w.cfgtext[o] = 0;
     }
+    const int stn = hc_settings_text(w.settext, sizeof(w.settext));
+    hc_fh_report_text(w.settext + stn, (int)sizeof(w.settext) - stn, report);
     w.net = c_net;
     snprintf(w.ip, sizeof(w.ip), "%s", c_ip);
     w.usb = c_usb;
@@ -4688,7 +5162,7 @@ static void web_snapshot(void)
 {
     WebSnapshot *w = (WebSnapshot *)malloc(sizeof(WebSnapshot));         // T347 D6: ~60 KB with 256 entries: from the heap, not a static
     if (w) {
-        fill_snapshot(w);
+        fill_snapshot(w, false);
         web_publish(w);
         free(w);
     }
@@ -4751,8 +5225,7 @@ static void web_pump(void)
             break;
         case WEB_POWERCYCLE: {
             const char *pw = "";
-            hc_order_flush();
-            web_result(esp_power_cycle(&pw) ? "power cycle requested" : pw);
+            web_result(power_now(false, &pw) ? "power cycle requested" : pw);
             break;
         }
         case WEB_NONE:
@@ -4760,7 +5233,18 @@ static void web_pump(void)
         }
         web_snapshot();
     }
-    unsigned fp = hc_ui_fingerprint() + (unsigned)c_net * 7919 + (unsigned)hc_picture_hdmi() * 131;
+    static unsigned set_fp;                      // T383 D9: a setting changed: the report over the network shows it (looked at every 2 s)
+    static uint32_t set_t;
+    if (now_ms() - set_t > 2000) {
+        set_t = now_ms();
+        static char t[1024];
+        hc_settings_text(t, sizeof(t));
+        set_fp = 5381;
+        for (const char *p = t; *p; p++) {
+            set_fp = set_fp * 33 + (unsigned char)*p;
+        }
+    }
+    unsigned fp = hc_ui_fingerprint() + (unsigned)c_net * 7919 + (unsigned)hc_picture_hdmi() * 131 + set_fp;
     if (fp != last_fp) {
         last_fp = fp;
         web_snapshot();
@@ -4908,8 +5392,22 @@ static bool foot_fits_line(const char *base, const char *with)
 
 // One input of the screen: a key (the board's, or a `key` intent's) or an intent (HC_ACT_KEY, from a declared action). The core resolves it by the key map and acts on the
 // intent (host_core_ui.cc); this is what is left to do on the screen afterwards.
+static bool key_quiet(void)
+{
+    if (g_quiet_t && now_ms() - g_quiet_t < 800) {
+        return hostapi_key_local();
+    }
+    g_quiet_t = 0;
+    return false;
+}
 static void on_key(int k)
 {
+    if (key_quiet()) {
+        return;
+    }
+    if (web_hold_key(k)) {
+        return;
+    }
     HcUiResult r;
     const bool from_usb = g_key_usb;                       // set by the getch that returned this key, only for a key of the USB keyboard (web and REST keys, the matrix: false)
     g_key_usb = false;
@@ -5064,6 +5562,44 @@ static uint32_t direct_medium_wait(void)
     return DIRECT_MEDIUM_WAIT_MS;
 }
 
+// T366 D4: a core asked to be started again (handover_restart_take: Load config in its menu). Its file and the config come in the hand-over page; the start is the one of the menu.
+// No key window: the person is at the machine and asked for it; C= or fire held brings the menu, as everywhere. Returns when the core did not start: the menu comes with a note.
+static void direct_restart(const char *cor, const char *name, const char *config)
+{
+    STARTLOG("direct boot: a core asks to be started again: %s, config \"%s\"", cor, config);
+    startrec_event("restart asked by the core: %s, config %s", cor, config);
+    hc_picture_start(true, 0, 0);
+    direct_video_done = true;
+    ovtext_start_line(name[0] ? name : cor);
+    const uint32_t t0 = now_ms();
+    while (!hostfs_exists(cor) && now_ms() - t0 < DIRECT_MEDIUM_WAIT_MS && !menukeys_cbm() && !menukeys_fire()) {       // its medium comes up again with this start
+        menukeys_sample();
+        vTaskDelay(pdMS_TO_TICKS(20));
+    }
+    menukeys_sample();
+    const char *fail = CORE_ABORTED;
+    if (!menukeys_cbm() && !menukeys_fire()) {
+        const int ei = hc_in_menu(cor);
+        const HcStartEntry entry = { cor, true, NULL, ei < 0 || !hc_entry_hashed(&cfg.e[ei]), config };
+        const bool file = hostfs_exists(cor);
+        if (file) {
+            hc_start_again_set();
+        }
+        const char *why = file ? hc_start_sequence(entry, HC_START_DIRECT, direct_start_hooks, NULL) : "its file is not there";
+        fail = why ? why : "failed";
+    }
+    char nb[96];
+    if (fail == CORE_ABORTED || !strcmp(fail, CORE_ABORTED)) {
+        snprintf(nb, sizeof(nb), "%s", directboot_text(menukeys_cbm() ? DB_KEY_CBM : DB_KEY_FIRE));
+    } else {
+        snprintf(nb, sizeof(nb), "The core did not start again: %s", fail);
+    }
+    startrec_event("%s", nb);
+    slog_flush();
+    set_note(nb, HCT_WARN);
+    ovtext_off();
+}
+
 static void direct_phase(void)
 {
     uint32_t t_begin = now_ms();
@@ -5089,6 +5625,16 @@ static void direct_phase(void)
     in.n = cfg.n;
     direct_target = in.cfg_loaded ? hc_boot_target(direct_cfg, sizeof(direct_cfg)) : -1;     // T290 D8: Auto the default entry, Last the one started last
     in.target = direct_target;
+    static char re_cor[HANDOVER_PATH_MAX], re_name[48], re_cfg[48];
+    if (handover_restart_take((void *)HANDOVER_ADDR, re_cor, sizeof(re_cor), re_name, sizeof(re_name), re_cfg, sizeof(re_cfg))) {
+        menukeys_sample();
+        startrec_window_close();
+        startrec_decide(in, DB_START);
+        slog_facts();
+        direct_restart(re_cor, re_name, re_cfg);                    // it comes back only when the core did not start: the menu follows
+        legacy_fast_clear();
+        return;
+    }
     in.marker = handover_menu_take((void *)HANDOVER_ADDR);
     if (in.fast_failed && !in.marker) {                 // T297 D15: a core that asks for the menu ran; its boot ROM marker is no failure
         STARTLOG("direct boot: a fast start failed at this boot, no second try");
@@ -5137,6 +5683,7 @@ static void direct_phase(void)
     }
     DbReason why = directboot_decide(in);
     startrec_decide(in, why);
+    slog_facts();
     slog_flush();                                                // on the SD card before the core is loaded
     STARTLOG("direct boot: decision %s (cfg %d, boot %s, marker %d, C= %d, fire %d, %u key samples)", why == DB_START ? "START" : directboot_text(why, in.boot),
              in.cfg_loaded, bootcfg_boot_name(in.boot), in.marker, in.key_cbm, in.key_fire, (unsigned)menukeys_samples());
@@ -5184,14 +5731,18 @@ static MsKeyQ snap_keys;                    // D4: keys read while the picture i
 static bool snap_file_known;                // the file's key and data CRC at the last load / save
 static uint32_t snap_file_key, snap_file_crc;
 
-static int snap_text(char *out, int max)      // boot.cfg and menu.cfg as one text (the list is part of what the picture shows) and the behaviour of boot.state; not the core started last (the key does not change when a core starts)
+static int snap_text(char *out, int max)      // boot.cfg and menu.cfg as one text (the list is part of what the picture shows), the behaviour of boot.state and the row the cursor starts on (T372)
 {
     int n = bootcfg_format(&cfg, out, max);
     if (n < 0) {
         return -1;
     }
     int m = bootstate_format(&cfg, out + n, max - n, false);
-    return m < 0 ? -1 : n + m;
+    if (m < 0) {
+        return -1;
+    }
+    int h = snprintf(out + n + m, (size_t)(max - n - m), "cursor=%d\n", hc_nav_sel_home());   // T372: a picture with the cursor on another row than the menu's is not shown
+    return h < 0 || h >= max - n - m ? -1 : n + m + h;
 }
 
 // The menu's text boiled down to a CRC without making the text: every field snap_text writes.
@@ -5223,7 +5774,7 @@ static uint32_t snap_key_now(void)
 }
 
 // At the start, with the layer's buffers allocated and nothing on the layer. True when the picture is up.
-static bool snap_try_show(bool show = true)      // show = false: only the saved picture's header is read (the splash is on the layer)
+static bool snap_try_show(bool show = true)      // show = false: the splash is on the layer, only the menu's file is read
 {
     ms_settle_init(&snap_st);
     ms_keyq_init(&snap_keys);
@@ -5232,7 +5783,7 @@ static bool snap_try_show(bool show = true)      // show = false: only the saved
     }
     uint16_t *a, *b;
     trx_lv_buffers(&a, &b);
-    if (!hc_cfg_loaded() || !a || !b) {
+    if (!show || !hc_cfg_loaded() || !a || !b) {
         return false;
     }
     int n = hostfs_load(MS_PATH, (char *)b, MS_RAW_BYTES);        // the idle buffer is the read buffer
@@ -5245,9 +5796,6 @@ static bool snap_try_show(bool show = true)      // show = false: only the saved
         snap_file_known = true;
         snap_file_key = hk;
         snap_file_crc = hc;
-    }
-    if (!show) {
-        return false;
     }
     MsResult r = ms_load((const uint8_t *)b, n, MS_W, MS_H, snap_key_now(), a);
     if (r != MS_OK) {
@@ -5381,7 +5929,7 @@ static bool snap_step(int nkeys)
 static void snap_tick(uint32_t t, int nkeys)
 {
     static uint32_t last;
-    if (!have_ui) {
+    if (!have_ui || splash_on) {                     // T331 D2: every start shows the splash, so the picture would be written for nobody (T372: at every start after another core)
         return;
     }
     if (nkeys) {
@@ -5405,8 +5953,8 @@ static void snap_tick(uint32_t t, int nkeys)
         es[i] = hc_est(i);
     }
     sig = ms_crc32(sig, es, sizeof(es));
-    bool ok = nv.view == V_MENU && !nv.note[0] && !lazy_busy() && !nkeys && inv_pixels() == 0 && nv.mfirst == 0 &&
-              nv.sel == (cfg.def >= 0 ? cfg.def : 0) && hc_cfg_loaded();
+    bool ok = nv.view == V_MENU && !nv.note[0] && !lazy_busy() && !nkeys && inv_pixels() == 0 &&
+              hc_nav_at_home() && hc_cfg_loaded();
     if (ms_settle(&snap_st, t, sig, ok, MS_QUIET_MS)) {
         if (!snap_begin()) {
             ms_settle_saved(&snap_st);               // a compact canvas or no buffers: nothing to save for this signature
@@ -5445,6 +5993,7 @@ static void startup(void)
     STARTLOG("phase UI task starts");
     mt_mark("startup begins");
     hc_init(&core_plat);
+    hc_cfgov_take_io(CORE_TAKE);
     hc_txp_install(hc_txp_board_io());
     hc_cfgov_io(hostfs_cm(), hostfs_fo());
     hc_wiz_env(&wiz_env_ref());                     // T294
@@ -5460,8 +6009,18 @@ static void startup(void)
         direct_phase();                              // T135: a direct start never returns; otherwise the menu below, with the reason in its note (and wiz_first, T294 D6)
     }                                                // T265: started by the recovery program, no autostart and no wizard: the repair comes first (below, once the screen is up);
                                                      // T294 D20: host.cfg keeps Wizard=new, so the next normal boot shows the wizard
-    if (setloc_notice()[0]) {
+    if (setloc_notice_early(now_ms())) {
+        // the stick with the MultiCore folder is still coming up: setloc_ui_poll tells when it stays away
+    } else if (setloc_notice()[0]) {
+        setloc_said = true;
         set_note(setloc_notice(), HCT_BAD);          // T358 S8: the card or stick of the settings is not there: what is missing and what to do, on the first page
+    } else {
+        McEnv me;
+        McPlace to;
+        hc_move_env(&me);
+        if (mc_unfinished(me, &to)) {                // T358 D9: the old place counts, and nothing waited for the other medium
+            set_note("A copy of MultiCore was cut. See F8, MultiCore folder", HCT_WARN);
+        }
     }
 #ifndef HOSTUI_RENDER_TEST
     usb_hid_set_keyboard_sink(host_usb_report);      // T348 D1: the modifier and the SHIFT of each press, for SHIFT with + / - (the driver's own handling of the report goes on)
@@ -5478,7 +6037,7 @@ static void startup(void)
         lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
         lv_obj_set_flag(scr, LV_OBJ_FLAG_SCROLLABLE, false);
         mt_mark("layer open, colours");
-        if (splash_show()) {            // T331 D2: the splash first; the saved menu's header is still read, so the picture is not saved again unchanged
+        if (splash_show()) {            // T331 D2: the splash first; the saved picture is neither read nor written then (snap_tick)
             snap_shown = true;
             snap_try_show(false);
         } else {
@@ -5574,6 +6133,15 @@ static void startup(void)
 // The core acts on every key and intent; what only the screen can do comes through here: draw, run a flow's pages, put a picture mode up, start a core with its page. The
 // model the service sees (host_core_model.cc) is the core's too.
 static void ue_redraw(void *) { need_full = true; }
+// a click on a row of F5 in the page: the board's cursor goes there, and the next pass of the main loop draws it
+static bool ue_dl_select(const char *rid)
+{
+    if (!hc_dl_web_select(rid)) {
+        return false;
+    }
+    need_full = true;
+    return true;
+}
 static void ue_show(void *, int v) { show_view((View)v); }
 static void ue_note_out(void *, const char *text, int tone, bool net)
 {
@@ -5585,6 +6153,13 @@ static void ue_note_out(void *, const char *text, int tone, bool net)
     hostapi_note(text, tone == HCT_BAD);
 }
 static void ue_lazy_reset(void *) { lazy_reset(); }
+static void ue_swapped(void *, int i, int j)
+{
+    std::swap(icon_p[i], icon_p[j]);
+    std::swap(icon_raw[i], icon_raw[j]);
+    std::swap(icon_c_ok[i], icon_c_ok[j]);
+    icons_gen++;
+}
 static void ue_lazy_mark(void *, int i) { lazy_mark(i); }
 static void ue_pq_hide(void *) { pq_hide(); }
 static bool ue_picture_set(void *, int hdmi, const char *how) { return picture_set(hdmi, how); }
@@ -5600,10 +6175,33 @@ static void ue_flow(void *, int kind, const char *arg, int index)
     case HUF_FORMAT: sj_start(SJ_FORMAT, arg); break;
     case HUF_INSPECT: sj_start(SJ_INSPECT, arg); break;
     case HUF_UNZIP: sj_start(SJ_UNZIP, arg); break;
+    case HUF_CHECKALL: sj_start(SJ_CHECKALL, arg); break;
+    case HUF_ROMS: sj_start(SJ_ROMS, arg); break;
+    case HUF_MCMOVE: sj_start(SJ_MCMOVE, arg); break;
+    case HUF_TAKE: sj_start(SJ_TAKE, arg); break;
     }
 }
 // T239.4.2 S24: the host update F5 downloaded and checked goes to the update flow of a .txu (it asks before it writes)
 static void dl_update_txu(void *, const char *path) { sj_start(SJ_UPDATE, path); }
+// T360: the page's models (hostdomain.h HostWebModel): F5's client and rows, a core's ROM needs and the host update, on this task
+static bool wm_view_busy(void) { return have_ui && nv.view == V_DOWNLOAD; }
+static bool wm_update(const char *path) { sj_start(SJ_UPDATE, path); return true; }
+static bool wm_roms_drop(const char *drive, const char **why)
+{
+    char dir[220];
+    return hc_roms_drop_open(*hostfs_fo(), *hostfs_cm(), drive, dir, sizeof(dir), why);
+}
+static bool wm_roms(const char *folder) { sj_start(SJ_ROMS, folder, 1); return true; }
+static bool web_key_new(void)                                // T360 D17: the old key ends, and with it the sockets that were opened with it (before the next snapshot shows the new key)
+{
+    const bool ok = hostapi_key_new();
+    if (ok) {
+        webnet_drop_pages();
+    }
+    return ok;
+}
+static const HostWebModel web_model = { wm_view_busy, hc_dl_web_open, hc_dl_web_close, hc_dl_web_open_now, hc_dl_web_json,
+                                        hc_web_roms_json, wm_update, hc_web_cfg_op, hc_web_set_tab, hc_web_tab_title, hc_ui_web_add_progress, ue_dl_select, hc_dl_web_live, hc_web_set_data, hc_web_set_order, wm_roms_drop, wm_roms };
 static bool dl_locked(void *)                                  // #499: asked before the host update is downloaded
 {
     const FlashAsk a = flashprot_ask(flashprot_is_locked(), flashprot_enabled(), g_once_arm);
@@ -5635,6 +6233,7 @@ static void dlfh_init(void)
 {
     static const HcDlEnv de = { dl_paint, dl_abort, dl_update_txu, dl_media, dl_now, dl_spawn, dl_when, dl_menu_changed, 0, dl_locked };
     hc_dl_init(&de);
+    hc_convert_bind(&convert_env);                               // T374: F5 makes a .cor of a maker's firmware with P's converter
     static const HcFhEnv fe = { fh_progress, fh_abort, 0 };
     hc_fh_init(&fe);
 }
@@ -5650,7 +6249,7 @@ static bool ue_busy(void *) { return fmt_active; }
 static bool ue_report(void *, char *name, int ncap, char *why, int wcap)
 {
     static WebSnapshot rs;
-    fill_snapshot(&rs);
+    fill_snapshot(&rs, true);
     return hostreport_write(&rs, name, ncap, why, wcap);
 }
 static void ue_report_dir(void *, char *out, int cap) { snprintf(out, cap, "%s", hostreport_dir()); }
@@ -5668,6 +6267,7 @@ static const HcUiEnv &ui_env_ref(void)
     env.show = ue_show;
     env.note_out = ue_note_out;
     env.lazy_reset = ue_lazy_reset;
+    env.swapped = ue_swapped;
     env.lazy_mark = ue_lazy_mark;
     env.pq_hide = ue_pq_hide;
     env.picture_set = ue_picture_set;
@@ -5709,10 +6309,68 @@ static void start_boot_target(const char *origin)
     go(V_MENU);
 }
 
+// T358 D19: the question whether the settings leave the flash, when the update flow could not hold it: a stick that enumerates seconds after the menu, or a later start with a card. Asked only while
+// the menu of this start stands untouched, at most MOVEQ_MS after it (or after the update flow) came up. A board where nothing is due pays one comparison; one with no medium counts the volumes the
+// file manager lists already, twice a second; a medium is looked at once, when it came.
+#define MOVEQ_MS 15000
+static void move_ask_pass(int keys, uint32_t t)
+{
+    static bool on = true, begun, wiz;
+    static uint32_t t0, look, saved;
+    static int vols;
+    if (g_moveq_unsaved && t - saved > 2000) {
+        saved = t;
+        g_moveq_unsaved = !hs_move_ask_done();
+    }
+    if (!on || wiz_first) {
+        return;
+    }
+    if (!begun) {
+        begun = true;
+        t0 = t;
+        look = t - 1000;
+        on = have_ui && hs_move_ask_due() && setloc_medium() == SETM_FLASH && !direct_ask_pending;
+        if (!on) {
+            return;
+        }
+    }
+    if (hc_wiz_is_open()) {
+        on = !hc_wiz_asks_move();                                 // the flow holds the question; ended before it, the next start asks
+        wiz = true;
+        t0 = t;
+        return;
+    }
+    const bool closed = wiz;                                      // this pass's keys ended the flow
+    wiz = false;
+    if ((keys && !closed) || nv.view != V_MENU || t - t0 > MOVEQ_MS) {
+        on = false;
+        return;
+    }
+    if (hv_state()->pending || hc_find_open() || hc_cfgov_is_open() || sj_active() || t - look < 500) {
+        return;
+    }
+    look = t;
+    SetVolume v[SETLOC_VOLS_MAX];
+    const int n = setloc_volumes_fn() ? setloc_volumes_fn()(v, SETLOC_VOLS_MAX) : 0;
+    if (n != vols) {
+        vols = n;
+        if (n && hc_wiz_open_move()) {
+            on = false;
+            STARTLOG("the question about the settings opens");
+        }
+    }
+}
+
 void hostui_run(void)
 {
     startup();
 #ifndef HOSTUI_RENDER_TEST
+    hostapi_set_version(APP_VERSION_STRING);
+    hostapi_set_job_tick(web_job_tick);
+    hc_ui_set_web_name(hostapi_name_commit);
+    hc_ui_set_key(web_key_new);
+    hc_ui_set_pin(hostapi_pin_set);
+    hostapi_set_web_model(&web_model);
     hostapi_init(hc_model(), hostapi_board_platform());      // T192 D21: the service of the host; its routes are served once the network is up (web_pump)
     webnet_set_service(hostapi_service());
 #endif
@@ -5734,6 +6392,12 @@ void hostui_run(void)
         }
         guard_poll_note();                                  // T265: something the guard's background job could not write
         setloc_ui_poll();                                   // T358: a card or stick that was missing at the start, looked for now and then
+        web_hold_poll();
+        if (hostapi_fs_changed() && hc_nav().view == HCV_BROWSE && hc_nav().br_mode == HCB_NORMAL) {      // T360: the page changed a file: the rows on the screen are read anew (the cursor stays)
+            browse_load();
+            need_full = true;
+            redraw_pending = true;
+        }
         redraw_pending = hostapi_pass(redraw_pending || need_full || need_sel) || redraw_pending;      // the service: remote intents queue keys, the snapshot follows
         if (redraw_pending) {
             apply_updates();
@@ -5813,6 +6477,8 @@ void hostui_run(void)
             hc_wiz_open(wiz_occ ? wiz_occ : TO_NEW);                // T299 P1: the flow of the occasion
             STARTLOG("first start: the setup wizard opens");
         }
+        move_ask_pass(nk, t);                                     // T358 D19
+        save_held_pass(t);                                        // #528
         if (direct_ask_pending && have_ui && nv.view == V_MENU) {
             direct_ask_pending = false;                           // T271 D20: the question is due; the menu is up, the core starts as RETURN on its row would: Y starts, N stays here
             start_boot_target("direct boot (ESP32 question)");
@@ -6236,7 +6902,7 @@ static uint32_t tp_now(void) { static uint32_t t = 1000; return t += 50; }
 void hostui_test_ui_task(bool on) { tp_on = on; }           // the bench plays the UI task while a modal wait pumps the service (the question's time-out runs then)
 void hostui_test_api_init(void)
 {
-    static HostApiPlatform pl = { tp_nop, tp_nop, tp_ui, tp_sleep, 0, tp_now, 0, 0, 0 };
+    static HostApiPlatform pl = { tp_nop, tp_nop, tp_ui, tp_sleep, 0, tp_now, 0, 0 };
     hostapi_init(hc_model(), &pl);
 }
 // One main-loop pass of the service: the keys that come out of the queue go to the screen. Returns how many.
@@ -6852,6 +7518,13 @@ bool hostui_test_set_label(int i, int which, int lab[4], int bx[4], int *bw, boo
         *over_marks = *over_marks && lv_obj_get_index(l) > lv_obj_get_index(s_row[i].mk[m]);
     }
     return true;
+}
+// T360 D17: the value of row i of F8 and the width of its text
+const char *hostui_test_set_value(int i, int *textw)
+{
+    const char *t = i >= 0 && i < SET_SLOTS && s_row[i].val ? lv_label_get_text(s_row[i].val) : "";
+    *textw = t[0] ? trx_text_w(t, lv_obj_get_style_text_font(s_row[i].val, LV_PART_MAIN)) : 0;
+    return t;
 }
 // T53 D4: one value of the Board box (i 0..3: FPGA, FPGA ID, Flash, Flash ID): the label's rectangle and the box's, the text's width and the room the label was given
 // (trx_lbl_set cuts a text that is wider than its room less 4 px); false when the box is hidden.

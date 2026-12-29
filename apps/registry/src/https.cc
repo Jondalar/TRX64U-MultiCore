@@ -543,11 +543,13 @@ bool https_gate(HttpsGate *g)
 
 // ---- URLs ----------------------------------------------------------------------------------------------------------------------------------------------
 
-// T239.4 D3: the board downloads only from GitHub (review D2). The registry's index and an entry's file are GitHub release assets: github.com answers and
+// T239.4 D3: the board downloads cores only from GitHub (review D2). The registry's index and an entry's file are GitHub release assets: github.com answers and
 // redirects to its asset host. Measured 2026-12-18 for one asset of each of the 11 repositories the official index-t50.json names: github.com 302 to
 // release-assets.githubusercontent.com; objects.githubusercontent.com is GitHub's other asset host (the same certificate chain). The client reads nothing
 // else (no API, no raw files). Every URL, the first and each redirect, names one of these, or it is not fetched.
-static const char *const g_hosts[] = { "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com" };
+// T374 (#508): the makers' firmware. Commodore's files lie on downloads.commodore.net, Gideon's in his GitHub repository (github.com/.../raw/... redirects to
+// raw.githubusercontent.com). regclient.cc takes such an address only from the official registry's list, and the file only with the SHA-256 that list names.
+static const char *const g_hosts[] = { "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com", "raw.githubusercontent.com", "downloads.commodore.net" };
 
 static bool host_allowed(const char *host)
 {
@@ -1279,7 +1281,7 @@ static int fetch_try(Req *rq, https_sink sink, void *ctx, char *why, int whylen,
         return -1;
     }
     if (!host_allowed(u.host)) {
-        say(why, whylen, "Not fetched: %s is not one of the GitHub hosts the registry downloads from", u.host);
+        say(why, whylen, "Not fetched: %s is not one of the hosts the registry downloads from", u.host);
         return -1;
     }
     if (watch(HTTPS_W_CONNECT, u.host, 0)) {

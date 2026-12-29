@@ -5,7 +5,7 @@
     env  PLAN_JSON_FILE   the run's plan.json (checked to be one)
          WORK_ORDER_OUT   where work-order.json goes
          GITHUB_OUTPUT    gets `missing=true|false`, host_missing=true|false (HOST_BITS=true and an entry of the target host is missing), bits_missing=[core ids whose entries
-                     (CORES, a JSON list) are not all published] (T239.5 D28: the jobs that wait at the environment bitstreams) (optional)
+                     (CORES and BITS_T100, JSON lists) are not all published] (T239.5 D28: the jobs that wait at the environment bitstreams) (optional)
          CHILDREN         JSON list of the children the plan asked for (the step `children` output); COR_TARGETS the JSON list of the cor child's targets.
                           Without CHILDREN every entry is needed.
          GH_TOKEN         optional: only lifts the rate limit of the read (the builds repository is public)
@@ -14,13 +14,25 @@
          PROMOTE          true: a run that takes a package over (T276): no key is computed, the work order and entry-names.txt are empty
          ENTRY_NAMES_OUT  T276 P2: where entry-names.txt goes: every entry name of this tree and the imports', one per line, the names ci/keys.sh and ci/imports.py print. The
                           dispatcher uploads it as the artifact entry-names; every later job reads it (FETCH_KEYS, CI_ENTRY_NAMES) and runs no ci/keys.sh of its own.
+         VIVADO_HOST      T278 D12: where Vivado runs, the repository variable of that name: empty or hetzner = a rented Hetzner server builds what is missing (the
+                          jobs hz_start, hz_vivado, hz_publish); builder = the builder does, as before. Any other value is an error.
+         EVENT            github.event_name: a server serves only push and workflow_dispatch (T278 D5); a fork's pull request builds nothing with hetzner
+         HETZNER_READY    the repository variable: `true` once the environment hetzner holds HCLOUD_TOKEN and EPH_APP_KEY (this job cannot see an environment's secrets)
+         RUN_REF          github.ref: the environment takes only the refs of its deployment policy (HZ_REFS)
+         KEYCODE_REF      the trusted ref of ci/trusted_keys.sh (Q9 b); ORDER_TRUSTED: a file with its names (tests)
+         ORDER_PARITY     the parity file (default ci/ephemeral/parity.txt, on a branch hw/<name> only: T278 D7)
+
+With hetzner the work order is empty, so the builder has nothing to do, and host_missing, bits_missing and collect_missing are false: no job waits at the environment
+`bitstreams`. GITHUB_OUTPUT gets vivado_host (hetzner | builder | none), hz_lanes ({lane: [missing entries]}), hz_entries (the entries and imports hz_publish publishes, with the
+imports in hz_imports), hz_publish and hz_server (true when there is something to publish / a server is needed). Something missing on a ref the environment
+hetzner does not take, or before HETZNER_READY, or an entry the trusted key code names differently, ends the dispatcher red with what to do; nothing missing needs none of it.
 
 The entries are the cache entry names ci/keys.sh prints (host-<H>, aux-<A>, mono-<id>-<K>); the release of an entry is `bit-<entry>` (D19). An entry is
 missing when that release does not exist or is still a draft. work-order.json is `{"version": 1, "sha": ..., "lanes": [...], "entries": [...]}`; entries lists the missing
 ones, in the order of keys.sh, and the builder reads nothing else of it (builder pull/order.py). An empty list means no gateware is built for this run.
 
 What a run needs: a package (or update) child needs every entry, because the package carries every core; a feature branch's cor child needs the flat bitstream of
-its large core; the target `host` the host and aux (T284: the host is one flat full build); a run with neither needs none.
+its large core; the targets large:host_100t and large:<id>_100t (T53 D6) the entries mono-host_100t-<H>, mono-<id>_100t-<K> of the XC7A100T; the target `host` the host and aux (T284: the host is one flat full build); a run with neither needs none.
 """
 import json
 import os
@@ -116,6 +128,50 @@ def lane_of(entry):
     return "large:" + g[5:]
 
 
+# T278 D14: the deployment policy of the environment hetzner (branches main, integration, release/*, hw/*, tags v*; `*` takes no slash). A job that names it on another ref fails.
+HZ_REFS = re.compile(r"^refs/(heads/(main|integration|(release|hw)/[^/]+)|tags/v[^/]*)$")
+READY_URL = "https://github.com/Jondalar/TRX64U-MultiCore/settings/environments"
+
+
+def lanes_with(entries):
+    out = {}
+    for n in entries:
+        out.setdefault(lane_of(n), []).append(n)
+    return out
+
+
+def trusted_names():
+    if os.environ.get("ORDER_TRUSTED"):
+        text = open(os.environ["ORDER_TRUSTED"]).read()
+    else:
+        r = subprocess.run([os.path.join(HERE, "trusted_keys.sh")], capture_output=True, text=True)
+        if r.returncode != 0:
+            raise OrderError("ci/trusted_keys.sh failed: " + r.stderr.strip()[-300:])
+        text = r.stdout
+    return set(text.split())
+
+
+def hetzner(missing, imports, parity):
+    """T278 D12: the Hetzner jobs' outputs, after the checks that would otherwise fail a rented server an hour later."""
+    entries = missing + imports
+    if entries or parity:
+        what = "not published yet and to be built now: %s. " % (" ".join(entries) or "the parity build")
+        ref = os.environ.get("RUN_REF", "")
+        if not HZ_REFS.match(ref):
+            name = re.sub(r"[^A-Za-z0-9._-]+", "-", re.sub(r"^refs/(heads|tags)/", "", ref)).strip("-.") or "<name>"
+            raise OrderError(what + "Only main, integration, release/*, hw/* and v* tags may use the Hetzner server: push this as hw/%s (git push origin HEAD:refs/heads/hw/%s)" % (name, name))
+        if os.environ.get("HETZNER_READY") != "true":
+            raise OrderError(what + "Vivado runs on Hetzner, which is not set up: enter HCLOUD_TOKEN and EPH_APP_KEY in the environment hetzner (%s), then set the repository variable "
+                             "HETZNER_READY=true and run this again; with the builder switched on, the repository variable VIVADO_HOST=builder is the other way" % READY_URL)
+    if missing:
+        ours = trusted_names()
+        drift = [n for n in missing if n not in ours]
+        if drift:
+            raise OrderError("the key code of the branch %s does not give the name %s: this commit changes the key code. Merge the key code first, or set the repository variable "
+                             "KEYCODE_REF to this branch" % (os.environ.get("KEYCODE_REF") or "integration", " ".join(drift)))
+    return {"hz_lanes": lanes_with(missing), "hz_entries": entries, "hz_imports": imports, "hz_publish": bool(entries), "hz_server": bool(missing or parity)}
+
+
 class Releases:
     def __init__(self, base, repo, token):
         self.base, self.repo, self.token = base.rstrip("/"), repo, token
@@ -174,18 +230,39 @@ def main():
         return known[n]
 
     missing = [n for n in names if gone(n)]
-    lanes = []
-    for n in missing:
-        ln = lane_of(n)
-        if ln not in lanes:
-            lanes.append(ln)
-    json.dump({"version": 1, "sha": sha, "lanes": lanes, "entries": missing}, open(out, "w"), indent=2)
+    host = os.environ.get("VIVADO_HOST") or "hetzner"
+    if host not in ("hetzner", "builder"):
+        raise OrderError("the repository variable VIVADO_HOST is %r: hetzner or builder" % host[:40])
+    if host == "hetzner" and os.environ.get("EVENT") == "pull_request":
+        host = "none"
+    order = missing if host == "builder" else []       # T278 D12: without the builder its work order is empty
+    with open(out, "w") as f:
+        json.dump({"version": 1, "sha": sha, "lanes": list(lanes_with(order)), "entries": order}, f, indent=2)
     print("work order: %d of %d needed entries are missing: %s" % (len(missing), len(names), " ".join(missing) or "none"))
+    imports = []
+    if host != "builder" and every and (children is None or "package" in children or "update" in children):       # what the job collect fetches
+        imports = [n for n in import_names() if gone(n)]
+    absent = missing + imports
+    say = {"hetzner": "Hetzner (a rented server)", "builder": "the builder", "none": "nowhere"}[host]
+    print("Vivado: %s; missing: %s" % (say, " ".join(absent) or "nothing, no Vivado in this run"))
+    if host == "none" and absent:
+        print("A fork's pull request builds no bitstream: the jobs that fetch one are red until the maintainer has pushed this commit to a branch of the repository.")
+    parity = host == "hetzner" and os.path.exists(os.environ.get("ORDER_PARITY") or os.path.join(HERE, "ephemeral", "parity.txt"))
+    hz = {"hz_lanes": {}, "hz_entries": [], "hz_imports": [], "hz_publish": False, "hz_server": False}
+    if host == "hetzner":
+        hz = hetzner(missing, imports, parity)
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+            f.write("vivado_host=%s\n" % host)
+            for k, v in hz.items():
+                f.write("%s=%s\n" % (k, json.dumps(v, separators=(",", ":"))))
+            if host != "builder":       # nobody waits for the builder; `missing` is what the job approve asks a click for
+                f.write("missing=%s\n" % ("true" if hz["hz_publish"] or hz["hz_server"] else "false"))
+                f.write("host_missing=false\nbits_missing=[]\ncollect_missing=false\n")
+                return 0
             f.write("missing=%s\n" % ("true" if missing else "false"))
             # T239.5 D28: which bitstream jobs wait for the builder: the job's own entries (what it fetches) are not all published
-            host_missing, bits_missing = job_missing(every, gone, json.loads(os.environ.get("CORES") or "[]"), os.environ.get("HOST_BITS") == "true")
+            host_missing, bits_missing = job_missing(every, gone, json.loads(os.environ.get("CORES") or "[]") + json.loads(os.environ.get("BITS_T100") or "[]"), os.environ.get("HOST_BITS") == "true")
             f.write("host_missing=%s\n" % ("true" if host_missing else "false"))
             f.write("bits_missing=%s\n" % json.dumps(bits_missing, separators=(",", ":")))
             # the job collect also fetches the imports (trx64u.cor, trx64uk.cor: release/imports/*.pin, ci/imports.py), which the work order does not name;

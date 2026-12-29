@@ -8,10 +8,13 @@
 #include "host_core_cfgov.h"
 #include "host_core_txp.h"
 #include "host_core_flow_fileops.h"
+#include "host_core_flow_check.h"
 #include "host_core_flow_convert.h"
 #include "host_core_flow.h"
 #include "host_core_flow_util.h"
 #include "host_core_flow_wifi.h"
+#include "host_core_flow_move.h"
+#include "mcmove.h"
 #include "hostfs.h"
 #include "cfw.h"
 #include "txp.h"
@@ -205,8 +208,10 @@ static bool t_esp(uint16_t *a, uint16_t *b) { *a = g_esp_major; *b = g_esp_minor
 static std::string g_ackfile;
 static bool g_ack_exists;
 static int g_ack_saves;
+static bool g_ack_bad;                 // T360: txp.cfg is there and cannot be read
 static int t_ack_load(char *buf, int cap)
 {
+    if (g_ack_bad) return -2;
     if (!g_ack_exists) return -1;
     int n = (int)g_ackfile.size() < cap ? (int)g_ackfile.size() : cap;
     memcpy(buf, g_ackfile.data(), (size_t)n);
@@ -289,6 +294,7 @@ void draw(const HcFlowEnv &e, const HcPage &pg, bool) { if (HcJob *j = hc_job_cu
 void idle(const HcFlowEnv &) { }
 void sleep_ms(const HcFlowEnv &, int) { }
 bool abort_key(const HcFlowEnv &) { return false; }
+const char *fw_pct(char *out, int n, unsigned pct) { snprintf(out, n, "%u %%", pct); return out; }
 }
 
 static std::string str(const char *s) { return s ? s : ""; }
@@ -379,6 +385,201 @@ static void add_fw(const char *path, const char *name)
     CHECK(hc_fo_add_full(g_fo, path, name, st.size));
 }
 
+// ---- T382: the job "Take over settings from ..." and the question of the move (host_core_flow_move.cc) with keys at a time, from the board or from the page ------------------------
+struct TKey { int k; bool at_board; };
+static std::vector<TKey> g_tkeys;
+static bool g_tlocal = true;
+static uint32_t g_tnow;
+static HcWifiPick g_tpick;
+bool hostapi_key_local() { return g_tlocal; }
+static int t_getch(void *)
+{
+    if (g_tkeys.empty()) return -1;
+    const TKey t = g_tkeys.front();
+    g_tkeys.erase(g_tkeys.begin());
+    g_tlocal = t.at_board;
+    return t.k;
+}
+static uint32_t t_now(void *) { return g_tnow; }
+static bool t_panels(void *) { return true; }
+static int t_pick_rows(void *) { return 10; }
+static void t_draw_pick(void *, const HcWifiPick &p, bool) { g_tpick = p; }
+void hc_choice_pick(HcWifiPick *p, const char *title, const char *sub, const char *const *names, int n, int sel, int first)      // host_core_flow_wifi.cc's (test_hostwifi)
+{
+    memset((void *)p, 0, sizeof(*p));
+    snprintf(p->title, sizeof(p->title), "%s", title);
+    snprintf(p->sub, sizeof(p->sub), "%s", sub);
+    for (int i = 0; i < n; i++) snprintf(p->item[i].a, sizeof(p->item[i].a), "%s", names[i]);
+    p->n = n;
+    p->sel = sel;
+    p->first = first;
+}
+namespace hcf { bool RestartSub::step(HcJob &) { return true; } }
+int hostfs_page(const char *path, const char *after, bool, HostPageEntry *out, int n, int *total)      // the files of a folder of the vfs, by name
+{
+    int k = 0;
+    const std::string d = std::string(path) + "/";
+    for (auto &f : vfs.files) {
+        if (!f.first.compare(0, d.size(), d) && f.first.find('/', d.size()) == std::string::npos && (!after || !after[0] || f.first.substr(d.size()) > after) && k < n) {
+            memset((void *)&out[k], 0, sizeof(out[k]));
+            snprintf(out[k].name, sizeof(out[k].name), "%s", f.first.c_str() + d.size());
+            out[k++].size = (uint32_t)f.second.size();
+        }
+    }
+    if (total) *total = k;
+    return k || vfs.dirs.count(path) ? k : -1;
+}
+struct NoIo : SetIo {
+    int read(const char *, char *, int) override { return -1; }
+    int read_at(const char *, uint32_t, void *, int) override { return -1; }
+    bool write(const char *, const char *, const void *, int) override { return false; }
+    bool exists(const char *) override { return false; }
+    bool remove(const char *) override { return false; }
+};
+SetIo &hostfs_setio(void) { static NoIo io; return io; }
+static int t_volumes(SetVolume *v, int) { memset(v, 0, sizeof(*v)); snprintf(v->name, sizeof(v->name), "Usb0"); return 1; }
+static bool t_yes(void) { return true; }
+static void t_go(void) { }
+static bool t_hold(const char *const *, int) { return true; }
+static std::string g_took;
+static void t_last(char *o, int cap) { snprintf(o, (size_t)cap, "/SD/f/29.cfw"); }
+static bool t_has(const char *, const char *p) { return !strncmp(p, "/SD/f/", 6); }
+static bool t_take(const char *s, const char *, const char **why)
+{
+    *why = "";
+    g_took = s;
+    g_tkeys.push_back({ KEY_ESCAPE, true });                                                   // pressed while the copy runs
+    g_tkeys.push_back({ KEY_RETURN, true });
+    return true;
+}
+static bool press(HcJob *j, uint32_t at, int k, bool local = true)
+{
+    HcJobIn none;
+    none.key = -1;
+    g_tnow = at;
+    g_tkeys.push_back({ k, local });
+    return j->step(none);
+}
+static void take_job(void)
+{
+    static const HcTakeIo io = { t_last, t_has, t_take };
+    static const HcMoveGate gate = { t_yes, t_go, t_hold, 0 };
+    HcFlowEnv e = g_base;
+    e.getch = e.getch_nowait = t_getch;
+    e.now = t_now;
+    HcWifiEnv we;
+    memset(&we, 0, sizeof(we));
+    we.base = &e;
+    we.panels = t_panels;
+    we.pick_rows = t_pick_rows;
+    we.draw_pick = t_draw_pick;
+    we.pick_end = f_nop;
+    HcJobIn none;
+    none.key = -1;
+    const auto open = [&](int entries) {
+        std::string c = "default=0\ncore=/Usb0/fw/fw121.ue2|C64 Ultimate 1.2.1||0\n";
+        for (int i = 30 - entries; i < 30; i++) c += "core=/SD/f/" + std::to_string(i) + ".cfw|Firmware " + std::to_string(i) + "||0\n";
+        hc_cfg_reset(c.c_str());
+        CHECK(hc_cfgov_open("/Usb0/fw/fw121.ue2", "C64 Ultimate 1.2.1", 0));
+        g_tnow = 1000;
+        g_took.clear();
+        HcJob *j = hc_take_job(e, we);
+        for (int i = 0; i < 60 && j->state != HCJ_ASKING; i++) j->step(none);
+        return j;
+    };
+    hc_cfgov_take_io(&io);
+    // a held or doubled RETURN answers neither the list nor the question; an ignored one is the previous one of the next
+    HcJob *j = open(24);
+    CHECK(g_tpick.n == 24 && !strcmp(g_tpick.sub, "Copied once. The one you choose keeps its own.") && !strcmp(g_tpick.item[0].a, "Firmware 29") && !strcmp(g_tpick.item[1].a, "Firmware 6"));
+    for (uint32_t t : { 1400, 1950, 2050, 2150 }) CHECK(!press(j, t, KEY_RETURN) && !j->page.yes[0]);
+    CHECK(!press(j, 2400, KEY_RETURN) && !strcmp(j->page.title, "Take over these settings?") && !strcmp(j->page.line[0], "From: Firmware 29"));
+    for (uint32_t t : { 2500, 3350, 3450, 3550 }) CHECK(!press(j, t, KEY_RETURN) && g_took.empty());
+    // what was pressed during the copy does not act on its result
+    CHECK(press(j, 3750, KEY_RETURN) && j->ok && g_took == "/SD/f/29.cfw" && g_tkeys.empty());
+    CHECK(hc_cfgov_is_open() && !strcmp(hc_cfgov().msg, "Settings of Firmware 29 taken over. In use from the next start."));
+    delete j;
+    // the page's answers count at once; more firmwares than the list holds
+    j = open(26);
+    CHECK(g_tpick.n == HC_TAKE_MAX && !strcmp(g_tpick.sub, "Only the first 24 are shown. Copied once.") && !strcmp(g_tpick.item[0].a, "Firmware 29"));
+    CHECK(!press(j, 1000, KEY_RETURN, false) && !strcmp(j->page.title, "Take over these settings?") && press(j, 1000, KEY_RETURN, false) && j->ok);
+    delete j;
+    hc_cfgov_take_io(0);
+    hc_cfgov_close();
+    // the question of the move, the same rule
+    vfs.dirs.insert("/Usb0/MultiCore");
+    vfs.dirs.insert("/Usb0/MultiCore/cores");
+    setloc_volumes_fn() = t_volumes;
+    HcFoEnv fe = g_fo;
+    fe.base = &e;
+    j = hc_move_job(fe, we, gate, "use:/Usb0/MultiCore");
+    g_tnow = 5000;
+    j->step(none);
+    CHECK(j->state == HCJ_ASKING && !strcmp(j->page.title, "Use this folder for MultiCore?"));
+    for (uint32_t t : { 5400, 5950, 6050 }) CHECK(!press(j, t, KEY_RETURN) && j->state == HCJ_ASKING);
+    CHECK(!press(j, 6300, KEY_RETURN) && j->state == HCJ_RUNNING);                              // the work begins at the next step: not here
+    delete j;
+    j = hc_move_job(fe, we, gate, "use:/Usb0/MultiCore");
+    j->step(none);
+    CHECK(!press(j, 6300, KEY_RETURN, false) && j->state == HCJ_RUNNING);
+    delete j;
+    {   // T383 D7: the settings in the flash, a patch and somebody's file in the root of the stick: the list's first row, its line, and the question say what comes in
+        SetLocState was = setloc_global();
+        setloc_set_pointer(SETM_USB, false, 0x5C5C0101, "/MultiCore");
+        snprintf(setloc_global().root, sizeof(setloc_global().root), "%s", "/Usb0");
+        setloc_set_state(SETS_THERE);
+        vfs.dirs.insert("/Usb0/patches");
+        vfs.put("/Usb0/patches/one.txp", std::vector<uint8_t>(3000, 1));
+        vfs.put("/Usb0/patches/mine.doc", std::vector<uint8_t>(10, 1));
+        j = hc_move_job(fe, we, gate, "");
+        g_tnow = 9000;
+        j->step(none);
+        CHECK(g_tpick.n >= 2 && !strcmp(g_tpick.item[0].a, "Put everything into the folder") && strstr(g_tpick.sub, "Outside it: the settings, 1 file."));
+        CHECK(!press(j, 11000, KEY_RETURN));
+        j->step(none);
+        CHECK(j->state == HCJ_ASKING && !strcmp(j->page.title, "Put everything into the folder?") && strstr(j->page.line[1], "Settings, passwords and keys"));
+        CHECK(press(j, 14000, KEY_ESCAPE) && vfs.files.count("/Usb0/patches/one.txp") && g_note == "Cancelled. Nothing was moved.");
+        delete j;
+        // every line at once (settings of the flash, files, the registry app, a host.cfg in the folder): the page holds them, and nothing is written behind its last line
+        vfs.dirs.insert("/Usb0/MultiCore/trx");
+        vfs.put("/Usb0/MultiCore/trx/host.cfg", std::vector<uint8_t>(20, 1));
+        const bool app = !vfs.files.count("/Flash/trx/registry.u2a");
+        if (app) vfs.put("/Flash/trx/registry.u2a", std::vector<uint8_t>(3000, 1));
+        j = hc_move_job(fe, we, gate, "");
+        g_tnow = 9000;
+        j->step(none);
+        CHECK(!press(j, 11000, KEY_RETURN));
+        j->step(none);
+        {
+            std::string all;
+            for (int i = 0; i < HC_PAGE_LINES; i++) all += std::string(j->page.line[i]) + "|";
+            CHECK(j->state == HCJ_ASKING && strstr(all.c_str(), "already in that folder are replaced") && strstr(all.c_str(), "The board restarts at the end.") && strstr(all.c_str(), "programs"));
+            CHECK(j->page.lcol[0] == HCT_INK && !j->page.input);
+        }
+        CHECK(press(j, 14000, KEY_ESCAPE));
+        delete j;
+        if (app) vfs.files.erase("/Flash/trx/registry.u2a");
+        vfs.files.erase("/Usb0/MultiCore/trx/host.cfg");
+        // only files are outside, the settings are in the folder already: no plan is made, and the question says nothing of settings (it read a plan nobody had filled)
+        setloc_set_pointer(SETM_USB, true, 0x5C5C0101, "/MultiCore");
+        snprintf(setloc_global().root, sizeof(setloc_global().root), "%s", "/Usb0");
+        setloc_set_state(SETS_THERE);
+        j = hc_move_job(fe, we, gate, "");
+        g_tnow = 9000;
+        j->step(none);
+        CHECK(strstr(g_tpick.sub, "Outside it: 1 file."));
+        CHECK(!press(j, 11000, KEY_RETURN));
+        j->step(none);
+        CHECK(j->state == HCJ_ASKING && !strcmp(j->page.title, "Put everything into the folder?") && !strstr(j->page.line[1], "Settings") && !strstr(j->page.line[2], "replaced") && !strstr(j->page.line[3], "replaced"));
+        CHECK(press(j, 14000, KEY_ESCAPE));
+        delete j;
+        vfs.files.erase("/Usb0/patches/one.txp");
+        vfs.files.erase("/Usb0/patches/mine.doc");
+        vfs.dirs.erase("/Usb0/patches");
+        setloc_global() = was;
+    }
+    setloc_volumes_fn() = 0;
+}
+
 int main(int argc, char **argv)
 {
     setvbuf(stdout, 0, _IOLBF, 0);
@@ -397,6 +598,7 @@ int main(int argc, char **argv)
     g_base.now = f_now;
     g_base.log = f_log;
     g_base.getch_nowait = f_getch_nowait;
+    g_base.getch = f_getch_nowait;
     core_touch_hook() = rec_touch;
     memset(&g_fo, 0, sizeof(g_fo));
     g_fo.base = &g_base;
@@ -459,7 +661,7 @@ int main(int argc, char **argv)
     hc_entry_rename(1, "C64 Ultimate 1.3.0");
 
     // S2: the registry is /SD/patches; the Config menu of a core offers the patches whose `bits` has its bitstream's hash, of no other core
-    CHECK(hc_txp_has_sd() && hc_txp_n() == 0 && hc_entry_patch_count(0) == 0 && !hc_ecfg_ok(0) && hc_ecfg_ok(2));
+    CHECK(hc_txp_place() && hc_txp_n() == 0 && hc_entry_patch_count(0) == 0 && !hc_ecfg_ok(0) && hc_ecfg_ok(2));
     CHECK(hc_cfgov_count("/Usb0/fw/fw121.ue2") == 0);
     // P on a .txp: the copy lands in /SD/patches (read back), the note names the cores that offer it
     hc_fo_register_txp(g_fo, "/Usb0/inbox/good.txp");
@@ -516,7 +718,7 @@ int main(int argc, char **argv)
     for (auto it = vfs.files.begin(); it != vfs.files.end();) { if (it->first.compare(0, 4, "/SD/") == 0) it = vfs.files.erase(it); else ++it; }
     hc_cfgov_forget();
     hc_fo_register_txp(g_fo, "/Usb0/inbox/esp09.txp");
-    CHECK(!hc_txp_has_sd() && g_note == "Cannot register: no SD card. The patches are kept on it." && g_note_tone == HCT_BAD && !vfs.files.count("/SD/patches/esp09.txp"));
+    CHECK(!hc_txp_place() && g_note == "Cannot register: there is no SD card and no MultiCore folder." && g_note_tone == HCT_BAD && !vfs.files.count("/SD/patches/esp09.txp"));
     CHECK(hc_txp_n() == 0 && hc_entry_patch_count(0) == 0);                                   // no card: nothing is offered
     vfs.dirs.insert("/SD");
     vfs.dirs.insert("/SD/patches");
@@ -644,8 +846,8 @@ int main(int argc, char **argv)
     CHECK(hc_cfgov_open("/Usb0/fw/fw121.ue2", "C64 Ultimate 1.2.1", entry_of("/Usb0/fw/fw121.ue2")));
     HcWifiPick pk;
     hc_cfgov_pick(&pk);
-    CHECK(pk.n == 4 && !strcmp(pk.item[0].a, "Start with its settings") && !strcmp(pk.item[1].a, "prkl 1.2.1s2p19") && !strcmp(pk.item[2].a, "prkl 1.2.1s2p12"));          // in the order of their file names
-    CHECK(!strcmp(pk.item[3].a, "Start with default settings") && !pk.item[3].patch);       // T304 D4: a firmware file is a stock firmware: its last row
+    CHECK(pk.n == 5 && !strcmp(pk.item[0].a, "Start with its settings") && !strcmp(pk.item[1].a, "prkl 1.2.1s2p19") && !strcmp(pk.item[2].a, "prkl 1.2.1s2p12"));          // in the order of their file names
+    CHECK(!strcmp(pk.item[3].a, "Take over settings from ...") && !pk.item[3].patch && !strcmp(pk.item[4].a, "Start with default settings") && !pk.item[4].patch);       // T304 D4: a firmware file is a stock firmware: its last row
     CHECK(pk.item[1].patch == 1 && !strcmp(pk.item[1].b, "Patch") && pk.item[2].patch == 1 && !strcmp(pk.sub, "2 patches") && !pk.item[1].c[0] && !pk.item[2].c[0]);
     CHECK(!hc_cfgov_on_safe() && hc_cfgov().fw);
     hc_cfgov_move(+1);
@@ -654,9 +856,12 @@ int main(int argc, char **argv)
     CHECK(!hc_cfgov_rename("x"));
     hc_cfgov_move(+1);
     hc_cfgov_move(+1);
-    CHECK(hc_cfgov().cur == 3 && hc_cfgov_on_defaults() && !hc_cfgov_on_safe() && !hc_cfgov_on_patch());   // no safe row after the last patch: T304's defaults row (D4)
+    CHECK(hc_cfgov().cur == 3 && hc_cfgov_on_take() && !hc_cfgov_on_patch());                // T382
     hc_cfgov_move(+1);
-    CHECK(hc_cfgov().cur == 3);                                                               // ... is the last row
+    CHECK(hc_cfgov().cur == 4 && hc_cfgov_on_defaults() && !hc_cfgov_on_safe() && !hc_cfgov_on_patch());   // no safe row after the last patch: T304's defaults row (D4)
+    hc_cfgov_move(+1);
+    CHECK(hc_cfgov().cur == 4);                                                               // ... is the last row
+    hc_cfgov_move(-1);
     hc_cfgov_move(-1);
     hc_cfgov_move(-1);
     CHECK(strstr(hc_foot(HCF_CFG_PATCH), "auto") && !strstr(hc_foot(HCF_CFG_PATCH), "rename") && !strstr(hc_foot(HCF_CFG_PATCH), "delete"));
@@ -693,12 +898,6 @@ int main(int argc, char **argv)
         CHECK(hc_est(0) == ES_OK);
     }
     CHECK(hc_cfgov_exists("/Usb0/fw/fw121.ue2", "@good.txp") && !hc_cfgov_exists("/Usb0/fw/fw121.ue2", "@fits130.txp") && !hc_cfgov_exists("/Usb0/fw/fw121.ue2", "good"));
-    // F5 steps the default through none / the patches that fit, wrapping
-    char nx[40];
-    CHECK(hc_cfgov_cycle("/Usb0/fw/fw121.ue2", "", +1, nx, sizeof(nx)) && !strcmp(nx, "@good.txp"));
-    CHECK(hc_cfgov_cycle("/Usb0/fw/fw121.ue2", "@good.txp", +1, nx, sizeof(nx)) && !strcmp(nx, "@good_p12.txp"));
-    CHECK(hc_cfgov_cycle("/Usb0/fw/fw121.ue2", "@good_p12.txp", +1, nx, sizeof(nx)) && nx[0] == 0);
-    CHECK(!hc_cfgov_cycle("/Usb0/fw/fw130.ue2", "", +1, nx, sizeof(nx)) || !strcmp(nx, "@fits130.txp"));
     // the badge of a foreign firmware counts its patches
     char bd[24];
     hc_cfgov_badge_fw(2, bd, sizeof(bd)); CHECK(!strcmp(bd, "2 patches"));
@@ -762,8 +961,8 @@ int main(int argc, char **argv)
     CHECK(hc_est(0) == ES_CHANGED && hc_ebitsha(0)[0] == 0);
     CHECK(hc_cfgov_open("/Usb0/fw/fw121.ue2", "C64 Ultimate 1.2.1", 0));
     hc_cfgov_pick(&pk);
-    CHECK(pk.n == 3 && pk.item[1].patch == 2 && !strcmp(pk.item[1].a, "prkl 1.2.1s2p19") && !strcmp(pk.item[1].b, "changed: press R"));       // only the default is kept, greyed
-    CHECK(!strcmp(pk.item[2].a, "Start with default settings"));                                // T304 D4
+    CHECK(pk.n == 4 && pk.item[1].patch == 2 && !strcmp(pk.item[1].a, "prkl 1.2.1s2p19") && !strcmp(pk.item[1].b, "changed: press R"));       // only the default is kept, greyed
+    CHECK(!strcmp(pk.item[3].a, "Start with default settings"));                                // T304 D4
     hc_cfgov_close();
     hc_entry_start_config(0, cfgn, sizeof(cfgn));
     CHECK(cfgn[0] == 0);                                                                       // the power-on start goes plain
@@ -779,7 +978,7 @@ int main(int argc, char **argv)
         k1.push_back('x');                                                                       // any key leaves the result page
         std::string pg = job_run(src, k1, &jok);
         CHECK(jok && vfs.files.count(pdst) && pg.find("Patch written") == 0);
-        CHECK(pg.find("registered in /SD/patches") != std::string::npos && pg.find("press R") == std::string::npos);
+        CHECK(pg.find("registered in the patches folder") != std::string::npos && pg.find("press R") == std::string::npos);
         CHECK(hc_cfgov_count("/Usb0/fw/fw130.ue2") == before + 1);                               // finding: the cache was stale after the write
         // the same file again: the question names Y too; Y replaces, any other key leaves the file as it is
         std::vector<int> ky = patch_keys(1);
@@ -845,7 +1044,7 @@ int main(int argc, char **argv)
     CHECK(hc_est(0) == ES_OK && bits[2] == hc_ebitsha(0) && hc_entry_patch_count(0) == 2);   // the patch of the other firmware, and the old default, greyed
     CHECK(hc_cfgov_open("/Usb0/fw/fw121.ue2", "C64 Ultimate 1.2.1", 0));
     hc_cfgov_pick(&pk);
-    CHECK(pk.n == 4 && !strcmp(pk.item[1].a, "prkl 1.3.0s1p01") && pk.item[1].patch == 1 && !strcmp(pk.item[2].a, "prkl 1.2.1s2p19") && pk.item[2].patch == 2);
+    CHECK(pk.n == 5 && !strcmp(pk.item[1].a, "prkl 1.3.0s1p01") && pk.item[1].patch == 1 && !strcmp(pk.item[2].a, "prkl 1.2.1s2p19") && pk.item[2].patch == 2);
     CHECK(!strcmp(pk.item[2].b, "needs C64 Ultimate 1.2.1") && !pk.item[2].c[0]);
     hc_cfgov_move(+1);
     CHECK(hc_cfgov_on_patch() && !hc_cfgov_patch_grey());
@@ -890,7 +1089,7 @@ int main(int argc, char **argv)
     CHECK(!hc_cfg().e[0].defcfg[0] && g_cfgtext.find("@good") == std::string::npos);
     hc_cfgov_open("/Usb0/fw/fw121.ue2", "C64 Ultimate 1.2.1", 0);
     hc_cfgov_pick(&pk);
-    CHECK(pk.n == 3 && !strcmp(pk.item[1].a, "prkl 1.2.1s2p12") && !strcmp(pk.item[2].a, "Start with default settings"));
+    CHECK(pk.n == 4 && !strcmp(pk.item[1].a, "prkl 1.2.1s2p12") && !strcmp(pk.item[3].a, "Start with default settings"));
     hc_cfgov_close();
     // a delete that bypassed the browser (FTP, a PC): the entry's default is stale; the start is plain all the same
     hc_entry_defcfg(0, "@good_p12.txp");
@@ -928,6 +1127,10 @@ int main(int argc, char **argv)
     CHECK(hc_patch_esp_answer("good.txp", false) == HCR_OK && g_ack_saves == 0 && !g_ack_exists);
     hc_patch_esp("good.txp", &q); CHECK(q.ask);
     // Y: the pair (this application, this module version) is remembered and written; no question for it again
+    g_ack_bad = true;
+    hc_txp_install(&txp_io);
+    CHECK(hc_patch_esp_answer("good.txp", true) == HCR_SAVE_FAILED && g_ack_saves == 0);       // nothing is written over answers that could not be read
+    g_ack_bad = false;
     CHECK(hc_patch_esp_answer("good.txp", true) == HCR_OK && g_ack_saves == 1 && g_ackfile.find("ack|") == 0 && g_ackfile.find("|1.10\n") != std::string::npos);
     hc_patch_esp("good.txp", &q); CHECK(!q.ask && !hc_entry_default_asks(0));
     // ... another patch asks, another module version asks
@@ -997,6 +1200,29 @@ int main(int argc, char **argv)
     CHECK(vfs.files.count("/SD/cores/moved.cor") && !vfs.files.count("/Usb0/inbox/moved.cor"));
     CHECK(g_touched.size() == 2 && g_touched[0] == "/SD/cores/moved.cor" && g_touched[1] == "/Usb0/inbox/moved.cor");
     printf("T319 S4: move named %d paths: %s, %s\n", (int)g_touched.size(), g_touched.size() > 0 ? g_touched[0].c_str() : "-", g_touched.size() > 1 ? g_touched[1].c_str() : "-");
+
+    // T372 (#380): SHIFT R: the changed file is accepted again, the missing one is named, the menu is saved once; a second run reads only the one that is still not green and saves nothing
+    {
+        vfs.put_file("/Usb0/fw/fw121.ue2", dir + "/fw121.ue2");
+        hc_cfg_reset("default=0\ncore=/Usb0/fw/fw121.ue2|Vendor|00|1|1\ncore=/SD/gone.cor|Gone|aa|100|7\n");
+        hc_lazy_reset();
+        for (int round = 0; round < 2; round++) {
+            const unsigned before = hc_cfg_saves();
+            HcJob *j = hc_checkall_job(g_fo);
+            HcJobIn none, ret;
+            none.key = -1;
+            ret.key = KEY_RETURN;
+            for (int i = 0; i < 20 && j->state != HCJ_RESULT; i++) {
+                j->step(none);
+            }
+            CHECK(!strcmp(j->page.title, round ? "0 ready, 1 not" : "1 ready, 1 not") && strstr(j->page.line[0], "Gone: the file is not there") == j->page.line[0] && !strncmp(j->page.line[1], "   ", 3) && strlen(j->page.line[0]) <= 48);
+            CHECK(hc_cfg_saves() - before == (round ? 0u : 1u) && bits[0] == hc_cfg().e[0].hash);
+            CHECK(j->step(ret) && j->ok);
+            delete j;
+        }
+    }
+
+    take_job();
 
     printf("test_txp_host: %d checks, %d failed\n", g_pass + g_fail, g_fail);
     return g_fail != 0;

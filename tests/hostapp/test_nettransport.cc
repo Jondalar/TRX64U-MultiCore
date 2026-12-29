@@ -18,6 +18,7 @@
 #include <condition_variable>
 #include <atomic>
 #include <sys/socket.h>
+#include <netinet/in.h>
 
 static int checks, fails;
 #define CHECK(c) do { checks++; if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } else if (getenv("NT_TRACE")) printf("ok %d line %d\n", checks, __LINE__); } while (0)
@@ -84,6 +85,8 @@ struct Conn {
     std::atomic<bool> release{false};
     std::string sent;
     std::atomic<bool> closed{false};
+    std::atomic<bool> ended{false};  // our side ended (FIN) before the close
+    std::atomic<bool> reset{false};  // closed with bytes of the client unread: lwIP sends a reset, the answer is lost
 };
 static std::mutex g_cm;
 static std::condition_variable g_ccv;
@@ -137,7 +140,22 @@ ssize_t shim_send(int fd, const void *buf, size_t n, int)
     c->sent.append((const char *)buf, n);
     return (ssize_t)n;
 }
-int shim_close(int fd) { conn_of(fd)->closed = true; return 0; }
+int shim_close(int fd)
+{
+    Conn *c = conn_of(fd);
+    c->reset = c->pos < c->in.size();
+    c->closed = true;
+    return 0;
+}
+int shim_shutdown(int fd, int) { conn_of(fd)->ended = true; return 0; }
+int shim_getpeername(int, struct sockaddr *a, socklen_t *)
+{
+    struct sockaddr_in *in = (struct sockaddr_in *)a;
+    in->sin_family = AF_INET;
+    const uint8_t ip[4] = { 192, 0, 2, 45 };
+    memcpy(&in->sin_addr, ip, 4);
+    return 0;
+}
 }
 
 static Conn *connect(const std::string &in, size_t trickle = 1000, bool hold = false, const std::string &later = "", unsigned ms_per_recv = 0)
@@ -183,7 +201,29 @@ struct TWs : NetWs {
         return snprintf(out, cap, "{\"note\":1}");
     }
 };
+// T360 B: a streamed answer: /stream/<n> is n bytes in blocks of the transport's size; /streamfail dies after one block; the objects are counted
+static std::atomic<int> g_streams_open(0);
+struct TStream : NetStream {
+    long left; bool fail; int block;
+    TStream(long n, bool f) : left(n), fail(f), block(0) { g_streams_open++; }
+    int head(char *out, int cap) { return snprintf(out, cap, "HTTP/1.1 200 OK\r\nContent-Length: %ld\r\nConnection: close\r\n\r\n", left); }
+    int read(char *out, int cap)
+    {
+        if (fail && block++ >= 1) return -1;
+        int k = left < cap ? (int)left : cap;
+        for (int i = 0; i < k; i++) out[i] = (char)('A' + (left - i) % 26);
+        left -= k;
+        return k;
+    }
+    void free_self() { g_streams_open--; delete this; }
+};
 struct TApp : NetApp {
+    NetStream *open_stream(const HttpReq &q)
+    {
+        if (!strncmp(q.path, "/stream/", 8)) return new TStream(atol(q.path + 8), false);
+        if (!strcmp(q.path, "/streamfail")) return new TStream(100000, true);
+        return 0;
+    }
     int serve(const HttpReq &q, char *out, int cap, bool *ws)
     {
         { std::lock_guard<std::mutex> l(g_am); g_reqs.push_back(std::string(q.method) + " " + q.path + " " + std::string(q.body, q.body_len)); }
@@ -197,6 +237,7 @@ struct TApp : NetApp {
         if (!strcmp(q.path, "/slow")) {
             while (!g_gate) usleep(2000);
         }
+        if (!strcmp(q.path, "/who")) return snprintf(out, cap, "HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n%s", (int)strlen(q.peer), q.peer);
         if (!strcmp(q.path, "/huge")) return -1;
         if (!strcmp(q.path, "/big")) {
             std::string b(3000, 'x');
@@ -281,6 +322,8 @@ int main(void)
     }
     // an answer that does not fit: 507, no ws
     {
+        Conn *w = connect(get("/who"));
+        CHECK(done(w) && has(w->sent, "\r\n\r\n192.0.2.45"));          // T360: the application knows who asks
         Conn *c = connect(get("/huge"));
         CHECK(done(c) && starts(c->sent, "HTTP/1.1 507"));
     }
@@ -350,8 +393,20 @@ int main(void)
         CHECK(wait_for([] { return g_reqs.back() == "GET /slow "; }));
         Conn *full = connect(get("/n"));
         CHECK(done(full) && starts(full->sent, "HTTP/1.1 503") && full->sent.find("ok") == std::string::npos);
+        CHECK(full->ended && !full->reset);                       // T360: its request was read before the close, so the 503 reaches the client and no reset does
+        // T360: a request that comes while the slots are taken waits for the one that ends (it was refused at once)
+        Conn *next = connect(get("/n"));
+        usleep(100000);
+        CHECK(!next->closed && next->sent.empty());
         g_gate = true;
         CHECK(done(slow) && starts(slow->sent, "HTTP/1.1 200"));
+        CHECK(done(next) && starts(next->sent, "HTTP/1.1 200"));
+        // T360: a browser's spare connection (nothing sent) gives its slot to a request
+        Conn *spare = connect("", 1000, true);
+        usleep(50000);
+        CHECK(!spare->closed);
+        Conn *req = connect(get("/n"));
+        CHECK(done(req) && starts(req->sent, "HTTP/1.1 200") && done(spare) && spare->sent.empty());
         w1->release = true;
         w2->release = true;
         CHECK(done(w1) && done(w2) && wait_for([] { return g_ws_opened == g_ws_closed; }));
@@ -421,6 +476,29 @@ int main(void)
         c = connect(get("/n"));                                  // gate off: back to the normal path
         CHECK(done(c) && starts(c->sent, "HTTP/1.1 200"));
         CHECK(g_allocs > a0);
+    }
+    // T360 B: a streamed answer goes out whole in blocks while the shared answer buffer (4096 here) is not needed; a failing source ends the connection short; the object is freed
+    {
+        Conn *c = connect(get("/stream/1000000"));
+        CHECK(done(c) && starts(c->sent, "HTTP/1.1 200 OK") && c->sent.size() > 1000000);
+        size_t at = c->sent.find("\r\n\r\n");
+        CHECK(at != std::string::npos && c->sent.size() - (at + 4) == 1000000);
+        bool same = at != std::string::npos;
+        for (long i = 0; same && i < 1000000; i += 997) same = c->sent[at + 4 + i] == (char)('A' + (1000000 - i) % 26);
+        CHECK(same);
+        c = connect(get("/streamfail"));
+        CHECK(done(c) && starts(c->sent, "HTTP/1.1 200 OK"));
+        at = c->sent.find("\r\n\r\n");
+        CHECK(c->sent.size() - (at + 4) == 4096);                // one block, then the source failed: shorter than its Content-Length
+        CHECK(wait_for([] { return g_streams_open == 0; }));
+        c = connect(get("/n"));                                  // an ordinary request next to it is served as before
+        CHECK(done(c) && starts(c->sent, "HTTP/1.1 200") && has(c->sent, "\r\n\r\nok"));
+        // memory for the block buffer is not there: the 503 and no leak
+        g_fail_size = 4096;
+        c = connect(get("/stream/10"));
+        CHECK(done(c) && starts(c->sent, "HTTP/1.1 503"));
+        g_fail_size = 0;
+        CHECK(wait_for([] { return g_streams_open == 0; }));
     }
     printf("test_nettransport: %d checks, %d failed\n", checks, fails);
     fflush(stdout);

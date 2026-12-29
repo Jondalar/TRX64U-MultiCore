@@ -67,7 +67,7 @@ file says which. The host compares each part with the flash and writes only the 
 
 9.3.2 To install an update:
 
-1. Copy the `.txu` file to a medium (SD, USB).
+1. Copy the `.txu` file for the FPGA of the board (`..._50T.txu` or `..._100T.txu`, 2.1.1b) to a medium (SD, USB). The host refuses the other one and writes nothing.
 2. Open the File Browser (**F3**). Select the file. The panel shows the size, `MultiCore update <version>: host, host app, or host and host app`
    and `Press U to install it.`
 3. Press **U**.
@@ -164,10 +164,13 @@ vendor.
 
 | Name on the page | Version |
 |---|---|
-| Commodore 64 Ultimate | 1.1.0 |
+| Commodore 64 Ultimate | 1.1.0 (`.ue2`) |
+| Commodore 64 Ultimate | 1.2.1 (`.ue2` and `.cfw`) |
 | Gideon Ultimate firmware | 3.12a |
 | Gideon Ultimate firmware | 3.14 |
 | Gideon Ultimate firmware | 3.14d |
+| Gideon Ultimate firmware | 3.15a (`.ue2` and `.cfw`) |
+| Gideon Ultimate firmware | 3.16 (`.ue2` and `.cfw`) |
 
 9.4.4 To restore the firmware:
 
@@ -255,6 +258,6 @@ firmware file without its extension.
 3. The page `Patch fields` is one form with the six fields, each with its value, prefilled where the host knows it: `name` and `version` (from the file name), `author` (empty, to type), `base product` and `base version` (from the picked firmware), `ESP32 version` (`1.14` or `V1.14`). The last row is `Write patch`. **UP** and **DOWN** pick a row. **RETURN** on a field opens its line editor: type, **BACKSPACE** deletes, **RETURN** takes the value and moves to the next row, **<-** keeps the old value. A field must be 1 to 63 plain characters; the ESP32 version must read `<major>.<minor>`. A field that is empty or invalid shows in the warning colour; while one is, `Write patch` shows `(not yet)` and RETURN on it names the first field to fix instead of writing. **<-** on the form cancels; nothing is written.
 4. If a patch with that file name is there already, the page `Replace the patch that is there?` asks. **RETURN** or **Y** replaces it after the new file is written and checked. Any other key cancels.
 5. The page `Writing <name>.txp` shows the progress. **<-** or **LEFT** cancels; nothing is left behind.
-6. The page `Patch written` names the file, the patch and the core it is for. The host reads the file back the way it reads every patch (header, manifest, the application's SHA-256, the bitstream it names). A patch that fails this check shows `Writing the patch failed` and the reason: a new file is removed again; a patch that was there before is replaced by the new file, and the page says so and asks you to delete it in `/SD/patches`.
+6. The page `Patch written` names the file, the patch and the core it is for. The host reads the file back the way it reads every patch (header, manifest, the application's SHA-256, the bitstream it names). A patch that fails this check shows `Writing the patch failed` and the reason: a new file is removed again; a patch that was there before is replaced by the new file, and the page says so and asks you to delete it in the folder `patches`.
 
-9.5.8 The file is `/SD/patches/<name>-<version>.txp`, named after the firmware file. The host offers it at once: the Config menu of every core whose bitstream the patch names shows it as a patch in its list (4.7). If the core is marked changed in the boot menu, press **R** on it first; the page `Patch written` says so.
+9.5.8 The file is `patches/<name>-<version>.txp` in the MultiCore folder, named after the firmware file. The host offers it at once: the Config menu of every core whose bitstream the patch names shows it as a patch in its list (4.7). If the core is marked changed in the boot menu, press **R** on it first; the page `Patch written` says so.

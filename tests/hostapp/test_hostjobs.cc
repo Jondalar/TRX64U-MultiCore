@@ -647,7 +647,7 @@ int main(int argc, char **argv)
         JobFs fs2;
         a = run_member("member_nothing_to_write", "member.txu", [](FakeFlash &fl) { fl.fill(FW_BIT_ADDR, want_bit); fl.fill(FW_APP_ADDR, want_app); }, fs2, &ok);
         CHECK(fs2.files.count("/Flash/trx/registry.u2a") && fs2.files["/Flash/trx/registry.u2a"] == reg);
-        CHECK(a.find("page|Nothing to write|") != std::string::npos && a.find("l1=ok:The registry app is written to the flash drive and checked.") != std::string::npos);
+        CHECK(a.find("page|Nothing to write|") != std::string::npos && a.find("l1=ok:The registry app is written and checked.") != std::string::npos);
         CHECK(a.find("flash|erase bit=0 app=0 rest=0|program bit=0 app=0 rest=0") != std::string::npos);
         if (fails == f0) printf("update job nothing to write PASS: the flash holds both parts, only /Flash/trx/registry.u2a is written\n");
         f0 = fails;

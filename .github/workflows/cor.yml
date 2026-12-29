@@ -1,7 +1,7 @@
 name: Cor
 
-# T239.1 S6, D12: a job of the matrix (ci/children.txt). Concern: one core's .cor on a feature branch (ci/cor.sh), from the shared image of this run's SDK lane and the core's bitstream. The job waits at the environment `bitstreams`
-# until the builder has published the keys of the run (D21); the .cor is an artifact of the run.
+# T239.1 S6, D12: a job of the matrix (ci/children.txt). Concern: one core's .cor on a feature branch (ci/cor.sh), from the shared image of this run's SDK lane and the core's bitstream. With the builder as Vivado's host (T278 D12) the job waits at
+# the environment `bitstreams` until the builder has published the keys of the run (D21); the .cor is an artifact of the run.
 # It checks out the run's commit (the head of a pull request, else github.sha), takes the plan and the hand-over of the jobs before it from their artifacts
 # and runs ci/child.sh, which is red at once with its reason. The image is named by digest; the digest is filled from the ci-images run (step 16).
 run-name: "cor ${{ inputs.target }} @${{ github.event.pull_request.head.sha || github.sha }}"
@@ -15,6 +15,10 @@ on:
       target:
         type: string
         default: ''
+      builder:
+        description: the builder builds this run's missing bitstreams (VIVADO_HOST=builder), so wait for its release
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       target:
@@ -28,7 +32,7 @@ jobs:
       actions: write
     name: Cor
     runs-on: ubuntu-latest
-    environment: bitstreams
+    environment: ${{ inputs.builder && 'bitstreams' || '' }}
     container:
       image: ghcr.io/jondalar/trx64u-build@sha256:706a976b56de400970d5af3bac9358d063c1d87defe6a3630d3ed26c5bae0c08
     timeout-minutes: 40

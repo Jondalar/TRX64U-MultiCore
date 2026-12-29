@@ -151,6 +151,17 @@ Proof: `test_hostcore` (stage with app_sd, no fast_oneshot, restage on a hit, th
 (stage_len 0 looks at the bitstream file only; a flash-way stamp is not taken for the SD way and back); board: the A1200 twice with SD card (the start log lines
 "bitstream copied to flash, program from the SD card" then "bitstream in flash"), Commodore 1.2.1 once.
 
+### S11 (D17)
+
+```gherkin
+Scenario: S11 (D17) "Check the core copy" finds a wrong copy and a wrong file
+  Given the setting is On
+  When  a large core is started
+  Then  a right copy is used and nothing is written; a wrong one is written again and the core starts; a file read wrong three times is not started and the menu stays
+  And   the start log names what was found; with Off the start is D14's
+```
+Proof: `test_flashhealth` t297d, `test_srcverify`, `test_hostcfg`, `test_hostcore`; `emu_host040.py --only=copy` (one wrong bit in the flash copy, one in the file). Board: a start with On.
+
 ## §3 Decision
 
 - **D1 (Alex, 2026-12-11, the flow, translated).** "1a) the core was not in the flash: progress bar with 'copying core to
@@ -254,6 +265,16 @@ Open, one at a time:
   plus `app len 0` (the application's SHA-256 is left out: a new application with the same bitstream needs no flash write); the start writes no one-shot record, asks for no power
   cycle and hands over from the running host (`legacy_restage_app` reads the program from the SD card when the bitstream was in the flash already), as 0.3.1 did. After a power cycle
   Auto or Last starts the core through the host. Flash: D8/D14 unchanged. A stock firmware takes the flash way whatever the setting says (T290: it needs the power-on).
+
+- **D17 (Alex, 2026-12-29, translated): "we build the option to revalidate core + app in flash into 0.4.0, but as an option in the F8 > Flash menu. Then he can test it with the
+  pre-release."** Reason: #539, a core that froze starts only after another core was started. D14 stays the default (Alex: the check "made it slower"). The row `Check the core copy`
+  (F8, tab 3; host.cfg `[Start]`, `Off` by default). `On`, for every start: the core is read from its medium against its SHA-256 (a `.cfw`: read twice), up to three times; the copy in the
+  flash is compared with it; wrong or missing -> written and compared, at most twice; still wrong -> the record is dropped and the start ends with the reason. The start log gets the line
+  `core check: ...`, also when the start ends there.
+  Read from the code for it: the USB hardware checks the CRC16 of every packet and repeats it (`ulpi_rx.vhd`, `nano_minimal.nan`), the driver repeats an incomplete answer (three tries; the
+  repeat is ours, T376); Gideon's SD driver ignores the CRC of a block and repeats nothing (`sdio.cc sdio_read_block`), our SD engine checks it (`host/sd_stream.vhd`). A page written to the
+  flash is read back at once, up to three tries (`flashhealth_board.cc program`). Not covered without the setting: a medium or an adapter that sends wrong data with a right CRC, and a copy
+  that changes later.
 
 ## §4 Deliberately out
 
@@ -417,3 +438,5 @@ Built on branch `t297-simple` (`host/app/lib/legacy.cc`, `legacyhave.cc/.h`, `ho
   a failed write keeps the value, an old file without the section); the start log line "a fast start failed at this boot" only without the core's menu request
   (`hostui.cc`); manual 8.2.7 (the REST fields); stale comments in `legacy.h`, `legacy.cc`, `directboot.h`, `host_core.cc`. Fast tier again: 14 units ran, PASS.
   Left as it is: `tests/hostapp/emu/parity.walk` (a manual tool, not in CI) walks the settings rows by position; its F8 steps are one row off since D16.
+
+**Board (Alex, 2026-12-29, build d60dcb1a): PASS.** D17, `Check the core copy` On and Off; the start log says `copy right, 0 wrong reads from the medium`.

@@ -10,7 +10,7 @@
 
 6.1.4 The manual way stays as it is: copy a `.cor` to a medium by FTP, with a USB stick or with an SD card, then add it in the File Browser (3.3, 5.4). None of the checks of 6.7 applies to the manual way.
 
-6.1.5 The host runs the registry client as an application of its own, `registry.u2a`. The host loads it from `/Flash/trx` when F5 opens and drops it when F5 closes.
+6.1.5 The host runs the registry client as an application of its own, `registry.u2a`. The host loads it from `cores/apps` in the MultiCore folder (from `/Flash/trx` when it is only there) when F5 opens and drops it when F5 closes.
 
 ## 6.2 The list
 
@@ -42,6 +42,8 @@
 | `host` | The entry is the host (6.8). It stands in the first row |
 | `test` | A test entry that is not installed. The page lists it only when `Show test entries` is `On` (8.17) |
 | `no source` | A core of this name is installed, and no registry is recorded as its source (6.5.4) |
+| `needs fw` | A patch (6.12). Its firmware is not installed, or not in the boot menu |
+| `no fit` | A patch (6.12). Another version of its firmware is installed |
 
 6.2.4 The host row is the first row, with a gap under it. The core rows follow, sorted by name.
 
@@ -158,7 +160,7 @@
 
 6.5.11 The earlier files. The list of a registry names, for each core, the size and the SHA-256 of the earlier files of the core (up to 8 of them, the newest first), beside the file of the entry. An older host skips that part of the list. The registry's own list is kept at 64 KiB or less: when it would be longer, the oldest earlier files of the cores with most of them go first. The cores of a release bundle need none of this: the bundle carries a record for each core (6.5.12).
 
-6.5.12 The records of a release bundle. The release bundle holds a `<core>.source` file beside every `.cor`: two lines, the registry's address and name, as F5 writes them when it installs. The installer copies it to `<medium>/cores/<core>/<core>.source` (2.4.4); a record that is there stays when the `.cor` on the card was the same file already, and is replaced together with a `.cor` that was another file. The record is made only for a `.cor` that is the file of the registry's list (size and SHA-256 checked when the bundle is made), so it never stands for another file. A core copied by hand from the bundle has no record until F5 compares it (6.5.10) or you copy the `.source` file into the core's folder.
+6.5.12 The records of a release bundle. The release bundle holds a `<core>.source` file beside every `.cor`: two lines, the registry's address and name, as F5 writes them when it installs. The installer copies it to `<core>/<core>.source` in the cores folder of the medium (2.4.6); a record that is there stays when the `.cor` on the card was the same file already, and is replaced together with a `.cor` that was another file. The record is made only for a `.cor` that is the file of the registry's list (size and SHA-256 checked when the bundle is made), so it never stands for another file. A core copied by hand from the bundle has no record until F5 compares it (6.5.10) or you copy the `.source` file into the core's folder.
 
 ## 6.6 Read the registries
 
@@ -211,7 +213,7 @@ When several checks fail the line reads `Missing: <names>.` and `Connect the net
 
 | Line | Cause |
 |---|---|
-| `Registry app missing - copy the host update (.txu) to /SD/txu, then open F5 again` | `/Flash/trx/registry.u2a` is not there |
+| `Registry app missing - copy the host update (.txu) to /SD/txu, then open F5 again` | `registry.u2a` is neither in `cores/apps` nor in `/Flash/trx`. The folder `txu` in the MultiCore folder is searched too |
 | `Registry app does not match this host - copy the host update (.txu) to /SD/txu, then open F5 again` | The file is from another host version |
 | `Not enough memory for the registry app - restart the board, then try again` | The host has no room for the app |
 
@@ -219,7 +221,7 @@ When a `.txu` of the matching update is on an SD card or a USB stick, the host w
 
 ## 6.8 The host update
 
-6.8.1 The first row is the host: its name, the version that the registry offers, the registry and the mark `host`. **RETURN** or **I** downloads the `.txu` file to `<medium>/txu/<name>-<version>.txu`, checks size and SHA-256 and starts the update of 9.3 on that file. The note before that reads `Host update <version> checked: <path>`. The update asks before it writes (9.2).
+6.8.1 The first row is the host: its name, the version that the registry offers, the registry and the mark `host`. **RETURN** or **I** downloads the `.txu` file to `txu/<name>-<version>.txu` in the MultiCore folder, checks size and SHA-256 and starts the update of 9.3 on that file. The note before that reads `Host update <version> checked: <path>`. The update asks before it writes (9.2).
 
 6.8.2 **D** downloads and checks the `.txu` and does not start the update. The note reads `Downloaded and checked: <path>`. Install it later with **U** in the File Browser (9.3).
 
@@ -229,7 +231,7 @@ When a `.txu` of the matching update is on an SD card or a USB stick, the host w
 
 ## 6.9 What the host keeps
 
-6.9.1 On the flash drive, in `/Flash/trx`:
+6.9.1 Where the settings live (8.19), in the folder `trx`; `registry.u2a` lies in `cores/apps`:
 
 | File | Content |
 |---|---|
@@ -248,3 +250,30 @@ When a `.txu` of the matching update is on an SD card or a USB stick, the host w
 ## 6.10 The empty boot menu
 
 6.10.1 An empty boot menu shows `No cores yet. Press F5 to download one, or F3 to add a .cor or .cfw from SD or USB.` (4.2.4). The page stays on the boot menu.
+
+## 6.11 The firmware of Commodore and Gideon
+
+From 0.4.0 the list also has the current official firmware of the machine's makers: `Commodore firmware` and `Ultimate firmware (Gideon)`. The column Registry shows the maker's site. The registry looks on both
+sites once a day; the board downloads from the maker's site.
+
+**RETURN** or **I** does three steps, and the progress box names the one it is at (`step 1 of 3`): it downloads the zip, unpacks the file for this machine and makes a `.cor` of it (`fw-commodore.cor` or `fw-gideon.cor` in the
+cores folder). The core is then in the boot menu and starts like any other. **D** does the same without the line in the boot menu. **DEL** removes it. A new version shows as `update` and replaces the old `.cor`.
+
+| Message | Meaning |
+|---|---|
+| `It needs <n> MB free for the moment, the medium has <m> MB` | The zip and the unpacked file lie on the medium until the `.cor` is made. Make room, then try again |
+| `<site> has another file there now; the list is renewed once a day` | The maker changed the file. Try again the next day |
+
+When something goes wrong or you stop with **<-**, the `.cor` that was there stays.
+
+## 6.12 Patches
+
+6.12.1 From 0.4.0 a registry can also list patches (`.txp`) for the firmware of 6.11. A patch replaces the application of that firmware and starts with it (4.7). The file stays at its author's; the registry names its address, size and SHA-256.
+
+6.12.2 **RETURN** or **I** installs the patch into the folder `patches` of the MultiCore folder. Without a MultiCore folder it needs the SD card and goes to `/SD/patches`. Patches that lie in `/SD/patches` from before are still found. To start it, select the firmware in the boot menu (F1), press **RIGHT** and pick the patch.
+
+6.12.3 A patch belongs to one version of its firmware. The host compares the bitstream the patch names with the firmware in the boot menu. The help line names the version of the patch and says what is missing. A patch marked `needs fw` or `no fit` can be installed; it cannot be picked before its firmware is there.
+
+6.12.4 **RETURN** or **I** updates a patch, and so does **U**. When the maker has a new firmware and the author has followed, the new patch does not replace the installed one as long as the installed one fits the firmware on this board. Update the firmware first, then the patch.
+
+6.12.5 **DEL** removes the patch and its record. The firmware then starts plain.

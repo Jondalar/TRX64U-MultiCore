@@ -1,5 +1,5 @@
 // The core application's side of the UI service (T192.1 MVP): a UicDomain over MenuCtl. The service itself is uicore/; this file is the adapter the
-// core app registers - its node tree (the menu), its intent handlers (the keys, `activate`, `set`) and its configuration (the token file).
+// core app registers - its node tree (the menu), its intent handlers (the keys, `activate`, `set`) and its configuration (the file of the access key).
 #ifndef COREAPP_UIAPP_H
 #define COREAPP_UIAPP_H
 
@@ -29,8 +29,8 @@ struct UiAppEnv {
 };
 // The same as give_key, with the loop's own pump: the controller's clock runs inside the service on a core that has one (T192.3 leak 9)
 
-// What the board supplies and a bench fakes: the short critical section against the network tasks, who the menu task is, a sleep for the network tasks'
-// waits, and raw material for the token (timer jitter).
+// What the board supplies and a bench fakes: the short critical section against the network tasks, who the menu task is, and a sleep for the network tasks'
+// waits.
 // The top bar and the left of the footer exactly as the screen draws them (T192.3: the snapshot says what the screen says).
 struct UiShell {
     char activity[24];
@@ -43,10 +43,11 @@ struct UiAppPlatform {
     void (*unlock)(void);
     bool (*on_ui)(void);
     void (*sleep_ms)(int ms);
-    int (*entropy)(uint8_t *out, int n);
     void (*shell)(MenuCtl *m, UiShell *out);      // the screen's own top bar (ui.cc); null in a bench: the snapshot leaves the bar out
     // Starts `body` as a task of its own, at the UI task's priority; false: none started. Null in a bench: the UI task reads the token file itself.
     bool (*background)(const char *name, void (*body)(void));
+    // The file of the board's access key (setloc.h SETF_API_TOKEN), which the host writes and a core only reads: its length, -1 no file, UIC_FILE_BAD there but not readable now. Null in a bench: CoreCtx::fs.
+    int (*token_load)(const char *path, char *buf, int cap);
 };
 const UiAppPlatform *uiapp_board_platform();     // uiapp_board.cc: FreeRTOS
 

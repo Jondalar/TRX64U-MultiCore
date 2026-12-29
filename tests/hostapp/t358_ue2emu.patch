@@ -1,0 +1,33 @@
+--- a/crates/ue2-core/src/devices/flash.rs
++++ b/crates/ue2-core/src/devices/flash.rs
+@@ -436,6 +436,22 @@
+     }
+ }
+ 
++/// UE2_FLASH_LOG=<file>: every executed erase / page program: "E|P addr-hex size-hex emulated-ms [data-hex]"; the erases on stdout too, between the lines of the UART.
++fn flog(mem: &[u8], r: &Range<usize>, now: u64) {
++    use std::io::Write;
++    let Ok(p) = std::env::var("UE2_FLASH_LOG") else { return };
++    let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) else { return };
++    let n = r.end - r.start;
++    let ms = now / 100_000;
++    if n > PAGE_SIZE {
++        let _ = writeln!(f, "E {:06x} {n:x} {ms}", r.start);
++        println!("<FL {ms} E {:06x}>", r.start);
++    } else {
++        let hex: String = mem[r.clone()].iter().map(|b| format!("{b:02x}")).collect();
++        let _ = writeln!(f, "P {:06x} {n:x} {ms} {hex}", r.start);
++    }
++}
++
+ /// Host file holding the array; changed sectors are written back debounced.
+ struct Image {
+     file: File,
+@@ -770,6 +786,7 @@
+ 
+     fn end_frame(&mut self, now: u64) {
+         if let Some(range) = self.chip.end_frame() {
++            flog(&self.chip.mem, &range, now);
+             self.modified(range, now);
+         }
+     }

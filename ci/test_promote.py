@@ -31,6 +31,9 @@ class Fake:
         if u.path.startswith("actions/runs/") and u.path.endswith("/artifacts"):
             r = [r for r in self.runs if r["id"] == int(u.path.split("/")[2])][0]
             return {"artifacts": [{"name": n, "expired": e} for n, e in r.get("arts", {}).items()]}
+        if u.path.startswith("actions/runs/") and u.path.endswith("/jobs"):
+            r = [r for r in self.runs if r["id"] == int(u.path.split("/")[2])][0]
+            return {"jobs": r.get("jobs", []) if q.get("page") == "1" else []}
         raise AssertionError(path)
 
 
@@ -66,6 +69,13 @@ class MainChoice(unittest.TestCase):
         c = Clock(finish)
         d = PR.find("main", PR.Gh(Fake(runs)), T1, "m" * 40, c.sleep, c.now)
         self.assertEqual((d["promote"], d["from_run"], c.slept), (True, 5, 2))
+
+    def test_a_run_only_its_keeper_holds_is_over(self):                         # T278 D3: the Hetzner keeper keeps the run going up to an hour
+        for concl, want in (("success", True), ("failure", False)):
+            r = run(5, status="in_progress", conclusion=None, arts={"package": False, "update": False})
+            r["jobs"] = [{"name": PR.FINAL_JOB, "status": "completed", "conclusion": concl}, {"name": "Vivado server", "status": "in_progress"}]
+            d = PR.find("main", PR.Gh(Fake([r])), T1, "m" * 40, lambda s: self.fail("waited"), lambda: 0.0)
+            self.assertEqual(d["promote"], want)
 
     def test_a_short_api_outage_is_retried(self):
         fails = [2]

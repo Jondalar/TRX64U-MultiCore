@@ -1,0 +1,92 @@
+name: Dev loop
+
+# T278 D13: tools/dev.sh pushes the caller's working tree as one commit to dev/<branch>; this workflow builds or tests it on GitHub's runner, in the image and with the
+# commands of the matrix (ci/dev_run.sh). dev/** starts nothing else (pipeline.yml and public-tree.yml leave it out; tools/dev.sh and the pre-push hook have checked the commit). A newer
+# push of the same branch cancels the run before it. No secret, no publish; the results are the artifact `dev`, which tools/dev.sh takes home.
+on:
+  push:
+    branches: ['dev/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  dev:
+    name: Dev run
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/jondalar/trx64u-build@sha256:706a976b56de400970d5af3bac9358d063c1d87defe6a3630d3ed26c5bae0c08
+    timeout-minutes: 240
+    permissions:
+      contents: read
+      actions: read     # the test cache of integration (ci/apptests_cache.py)
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 2     # the parent is the base of "changed"
+          persist-credentials: false
+      - name: What to do (.dev-run)
+        run: |
+          git config --system --add safe.directory '*'
+          ci/dev_run.sh env | tee -a "$GITHUB_ENV"
+          {
+            echo "CI_TEMP=$RUNNER_TEMP"
+            echo "CI_RUN_ID=$GITHUB_RUN_ID"
+            echo "CI_HANDOFF=$RUNNER_TEMP/handoff"
+            echo "DEV_OUT=$RUNNER_TEMP/dev-out"
+            echo "CI_APPTESTS_OK=$RUNNER_TEMP/ci-cache/apptests-ok"
+            echo "CI_RENDER_OK=$RUNNER_TEMP/ci-cache/render-ok"
+            echo "CI_TRXAPPS_CACHE=$RUNNER_TEMP/ci-cache/trxapps"
+            echo "CONTROLS_CACHE=$RUNNER_TEMP/ci-cache/controls-ok"
+            echo "CCACHE_DIR=$RUNNER_TEMP/ccache"
+            echo "APPTESTS_CCACHE_DIR=$RUNNER_TEMP/ccache-tests"
+            echo "CI_BIT_CACHE=$RUNNER_TEMP/bit"
+          } >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/dev-out"
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: |
+            ${{ env.CI_TEMP }}/ci-cache
+            ${{ env.CI_TEMP }}/ccache
+            ${{ env.CI_TEMP }}/ccache-tests
+          key: dev-${{ github.run_id }}
+          restore-keys: |
+            dev-
+      - name: The test cache of integration (T300 D1)
+        if: ${{ env.DEV_MODE == 'test' || env.DEV_MODE == 'integrate' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 ci/apptests_cache.py fetch "$CI_TEMP/ci-cache" || echo "apptests cache: the fetch broke off; the run is cold"
+      - name: Run     # a red build or test of the dev loop ends this run green: tools/dev.sh reads the result in the log (the line "=== dev run <mode>: ok"), and nobody gets a failure mail
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ci/dev_run.sh
+      - name: Keep the caches small
+        if: ${{ !cancelled() }}
+        run: ci/dev_run.sh prune
+      - if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: |
+            ${{ env.CI_TEMP }}/ci-cache
+            ${{ env.CI_TEMP }}/ccache
+            ${{ env.CI_TEMP }}/ccache-tests
+          key: dev-${{ github.run_id }}
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: dev
+          path: ${{ env.CI_TEMP }}/dev-out
+          retention-days: 3
+          if-no-files-found: ignore

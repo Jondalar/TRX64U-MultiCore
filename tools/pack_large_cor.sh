@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Pack the .cor of one LARGE core (a full 50T bitstream started by IPROG; T115 section 7 "The large .cor").
+# Pack the .cor of one LARGE core (a full bitstream started by IPROG; T115 section 7 "The large .cor").
 #
 #   tools/pack_large_cor.sh --id <core id> --name "<menu name>" --version <v> --bit <id>_mono.bit --app-bin <coreapp.bin> \
-#       [--icon cores/<id>/logo/icon.rgb565] [--short <tile text>] [--bit-commit <sha>] [--app-commit <sha>] [--heap <bytes>] [--sizes <TOML B>] [--origin trx|foreign|backup] [--flash-id <chip>] [--out <dir>] [--desc menu.toml [--desc desc.toml] --ops ops.txt]
+#       [--icon cores/<id>/logo/icon.rgb565] [--short <tile text>] [--bit-commit <sha>] [--app-commit <sha>] [--heap <bytes>] [--sizes <TOML B>] [--origin trx|foreign|backup] [--flash-id <chip>] [--fpga xc7a50t|xc7a100t] [--out <dir>] [--desc menu.toml [--desc desc.toml] --ops ops.txt]
 #
 # The same two inputs as tools/pack_cfw_mc.sh (the flat bitstream of ci/bitstream_mono.sh and the core application, the raw image linked to
 # 0x30000: the generic coreapp.bin, or the core's own app linked from the SDK, whose TOML B --sizes names; T213.3 P4), packed with tools/cor_pack.py pack-large instead of into an updater: no container image, no
@@ -12,7 +12,7 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
-ID="" NAME="" VER="" BIT="" APPBIN="" ICON="" BITC="" APPC="" OUT="$ROOT/dist" DESCS=() OPS="" ORIGIN="" FLASHID="" SHORT="" FILESDIR="" HEAP="" SIZES=""
+ID="" NAME="" VER="" BIT="" APPBIN="" ICON="" BITC="" APPC="" OUT="$ROOT/dist" DESCS=() OPS="" ORIGIN="" FLASHID="" SHORT="" FILESDIR="" HEAP="" SIZES="" FPGA=""
 usage() { sed -n '2,12p' "$0"; exit 2; }
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -27,6 +27,7 @@ while [ $# -gt 0 ]; do
         --app-commit) APPC="$2"; shift 2;;
         --origin) ORIGIN="$2"; shift 2;;
         --flash-id) FLASHID="$2"; shift 2;;
+        --fpga) FPGA="$2"; shift 2;;                # T53 D6: the part of the bitstream; the packer refuses a bitstream of another one. Default: the XC7A50T
         --out) OUT="$2"; shift 2;;
         --heap) HEAP="$2"; shift 2;;                # T239.3 D15: the core's heap in bytes; default: the core's descriptor `heap`, else the image's own
         --sizes) SIZES="$2"; shift 2;;              # T213.3 P4: the TOML B of the core's own app (its record maxima and the heap its libraries keep); the
@@ -55,6 +56,7 @@ fi
 for f in ${DESCS[@]+"${DESCS[@]}"}; do args+=(--desc "$f"); done
 [ -z "$OPS" ] || args+=(--ops "$OPS")
 [ -z "$ORIGIN" ] || args+=(--origin "$ORIGIN")
+[ -z "$FPGA" ] || args+=(--fpga "$FPGA")
 [ -z "$FLASHID" ] || args+=(--flash-id "$FLASHID")
 [ -z "$FILESDIR" ] || args+=(--files "$FILESDIR")
 # the files the core installs on the SD (record 8): the folders its descriptor names (core.toml install_dir / install_old, relative to cores/<id>/)

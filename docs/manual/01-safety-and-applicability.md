@@ -10,11 +10,10 @@
 
 1.2.1 This project tests the firmware only on the **C64 Ultimate** (C64U). The C64U has the XC7A50T FPGA. The
 **Ultimate 64 Elite II** has the same mainboard and the same FPGA. It is not tested by this project. The MERIDIAN project uses
-the host 0.2.1 and its own core on an Elite II every day ([MERIDIAN_Elite2](https://github.com/Retro-Modern/MERIDIAN_Elite2)). The **C64C Ultimate** is not tested. It
-can contain the newer XC7A100T FPGA. The firmware does not work with the XC7A100T (1.2.2).
+the host 0.2.1 and its own core on an Elite II every day ([MERIDIAN_Elite2](https://github.com/Retro-Modern/MERIDIAN_Elite2)). The **C64C Ultimate** can
+contain the newer XC7A100T FPGA. The firmware supports the XC7A100T from release 0.4.0 on. A user has tested a first package on one such board; the project has no such board of its own.
 
-1.2.2 The updater reads the FPGA type. It refuses every type other than XC7A50T. It shows "No bitstream for this
-board. Nothing written." and writes nothing.
+1.2.2 The updater reads the FPGA type and writes the host that is made for it (XC7A50T or XC7A100T). For any other FPGA it shows a message and writes nothing.
 
 1.2.3 The updater also checks the flash chip. It refuses a flash chip other than the W25Q128 with "Not the expected
 flash (W25Q128). Nothing written."
@@ -45,8 +44,8 @@ flash (W25Q128). Nothing written."
 > **WARNING.** The raw backup and the restore bundle that the installer writes hold the configuration pages of the flash. Keep the
 > medium safe.
 
-> **WARNING.** FTP, the web page and the JSON status of the host ask for no password. The remote-control routes (`/v1/ui/...`) need a token. The first client that asks while no token exists gets it, and the
-> board keeps it in a file (`/Flash/trx/ui.token` for the host). Use the board only in a network that you trust.
+> **WARNING.** FTP and the JSON status of the host ask for no password. Everything that changes the board over the web page or the JSON routes needs the access key of F8, tab Network (16.2.2). The board keeps the key in a file
+> that FTP reads (`Flash:/trx/ui.token`), so whoever reaches the board's FTP server has the key. Use the board only in a network that you trust.
 
 > **CAUTION.** A `.cor` fits only the host it was built for. Use the `.cor` files of the same release as the
 > update package.

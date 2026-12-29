@@ -2,7 +2,7 @@
 
 The multi-core line of TRX64 Ultimate: one host and n cores, each a whole bitstream of its own, on the C64U / U64 Elite II
 (from 0.4.x every core is a large core and the host has no partition: ADR-0065, T284, Alex #233)
-(same board, XC7A50T). Spec of this repository: `docs/specs/done/T94-trx64host-gitops.md` (D1-D11 and Q1-Q10 decided), its plan
+(same board, XC7A50T; from 0.4.0 the pipeline also builds the host and every core with `parts = ["t50", "t100"]` for the XC7A100T: T53 D6). Spec of this repository: `docs/specs/done/T94-trx64host-gitops.md` (D1-D11 and Q1-Q10 decided), its plan
 and state: `docs/todo/T94.md`. The 1:1 drop-in line (a full C64; RC1 stays as the tag `trx64-integ-m1-692f643d`) lives in the
 TRX64-Ultimate repository and is not touched from here.
 
@@ -94,7 +94,7 @@ No code for a change that has no spec section to point at; a one-line fix points
 - **Two integration strategies** (Alex, 2026-11-16, after a 62-commit bundle went red three times: "ab jetzt machen wir das so. Ich
   glaube wir brauchen beide Strategien"):
   - **Default - finished goes to `integration` at once:** a branch is built, its own test units run (agent, happy path), the
-    coordinator runs `tools/dev.sh test` and `tools/dev.sh emu` on the builder, review agent, then the pull request into `integration`
+    coordinator runs `tools/dev.sh test` and `tools/dev.sh emu`, review agent, then the pull request into `integration`
     that Alex merges - no waiting for other branches. Application-only work still gets no branch run.
   - **Gateware foundation work** (the shared base under all cores, e.g. video modes, sound filters): bundle it all at once; while that
     bundle is open everything else waits.
@@ -110,7 +110,7 @@ No code for a change that has no spec section to point at; a one-line fix points
   done only when the RISC-V build passes" and the agent's own test run.
 - **An app agent is done only when the RISC-V build passes** (2026-10-30: `hostui.cc` passed its Mac-side tests but did not compile for
   the board). **Test once, not twice** (Alex, 2026-11-01, T100 D16: "the time use is totally inefficient"): the agent builds host app
-  and core app for RISC-V in the build image on the builder (`tools/dev.sh riscv`). **Agents run no app tests** (Alex, 2026-11-13: the
+  and core app for RISC-V in the build image (`tools/dev.sh riscv`). **Agents run no app tests** (Alex, 2026-11-13: the
   agent builds RISC-V and makes the ue2emu pictures, "the tests are left to the pipeline alone"; a failure shows after the push as a
   red run). **Exception (Alex, 2026-11-16, after runs went red test by test):** an agent runs the test units it adds or changes, once,
   unit and happy path only, NO mutation tests / negative controls ("Ok dann ja aber keine mutation Tests. Nur unit und happy path.").
@@ -123,10 +123,10 @@ No code for a change that has no spec section to point at; a one-line fix points
   ue2emu with the `ux-review` skill (PASS, the coordinator opens the pictures) before it goes to a person. No new spec is built while
   the finish plan (waves 1-3, 2026-11-07) is open, unless Alex says so (he did for the T192 MVP, 2026-11-08, epic D20: agents again,
   emulator tests only, features merged into `integ-1`, test builds from there).
-- **Dev loop (T174 D1):** `tools/dev.sh build|test|riscv|emu|integrate [--branch B] [--clean]` on the Mac runs on the builder
-  (app slot, persistent tree per branch, incremental, CI's cache); `riscv` is the pipeline's build stage (`ci/trxapps.sh`, images only),
-  tests/benches are the separate stage `ci/render.sh`. `emu` = the Mac-side emulator scripts of the touched app. Warm `riscv` about 13 s, one changed source about 13 s (D2: `gitinfo.h`
-  derives from the commit, so an unchanged tree recompiles nothing). A feature-branch push builds only the cores it touches (plan
+- **Dev loop (T174 D1, T278 D13):** `tools/dev.sh build|test|riscv|update|emu|integrate [--branch B] [--clean]` on the Mac runs on GitHub's own runners: it pushes the working
+  tree, committed or not, as one scratch commit to `dev/<branch>` (public, checked by the pre-push hook), follows the run of `.github/workflows/dev.yml`, brings the results to
+  `.ci/dev/<branch>/` and deletes the ref again; `riscv` about 7 min. `riscv` is the pipeline's build stage (`ci/trxapps.sh`, images only), `update` adds the installer and the `.txu` with the
+  published bitstreams, tests/benches are the separate stage `ci/render.sh`. `emu` = the Mac-side emulator scripts of the touched app. `DEV_HOST=<ssh host>` builds on a machine of ours instead. A feature-branch push builds only the cores it touches (plan
   scope), sims run before Vivado, benches only for fundamental files (`ci/fundamental.txt`).
 - **Clean up right after a merge** (Alex, 2026-10-30: "all branches that are in main and not pinned or linked elsewhere -> gone,
   locally and in Gitea, always directly after the successful merge into main"; GitHub since the switch): remove the merged branches'

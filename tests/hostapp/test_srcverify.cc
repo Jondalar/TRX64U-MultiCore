@@ -60,7 +60,10 @@ int main()
 
     // 3. every read wrong: refused after 3 tries, and a caller that stops on SV_MISMATCH writes nothing
     s.flip_from = 1; s.flip_to = 1000; s.reads = 0;
-    CHECK(sv_read(s, j) == SV_MISMATCH && s.reads == 3);
+    int wrong = 0;
+    j.wrong = &wrong;                               // T297 D17: counted for the start log
+    CHECK(sv_read(s, j) == SV_MISMATCH && s.reads == 3 && wrong == 3);
+    j.wrong = NULL;
 
     // 4. a .cfw has no hash: two reads must agree. Flip on the first read, then on the second read of the same try, then on both
     SvJob t = j; t.expect_sha = NULL; t.twice = true;

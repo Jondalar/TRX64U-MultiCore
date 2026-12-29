@@ -554,9 +554,10 @@ FRESULT FileManager::get_directory(Path *p, IndexedList<FileInfo *> &target, con
         RemoteWindow w(this, fs);
         res = fs->dir_open(pathInfo.getPathFromLastFS(), &dir);
     }
-    const FRESULT opened = res;
     FileInfo info(INFO_SIZE);
-    if (res == FR_OK) {
+    if (res != FR_OK) {
+        res = res == FR_NO_FILE ? FR_NO_PATH : res;     // only get_entry's FR_NO_FILE is the end of a folder
+    } else {
         while (1) {
             res = dir->get_entry(info);
             if (res != FR_OK)
@@ -581,15 +582,56 @@ FRESULT FileManager::get_directory(Path *p, IndexedList<FileInfo *> &target, con
         delete dir;
     }
     bool sort = fs->needs_sorting();     // before the lock goes: a drive that was taken away is gone after it
-    const bool refused = opened != FR_OK && fs->is_remote();     // T352: a folder of a network drive that cannot be listed is an error, not an empty folder
     unlock();
-    if (refused) {
-        return opened;
-    }
     if (sort) {
         target.sort(FileInfo::compare);
     }
-    return FR_OK;
+    return res == FR_NO_FILE ? FR_OK : res;     // FR_NO_FILE is the end of a folder; every other answer: it could not be opened, or not read to its end
+}
+
+FRESULT FileManager::walk_directory(Path *p, void (*visit)(void *ctx, FileInfo &info), void *ctx)
+{
+    lock();
+    PathInfo pathInfo(rootfs);
+    pathInfo.init(p);
+    FRESULT res = find_pathentry(pathInfo, true);
+    if (res != FR_OK) {
+        unlock();
+        return res;
+    }
+    Directory *dir;
+    FileSystem *fs = pathInfo.getLastInfo()->fs;
+    FsHold hold(fs);
+    {
+        RemoteWindow w(this, fs);
+        res = fs->dir_open(pathInfo.getPathFromLastFS(), &dir);
+    }
+    FileInfo info(INFO_SIZE);
+    if (res != FR_OK) {
+        res = res == FR_NO_FILE ? FR_NO_PATH : res;     // only get_entry's FR_NO_FILE is the end of a folder
+    } else {
+        while (1) {
+            res = dir->get_entry(info);
+            if (res != FR_OK)
+                break;
+            if ((info.lfname[0] == '.') || (info.attrib & AM_HID))
+                continue;
+            if (private_files[0][0] || private_rule) {
+                mstring one(p->get_path());
+                if (one.length() == 0 || one.c_str()[one.length() - 1] != '/') {
+                    one += "/";
+                }
+                one += info.lfname;
+                if (is_private_name(one.c_str(), one.length())) {
+                    continue;
+                }
+            }
+            visit(ctx, info);
+        }
+        delete dir;
+    }
+    unlock();
+    return res == FR_NO_FILE ? FR_OK : res;
 }
 
 FRESULT FileManager::print_directory(const char *path)
@@ -786,17 +828,36 @@ bool FileManager::is_private_name(const char *p, size_t n)
     return false;
 }
 
+size_t FileManager::bare(PathInfo &pi, mstring &work, const char **p)
+{
+    *p = pi.workPath.getTail(0, work);
+    size_t n = strlen(*p);
+    while (n > 1 && (*p)[n - 1] == '/') {
+        n--;
+    }
+    return n;
+}
+
 bool FileManager::is_private(PathInfo &pi)
 {
     if (!private_files[0][0] && !private_rule) {
         return false;
     }
-    const char *p = pi.workPath.get_path();      // "/dir/name/": a Path keeps a slash at its end
-    size_t n = strlen(p);
-    while (n > 1 && p[n - 1] == '/') {
-        n--;
-    }
+    mstring work;
+    const char *p;
+    const size_t n = bare(pi, work, &p);
     return is_private_name(p, n);
+}
+
+bool FileManager::is_guarded(PathInfo &pi)
+{
+    if (!guard_rule) {
+        return false;
+    }
+    mstring work;
+    const char *p;
+    const size_t n = bare(pi, work, &p);
+    return guard_rule(p, n);
 }
 
 bool FileManager::is_private_path(const char *path)
@@ -805,6 +866,16 @@ bool FileManager::is_private_path(const char *path)
     pathInfo.init(path);
     lock();
     const bool r = is_private(pathInfo);
+    unlock();
+    return r;
+}
+
+bool FileManager::is_own_path(const char *path)
+{
+    PathInfo pathInfo(rootfs);
+    pathInfo.init(path);
+    lock();
+    const bool r = is_private(pathInfo) || is_guarded(pathInfo);
     unlock();
     return r;
 }
@@ -846,7 +917,7 @@ FRESULT FileManager::fopen_impl(PathInfo &pathInfo, uint8_t flags, File **file, 
 {
     // Reset output file pointer
     *file = NULL;
-    if (!priv && is_private(pathInfo)) {
+    if (!priv && (is_private(pathInfo) || ((flags & ~FA_READ) && is_guarded(pathInfo)))) {
         return FR_DENIED;
     }
 
@@ -854,7 +925,14 @@ FRESULT FileManager::fopen_impl(PathInfo &pathInfo, uint8_t flags, File **file, 
 
     if (fres == FR_NO_PATH)
         return fres;
+    // T360 D17: once more after the walk, which put the names as they are on the medium: a pattern or a short name reaches the file as well
+    if (!priv && (is_private(pathInfo) || ((flags & ~FA_READ) && is_guarded(pathInfo)))) {
+        return FR_DENIED;
+    }
 
+    if ((flags & (FA_WRITE | FA_CREATE_NEW | FA_CREATE_ALWAYS | FA_OPEN_ALWAYS)) && is_held(pathInfo)) {
+        return FR_LOCKED;
+    }
     if (sole && is_written(pathInfo)) {     // T367: after the walk, which puts the names as they are on the medium
         return FR_LOCKED;
     }
@@ -876,6 +954,16 @@ FRESULT FileManager::fopen_impl(PathInfo &pathInfo, uint8_t flags, File **file, 
     FileInfo *relativeDir = 0;
     mstring workpath;
 
+    // T360 D17: the walk knows long names only, FatFs opens by the short one ("UI~1.TOK") as well: a name to be made that opens already is another file's, and that file was not checked
+    if (!priv && fres == FR_NO_FILE && strchr(pathInfo.getFileName(), '~')) {
+        RemoteWindow w(this, fs);
+        if (fs->file_open(pathInfo.getPathFromLastFS(), FA_READ, file) == FR_OK) {
+            (*file)->close();
+            *file = NULL;
+            return FR_DENIED;
+        }
+        *file = NULL;
+    }
     {
         RemoteWindow w(this, fs);
         fres = fs->file_open(pathInfo.getPathFromLastFS(), flags, file);
@@ -1063,13 +1151,48 @@ bool FileManager::is_written(PathInfo &pathInfo)
     return false;
 }
 
+bool FileManager::hold_paths(const char *const *paths, int n)
+{
+    lock();
+    bool ok = n <= FM_HELD_MAX;
+    held_n = 0;
+    for (int i = 0; ok && i < n; i++) {
+        ok = snprintf(held_paths[i], FM_PRIVATE_PATH, "%s", paths[i]) < (int)FM_PRIVATE_PATH;
+    }
+    if (ok) {
+        held_n = n;
+        held_by = this_task();
+    }
+    unlock();
+    return ok;
+}
+
+bool FileManager::is_held(PathInfo &pathInfo, bool above)
+{
+    if (!held_n || held_by == this_task()) {
+        return false;
+    }
+    const char *p = pathInfo.workPath.get_path();
+    size_t n = strlen(p);
+    while (n > 1 && p[n - 1] == '/') {
+        n--;
+    }
+    for (int i = 0; i < held_n; i++) {
+        const size_t l = strlen(held_paths[i]);
+        if (n >= l ? !strncasecmp(p, held_paths[i], l) && (n == l || p[l] == '/') : above && !strncasecmp(p, held_paths[i], n) && held_paths[i][n] == '/') {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool FileManager::is_open_for_writing(Path *path, const char *filename)
 {
     PathInfo pathInfo(rootfs);
     pathInfo.init(path, filename);
     lock();
     find_pathentry(pathInfo, false);
-    const bool r = is_written(pathInfo);
+    const bool r = is_written(pathInfo) || is_held(pathInfo, true);      // T358: nor may anybody change what a task holds
     unlock();
     return r;
 }
@@ -1078,6 +1201,27 @@ FRESULT FileManager::fopen_sole(Path *path, const char *filename, uint8_t flags,
 {
     PathInfo pathInfo(rootfs);
     pathInfo.init(path, filename);
+    lock();
+    FRESULT res = fopen_impl(pathInfo, flags, file, false, true);
+    unlock();
+    return res;
+}
+
+bool FileManager::is_open_for_writing(const char *pathname)
+{
+    PathInfo pathInfo(rootfs);
+    pathInfo.init(pathname);
+    lock();
+    find_pathentry(pathInfo, false);
+    const bool r = is_written(pathInfo) || is_held(pathInfo, true);      // T358: nor may anybody change what a task holds
+    unlock();
+    return r;
+}
+
+FRESULT FileManager::fopen_sole(const char *pathname, uint8_t flags, File **file)
+{
+    PathInfo pathInfo(rootfs);
+    pathInfo.init(pathname);
     lock();
     FRESULT res = fopen_impl(pathInfo, flags, file, false, true);
     unlock();
@@ -1372,8 +1516,11 @@ FRESULT FileManager::delete_file_impl(PathInfo &pathInfo, bool priv)
     if (fres != FR_OK) {
         return fres;
     }
-    if (!priv && is_private(pathInfo)) {
+    if (!priv && (is_private(pathInfo) || is_guarded(pathInfo))) {
         return FR_DENIED;
+    }
+    if (is_written(pathInfo) || is_held(pathInfo, true)) {             // T360: FatFs would give the clusters free that the writer still fills
+        return FR_LOCKED;
     }
     FileSystem *fs = pathInfo.getLastInfo()->fs;
     {
@@ -1470,7 +1617,47 @@ FRESULT FileManager::rename(const char *old_name, const char *new_name)
     return rename_impl(pathInfoFrom, pathInfoTo);
 }
 
-FRESULT FileManager::rename_impl(PathInfo &from, PathInfo &to)
+FRESULT FileManager::rename_private(const char *old_name, const char *new_name)
+{
+    PathInfo from(rootfs), to(rootfs);
+    from.init(old_name);
+    to.init(new_name);
+    return rename_impl(from, to, true);
+}
+
+// T360 D17: a folder that directly holds a private or guarded file keeps its name, and none takes a name that makes one of its files such a file (a key brought along in a folder renamed to
+// trx). A folder that cannot be read to its end counts as one. The lock is held.
+bool FileManager::own_inside(PathInfo &from, PathInfo &to)
+{
+    FileSystem *fs = from.getLastInfo()->fs;
+    FsHold hold(fs);
+    Directory *dir = NULL;
+    mstring fw, tw;
+    const char *f, *t;
+    const size_t fl = bare(from, fw, &f), tl = bare(to, tw, &t);
+    mstring a(f, 0, (int)fl - 1), b(t, 0, (int)tl - 1);
+    FRESULT res;
+    {
+        RemoteWindow w(this, fs);
+        res = fs->dir_open(from.getPathFromLastFS(), &dir);
+    }
+    if (res != FR_OK) {
+        return true;
+    }
+    FileInfo info(INFO_SIZE);
+    bool own = false;
+    while (!own && (res = dir->get_entry(info)) == FR_OK) {
+        mstring x(a), y(b);
+        x += "/"; x += info.lfname;
+        y += "/"; y += info.lfname;
+        own = is_private_name(x.c_str(), x.length()) || is_private_name(y.c_str(), y.length()) ||
+              (guard_rule && (guard_rule(x.c_str(), x.length()) || guard_rule(y.c_str(), y.length())));
+    }
+    delete dir;
+    return own || res != FR_NO_FILE;
+}
+
+FRESULT FileManager::rename_impl(PathInfo &from, PathInfo &to, bool priv)
 {
     lock();
     FRESULT fres = find_pathentry(from, false);
@@ -1480,12 +1667,16 @@ FRESULT FileManager::rename_impl(PathInfo &from, PathInfo &to)
     }
 
     // source file was found
-    if (is_private(from)) {
+    if (!priv && (is_private(from) || is_guarded(from))) {
         unlock();
         return FR_DENIED;
     }
+    if (is_written(from) || is_held(from, true)) {                 // T360: the writer's close updates the directory entry it was opened by
+        unlock();
+        return FR_LOCKED;
+    }
     fres = find_pathentry(to, false);
-    if (is_private(to)) {
+    if (!priv && (is_private(to) || is_guarded(to))) {
         unlock();
         return FR_DENIED;
     }
@@ -1494,11 +1685,19 @@ FRESULT FileManager::rename_impl(PathInfo &from, PathInfo &to)
         return fres;
     }
 
+    if (is_held(to)) {
+        unlock();
+        return FR_LOCKED;
+    }
     if (fres == FR_NO_FILE) { // we MAY be able to do this..
         if (to.getLastInfo()->fs != from.getLastInfo()->fs) {
             printf("Trying to move a file from one file system to another.\n");
             unlock();
             return FR_INVALID_DRIVE;
+        }
+        if ((from.getLastInfo()->attrib & AM_DIR) && (private_files[0][0] || private_rule || guard_rule) && own_inside(from, to)) {
+            unlock();
+            return FR_DENIED;
         }
         {
             RemoteWindow w(this, from.getLastInfo()->fs);
@@ -1536,9 +1735,13 @@ FRESULT FileManager::create_dir(const char *pathname)
         unlock();
         return FR_EXIST;
     }
-    if (fres == FR_OK) {
+    if (is_private(pathInfo) || is_guarded(pathInfo)) {
         unlock();
-        return FR_EXIST;
+        return FR_DENIED;
+    }
+    if (is_held(pathInfo)) {
+        unlock();
+        return FR_LOCKED;
     }
     if (fres == FR_NO_FILE) {
         FileSystem *fs = pathInfo.getLastInfo()->fs;
@@ -1566,9 +1769,13 @@ FRESULT FileManager::create_dir(Path *path, const char *name)
         unlock();
         return FR_EXIST;
     }
-    if (fres == FR_OK) {
+    if (is_private(pathInfo) || is_guarded(pathInfo)) {
         unlock();
-        return FR_EXIST;
+        return FR_DENIED;
+    }
+    if (is_held(pathInfo)) {
+        unlock();
+        return FR_LOCKED;
     }
     if (fres == FR_NO_FILE) {
         FileSystem *fs = pathInfo.getLastInfo()->fs;

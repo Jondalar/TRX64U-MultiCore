@@ -271,8 +271,10 @@ struct ProgressFs : CmFs {
     ProgressFs(CmFs &i, const HcCmEnv &e) : in(i), env(e) { }
     bool dir_exists(const char *d) { return in.dir_exists(d); }
     int list(const char *dir, CmEntry *out, int max) { return in.list(dir, out, max); }
+    bool list_cut() { return in.list_cut(); }
     bool core_name(const char *p, char *name, int n) { return in.core_name(p, name, n); }
     bool core_roms(const char *p, CmRows *out) { return in.core_roms(p, out); }
+    int core_sums(const char *p, RomSum *out, int max) { return in.core_sums(p, out, max); }
     bool core_setting(const char *p, const char *k, const char *v, char *s, int sc, char *d, int dc) { return in.core_setting(p, k, v, s, sc, d, dc); }
     bool core_read(const char *p, CmCoreRead *out) { return in.core_read(p, out); }
     bool core_known(const char *p, const char *k = 0, const char *v = 0) { return in.core_known(p, k, v); }   // T319: a core the table holds is no "Reading cores" step

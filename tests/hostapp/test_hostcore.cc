@@ -4,6 +4,7 @@
 //  - the table: no (context, key) twice, HC_KEY_ANY last in its context, every intent has a name and the names round-trip, every intent is bound somewhere.
 //  - resolve: the keys of each context take the intent the old on_key took (a sample per context, the corner cases of the old code).
 #include "host_core.h"
+#include "host_core_nav.h"
 #include "host_core_txp.h"
 #include "host_core_nd.h"
 #include "setloc.h"
@@ -16,6 +17,8 @@
 #include <vector>
 #include "bootcfg.h"
 #include "menulist.h"
+#include "cfgswap.h"
+#include "web_ramfs.h"
 #include <map>
 
 // the stubs of hostcore_stubs.cc
@@ -35,9 +38,9 @@ static int g_fail = 0, g_pass = 0;
 
 static void legends()
 {
-    CHECK_S(hc_foot(HCF_MENU), "UP/DOWN select    RETURN start    RIGHT configs    R check entry    V picture");
+    CHECK_S(hc_foot(HCF_MENU), "UP/DOWN select    RETURN start    RIGHT configs    R check entry    SHIFT R check not ready    V picture");
     CHECK_S(hc_foot(HCF_BROWSE), "UP/DOWN select    RETURN open    A add    S start    RIGHT configs    C copy    M move    DEL twice deletes    LEFT up    V picture");
-    CHECK_S(hc_foot(HCF_EDIT), "UP/DOWN select    +/- move    A auto    C rename    LEFT/RIGHT config of this core    DEL twice removes");
+    CHECK_S(hc_foot(HCF_EDIT), "UP/DOWN select    +/- move    A auto    C rename    RIGHT configs    DEL twice removes");
     CHECK_S(hc_foot(HCF_DOWNLOAD), "UP/DOWN select    RETURN or I install or update    D download    DEL remove    U update all    R read again    V picture");   // T328 D15, D16, D21; T239.4.2 D10: R
     CHECK_S(hc_foot(HCF_DL_NOU), "UP/DOWN select    RETURN or I install or update    D download    DEL remove    R read again    V picture");                   // D21: no row marked update
     CHECK_S(hc_foot(HCF_SET), "UP/DOWN select    LEFT/RIGHT or RETURN change    1-5 tab    V picture    C colour test");                 // T328 D4: tab 1
@@ -46,7 +49,7 @@ static void legends()
     CHECK_S(hc_foot(HCF_BR_MEDIA), "UP/DOWN select    RETURN open    F format as exFAT    V picture");
     CHECK_S(hc_foot(HCF_BR_PLAIN), "UP/DOWN select    RETURN open folder    LEFT up a folder    V picture");
     CHECK_S(hc_foot(HCF_BR_FILE), "UP/DOWN select    RETURN open folder    C copy    M move    DEL twice deletes    LEFT up a folder    V picture");
-    CHECK_S(hc_foot(HCF_BR_DIR), "UP/DOWN select    RETURN open folder    DEL twice deletes an empty folder    LEFT up a folder    V picture");
+    CHECK_S(hc_foot(HCF_BR_DIR), "UP/DOWN select    RETURN open    DEL twice deletes if empty    H MultiCore folder    LEFT up a folder    V picture");
     CHECK_S(hc_foot(HCF_BR_PICK_COPY), "UP/DOWN select    RETURN opens a folder    LEFT up a folder    RETURN on .. or a file copies here    <- cancels");
     CHECK_S(hc_foot(HCF_BR_PICK_MOVE), "UP/DOWN select    RETURN opens a folder    LEFT up a folder    RETURN on .. or a file moves here    <- cancels");
     CHECK_S(hc_foot(HCF_BR_ASK), "RETURN replaces the file    any other key cancels");
@@ -58,7 +61,7 @@ static void legends()
     CHECK_S(hc_foot(HCF_BR_TXU), "UP/DOWN select    U update    C copy    M move    DEL twice deletes    LEFT up a folder    V picture");
     CHECK_S(hc_foot(HCF_BR_INSPECT), "UP/DOWN select    RIGHT open folder    LEFT up a folder    RETURN inspects a .cfw/.ue2    <- back");
     CHECK_S(hc_foot(HCF_BR_CFW), "UP/DOWN select    A add    S start    P package    R restore    C copy    M move    DEL twice deletes    LEFT up    V picture");
-    CHECK_S(hc_foot(HCF_CM_LIST), "UP/DOWN scroll    DEL delete the files that belong to no core    <- back");
+    CHECK_S(hc_foot(HCF_CM_LIST), "UP/DOWN scroll    I import ROMs    DEL delete the files of no core    <- back");
     CHECK_S(hc_foot(HCF_CM_ASK1), "Y continues    RETURN or any other key cancels (No)");
     CHECK_S(hc_foot(HCF_CM_ASK2), "Y deletes the entries listed    RETURN or any other key cancels (No)");
     CHECK_S(hc_foot(HCF_WM), "UP/DOWN select    LEFT/RIGHT or RETURN change    S AP list    M enter AP    L last AP    D disconnect    F forget    <- back");
@@ -67,7 +70,7 @@ static void legends()
           && hc_resolve(HCX_PICMODES, KEY_RIGHT) == HCA_NONE && hc_resolve(HCX_PICMODES, 'x') == HCA_NONE);
     CHECK(hc_resolve(HCX_PICMODES, 'v') == HCA_PICTURE_STEP);                                   // V opens the page; on the page it is the global key again
     CHECK(hc_resolve(HCX_SET, KEY_LEFT) == HCA_SET_DEC);       // the closed Picture row is a row of the list: LEFT / RIGHT are consumed in settings_key (Q-D5.1)
-    CHECK_S(hc_foot(HCF_CM_EMPTY), "UP/DOWN scroll    <- back");
+    CHECK_S(hc_foot(HCF_CM_EMPTY), "UP/DOWN scroll    I import ROMs    <- back");
     CHECK_S(hc_nav_key(0), "F1");
     CHECK_S(hc_nav_key(1), "F3");
     CHECK_S(hc_nav_key(2), "F5");
@@ -119,12 +122,16 @@ static void resolve()
     CHECK(hc_resolve(HCX_PICTURE, KEY_F3) == HCA_PICTURE_KEEP && hc_resolve(HCX_PICTURE, KEY_RETURN) == HCA_PICTURE_KEEP && hc_resolve(HCX_PICTURE, 'v') == HCA_PICTURE_KEEP
           && hc_resolve(HCX_PICTURE, KEY_LEFT) == HCA_PICTURE_REVERT && hc_resolve(HCX_PICTURE, KEY_ESCAPE) == HCA_PICTURE_REVERT);   // T187 D5: LEFT / ESC goes back, V keeps like any key
     // the menu
-    CHECK(hc_resolve(HCX_MENU, KEY_RETURN) == HCA_ENTRY_START && hc_resolve(HCX_MENU, 'R') == HCA_ENTRY_RECHECK && hc_resolve(HCX_MENU, 'x') == HCA_NONE);
+    CHECK(hc_resolve(HCX_MENU, KEY_RETURN) == HCA_ENTRY_START && hc_resolve(HCX_MENU, 'r') == HCA_ENTRY_RECHECK && hc_resolve(HCX_MENU, 'R') == HCA_ENTRY_CHECK_ALL && hc_resolve(HCX_MENU, 'x') == HCA_NONE);
     // the browser: the normal mode, the pick, the inspect, the question
     CHECK(hc_resolve(HCX_BROWSE, KEY_DELETE) == HCA_BROWSE_DELETE && hc_resolve(HCX_BROWSE, KEY_BACK) == HCA_BROWSE_DELETE);
     CHECK(hc_resolve(HCX_BROWSE, KEY_RIGHT) == HCA_CONFIG_LIST);                                                // T198: RIGHT lists the configs of a core (the browser's hc_ui_input turns it into BROWSE_OPEN on a folder row; a pick enters through HCA_BROWSE_ENTER)
     CHECK(hc_resolve(HCX_BROWSE_PICK, KEY_RIGHT) == HCA_BROWSE_ENTER && hc_resolve(HCX_BROWSE_INSPECT, KEY_RIGHT) == HCA_BROWSE_ENTER);
     CHECK(hc_resolve(HCX_BROWSE_PICK, 'c') == HCA_NONE && hc_resolve(HCX_BROWSE_INSPECT, 'a') == HCA_NONE);           // the copy / add keys do nothing in a pick
+    for (int c = 'a'; c <= 'z'; c++) {                                          // no letter of the browser and no DEL acts in a pick: no format, delete, move, unzip, add, start (V is the picture, on every page)
+        CHECK(c == 'v' || (hc_resolve(HCX_BROWSE_PICK, c) == HCA_NONE && hc_resolve(HCX_BROWSE_INSPECT, c) == HCA_NONE));
+    }
+    CHECK(hc_resolve(HCX_BROWSE_PICK, KEY_DELETE) == HCA_NONE && hc_resolve(HCX_BROWSE_PICK, KEY_BACK) == HCA_NONE && hc_resolve(HCX_BROWSE_INSPECT, KEY_DELETE) == HCA_NONE);
     CHECK(hc_resolve(HCX_BROWSE_PICK, KEY_BREAK) == HCA_BROWSE_PICK_CANCEL && hc_resolve(HCX_BROWSE_INSPECT, KEY_ESCAPE) == HCA_BROWSE_PICK_CANCEL);
     CHECK(hc_resolve(HCX_BROWSE_ASK, KEY_RETURN) == HCA_BROWSE_REPLACE && hc_resolve(HCX_BROWSE_ASK, 'y') == HCA_BROWSE_REPLACE_CANCEL && hc_resolve(HCX_BROWSE_ASK_REG, 'y') == HCA_BROWSE_REPLACE && hc_resolve(HCX_BROWSE_ASK_REG, 'N') == HCA_BROWSE_REPLACE_CANCEL && hc_resolve(HCX_BROWSE_ASK, KEY_ESCAPE) == HCA_BROWSE_REPLACE_CANCEL);
     // the editor
@@ -182,8 +189,10 @@ static void p_changed() { g_changed++; }
 static std::string g_state_disk;           // what the board's Flash:/trx/boot.state holds
 static bool g_state_present, g_state_save_ok = true;
 static int g_state_saves;
+static bool g_state_bad;                   // T360: it is there and cannot be read
 static int p_sload(char *buf, int cap)
 {
+    if (g_state_bad) return -2;
     if (!g_state_present) return -1;
     int n = (int)g_state_disk.size() < cap ? (int)g_state_disk.size() : cap;
     memcpy(buf, g_state_disk.data(), n);
@@ -342,6 +351,10 @@ static void commands()
     g_disk_save_ok = false;
     bootcfg_move(&ref, 2, -1);
     CHECK(hc_entry_move(2, -1) == HCR_OK && hc_order_flush() == HCR_SAVE_FAILED && fmt(hc_cfg()) == fmt(ref) && g_disk.empty() && hc_cfg_edited() && hc_order_pending());   // the move stays in memory and pending
+    // #528: the drive was held by another job; free again, one save brings the list and the settings
+    g_disk_save_ok = true;
+    CHECK(hc_cfg_save_all() == HCR_OK && fmt(hc_cfg()) == g_disk && !hc_order_pending());
+    g_disk_save_ok = false;
 
     // try_load: nothing readable yet = false and nothing changed; then the file is read, a late boot.cfg is not "edited"
     hc_cfg_clear();
@@ -480,6 +493,47 @@ static void start_sequence()
     r = run_seq(true, false, false, HC_START_DIRECT);
     CHECK_S(r.calls, "lap start|legacy_stage|progress 0 50|progress 0 0|lap firmware ready|fast_oneshot|lock_flash|av_core|before_jump full|legacy_jump");
 
+    // #541 (T148 D15): the host makes the core folder before it starts a core of ours, not for a stock firmware; a folder that cannot be made is logged and stops nothing
+    {
+        static std::vector<std::string> made, lines;
+        static bool ok;
+        HcPlatform plat = { p_load, p_save, p_changed, 0, [](const char *l) { lines.push_back(l); } };
+        plat.core_folder = [](const char *p, char *failed, int cap) { made.push_back(p); snprintf(failed, cap, "%s", ok ? "" : "/SD/a/roms"); return ok; };
+        hc_init(&plat);
+        ok = true;
+        r = run_seq(true, false, false, HC_START_MENU);
+        CHECK(made.size() == 1 && made[0] == "/SD/a.cor");
+        r = run_seq(true, false, false, HC_START_MENU, 0, false, "/SD/a.cfw");
+        CHECK(made.size() == 1);
+        ok = false;
+        lines.clear();
+        r = run_seq(true, false, false, HC_START_DIRECT);
+        CHECK(made.size() == 2 && r.jumped);
+        bool told = false;
+        for (size_t i = 0; i < lines.size(); i++) told = told || lines[i] == "[host] core folder: cannot make /SD/a/roms";
+        CHECK(told);
+        // T360: the power went between the two renames of a change of the core's settings (cfgswap.h): the direct start puts the file right before the core reads it, the menu's start as well;
+        // with nothing to repair it costs one look-up; a stock firmware has no such file
+        struct CountFs : RamFs { int stats = 0; bool stat(const char *p, FoStat *st) { stats++; return RamFs::stat(p, st); } };
+        static CountFs disk;
+        plat.settle_cfg = [](const char *p) { stub_calls.push_back(std::string("settle_cfg ") + p); cfgswap_settle(&disk, "/SD/a/a.cfg"); };
+        hc_init(&plat);
+        for (int mode : { HC_START_DIRECT, HC_START_MENU }) {
+            disk.files.clear();
+            disk.files["/SD/a/a.bak"] = Bytes(3, 'o');
+            disk.files["/SD/a/a.tmp"] = Bytes(4, 'n');
+            r = run_seq(true, false, false, mode);
+            CHECK(r.jumped && r.calls.find("settle_cfg /SD/a.cor") < r.calls.find("fast_oneshot"));
+            CHECK(disk.files.count("/SD/a/a.cfg") && disk.files["/SD/a/a.cfg"] == Bytes(4, 'n') && disk.files.size() == 1);
+            disk.stats = 0;
+            r = run_seq(true, false, false, mode);
+            CHECK(r.jumped && disk.stats == 1);
+        }
+        r = run_seq(true, false, false, HC_START_DIRECT, 0, false, "/SD/a.cfw");
+        CHECK(!has(r.calls, "settle_cfg"));
+        static const HcPlatform none = { p_load, p_save, p_changed };
+        hc_init(&none);
+    }
     // T290 D9: a stock firmware (.cfw): menu start and direct start alike write a one-shot record and ask for the power cycle (nothing after it when it goes out), and start from
     // here when it cannot; the host writes no persistent record; a large .cor leaves no record
     stub_fast_arm_ok = true;
@@ -564,7 +618,7 @@ static void start_sequence()
         CHECK_S(r.calls, "lap start|legacy_stage|progress 0 50|progress 0 0|lap firmware ready|record_flush|fast_oneshot");
         CHECK(r.jumped && !has(r.calls, "restage") && !has(r.calls, "lock_flash"));
         CHECK_S(line_with("staging:"), "[host] staging: core in flash (checked 4000 ms), 4100 ms in all, largest free flash run 2000 KiB");
-        CHECK(rec.size() == 1 && rec[0] == "staging: core in flash (checked 4000 ms), 4100 ms in all, largest free flash run 2000 KiB");   // M2: the same line, no prefix, in the start log
+        CHECK(rec.size() == 2 && rec[0] == "staging: core in flash (checked 4000 ms), 4100 ms in all, largest free flash run 2000 KiB" && !rec[1].compare(0, 43, "start by a power cycle of the ESP32 module:"));   // M2: the same line, no prefix, in the start log
         r = run_seq(true, false, false, HC_START_MENU);                    // T356 D3: a core that was in the flash copied nothing: its steps after the check have no bar
         CHECK(has(r.calls, "|progress 2 -1|progress 3 -1|progress 4 -1|"));
         rec.clear();
@@ -606,6 +660,18 @@ static void start_sequence()
             stub_cor_origin = 2;                                           // COR_ORIGIN_BACKUP: a converted stock firmware is no own core either
             r = run_seq(true, false, false, HC_START_DIRECT, 0, false, "/SD/commodore-121.cor");
             CHECK(has(r.calls, "fast_oneshot"));
+            // T297 D17: the setting reaches the staging, and its finding is a line of the start log
+            extern bool stub_core_check;
+            stub_cor_origin = COR_ORIGIN_TRX;
+            stub_core_check = true;
+            lines.clear();
+            r = run_seq(true, false, false, HC_START_MENU);
+            CHECK(has(r.calls, "legacy_stage sd check|"));
+            CHECK_S(line_with("core check:"), "[host] core check: copy right, 0 wrong reads from the medium");
+            stub_core_check = false;
+            lines.clear();
+            r = run_seq(true, false, false, HC_START_MENU);
+            CHECK(!has(r.calls, " check") && line_with("core check:") == "(none)");
             stub_cor_origin = 0;
             stub_in_flash = false;
             stub_app_flash = true;
@@ -751,6 +817,17 @@ static void boot_behaviour()
     CHECK(hc_entry_default(0) == HCR_OK && hc_boot_target(cfgn, sizeof(cfgn)) == 0 && !cfgn[0]);
     // S13: Menu starts nothing
     CHECK(hc_boot_set(BOOT_MENU) == HCR_OK && hc_boot_target(cfgn, sizeof(cfgn)) == -1 && !cfgn[0]);
+    {                                                                          // T360: boot.state could not be read at the start: nothing is written over it, and once it can be read it counts again
+        state_reset();
+        g_state_disk = "boot=last\nlast=/SD/b.cor|nice\n";
+        g_state_present = g_state_bad = true;
+        hc_cfg_reset(TXT);
+        CHECK(hc_cfg().boot == BOOT_AUTO && hc_entry_default(2) == HCR_SAVE_FAILED && g_state_disk == "boot=last\nlast=/SD/b.cor|nice\n");
+        g_state_bad = false;
+        CHECK(hc_entry_default(1) == HCR_OK && hc_cfg().boot == BOOT_LAST && !strcmp(hc_cfg().last_path, "/SD/b.cor") && g_state_disk == "boot=last\nlast=/SD/b.cor|nice\n");
+        fresh(TXT);
+        CHECK(hc_boot_set(BOOT_MENU) == HCR_OK);
+    }
     // S12: Last with nothing recorded has no core; Auto's default does not stand in for it
     CHECK(hc_boot_set(BOOT_LAST) == HCR_OK && hc_boot_target(cfgn, sizeof(cfgn)) == -1);
     // S10: the start records the entry and the config it started with (also "no config": it beats the entry's auto config), written once
@@ -766,6 +843,11 @@ static void boot_behaviour()
     CHECK(!strcmp(hc_cfg().last_path, "/SD/c.cor") && !strcmp(hc_cfg().last_cfg, "Games") && g_saves == 0 && g_state_saves == 1);
     CHECK(g_state_disk == "boot=last\nlast=/SD/c.cor|Games\n" && g_disk.find("last=") == std::string::npos);
     CHECK(hc_boot_target(cfgn, sizeof(cfgn)) == 2 && !strcmp(cfgn, "Games"));
+    hc_nav_geometry(2, 13, 1, 5);                                            // T372 S1, S2: the cursor of a start stands on that core and the window shows it; an entry that is gone: the first
+    hc_nav_sel_default();
+    CHECK(hc_nav().sel == 2 && hc_nav().mfirst == 1 && hc_nav_at_home());
+    hc_nav_focus(0, 0);
+    CHECK(!hc_nav_at_home());
     try { hc_start_sequence(e, HC_START_MENU, g_h, &oc); } catch (StubJump &) { }
     CHECK(g_state_saves == 1);                                                // the same core with the same config again: nothing written
     e.path = "/SD/b.cor"; e.config = "";
@@ -793,6 +875,7 @@ static void boot_behaviour()
     CHECK(g_state_saves == 5 && !hc_cfg().last_cfg[0]);
     // S12: the recorded core leaves the menu: Last has no core and the record stays harmless
     CHECK(hc_entry_remove(1) == HCR_OK && hc_boot_target(cfgn, sizeof(cfgn)) == -1);
+    CHECK(hc_nav_sel_home() == 0);
     // S14: the config an entry starts with when RETURN is pressed on its row is its auto config
     fresh(TXT);
     hc_entry_start_config(1, cfgn, sizeof(cfgn));
@@ -1365,6 +1448,17 @@ static void lazy256()
     run(256, &u256);
     CHECK(hc_cfg().n == 256 && s32 > 0 && fs.opens == o32 && fs.stats == s32 && u256 == u32);
     CHECK(hc_est(9) == ES_UNKNOWN && hc_est(255) == ES_UNKNOWN && hc_est(8) == ES_MISSING);       // the rows beyond the window are not read
+    // T360 D20: a move takes what was read of both rows along and reads nothing again; with the web page connected every row is read
+    fs.opens = fs.stats = 0;
+    HcLazy z;
+    CHECK(hc_entry_move(8, +1) == HCR_OK && hc_est(9) == ES_MISSING && hc_est(8) == ES_UNKNOWN);
+    CHECK(hc_entry_move(9, -1) == HCR_OK && hc_est(8) == ES_MISSING && hc_est(9) == ES_UNKNOWN);
+    CHECK(!hc_lazy_step(false, 0, &z) && fs.stats == 0);
+    hc_lazy_window(0, 9, true);
+    while (hc_lazy_step(false, 0, &z)) {
+    }
+    CHECK(hc_est(9) == ES_MISSING && hc_est(255) == ES_MISSING);
+    hc_lazy_window(0, 9);
 }
 
 // T352: F8 tab 5, the list of network drives, the keys' effects and the test's answer, over a fake board table

@@ -7,7 +7,7 @@ host writes the list to `Flash:/trx/menu.cfg` (8.9.7). It writes a change of the
 
 7.1.2 The page does not change the boot behaviour. It is on F8, tab 1 `Host menu` (8.2).
 
-7.1.3 The page shows an info box of two lines and the list of the entries (4 at 960 x 540). The footer reads `UP/DOWN select    +/- move    A auto    C rename    LEFT/RIGHT config of this core    DEL twice removes`. For a core without configs the footer has no `LEFT/RIGHT config of this core`. **Page Down** and **Page Up** page the list by the rows the window shows (the footer does not name them: **+** and **-** move an entry here). The title bar shows the position (`1-5 of 12`) when the
+7.1.3 The page shows an info box of two lines and the list of the entries (4 at 960 x 540). The footer reads `UP/DOWN select    +/- move    A auto    C rename    RIGHT configs    DEL twice removes`. For a foreign firmware the footer has no `RIGHT configs`. **Page Down** and **Page Up** page the list by the rows the window shows (the footer does not name them: **+** and **-** move an entry here). The title bar shows the position (`1-5 of 12`) when the
 list is longer than the window. Each entry shows its name, under it its path, and at the right the config marker `C` and `auto`
 markers, the pictogram of its state (4.3) and its version (without a leading `v`), the pictogram directly beside the version. The word of the
 state of the selected entry shows in the status line.
@@ -31,7 +31,7 @@ state of the selected entry shows in the status line.
 | **PAGE DOWN**, **PAGE UP** | One page down, one page up through a longer list (here **+** and **-** move an entry) |
 | **SHIFT** + **+**, **SHIFT** + **-** | Four pages down, four pages up. The selection moves; no entry does (the order on the drive does not change) |
 | **A** | Make the selected entry the auto entry |
-| **LEFT**, **RIGHT** | Auto config of the entry: none, then the configs of its core, backwards or forwards. `This core has no configs.` when it has none |
+| **RIGHT** | Open the configs of the core, the same list as in the Boot menu (4.11). **A** in the list makes a config the auto config of the entry, **LEFT** goes back |
 | **C** | Rename the entry (7.3) |
 | **DEL**, **DEL** | Remove the entry from the menu (7.4) |
 | **V** | Open the Picture page (4.4.3) |

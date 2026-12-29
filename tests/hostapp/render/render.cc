@@ -1,8 +1,10 @@
 // Renders the boot menu screens natively (LVGL + the real hostui.cc, firmware stubbed) to PNG files, upscaled 2x
 // nearest like the pixel layer's scale 2:  tests/hostapp/render/run.sh <outdir>
 #include <functional>
+#include "setloc.h"
 #include "../fw_part.h"
-#include "../host_rig.h"                    // T236 D12: the stubbed firmware, the native layer, PNG and CHECK, shared with tools/menusim
+#include "../host_rig.h"
+#include "host_core_setov.h"                    // T236 D12: the stubbed firmware, the native layer, PNG and CHECK, shared with tools/menusim
 #include "host_core_dl.h"                      // T356 S4: HcDlView
 #define BM_STR_(x) #x
 #define BM_STR(x) BM_STR_(x)                  // T347: BOOT_MAX as text, for the "Menu full (n/n)" lines
@@ -367,11 +369,11 @@ static void scenarios(const char *out)
     hostui_test_key(KEY_DOWN);
     hostui_test_key(KEY_DOWN);                                              // 6 rows: F is row 5, off the 5-row window
     CHECK(has("F|0.1|ready"));                                        // T284: a stored hash is not read for a large core; the entry is the older kind (no mtime), its size and mtime are taken once
-    CHECK(has("foot='UP/DOWN select    RETURN start    RIGHT configs    R check entry    V picture'"));   // T223 S14: boot behaviour Auto; T224 D1: RIGHT configs on every non-full row
+    CHECK(has("foot='UP/DOWN select    RETURN start    RIGHT configs    R check entry    SHIFT R check not ready    V picture'"));   // T223 S14: boot behaviour Auto; T224 D1: RIGHT configs on every non-full row
     CHECK(hostui_test_hint_overflow() == 0);                           // the "No cores yet" hint is cut at the right edge when it is one line
     CHECK(hostui_test_foot_overflow() == 0);                           // every footer is one line (board photo 2026-10-21: it wrapped)
     hostui_test_view(3);
-    CHECK(has("foot='UP/DOWN select    +/- move    A auto    C rename    DEL twice removes'"));        // T139: no B, no LEFT/RIGHT, no V
+    CHECK(has("foot='UP/DOWN select    +/- move    A auto    C rename    RIGHT configs    DEL twice removes'"));        // T139: no B, no V; #534: RIGHT as on F1
     snprintf(p, sizeof(p), "%s/states.png", out); png(p, 2);
 }
 
@@ -1433,7 +1435,7 @@ static void api_asked_remove(void)
     net_tab();
     const char *rest = hostui_test_net_text(97);
     printf("REST row: %s\n", rest);
-    CHECK(!strstr(rest, "not in the host app") && (!strcmp(rest, "waiting for the network") || !strcmp(rest, "on, port 80, no token")));
+    CHECK(!strstr(rest, "not in the host app") && (!strcmp(rest, "waiting for the network") || !strcmp(rest, "on, port 80, no access key asked")));
 }
 
 static void scenarios_t139(const char *out)
@@ -1468,7 +1470,7 @@ static void scenarios_t139(const char *out)
     put("/Usb0/t139/dst/in.bin", 10, 3);
     hostui_test_browse_keep("/Usb0/t139");
     hostui_test_key(KEY_DOWN);                                           // dst
-    CHECK(has("foot='UP/DOWN select    RETURN open folder    DEL twice deletes an empty folder    LEFT up a folder    V picture'"));
+    CHECK(has("foot='UP/DOWN select    RETURN open    DEL twice deletes if empty    H MultiCore folder    LEFT up a folder    V picture'"));
     hostui_test_key(KEY_DELETE);
     CHECK(has("note='The folder is not empty: only empty folders are deleted'") && fsize("/Usb0/t139/dst/in.bin") == 10);
     hostui_test_key(KEY_DELETE);
@@ -1561,7 +1563,7 @@ static void scenarios_t139(const char *out)
     const char *cfg3 = "default=1\ncore=/SD/cores/a.cor|Alpha||0\ncore=/SD/cores/b.cor|Beta||0\ncore=/SD/cores/c.cor|Gamma||0\n";
     hostui_test_init(cfg3);
     hostui_test_key(KEY_F7);
-    CHECK(has("foot='UP/DOWN select    +/- move    A auto    C rename    DEL twice removes'"));
+    CHECK(has("foot='UP/DOWN select    +/- move    A auto    C rename    RIGHT configs    DEL twice removes'"));
     CHECK(hostui_test_sel_row() == 1);                                   // Beta, the default
     g_loadback = true;
     g_saves = 0;
@@ -1840,7 +1842,7 @@ static void scenarios_t139(const char *out)
         hostui_test_key(KEY_F7);
         hostui_test_key('-');
         hostui_test_key(KEY_F1);
-        CHECK(has("|?|"));                                                // right after the move every entry is unknown again, not the old state
+        CHECK(!has("|?|"));                                               // T360 D20: a moved row keeps its state, right after the move
         hostui_test_lazy_drain();
         hostui_test_key(KEY_F1);
         memcpy(moved, fb, sizeof(moved));
@@ -1909,7 +1911,7 @@ static void scenarios_t148(const char *out)
     CHECK(strstr(cm, "goes /SD/cores/junk.txt") && strstr(cm, "goes /SD/cores/ghost/ghost.cfg") && strstr(cm, "goes /SD/roms/zx/48.rom"));
     CHECK(strstr(cm, "kept /SD/cores/ghost/saves/s.sav") && strstr(cm, "kept /SD/cores/ghost/    (holds saves, kept)"));
     CHECK(strstr(cm, "There twice or more") && strstr(cm, "in 2 places"));
-    CHECK(!strcmp(hostui_test_foot(), "UP/DOWN scroll    DEL delete the files that belong to no core    <- back"));
+    CHECK(!strcmp(hostui_test_foot(), "UP/DOWN scroll    I import ROMs    DEL delete the files of no core    <- back"));
     snprintf(p, sizeof(p), "%s/cores_roms.png", out); png(p, 2);
     // DEL asks, RETURN is No
     hostui_test_key(KEY_DELETE);
@@ -1938,7 +1940,7 @@ static void scenarios_t148(const char *out)
     CHECK(fsize("/SD/cores/c16/c16.cfg") == 40 && fsize("/SD/cores/c16/saves/a.sav") == 10 && fsize("/SD/cores/ghost/saves/s.sav") == 50);
     CHECK(!strcmp(hostui_test_cm_note(), "Deleted 3 entries (17 KiB)."));
     CHECK(!strstr(cm, "goes /") && !strstr(cm, "There twice or more"));
-    CHECK(!strcmp(hostui_test_foot(), "UP/DOWN scroll    <- back"));
+    CHECK(!strcmp(hostui_test_foot(), "UP/DOWN scroll    I import ROMs    <- back"));
     snprintf(p, sizeof(p), "%s/cores_roms_done.png", out); png(p, 2);
     // DEL with nothing to delete does nothing
     hostui_test_key(KEY_DELETE);
@@ -2005,13 +2007,11 @@ static void scenarios_t198(const char *out)
         CHECK(strstr(ed, "\ncfgbadge 2|1 config\n") != NULL);                       // 1 config: singular
         CHECK(strstr(ed, "\ncfgbadge 1|") == NULL);                                  // a core without configs: no badge (D9)
     }
-    // the F5 foot offers LEFT/RIGHT config only on a row whose core has configs (row 0: 4, row 1: none)
-    CHECK(strstr(hostui_test_foot(), "LEFT/RIGHT config of this core") != NULL);
+    // #534: the F7 foot offers the config list on a row with configs and on one without (as F1 does)
+    CHECK(strstr(hostui_test_foot(), "RIGHT configs") != NULL);
     hostui_test_key(KEY_DOWN);
-    CHECK(strstr(hostui_test_foot(), "LEFT/RIGHT") == NULL && strstr(hostui_test_foot(), "DEL twice removes") != NULL);
-    CHECK(strstr(dump(), "LEFT/RIGHT config of this core") == NULL);
+    CHECK(strstr(hostui_test_foot(), "RIGHT configs") != NULL && strstr(hostui_test_foot(), "DEL twice removes") != NULL);
     hostui_test_key(KEY_UP);
-    CHECK(strstr(hostui_test_foot(), "LEFT/RIGHT config of this core") != NULL);
     {   // T209 D13/D14: "auto" in the words; the editor's status line says the selected row's state word, coloured like the boot menu
         HcEntryRow sr;
         char nt[200];
@@ -2058,6 +2058,34 @@ static void scenarios_t198(const char *out)
     }
     snprintf(p, sizeof(p), "%s/t198_overlay_menu_480.png", out); png(p, 1);
     snprintf(p, sizeof(p), "%s/t198_overlay_menu_1080.png", out); png(p, 2);
+    if (getenv("SETOV_REC")) {                                                   // T360 D13 (D): the settings of a core as the board's overlay, opened from the page, drawn in the manner of the config overlay
+        extern void hostui_test_setov_draw(bool fresh);
+        FILE *rf = fopen(getenv("SETOV_REC"), "rb");
+        uint8_t *rec = (uint8_t *)malloc(1 << 17);
+        const size_t rn = rf ? fread(rec, 1, 1 << 17, rf) : 0;
+        if (rf) fclose(rf);
+        DescRecord *dr = new DescRecord;
+        char why2[160];
+        CHECK(rn > 0 && descrec_parse(rec, (uint32_t)rn, dr, why2, sizeof(why2)) == 0);
+        struct W { static int write(const char *, int, const char *, const char *, const char *, const char **) { return 0; } };
+        const char *ow = "";
+        const char *saved = "[VIC-20 Settings]\nSystem Mode=NTSC\nJiffyDOS=On\nDrive Bus ID=9\n";
+        hc_cfgov_close();
+        CHECK(hc_setov_start(rec, dr, saved, (int)strlen(saved), 0, "/SD/cores/vc20.cor", "VIC-20 (PAL)", 0, "", W::write, &ow));
+        hostui_test_setov_draw(true);
+        snprintf(p, sizeof(p), "%s/t360_settings_480.png", out); png(p, 1);
+        snprintf(p, sizeof(p), "%s/t360_settings_1080.png", out); png(p, 2);
+        for (int i = 0; i < 3; i++) hc_setov_key(KEY_DOWN);
+        hc_setov_key(KEY_RIGHT);
+        hostui_test_setov_draw(false);
+        snprintf(p, sizeof(p), "%s/t360_settings_changed_1080.png", out); png(p, 2);
+        for (int i = 0; i < 12; i++) hc_setov_key(KEY_DOWN);
+        hostui_test_setov_draw(false);
+        snprintf(p, sizeof(p), "%s/t360_settings_end_1080.png", out); png(p, 2);
+        CHECK(hc_setov_key(KEY_ESCAPE) == HC_SETOV_CLOSED);
+        hc_cfgov_open("/SD/cores/amiga.cor", "Amiga 1200 (AGA, 68020)", 0, false);
+        hc_ui_cfgov_draw(true);
+    }
     // LEFT closes; the menu keys work again
     hostui_test_key(KEY_LEFT);
     CHECK(!hc_cfgov_is_open());
@@ -2195,15 +2223,25 @@ static void scenarios_t198(const char *out)
     snprintf(p, sizeof(p), "%s/t198_overlay_browse_1080.png", out); png(p, 2);
     hostui_test_key(KEY_ESCAPE);
     CHECK(!hc_cfgov_is_open());
-    // F5 (D13): a "Default config" row for the selected entry; LEFT/RIGHT step none / the core's configs
+    // #534: RIGHT on F7 opens the same list as on F1; A in it sets the auto config, LEFT goes back to the editor
     hostui_test_key(KEY_F7);
     for (int i = 0; i < 4; i++) hostui_test_key(KEY_UP);                 // the first entry, the Amiga
     CHECK(!hc_cfg().e[0].defcfg[0]);
     hostui_test_key(KEY_RIGHT);
-    CHECK(hc_cfg().e[0].defcfg[0] != 0);              // stepped from "none" to the first config of the core
+    CHECK(hc_cfgov_is_open() && hc_cfgov().entry == 0 && !hc_cfgov().browse && hc_cfgov().cur == 0);
+    snprintf(p, sizeof(p), "%s/t534_edit_overlay_480.png", out); png(p, 1);
+    hostui_test_key(KEY_DOWN);
+    hostui_test_key('a');
+    CHECK(hc_cfg().e[0].defcfg[0] != 0);
     hostui_test_key(KEY_LEFT);
-    CHECK(!hc_cfg().e[0].defcfg[0]);                                     // ... and back to none
+    CHECK(!hc_cfgov_is_open() && strstr(dump(), "view=3 ") != NULL);
+    hostui_test_key(KEY_DELETE);                                          // an armed DEL ends with RIGHT: the next DEL arms again, nothing is removed
+    const int n_before = hc_cfg().n;
     hostui_test_key(KEY_RIGHT);
+    hostui_test_key(KEY_LEFT);
+    hostui_test_key(KEY_DELETE);
+    CHECK(hc_cfg().n == n_before);
+    hostui_test_key(KEY_UP);
     snprintf(p, sizeof(p), "%s/t198_edit_defcfg_480.png", out); png(p, 1);
     snprintf(p, sizeof(p), "%s/t198_edit_defcfg_1080.png", out); png(p, 2);
     {   // T290 D10: the boot menu's status line names the auto config that RETURN starts the selected entry with; none, no suffix
@@ -3306,7 +3344,7 @@ static void scenarios_t271(const char *out)
     g_legacy_ok = true;
     g_txp_ack_set = false;
     g_txp_ack.clear();
-    auto fresh = [&]() { hostui_test_init(cfg.c_str()); hostui_test_view(0); };
+    auto fresh = [&]() { g_state_set = false; hostui_test_init(cfg.c_str()); hostui_test_view(0); };
     auto start_cfg = [&](bool plain, std::initializer_list<int> answers) -> int {          // RETURN on the Config row (or on the menu row), the answers queued; 1 = the firmware was started
         fresh();
         int j0 = g_jump_calls;
@@ -3649,7 +3687,7 @@ static void scenarios_t328(const char *out)
     // S4, S5, S8, S9, S10: the tabs
     {
         hostui_test_key(KEY_F8);
-        static const int want_n[HC_SET_TABS] = { 11, 5, 7, 3, 1 };   // T331 P5: tab 2 has the NTP row
+        static const int want_n[HC_SET_TABS] = { 11, 7, 9, 3, 1 };   // tab 2 with Web PIN and Access key (T360), tab 3 with MultiCore folder (T358) and Check the core copy (T297 D17)
         bool strip = true, rows = true, sel = true, nogap = true, info = true;
         for (int tab = 1; tab <= HC_SET_TABS; tab++) {
             hostui_test_key('0' + tab);
@@ -3661,7 +3699,7 @@ static void scenarios_t328(const char *out)
             for (int k = 0; k < HC_SET_TABS; k++) { hostui_test_set_geo(-10 - k, &x1, &y1, &x2, &y2); strip_y2 = y2 > strip_y2 ? y2 : strip_y2; }
             for (int i = 0; hostui_test_set_geo(i, &x1, &y1, &x2, &y2); i++) { if (!n) first_y1 = y1; n++; }
 #if !HOSTAPP_FLASH_LOCK
-            rows = rows && n == (tab == 3 ? 6 : want_n[tab - 1]);
+            rows = rows && n == (tab == 3 ? 8 : want_n[tab - 1]);
 #else
             rows = rows && n == want_n[tab - 1];
 #endif
@@ -3675,7 +3713,43 @@ static void scenarios_t328(const char *out)
         t328("S4", strip, "the four tabs 1 Host menu, 2 Network, 3 Flash, 4 Registries; the digit marks its tab");
         t328("S5", nogap, "the first row or data box starts under the strip with no title or line between (gap <= 24 px)");
         t328("S8", info, "the info line has the selected row's help on every tab that has rows");
-        t328("S4", rows && sel, "rows per tab 11, 5, 7 (6 without the lock) and 3; the selection index stays inside the shown rows");
+        t328("S4", rows && sel, "rows per tab 11, 7, 9 (8 without the lock) and 3; the selection index stays inside the shown rows");
+    }
+    // T360 D17: the row Access key: the key in full, in one piece, RETURN asks first and a held RETURN is no answer; the note names no key
+    {
+        static const HcRowsPlatform with_key = { hostapi_rest_text, 0, "0.0", "0.0", [](char *k) { memcpy(k, "trx_MadeUpKeyForTheTestsNotARealOne01234", 41); return true; } };
+        static const HcRowsPlatform no_key = { hostapi_rest_text, 0, "0.0", "0.0", 0 };
+        hc_rows_init(&with_key);
+        hostui_test_key('2');
+        int k[HC_SET_KINDS_CAP], n = hc_set_kinds(k), at = 0;
+        while (at < n && k[at] != SK_WEBKEY) at++;
+        while (sel_of() < at) { const int was = sel_of(); hostui_test_key(KEY_DOWN); if (sel_of() == was) break; }
+        const bool shown = rows_of("settings").find("settings.webkey|Access key|trx_MadeUpKeyForTheTestsNotARealOne01234|") != std::string::npos;
+        snprintf(p, sizeof(p), "%s/t360_access_key.png", out); png(p, 2);
+        hostui_test_key(KEY_RETURN);
+        const std::string q = hc_nav().note;
+        snprintf(p, sizeof(p), "%s/t360_access_key_q.png", out); png(p, 2);
+        hostui_test_key(KEY_RETURN);                                     // the repeat of the held key
+        const bool held = q == hc_nav().note;
+        hostui_test_key(KEY_LEFT);
+        t328("T360 D17", at < n && shown && held && q == "Make a new access key? The old one ends at once. RETURN = yes, <- = no" && strstr(hc_nav().note, "trx_") == 0, "F8 tab 2: Access key shows the key in one piece; RETURN asks, a held RETURN does not answer, <- leaves it");
+        {   // T383 D9: the settings for the logs name neither the key nor the PIN
+            static const HcRowsPlatform both = { hostapi_rest_text, 0, "0.0", "0.0", [](char *k) { memcpy(k, "trx_MadeUpKeyForTheTestsNotARealOne01234", 41); return true; }, 0,
+                                                 [](char *q4) { memcpy(q4, "4711", 5); return true; } };
+            hc_rows_init(&both);
+            static char st[1024];
+            const int sn = hc_settings_text(st, sizeof(st));
+            t328("T383 D9", sn > 0 && !strstr(st, "trx_") && !strstr(st, "4711") && !strstr(st, "http") && strstr(st, "Web PIN: set\n") && strstr(st, "Script access: set\n") && strstr(st, "Core program: ")
+                 && strstr(st, "ESP32 module: "), "the settings for the logs hold the values of F8, of the PIN and the key only that they are set");
+            hc_rows_init(&with_key);
+        }
+        static const HcRowsPlatform no_read = { hostapi_rest_text, 0, "0.0", "0.0", 0, [] { return true; } };
+        hc_rows_init(&no_read);                                          // the key's file cannot be read now: the row says so, RETURN asks nothing
+        const bool said = rows_of("settings").find("settings.webkey|Access key|cannot be read now|") != std::string::npos;
+        hostui_test_key(KEY_RETURN);
+        snprintf(p, sizeof(p), "%s/t360_access_key_unread.png", out); png(p, 2);
+        t328("T360 D17", said && !hc_nav().pw_ask && !strncmp(hc_nav().note, "The access key cannot be read now.", 34), "F8 tab 2: a key that cannot be read now is not \"none\"; RETURN says so and asks nothing");
+        hc_rows_init(&no_key);
     }
     // S6: tab 1 rows and the divider
     {
@@ -3766,7 +3840,7 @@ static void scenarios_t328(const char *out)
         size_t t3 = s.find("  tab 3|"), t4 = s.find("  tab 4|");
         std::string tab3 = s.substr(t3, t4 - t3);
         bool ok = tab3.find("settings.format|") != std::string::npos && tab3.find("settings.format|") > tab3.find("settings.protect|") && tab3.find("DIV ") > tab3.find("settings.protect|")
-                  && tab3.find("DIV ") < tab3.find("settings.format|") && hc_set_divider(2) == 3;
+                  && tab3.find("DIV ") < tab3.find("settings.format|") && hc_set_divider(2) == 5;
         t328("S10", ok, "tab 3 holds Protect Flash from updates and Format flash drive, the actions after the divider (T327's page, UI-2 S17)");
     }
     // S12, S13: the Ethernet page
@@ -4259,7 +4333,7 @@ static void nolock_scenario(const char *out)
     CHECK(!strstr(se, "Protect Flash"));
     hostui_test_key('3');                                                                       // T328, T327 S7: the flash tab without Protect
     hostui_test_settings(se, sizeof(se));
-    CHECK(!strcmp(se, "sel=0|Application slot=512 clusters (2048 KiB)|Backup while compacting=DDR2|Free lost clusters=|Compact=|Delete the core copy=|Format flash drive=|")
+    CHECK(!strcmp(se, "sel=0|Application slot=512 clusters (2048 KiB)|Check the core copy=Off|Backup while compacting=DDR2|MultiCore folder=no cores yet|Free lost clusters=|Compact=|Delete the core copy=|Format flash drive=|")
           || (printf("flash tab: %s\n", se), false));
     hostui_test_key('1');
     snprintf(p, sizeof(p), "%s/t152_nolock_settings.png", out); png(p, 2);
@@ -4272,6 +4346,7 @@ static void nolock_scenario(const char *out)
 static int dl_foot_paged, dl_foot_plain;                                  // T328 D15: the modes whose F5 foot named +/- page (list longer than its window) / did not (it fits)
 extern void hostui_test_mode(int sys, int hdmi);
 extern bool hostui_test_set_geo(int which, int *x1, int *y1, int *x2, int *y2);
+extern const char *hostui_test_set_value(int i, int *textw);
 extern bool hostui_test_set_label(int i, int which, int lab[4], int bx[4], int *bw, bool *over_marks);
 extern bool hostui_test_board_cell(int i, int lab[4], int bx[4], int *textw, int *room);
 extern const char *hostui_test_set_text(int which);
@@ -4369,9 +4444,9 @@ static void modes_pages(const char *out)
             page(tn);
             int x1, y1, x2, y2, px1, py1, px2, py2, nrows = 0, last_y2 = 0, first_y1 = 0, second_y1 = 0;
 #if HOSTAPP_FLASH_LOCK
-            const int want_rows[HC_SET_TABS] = { 11, 5, 7, 3, 1 };   // T331 P5: tab 2 has the NTP row
+            const int want_rows[HC_SET_TABS] = { 11, 7, 9, 3, 1 };   // tab 2 with Web PIN and Access key (T360), tab 3 with MultiCore folder (T358) and Check the core copy (T297 D17)
 #else
-            const int want_rows[HC_SET_TABS] = { 11, 5, 6, 3, 1 };
+            const int want_rows[HC_SET_TABS] = { 11, 7, 8, 3, 1 };
 #endif
             MCHECK(hostui_test_set_geo(-3, &px1, &py1, &px2, &py2));
             if (tab == 1) {                                               // the Boot behaviour note is up: it stands in place of the info text, not over it
@@ -4386,10 +4461,10 @@ static void modes_pages(const char *out)
                 second_y1 = y1;
                 const int pitch = second_y1 - first_y1;
                 printf("T53 F8 tab %d row pitch %-8s %d\n", tab, md.name, pitch);
-                {   // the pitches of tabs 2-4 are the ones origin/integration has (the pictures of tabs 2-5 are pixel-equal to its pictures at 480p, 720p and 1080p, T53 D4); tab 1's is the one the Board box leaves,
-                    // never above the others' pitch of before and at most 5 below it (480p: 22 of 26)
-                    static const struct { const char *mode; int t1, t2, t3, t4; } want_p[] = { { "1080p", 26, 31, 30, 43 }, { "720p", 26, 31, 30, 43 }, { "800x600", 29, 29, 29, 37 },
-                                                                                          { "1024x768", 26, 31, 30, 43 }, { "576p", 27, 29, 29, 37 }, { "480p", 22, 26, 25, 34 } };
+                {   // measured with the eleven rows of tab 1, the seven of tab 2 and the nine of tab 3 (0.4.0); tabs 1 to 3 have a pitch of their own under their data boxes,
+                    // tab 4 has the pitch of the longest tab without a data box
+                    static const struct { const char *mode; int t1, t2, t3, t4; } want_p[] = { { "1080p", 23, 22, 21, 40 }, { "720p", 23, 22, 21, 40 }, { "800x600", 29, 29, 29, 37 },
+                                                                                          { "1024x768", 23, 22, 21, 40 }, { "576p", 25, 27, 24, 37 }, { "480p", 20, 19, 19, 32 } };
                     for (auto &wp : want_p)
                         if (!strcmp(wp.mode, md.name)) MCHECK(pitch == (tab == 1 ? wp.t1 : tab == 2 ? wp.t2 : tab == 3 ? wp.t3 : wp.t4));
                 }
@@ -4427,6 +4502,53 @@ static void modes_pages(const char *out)
                 } else {
                     MCHECK(first_y1 > strip_y2);
                     MCHECK(!hostui_test_set_geo(-21, &x1, &y1, &x2, &y2));
+                }
+                if (tab == 2) {                                              // T360 D17: the access key is shown in full on every canvas: its label is as wide as the text, inside the box and right of the name
+                    // T360 D18: a key of usual width, and the widest one there can be (the small fixed font takes it at 480p)
+                    static const char *const KEYS[] = { "trx_MadeUpKeyForTheTestsNotARealOne01234", "trx_WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW" };
+                    static int which;
+                    static const HcRowsPlatform with_key = { hostapi_rest_text, 0, "0.0", "0.0", [](char *k) { memcpy(k, KEYS[which], 41); return true; } };
+                    static const HcRowsPlatform no_key = { hostapi_rest_text, 0, "0.0", "0.0", 0 };
+                    int ks[HC_SET_KINDS_CAP], kn = hc_set_kinds(ks), at = 0, lab[4], nlab[4], bx[4], bw, tw, nw;
+                    bool over;
+                    while (at < kn && ks[at] != SK_WEBKEY) at++;
+                    for (which = 1; which >= 0; which--) {
+                        hc_rows_init(&with_key);
+                        hostui_test_key(which ? KEY_DOWN : KEY_UP);
+                        page(which ? "access-key-wide" : "access-key");
+                        MCHECK(!strcmp(hostui_test_set_value(at, &tw), KEYS[which]));
+                        MCHECK(hostui_test_set_label(at, 0, nlab, bx, &bw, &over) && hostui_test_set_label(at, 1, lab, bx, &bw, &over));
+                        const bool full = lab[2] - lab[0] + 1 >= tw && lab[2] < bx[2] && lab[0] > nlab[2] && lab[1] >= bx[1] && lab[3] <= bx[3];
+                        printf("T360 D18 %-8s %s key: text %d px, label [%d - %d], rows %d - %d, name to %d, box to %d\n", md.name, which ? "widest" : "usual", tw, lab[0], lab[2], lab[1] - bx[1], lab[3] - bx[1], nlab[2], bx[2]);
+                        if (!full) {
+                            bad++;
+                            printf("FAIL MODES %s the access key is not shown in full\n", md.name);
+                        }
+                    }
+                    {   // the longest path the key can have (setloc.h): the info text has it to its end, and its lines fit on the page under the rows
+                        which = 0;
+                        static char longf[SETLOC_FOLDER_MAX];
+                        memset(longf, 'x', sizeof(longf)); longf[0] = '/'; longf[sizeof(longf) - 1] = 0;
+                        const SetLocState was = setloc_global();
+                        setloc_set_pointer(SETM_USB, true, 0x1234, longf);
+                        snprintf(setloc_global().root, sizeof(setloc_global().root), "/USB0/Part9");
+                        setloc_global().state = SETS_THERE;
+                        const char *nm, *ht, *end = "/trx/ui.token";
+                        char vt[64];
+                        hc_set_row_text(SK_WEBKEY, nm, vt, ht, true);
+                        setloc_global() = was;
+                        int hx1, hy1, hx2, hy2;
+                        const size_t hl = strlen(ht);
+                        MCHECK(hl > 200 && hl < 240 && !strcmp(ht + hl - strlen(end), end) && hostui_test_set_geo(-1, &hx1, &hy1, &hx2, &hy2));      // 240: the field's room for the page (hostmodel.h)
+                        lv_point_t sz;
+                        lv_text_get_size(&sz, ht, &lv_font_montserrat_14, 0, 0, hx2 - hx1 + 1, LV_TEXT_FLAG_NONE);
+                        MCHECK(hy1 + sz.y - 1 <= py2);
+                        printf("T360 D18 %-8s help with the longest path: %d characters, to row %d of %d\n", md.name, (int)hl, hy1 + (int)sz.y - 1, py2);
+                    }
+                    hc_rows_init(&no_key);
+                    hostui_test_key(KEY_DOWN);
+                    hostui_test_key(KEY_UP);
+                    MCHECK(!strcmp(hostui_test_set_value(at, &nw), "none") && hostui_test_set_label(at, 1, lab, bx, &bw, &over) && hostui_test_set_label(0, 1, nlab, bx, &bw, &over) && lab[0] == nlab[0]);      // back in the column
                 }
                 const int dv = hc_set_divider(tab - 1);
                 int d1, d2, d3, d4, r1, r2, r3, r4, q1, q2, q3, q4;
@@ -5731,9 +5853,10 @@ static void scenarios_ui2(const char *out)
         std::string t = tab_rows(3);
         snprintf(p, sizeof(p), "%s/ui2_tab3_fragmented.png", out); png(p, 2);
         auto at = [&](const char *k) { return t.find(k); };
-        bool order = at("settings.appslot|Application slot|512 clusters (2048 KiB)|") < at("settings.protect|") && at("settings.protect|") < at("settings.fhbackup|Backup while compacting|DDR2|")
+        bool order = at("settings.appslot|Application slot|512 clusters (2048 KiB)|") < at("settings.protect|") && at("settings.protect|") < at("settings.corecheck|Check the core copy|Off|")
+                     && at("settings.corecheck|") < at("settings.fhbackup|Backup while compacting|DDR2|")
                      && at("settings.fhbackup|") < at("settings.freelost|") && at("settings.freelost|") < at("settings.compact|") && at("settings.compact|") < at("settings.delcopy|")
-                     && at("settings.delcopy|") < at("settings.format|") && t.find("|DIV ", at("settings.freelost|")) < at("settings.compact|") && hc_set_divider(2) == 3;
+                     && at("settings.delcopy|") < at("settings.format|") && t.find("|DIV ", at("settings.freelost|")) < at("settings.compact|") && hc_set_divider(2) == 5;
         bool data = t.find("    map|") != std::string::npos && t.find("L", t.find("    map|")) != std::string::npos
                     && t.find("    data|Largest free run|812 clusters (3.2 MiB), 4 pieces|") != std::string::npos
                     && t.find("    data|Lost / bad|21 lost, 0 bad|warn") != std::string::npos && t.find("    data|Slots|") != std::string::npos
@@ -5928,7 +6051,7 @@ static void scenarios_ui2(const char *out)
           hc_fh_backup_step(m, sizeof(m)); fit("backup step", m, nw); hc_fh_backup_step(m, sizeof(m)); fit("backup step", m, nw); hc_fh_backup_step(m, sizeof(m)); }
         // the help lines of the rows this review reworded: two lines at most, and the rows' own words
         bool help = true;
-        for (int kind : { SK_PROTECT, SK_FHBACKUP }) {
+        for (int kind : { SK_PROTECT, SK_FHBACKUP, SK_CORECHECK }) {
             char vv[64]; const char *name, *hp;
             hc_set_row_text(kind, name, vv, hp, true);
             lv_point_t sz; lv_text_get_size(&sz, hp, f14, 0, 0, hw, LV_TEXT_FLAG_NONE);

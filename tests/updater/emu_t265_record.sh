@@ -9,6 +9,7 @@
 #   tests/updater/emu_t265_record.sh --vendor <Commodore .ue2> --fix <dir of tests/updater/mk_t265_fixture.py> --update <emu-test .ue2> --cut1 <.ue2 built with TRX_GUARD_CUT=1> --cut2 <.ue2 CUT=2> [--cut3 <.ue2 CUT=3>: a re-install over an old record] [--mutant N=<emu-test .ue2 built with TRX_GUARD_MUTANT=N (3 and 4: also TRX_GUARD_CUT=3)> ...] --out <dir>
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
+source "$HERE/installer_keys.sh"
 ROOT="$(cd "$HERE/../.." && pwd)"
 U="${UE2EMU_DIR:-$ROOT/../u64-emulator}"
 BIN="$U/target/release/ue2emu"
@@ -35,8 +36,8 @@ run() {   # name, update file, cut (0 = to the end, 1 = power cut at the recover
     for ((i = 0; i < 3; i++)); do echo "key down"; done
     printf 'wait 500\nkey return\nwait 3000\nkey return\nwait 2500\n'
     printf 'wait 500\nkey return\nwait 3000\nkey return\n'
-    echo 'expect-c64 "leaving the warranty" 150000'; echo "wait 400"; echo "key y"; echo 'expect-c64 "really want" 20000'; echo "wait 400"; echo "key y"
-    if [ "$cut" = 1 ]; then echo 'expect-c64 "power cut at guard point" 150000'; else echo 'expect-c64 "Update OK" 200000'; echo "wait 1500"; fi
+    ik_install 1 0                                               # the stick alone, no files beside the package
+    if [ "$cut" = 1 ]; then echo 'expect-c64 "power cut at guard point" 250000'; else echo 'expect-c64 "Installed" 250000'; echo "wait 1500"; fi
     echo quit; } > "$d/run.ctl"
   ( cd "$U" && nice -n 15 "$BIN" run --board c64u --caps 24E40226 --headless --speed max --firmware "$vendor" --roms "$U/firmware/1541ultimate/roms" \
       --c64-roms --flash "$d/flash.bin" --script "$d/run.ctl" --max-seconds 280 --usb-dir "$W/st_$name" --usb-dir-work "$d/usbwork" ) > "$d/emu.log" 2>&1 || echo "emu_t265_record: $name: the emulator exited non-zero, see $d/emu.log" >&2

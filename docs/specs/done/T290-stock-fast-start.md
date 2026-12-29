@@ -572,7 +572,6 @@ Image: the `host` and `emu-host` artifacts of pipeline run 48568054999 (`hostapp
   power-on; the old configuration raised the line at 0.80 s. D2's fast configuration stays. The host application repeats its first question to the ESP32
   every 0.5 s until it is answered (`wifi.cc`, state ModuleDetected), and each frame starts with a delimiter, so a frame lost in this time costs nothing.
   Every core start goes through a running ESP32 and is not touched.
-- **Open: board.** With the new host in the flash: setting `Off`, unplug, wait, plug in: the board stays off, the power button starts it; setting `On`: it comes on
+- **Board, 2026-12-26 (Alex, host 1e7e933c): PASS** with the setting `Off`: it stays off at plug-in, the power button starts it. Not tried: setting `On`: it comes on
   by itself; WiFi and Power cycle in F8 work as before.
-
-- **2026-12-27 (#532, found by DarkUni with cause and bench test):** a good auto core on the SD card was refused at power-on when the card became readable between the two looks of `hc_probe_state` (large core? there and good?). One look decides now (`startcheck_entry`: EC_LARGE), a file that cannot be read yet counts as not there and is looked at again (EC_UNREAD). Unit: `test_hostcore` late card, the two looks fail it. Board: open.
+- **2026-12-27 (#532, found by DarkUni with cause and bench test):** a good auto core on the SD card was refused at power-on when the card became readable between the two looks of `hc_probe_state` (large core? there and good?). One look decides now (`startcheck_entry`: EC_LARGE), a file that cannot be read yet counts as not there and is looked at again (EC_UNREAD). Unit: `test_hostcore` late card, the two looks fail it. Board PASS 2026-12-27 (Alex, 28b7f996). Released with host 0.3.10, as is D11 (#520).

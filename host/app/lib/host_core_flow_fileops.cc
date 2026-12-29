@@ -5,6 +5,7 @@
 #include "mediaui.h"
 #include "hostfs.h"
 #include "bootcfg.h"
+#include "hostown.h"
 #include "host_core.h"
 #include "host_core_txp.h"
 #include "host_core_cfgov.h"
@@ -41,6 +42,7 @@ struct Pick {
     FoPlan rp;                                  // a copy or move that waits for the answer "replace the file that is there?"
     bool rp_pending;
     bool reg;                                   // T271: the copy that waits is the registering of a .txp (its note says which cores offer the patch)
+    bool roms, mc;                           // T373: the pick is the folder of the ROM import
 };
 Pick pk;
 
@@ -174,7 +176,7 @@ void fo_run(const HcFoEnv &e, const FoPlan &plan, bool move, bool replace)
         return;
     }
     if (hc_txp_under(plan.src) || hc_txp_under(plan.dst)) {
-        hc_cfgov_forget();                                // T271: a file that came into or left /SD/patches changes what the Config menus offer (a plain copy changes nothing there)
+        hc_cfgov_forget();                                // T271: a file that came into or left a patches folder changes what the Config menus offer (a plain copy changes nothing there)
     }
     if (reg) {
         pk.reg = false;
@@ -206,7 +208,7 @@ bool add_entry(const HcFoEnv &e, const char *name, const char *path, const char 
         note(e, t, HCT_BAD);
         return false;
     }
-    if (hc_cfg().n >= BOOT_MAX) {                              // T223 P4: the full menu says so, and how many entries it holds
+    if (hc_cfg().n >= BOOT_MAX && hc_in_menu(path) < 0) {                              // T223 P4: the full menu says so, and how many entries it holds
         char t[120];
         snprintf(t, sizeof(t), "Menu full (%d/%d): remove one in F7 first.", hc_cfg().n, BOOT_MAX);
         note(e, t, HCT_BAD);
@@ -250,11 +252,16 @@ bool hc_fo_pick_start(const HcFoEnv &e, bool move, bool at_media, const char *se
         note(e, "menu.cfg is the boot menu's list and is not copied or moved here", HCT_WARN);
         return false;
     }
+    if (move && hostown(sel_path, true)) {
+        note(e, HOSTOWN_WHY, HCT_WARN);
+        return false;
+    }
     snprintf(pk.src, sizeof(pk.src), "%s", sel_path);
     snprintf(pk.back, sizeof(pk.back), "%s", bpath);
     pk.bsel = bsel;
     pk.move = move;
     pk.reg = false;
+    pk.roms = pk.mc = false;
     return true;
 }
 
@@ -266,6 +273,12 @@ void hc_fo_pick_confirm(const HcFoEnv &e, bool at_media, const char *bpath)
         return;
     }
     FoPlan plan;
+    char dst[260];
+    join_path(dst, sizeof(dst), bpath, base_of(pk.src));
+    if (hostown(dst, false)) {                                  // nor does a copy or a move put another file in the place of one of the host's own
+        note(e, HOSTOWN_WHY, HCT_WARN);
+        return;
+    }
     FoResult r = fo_plan(*hostfs_fo(), pk.src, bpath, pk.move, &plan);
     if (r == FO_EXISTS) {
         pk.rp = plan;
@@ -285,6 +298,25 @@ void hc_fo_pick_confirm(const HcFoEnv &e, bool at_media, const char *bpath)
     fo_run(e, plan, pk.move, false);
 }
 
+void hc_fo_pick_roms_start(const char *bpath, int bsel)
+{
+    pk.src[0] = 0;
+    snprintf(pk.back, sizeof(pk.back), "%s", bpath);
+    pk.bsel = bsel;
+    pk.move = pk.reg = false;
+    pk.roms = true;
+    pk.mc = false;
+}
+
+void hc_fo_pick_mc_start(const char *bpath, int bsel)
+{
+    hc_fo_pick_roms_start(bpath, bsel);
+    pk.roms = false;
+    pk.mc = true;
+}
+
+bool hc_fo_pick_roms(void) { return pk.roms; }
+bool hc_fo_pick_mc(void) { return pk.mc; }
 bool hc_fo_pick_move(void) { return pk.move; }
 const char *hc_fo_pick_back(void) { return pk.back; }
 int hc_fo_pick_bsel(void) { return pk.bsel; }
@@ -292,14 +324,14 @@ bool hc_fo_replace_pending(void) { return pk.rp_pending; }
 bool hc_fo_replace_is_reg(void) { return pk.rp_pending && pk.reg; }
 
 // ---- register a .txp (T271 D12, D14) ------------------------------------------------------------------------------------------------------------------
-// P on a .txp in the File Browser: the file is checked (header, manifest, the application's SHA-256), copied to /SD/patches/ (the copy is read back), and the note says which cores
-// of the boot menu offer it; none: it is registered anyway and the note names the firmware it needs. No SD card: nothing is registered. A name that is there asks Replace? Y/N.
+// P on a .txp in the File Browser: the file is checked (header, manifest, the application's SHA-256), copied to the patches folder (the copy is read back), and the note says which cores
+// of the boot menu offer it; none: it is registered anyway and the note names the firmware it needs. No place for it: nothing is registered. A name that is there asks Replace? Y/N.
 void hc_fo_register_txp(const HcFoEnv &e, const char *path)
 {
     Scope flow_(e, "register", base_of(path));
     pk.reg = false;
-    if (!hc_txp_has_sd()) {
-        note(e, "Cannot register: no SD card. The patches are kept on it.", HCT_BAD);
+    if (!hc_txp_place()) {
+        note(e, "Cannot register: there is no SD card and no MultiCore folder.", HCT_BAD);
         return;
     }
     if (strlen(base_of(path)) > HC_TXP_FILE_MAX) {
@@ -334,7 +366,7 @@ void hc_fo_register_txp(const HcFoEnv &e, const char *path)
     FoFs &ffs = *hostfs_fo();
     FoStat st;
     if (!ffs.stat(HC_TXP_DIR, &st) && !ffs.make_dir(HC_TXP_DIR)) {
-        note(e, "Cannot register: the folder /SD/patches could not be made on the card.", HCT_BAD);
+        note(e, "Cannot register: the patches folder could not be made.", HCT_BAD);
         return;
     }
     FoPlan plan;
@@ -392,6 +424,10 @@ int hc_fo_delete_check(const HcFoRow &row, char *path, int cap, const char **war
         *warn = "menu.cfg is the boot menu's list and is not deleted here";
         return 2;
     }
+    if (hostown(path, true)) {
+        *warn = HOSTOWN_WHY;
+        return 2;
+    }
     if (row.is_dir && hostfs_fo()->dir_entries(path) > 0) {
         *warn = "The folder is not empty: only empty folders are deleted";
         return 2;
@@ -432,13 +468,7 @@ void hc_fo_delete_run(const HcFoEnv &e, const HcFoRow &row, const char *path)
         hc_cfgov_forget();                               // T271 D12: a patch is removed by deleting its file; every Config menu stops offering it
     }
     if (!row.is_dir && hc_txp_under(path) && strlen(base_of(path)) <= HC_TXP_FILE_MAX) {
-        char want[CONFIG_NAME_MAX + 1];
-        snprintf(want, sizeof(want), "@%s", base_of(path));
-        for (int k = 0; k < hc_cfg().n; k++) {           // a core that had it as its default starts plain (S8), the way the delete of a config clears its default
-            if (!strcasecmp(hc_cfg().e[k].defcfg, want)) {
-                hc_entry_defcfg(k, "");
-            }
-        }
+        hc_txp_gone(base_of(path));
     }
     if (nref) {
         snprintf(t, sizeof(t), "Deleted %s. %d menu entr%s now show%s as missing.", row.name, nref, nref == 1 ? "y" : "ies", nref == 1 ? "s" : "");
@@ -470,6 +500,14 @@ void hc_fo_refuse_full(cfw_result_t r, char *out, int cap, int *tone)
 
 // A firmware image goes into the menu after the same read that starts it; it has no part hashes to check (D2: the
 // bitstream is compared with the flash file at every start).
+static cor_progress_t g_verify_cb;
+static void *g_verify_ctx;
+void hc_fo_set_verify_progress(cor_progress_t cb, void *ctx)
+{
+    g_verify_cb = cb;
+    g_verify_ctx = ctx;
+}
+
 bool hc_fo_add_full(const HcFoEnv &e, const char *path, const char *name, uint32_t size, const char *old_name)
 {
     if (!cfw_is_name(path)) {
@@ -478,7 +516,7 @@ bool hc_fo_add_full(const HcFoEnv &e, const char *path, const char *name, uint32
         FileSource ls(path);
         const char *why = "cannot read the package";
         e.busy(e.ctx, "checking the package (SHA-256)...");
-        if (!ls.ok() || cor_probe(ls, lci) != COR_ERR_LARGE || !cor_large_verify(ls, lci, &why)) {
+        if (!ls.ok() || cor_probe(ls, lci) != COR_ERR_LARGE || !cor_large_verify(ls, lci, &why, g_verify_cb, g_verify_ctx)) {
             char t[120];
             snprintf(t, sizeof(t), "refused: %s", why);
             note(e, t, HCT_BAD);

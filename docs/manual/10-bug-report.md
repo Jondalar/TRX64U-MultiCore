@@ -30,12 +30,15 @@
 
 ## 10.3 Folder and file name
 
-10.3.1 The host writes the file to the folder `report` of the SD card (`/SD/report`). If there is no SD card, or it takes no folder, the host
+10.3.1 The host writes the file to the folder `report` of the MultiCore folder. If there is none, it uses `/SD/report`; if there is no SD card, or it takes no folder, the host
 uses the folder `report` of the first USB medium (`/Usb0/report` to `/Usb3/report`) that takes a folder. The host makes the folder.
 
 10.3.2 The file name is `<year><month><day>-<hour><minute><second>.txt`, for example `20261031-142530.txt`. If a file of that name exists, the host
 adds `-1`, `-2` and so on (up to 99). If the clock of the board is not set, the name is `nodate-<n>.txt` and the date line of the
 report reads `clock not set`. The host never replaces an older report.
+
+10.3.3 At each start the host also writes `startlog.txt`, with the last 10 starts, and `menutime.txt` to the folder `report` of the MultiCore folder. If there is none, or its medium does not take the file, it uses the SD card,
+then the first USB medium that takes it. A start in `startlog.txt` holds what the host decided, the settings, which core it started and how, and whether the start asked for by the last power cycle was taken.
 
 ## 10.4 Read the report over the network
 
@@ -50,12 +53,12 @@ report reads `clock not set`. The host never replaces an older report.
 | Header | `TRX64 bug report (host app)`, the date |
 | Versions | Host application and build date, host key of the bitstream, board, core (`none running`) |
 | Network and storage | Network state and address, SD card, USB, the media text |
-| Settings | `Boot behaviour` (`Auto`, `Last` or `Menu`), `Auto entry` (index), `Picture`, then the stored settings (the text of `boot.cfg`, then the two lines of `boot.state`: `boot=` and `last=`) |
+| Settings | `Boot behaviour` (`Auto`, `Last` or `Menu`), `Auto entry` (index), `Picture`, the settings of the System page (**F8**), WiFi and the version of the ESP32 module, the state of the flash drive (8.16.4; over the network as it was last read), then the stored settings (the text of `boot.cfg`, then the two lines of `boot.state`: `boot=` and `last=`) |
 | Boot menu | One line per entry: index, `(auto)`, name, path and state; then size and SHA-256 as stored when the entry was added |
-| Start log | The text of `startlog.txt` on the SD card (the last starts and what the host saw), or `(no startlog.txt on the SD card)` |
+| Start log | The text of `startlog.txt` (10.3.3), or `(no startlog.txt: no medium took the file)` |
 | Log | The last lines that the host application printed: up to 200 lines or 16 KB, whichever is smaller |
 
-10.5.2 The report holds up to 107 KB (the log, the start log and one entry for each of up to 256 cores of the menu). A report that does not fit ends with `[report cut: it did not fit]`.
+10.5.2 The report holds up to 117 KB (the log, the start log and one entry for each of up to 256 cores of the menu). A report that does not fit ends with `[report cut: it did not fit]`.
 
 ## 10.6 Withheld data
 
@@ -64,6 +67,7 @@ report reads `clock not set`. The host never replaces an older report.
 | Item | Handling |
 |---|---|
 | A setting whose name contains `pass`, `pwd`, `psk`, `secret`, `token`, `wpa` or `credential`, or ends in `key` | The value reads `<withheld>` |
+| The web PIN and the access key | The report reads `set` or `not set` |
 | A line of the log that holds a word such as `password`, `passphrase`, `psk`, `secret`, `token`, `network key`, `api key` | The line reads `[line withheld: it holds a credential word]` |
 | A URL with `user:password@` | The user information is replaced by `***` |
 
@@ -72,7 +76,7 @@ report reads `clock not set`. The host never replaces an older report.
 ## 10.7 Bug report of a core
 
 10.7.1 The menu of a core on the common application has the row `Bug report` on the **F8** System page, under `Support`, in every core
-including `trx64u.cor`. **RETURN** writes the report of the core. It goes to `report/` of the SD card, else of the first USB medium that takes a folder
+including `trx64u.cor`. **RETURN** writes the report of the core. It goes to `report/` of the MultiCore folder (a core built with an SDK before 0.9.1: of the SD card), else of the first USB medium that takes a folder
 (10.3), with the same file names. The same text is at `http://<address>/v1/report` of the core application.
 
 10.7.2 The report of a core holds the versions, the settings of the core, the state of its media (the name and the size

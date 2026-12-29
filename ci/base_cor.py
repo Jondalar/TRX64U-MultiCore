@@ -136,7 +136,7 @@ def main(argv):
     for c in cores:
         if c + ".cor" not in names:
             continue
-        for n in [c + ".cor"] + [n for n in names if n.startswith("SD/cores/%s/" % c) and not n.endswith("/")]:
+        for n in [x for x in (c + ".cor", c + "_100T.cor") if x in names] + [n for n in names if n.startswith("SD/cores/%s/" % c) and not n.endswith("/")]:
             dst = os.path.join(out, n)
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             with open(dst, "wb") as fh:

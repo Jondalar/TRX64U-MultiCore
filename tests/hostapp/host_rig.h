@@ -226,12 +226,14 @@ void hostfs_why(const char *path, char *out, int n)
     (void)path;
     snprintf(out, (size_t)n, "%s", g_rig_why[0] ? g_rig_why : "This folder cannot be read: check the card, stick or cable");
 }
-int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_cor, int *total);
+int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_cor, int *total, bool *cut);
+bool hostfs_hold(const char *const *, int) { return true; }
 int hostfs_list(const char *path, HostDirEntry *out, int max, bool only_cor) { return hostfs_list_n(path, out, max, only_cor, 0); }
 int hostfs_media(HostDirEntry *out, int max) { return hostfs_list("/", out, max, false); }      // no partitions in the bench: every medium is one volume
 bool fm_setloc_poll(void) { return false; }                                                       // the settings medium does not come or go here (emu_t358.sh does that)
-int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_cor, int *total)
+int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_cor, int *total, bool *cut)
 {
+    if (cut) *cut = false;
     size_t pl = strlen(path);
     bool own = (pl > 8 && !strcmp(path + pl - 8, "/configs")) || (pl > 6 && !strcmp(path + pl - 6, "/media"));   // T198 S15: a core's own two folders, read once per generation
     if (strcmp(path, "/") && !own) g_list_deep++;
@@ -301,6 +303,8 @@ bool g_txp_ack_set;
 std::string g_state_txt;                               // T290 D8: /Flash/trx/boot.state (in memory, like txp.cfg)
 bool g_state_set;
 int g_state_saves;
+int hostfs_load(const char *path, char *buf, int max);
+int hostfs_load_sure(const char *path, char *buf, int max) { return hostfs_load(path, buf, max); }      // the rig's files never fail to be read
 int hostfs_load(const char *path, char *buf, int max)
 {
     if (!strcmp(path, BOOTSTATE_PATH)) {
@@ -361,6 +365,34 @@ int hostlog_tail(char *out, int max)
     return n;
 }
 std::string g_pointer_txt;
+// T358 D9, T373: the pages of a folder over the bench's listing, and the settings block's file access: nothing in the flash, a write is refused
+int hostfs_page(const char *path, const char *after, bool after_dir, HostPageEntry *out, int n, int *total)
+{
+    static HostDirEntry e[256];
+    const int c = hostfs_list(path, e, 256, false);
+    int k = 0;
+    bool on = !after || !after[0];
+    for (int i = 0; i < c && k < n; i++) {
+        if (on) {
+            snprintf(out[k].name, sizeof(out[k].name), "%s", e[i].name);
+            out[k].dir = e[i].dir;
+            out[k++].size = e[i].size64;
+        }
+        on = on || (!strcmp(e[i].name, after) && e[i].dir == after_dir);
+    }
+    if (total) {
+        *total = c;
+    }
+    return c < 0 ? -1 : k;
+}
+struct RigSetIo : public SetIo {
+    int read(const char *, char *, int) override { return -1; }
+    int read_at(const char *, uint32_t, void *, int) override { return -1; }
+    bool write(const char *, const char *, const void *, int) override { return false; }
+    bool exists(const char *) override { return false; }
+    bool remove(const char *) override { return false; }
+};
+SetIo &hostfs_setio(void) { static RigSetIo io; return io; }
 bool hostfs_pointer_save(const char *text, int n) { g_pointer_txt.assign(text, n); return true; }   // T358 D13: the settings pointer
 bool hostfs_save(const char *dir, const char *name, const void *buf, int len)
 {
@@ -405,6 +437,7 @@ bool hostfs_save(const char *dir, const char *name, const void *buf, int len)
     return true;                                      // recorded, not written: the tree stays as mktree.py made it
 }
 bool hostfs_exists(const char *) { return false; }
+bool hostfs_save_cache(const char *dir, const char *name, const void *buf, int len, int) { return hostfs_save(dir, name, buf, len); }
 // T139: the file layer of delete / copy / move over the same real tree. g_fake_free >= 0 makes every volume report that much room.
 static int64_t g_fake_free = -1;
 struct RealFo : FoFs {
@@ -571,6 +604,9 @@ std::string g_rig_host_system = "PAL 50 Hz";
 bool g_rig_app_flash;                                    // T297 D16: [Start] Core program, "SD card" (false) as host.cfg's default
 bool hs_app_flash(void) { return g_rig_app_flash; }
 bool hs_app_flash_set(bool flash) { g_rig_app_flash = flash; return true; }
+bool g_rig_core_check;                                   // T297 D17: [Start] Check the core copy, Off
+bool hs_core_check(void) { return g_rig_core_check; }
+bool hs_core_check_set(bool on) { g_rig_core_check = on; return true; }
 bool g_rig_joymenu;                                      // T287 D1: [Input] Joystick in menus, Off (false) as host.cfg's default
 bool hs_joystick_menu(void) { return g_rig_joymenu; }
 bool hs_joystick_menu_set(bool on) { g_rig_joymenu = on; return true; }
@@ -581,6 +617,9 @@ bool hs_wizard_mark(void) { g_rig_setup_due = false; g_rig_setup_marks++; return
 // T299 D15: the .txu install's mark belongs to host.cfg and the next real start; the rig counts it and leaves its own first-start flag alone (a .txu page of the
 // render bench made every later hostui_test_init open the update flow, which took the keys of T271's config page)
 int g_rig_update_marks;
+bool g_rig_moveq;                                        // T358 D19: the question about the settings, not due in the bench
+bool hs_move_ask_due(void) { return g_rig_moveq; }
+bool hs_move_ask_done(void) { g_rig_moveq = false; return true; }
 bool hs_wizard_mark_update(void) { g_rig_update_marks++; return true; }
 bool hs_item_get(const char *section, const char *item, char *out, int cap)
 {
@@ -644,7 +683,7 @@ static char g_legacy_patch[256];                  // T271: the patch path the la
 static bool g_legacy_ok;
 struct JumpReached { };
 static int g_jump_calls, g_lock_calls_at_jump;
-bool legacy_stage(const char *path, LegacyPlan *, const char **why, core_progress_t cb, void *ctx, bool verify, const char *patch, bool)
+bool legacy_stage(const char *path, LegacyPlan *, const char **why, core_progress_t cb, void *ctx, bool verify, const char *patch, bool, bool)
 {
     snprintf(g_legacy_path, sizeof(g_legacy_path), "%s", path);
     snprintf(g_stage_path, sizeof(g_stage_path), "%s", path);
@@ -777,6 +816,7 @@ bool legacy_fast_arm(const LegacyPlan &, int, const char **why, core_progress_t,
 void legacy_fast_clear(void) { }
 bool legacy_restage_app(const char *, LegacyPlan *, const char **, core_progress_t, void *, const char *) { return true; }
 bool legacy_fast_failed(void) { return false; }
+const char *legacy_fast_text(void) { return "none was asked for"; }
 bool legacy_fast_oneshot(const LegacyPlan &, const char **why, core_progress_t, void *) { *why = "render bench"; return false; }
 void legacy_jump(const LegacyPlan *)
 {

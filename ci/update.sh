@@ -3,7 +3,7 @@
 # $ROOT/.update/out for the workflow to upload as the artifact `update`; ci/prerelease.sh adds it to the package's pre-release and writes the SHA256SUMS over both.
 # Gideon's application is not built or packed here (T164, Alex 2026-11-01): the monolith updater trx64_update_* is TRX64-Ultimate's.
 #   trx64host_update_<commit8>_<date>.cfw/.ue2  (a tag: trx64host_update_<x.y.z>.cfw/.ue2, ci/lib.sh file_id) the MultiCore file: c64_basic.bit (the host's one full bitstream,
-#                                               T284: no core in it, the flash holds no machine) + our boot application ($CI_PACKAGE_IN/hostapp.app); tools/release_mc.sh attaches it to the release
+#                                               T284: no core in it, the flash holds no machine) and c64_basic_100t.bit, the same host for the XC7A100T (T53 D6: the installer writes the one of the running FPGA) + our boot application ($CI_PACKAGE_IN/hostapp.app); tools/release_mc.sh attaches it to the release
 #
 # Only for integ-m1, integration, main and v* tags (ci/select.sh update); any other ref prints "update SKIPPED" and ends green at once. The decision is made here,
 # never by a job-level `if:` (docs/specs/T31-ci-pipeline.md, decision 2). UPDATE_FORCE=true (ci/child.sh sets it when it starts this script; the dispatcher's ci/select.sh reads the dispatch choice `extra`
@@ -34,7 +34,7 @@ m = json.load(open(sys.argv[1]))
 if m["trx64_commit"] != sys.argv[2]:
     sys.exit("package commit %s is not the commit of this run %s" % (m["trx64_commit"], sys.argv[2]))
 # the .txu (T152) is made by stage package from this run's c64_basic.bit + hostapp.app and sits in the package: it must be listed; registry.u2a is its member (T239.4.2 D9)
-for f in ("c64_basic.bit", "hostapp.app", "recovery_slot.app", "registry.u2a", "netdrives.u2a", "trx64host_update_%s.txu" % sys.argv[3]):
+for f in ("c64_basic.bit", "c64_basic_100t.bit", "hostapp.app", "recovery_slot.app", "registry.u2a", "netdrives.u2a", "trx64host_update_%s_50T.txu" % sys.argv[3], "trx64host_update_%s_100T.txu" % sys.argv[3]):
     if f not in m["files"]:
         sys.exit("package manifest lists no %s" % f)
     print(f, m["files"][f]["sha256"])
@@ -56,7 +56,7 @@ rm -rf "$W/out-host"; mkdir -p "$W/out-host"
 uname="trx64host_update_$fid"
 [ "$(ci_ref_type)" = tag ] || uname="${uname}_$(date +%Y%m%d)"
 TRX_UPDATE_NAME="$uname" \
-  build_update_host "$W/in/manifest.json" "$W/in/c64_basic.bit" "$W/in/hostapp.app" "$W/out-host" "$W/in/recovery_slot.app"
+  build_update_host "$W/in/manifest.json" "$W/in/c64_basic.bit" "$W/in/hostapp.app" "$W/out-host" "$W/in/recovery_slot.app" "$W/in/c64_basic_100t.bit"
 DH="$(ls -d "$W"/out-host/trx64-*)"
 cp "$DH"/trx64host_update_*.cfw "$DH"/trx64host_update_*.ue2 "$pub/"
 ls "$pub"/trx64host_update_*.cfw "$pub"/trx64host_update_*.ue2 >/dev/null
@@ -65,4 +65,4 @@ ls "$pub"/trx64host_update_*.cfw "$pub"/trx64host_update_*.ue2 >/dev/null
 # this run's version, the host bitstream and its host key (tools/check_bundle.py; its selftest is in ci/test_bundle.sh, lint)
 python3 -I "$ROOT/tools/check_bundle.py" "$W/in" "$pub" || { echo "the bundle content check failed: the update files are not handed on" >&2; rm -rf "${pub:?}"/*; exit 1; }
 
-echo "=== update done in $(lap): $(cd "$pub" && ls trx64host_update_* | tr '\n' ' ') (the package keeps trx64host_update_${fid}.txu)"
+echo "=== update done in $(lap): $(cd "$pub" && ls trx64host_update_* | tr '\n' ' ') (the package keeps trx64host_update_${fid}_50T.txu and ..._100T.txu)"

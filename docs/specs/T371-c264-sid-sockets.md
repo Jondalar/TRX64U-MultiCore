@@ -1,6 +1,6 @@
 # T371 — The C264 core plays the real SIDs in the board's two sockets
 
-**Status:** BUILT (2026-12-26), reviewed (below), lint and benches green but one check of `tb_c264_sid`, corrected and not run again (§6); pipeline green on 3801d19b, WNS 0.176 ns (S12). Open: board (S13).
+**Status:** NOT IN 0.6.0, next C264 round (Alex, 2026-12-28, §7; ticket #543). Built 2026-12-26, reviewed (below), lint and benches green but one check of `tb_c264_sid`, corrected and not run again (§6); pipeline green on 3801d19b, WNS 0.176 ns (S12). Open: board (S13).
 **Repo:** trx64-mc/c264, branch `sid-sockets` (from `28a1f24` of `reseed-sid`, `ac66358` and `72968ce` merged), commits `7b0b2f0` to the head. Nothing in TRX64U-MultiCore.
 **Number:** T371.
 **Origin:** Alex, 2026-12-26 (translated): the sockets go into 0.6.0, "it works great in trx64u, so it can be copied from there"; as on a real C64: choose, detect the right SID, in the socket and so on.
@@ -115,3 +115,13 @@ Verdict: safe for the board with the SIDKick pico; safe by reading for a real 65
 - D8 corrected: the stereo gains are trx64u's bytes of "Left 3" and "Right 3" (79 to the left gain, 243 to the right one for socket 1). T37, 2026-10-15: heard by Alex, socket 1 with them is on the left, on HDMI and on the headphone jack; only the UDP audio stream is swapped.
 - Repaired: PDsid left in its command mode, FPGASID register 28 written back masked with 15, the row for a detection that did not end, README on the address wire for both SIDs of one chip.
 - Left as it is: after a settings reset or Discard the stored chip types are gone, so a known 6581 is asked about once more at the next start. This is the safe side; writing them again at once would mark the settings changed after every Discard.
+
+## §7 Board, 2026-12-28: the chip is not found; out of 0.6.0
+
+- **S13 FAIL** (0.6.0-dev+45b6a2e5, SIDKick pico in socket 1, its adapter in socket 2): F5 Audio shows `None (00 00 00 00 00 00)` for both sockets; the SIDKick should answer `53 4B 10 09 03 0F`. The same chip works on this board with TRX64U, TRX64UK and firmware 1.2.1 (Alex).
+- **Cause not proven.** Candidates: the sequence does not run and the app reads empty result memory; the port is still locked; the chip is not ready, because both supplies are switched off right before the look and the wait after RESET is 100 ms.
+- **D9 (Alex, 2026-12-28, translated): "The emulation with reDIP:SID is super. That is ok for a release as it is. Move the rest into an issue of its own. And we do that in the next C264 round."** Ticket #543. 0.6.0 shows no socket rows and does not touch the sockets; the gateware and the library stay in the tree.
+
+**0.6.0 without the sockets, built (2026-12-28):** c264 branch `no-sockets-060`, 3482412, application only, the bitstreams are those of 45b6a2e. `SID card` is Off, 6581 or 8580; a stored socket value becomes Off without a notice. The application
+writes nothing to the sockets' registers (unit test), their supply stays off. Run 52359514658 green. Not checked: the board, a picture of F5 Audio.
+For #543: the empty socket 2 should answer an unanswered read with the last byte on the bus, not 00 (inference), so read back control, port lock and busy first, then write and read a pattern on the empty socket.

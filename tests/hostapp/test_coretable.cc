@@ -271,6 +271,80 @@ static void run_setup(CmFs &table, FoFs &fo)
     hc_cm_close();
 }
 
+// T358 D19: the question whether the settings leave the flash, as the page the person sees
+static struct { bool offer, over, several; const char *why; int yes, no; } g_mq;
+static bool mq_offer(void *, HcMoveOffer *o)
+{
+    memset(o, 0, sizeof(*o));
+    snprintf(o->where, sizeof(o->where), "%s", g_mq.several ? "" : "SD card");
+    o->card = true;
+    o->over = g_mq.over;
+    o->several = g_mq.several;
+    return g_mq.offer;
+}
+static const char *mq_answer(void *, bool yes)
+{
+    if (yes && g_mq.why) return g_mq.why;
+    (yes ? g_mq.yes : g_mq.no)++;
+    return 0;
+}
+static void test_move_question(CmFs &table, FoFs &fo)
+{
+    HcWizEnv env;
+    memset(&env, 0, sizeof(env));
+    env.cm = &table;
+    env.fo = &fo;
+    env.load = run_load;
+    env.go = run_go;
+    env.progress = run_progress;
+    env.move_offer = mq_offer;
+    env.move_answer = mq_answer;
+    hc_wiz_env(&env);
+    static HcWizView v;
+    auto look = [&]() { hc_wiz_view(&v, HC_WIZ_ROWS, 0); };
+    auto start = [&](bool offer, bool over, bool several) { g_mq = { offer, over, several, 0, 0, 0 }; hc_wiz_open(TO_UPDATE); look(); };
+    start(false, false, false);                              // nothing to ask: the flow as it was
+    CHECK(strstr(v.title, "Update 1/3") && !hc_wiz_asks_move());
+    hc_wiz_close();
+    CHECK(!hc_wiz_open_move() && !hc_wiz_is_open());
+    start(true, false, false);                               // the page before the last one; RETURN alone leaves everything as it is
+    CHECK(strstr(v.title, "Update 1/4") && hc_wiz_asks_move());
+    hc_wiz_key(HCA_WIZ_NEXT);
+    hc_wiz_key(HCA_WIZ_NEXT);
+    look();
+    CHECK(!strcmp(v.title, "Update 3/4 - Your settings") && v.nrows == 2 && !v.row[0].sel && v.row[1].sel && !strcmp(v.row[0].a, "Move them to the SD card") && !v.foot1[0]);
+    CHECK(strstr(v.text, "MultiCore folder on the SD card") && strstr(v.text, "passwords") && strstr(v.text, "restarts") && g_mq.no == 0);
+    hc_wiz_key(HCA_WIZ_NEXT);
+    look();
+    CHECK(strstr(v.title, "Update 4/4") && g_mq.no == 1 && g_mq.yes == 0);
+    hc_wiz_key(HCA_WIZ_NEXT);
+    CHECK(!hc_wiz_is_open());
+    start(true, true, false);                                // yes: refused now (the page says why and stays), then it runs and the pages end
+    hc_wiz_key(HCA_WIZ_NEXT);
+    hc_wiz_key(HCA_WIZ_NEXT);
+    hc_wiz_key(HCA_CURSOR_UP);
+    g_mq.why = "Busy (boot check): try again later";
+    hc_wiz_key(HCA_WIZ_NEXT);
+    look();
+    CHECK(hc_wiz_is_open() && !strcmp(v.note, g_mq.why) && strstr(v.foot1, "replaces") && g_mq.yes == 0 && strstr(v.keys, "moves and restarts"));
+    g_mq.why = 0;
+    hc_wiz_key(HCA_WIZ_NEXT);
+    CHECK(!hc_wiz_is_open() && g_mq.yes == 1 && g_mq.no == 0);
+    start(true, false, false);                               // the pages ended before it: not an answer
+    hc_wiz_key(HCA_BACK);
+    CHECK(!hc_wiz_is_open() && g_mq.no == 0 && g_mq.yes == 0);
+    g_mq.several = true;                                     // by itself, at a later start; <- on it is a no
+    CHECK(hc_wiz_open_move() && hc_wiz_asks_move());
+    look();
+    CHECK(!strcmp(v.title, "Your settings") && !strstr(v.keys, "Setup") && !strcmp(v.row[0].a, "Move them") && strstr(v.text, "you choose"));
+    hc_wiz_key(HCA_BACK);
+    CHECK(!hc_wiz_is_open() && g_mq.no == 1);
+    hc_wiz_open(TO_HAND);                                    // F8 > Setup never asks
+    CHECK(!hc_wiz_asks_move());
+    hc_wiz_close();
+    printf("T358 D19: the question about the settings: page 3 of 4, Leave selected, RETURN alone is a no, yes runs the move, a busy flash is said, ended before it is no answer\n");
+}
+
 // F8 > Cores and ROMs opened by itself (hostui.cc cm_env_ref: the table): its "Reading cores" steps
 static int open_f8(CmFs &table, FoFs &fo)
 {
@@ -387,6 +461,14 @@ int main(int argc, char **argv)
         CoreTable t2(c2);
         Steps s2(t2);
         CHECK(cm_scan(s2, c2, &rep) && s2.reading() == 5 && cm_scan(s2, c2, &rep) && s2.reading() == 0 && c2.total_reads() == 5);
+    }
+
+    {
+        Card c;
+        card_setup(c, c128, pet, roms4);
+        g_card = &c;
+        CoreTable t(c);
+        test_move_question(t, c);
     }
 
     {   // finding 2 (review 2026-12-17): a flow step with a setting the host does not share is read from the .cor at every ask, so each core is a step

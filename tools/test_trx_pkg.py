@@ -71,10 +71,11 @@ def softboot_scan(pkg, flash_bit):
     return None
 
 
-def fake_flash(bit, app):
+def fake_flash(bit, app, part=P.IDCODE_50T):
     f = bytearray(b"\xFF" * 0x1000000)
+    at = P.PART_MAP[part]["bit_slot"]
     f[:len(bit)] = bit
-    f[P.FLASH_APPL:P.FLASH_APPL + len(app)] = app
+    f[at:at + len(app)] = app
     f[P.CFG_ADDR:P.CFG_ADDR + P.CFG_LEN] = bytes((i * 3 + 1) & 0xFF for i in range(P.CFG_LEN))
     return bytes(f)
 
@@ -166,28 +167,77 @@ class T(unittest.TestCase):
         struct.pack_into("<I", bad, 196, P.crc32(bytes(bad[:196])))
         self.assertTrue(self.check(package(bytes(bad)))[0])
 
-    def test_a_100t_package_needs_the_test_menu(self):
-        """T53 8.3 F1: a package with a bitstream for the XC7A100T without the test menu flag is refused by the packer and by the checker, alone or as the second bitstream."""
+    def test_the_package_of_a_release(self):
+        """T53 D6: both bitstreams, no test menu, in either order; the packer's own command line makes it; the test menu stays an option."""
+        import subprocess
         app = app_file(0x1C0000 - 12)
-        b50 = bit_file(0x11111111, 700, idcode=0x0362C093)
-        b100 = bit_file(0x22222222, 900, idcode=0x03631093)
-        for args in ((b100, {}), (b50, {"bit2": b100}), (b100, {"bit2": b50})):
-            with self.assertRaises(ValueError) as e:
-                P.build_blobs(args[0], app, "id", "b", "a", **args[1])
-            self.assertIn("test menu", str(e.exception))
-        ok = P.build_blobs(b100, app, "id", "b", "a", flags=P.FLAG_TESTMENU)
-        self.assertEqual(self.check(package(ok), bit=b100, app=app)[0], [])
-        bad = bytearray(ok)
-        struct.pack_into("<I", bad, 12, 0)                           # the same package without the flag, its CRC redone
-        struct.pack_into("<I", bad, 196, P.crc32(bytes(bad[:196])))
-        errs = self.check(package(bytes(bad)), bit=b100, app=app)[0]
-        self.assertTrue(any("test menu" in e for e in errs), errs)
-        both = bytearray(P.build_blobs(b50, app, "id", "b", "a", flags=P.FLAG_TESTMENU, bit2=b100))
-        struct.pack_into("<I", both, 12, 0)
-        struct.pack_into("<I", both, 196, P.crc32(bytes(both[:196])))
-        self.assertTrue(any("test menu" in e for e in self.check(package(bytes(both)), bit=b50, app=app)[0]))
-        # a 50T package without the flag stays what it was
-        P.build_blobs(b50, app_file(), "id", "b", "a")
+        b50, b100 = bit_file(0x11111111, 700, idcode=0x0362C093), bit_file(0x22222222, 900, idcode=0x03631093)
+        for one, two in ((b50, b100), (b100, b50)):
+            blobs = P.build_blobs(one, app, "id", "b", "a", bit2=two)
+            v = P.parse_manifest(blobs)
+            self.assertEqual((v["version"], v["flags"], v["bit2_len"]), (3, 0, len(two)))
+            self.assertEqual(self.check(package(blobs), bit=one, app=app)[0], [])
+        self.assertEqual(self.check(package(P.build_blobs(b100, app, "id", "b", "a")), bit=b100, app=app)[0], [])     # the 100T alone
+        f = {n: os.path.join(self.d.name, n) for n in ("b50", "b100", "app", "out")}
+        for n, d in (("b50", b50), ("b100", b100), ("app", app)):
+            open(f[n], "wb").write(d)
+        cmd = [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "trx_pkg.py"), "blobs", f["b50"], f["app"], "-o", f["out"], "--id", "id", "--bit-commit", "b", "--app-commit", "a"]
+        for extra, want in (([], (2, 0, 0)), (["--bitstream2", f["b100"]], (3, 0, len(b100))), (["--bitstream2", f["b100"], "--test-menu"], (3, P.FLAG_TESTMENU, len(b100)))):
+            subprocess.run(cmd + extra, check=True, stdout=subprocess.DEVNULL)
+            v = P.parse_manifest(open(f["out"], "rb").read()[:200])
+            self.assertEqual((v["version"], v["flags"], v["bit2_len"]), want)
+
+    def test_the_largest_package_fits_the_updaters_ram(self):
+        """T53 D6: every blob at the end of its place, both bitstreams, and room for the updater's code stay below the updater's data area, which is the linker script's; one byte more is refused by the checker."""
+        import re
+        import zlib
+        ld = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "vendor", "gideon", "target", "u64ii", "riscv", "update_trx", "linker.x")).read()
+        mem, ram = (re.search(r"^\s*%s\s*: ORIGIN = (0x\w+), LENGTH = (0x\w+)" % n, ld, re.M) for n in ("memory", "ram"))
+        self.assertEqual(int(ram.group(1), 16), P.IMAGE_LIMIT)
+        self.assertEqual(int(mem.group(1), 16), P.RECORD_LOAD)
+        self.assertEqual(int(ram.group(1), 16) + int(ram.group(2), 16), int(mem.group(1), 16) + int(mem.group(2), 16))
+        def long_bit(idc):
+            size = P.PART_MAP[idc]["bit_max"]
+            return bit_file(0x11111111, (size - len(bit_file(0x11111111, 0, idcode=idc))) // 4, idcode=idc)
+        b50, b100, app = long_bit(P.IDCODE_50T), long_bit(P.IDCODE_100T), app_file(0x1C0000 - 12)
+        body = struct.pack("<III", 0x01800000, P.REC_SLOT - 16, 0x01800000) + b"\x5A" * (P.REC_SLOT - 16)
+        rec = body + struct.pack("<I", zlib.crc32(body))
+        blobs = P.build_blobs(b50, app, "id", "b", "a", rec=rec, bit2=b100)
+        worst = P.image_worst()
+        self.assertGreaterEqual(worst - P.CODE_MAX, len(blobs))
+        self.assertLess(worst - P.CODE_MAX - len(blobs), 16)                 # image_worst is that package, not a guess
+        self.assertLessEqual(P.RECORD_LOAD + worst, P.IMAGE_LIMIT)
+        self.assertLessEqual(worst, P.PKG_MAX)
+        self.assertEqual(self.check(package(blobs), bit=b50, app=app, rec=rec)[0], [])
+        room = P.IMAGE_LIMIT - P.RECORD_LOAD - len(blobs)
+        img = CODE + b"\0" * (room + 4 - len(CODE)) + blobs
+        errs = self.check(struct.pack("<III", P.RECORD_LOAD, len(img), P.RECORD_LOAD) + img, "x.ue2")[0]
+        self.assertTrue(any("data area" in e for e in errs), errs)
+        # an application the 50T's slot takes and the 100T's does not is refused for both parts and stays right for the 50T alone
+        with self.assertRaises(ValueError):
+            P.build_blobs(b50, app_file(0x1C0000), "id", "b", "a", bit2=b100)
+        P.build_blobs(b50, app_file(0x1C0000), "id", "b", "a")
+
+    def test_restore_bundle_of_the_100t(self):
+        """T53 D6: the bundle of an XC7A100T is a TRXPKG03 that names the part; a stock bitstream (no stamp, past bit_max) with and without its header."""
+        idc = P.IDCODE_100T
+        stock = bit_file(None, 0x3A6000 // 4, idcode=idc)
+        app = app_file(0x30004)
+        for bit in (stock, raw_image(None)):
+            flash = fake_flash(bit, app, idc)
+            blobs = P.restore_blobs(flash, "TRXBK007", idc)
+            v = P.parse_manifest(blobs[:P.MANIFEST_LEN3])
+            raw = P.FLAG_RAWBIT if bit is not stock else 0
+            self.assertEqual((v["version"], v["bit_part"], v["bit2_len"], v["flags"], v["cfg_len"]), (3, idc, 0, P.FLAG_RESTORE | raw, P.CFG_LEN))
+            if not raw:                                      # the synthetic raw image has no IDCODE; the installer makes no bundle of such a flash on the XC7A100T
+                self.assertEqual(self.check(package(blobs), code=CODE)[0], [])
+            self.assertEqual(blobs[v["app_off"]:v["app_off"] + v["app_len"]], app)
+        with self.assertRaises(ValueError):
+            P.build_blobs(stock, app, "id", "b", "a", flags=P.FLAG_RESTORE | P.FLAG_TESTMENU, part=idc)
+        # the bundle of an XC7A50T with Commodore's bitstream, longer than bit_max, stays a TRXPKG02 and passes
+        blobs = P.restore_blobs(fake_flash(bit_file(None, 0x217000 // 4), app), "TRXBK008")
+        self.assertEqual(blobs[:8], P.MAGIC)
+        self.assertEqual(self.check(package(blobs), code=CODE)[0], [])
 
     def test_stamp_walk_stops_where_the_boot_rom_stops(self):
         """T53 F3: BOOTROM_STAMP_LIMIT is the limit of host/bootrom/bootrom.c flash_axss (read from the ROM source), the same on both parts; a stamp behind it is not found, so no package carries it."""

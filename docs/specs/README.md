@@ -96,6 +96,7 @@ Specs of the TRX64U MultiCore line (one host, n swappable cores; layout since 20
 | [T92](T92-cpc-core.md) | Amstrad/Schneider CPC core from Amstrad_MiSTer in the host/core split (after T91, which builds the shared modules) | Board 11-02: CAT works, game starts with sound (GitHub #17); left: floppy LED (T159) |
 | [T95](T95-nes-core.md) | NES core: NES_MiSTer (GPL v3), cycle accurate, 10 mapper modules | Board: NES switches to 720p and fills ~93 % of the height (T107 picture per core) |
 | [T99](T99-resid-two-sids.md) | Two SIDs, each with its own of Dag's filter settings (reDIP wrapper with NS=2) | Spec PROPOSED; the engine index is hardwired to 4 SIDs, so two SIDs share one engine |
+| [T375](T375-u64-cyclone.md) | MultiCore with large cores on the old Ultimate 64 (Cyclone V) | PROPOSED 2026-12-28: analysis on paper, nothing built |
 
 ## Belonged to TRX64-Ultimate
 
