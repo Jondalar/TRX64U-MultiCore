@@ -52,7 +52,20 @@ class FileManager
 public:
     static std::string map(const char *p) { return std::string("0:") + (strncasecmp(p, "/Flash", 6) ? p : p + 6); }
     static FileManager *getFileManager() { static FileManager m; return &m; }
+    // T327 D11: the refusals of the board's FileManager (setloc_secrets.h): a secret for every ordinary call, the access key for every ordinary change
+    static bool ends(const char *p, const char *e) { size_t a = strlen(p), b = strlen(e); return a >= b && !strcasecmp(p + a - b, e); }
+    static bool is_secret(const char *p) { return ends(p, "/trx/netdrives.pw") || ends(p, "/trx/tls.sessions"); }
+    static bool is_guard(const char *p) { return ends(p, "/trx/ui.token") || ends(p, "/trx/ui.new"); }
+    bool is_own_path(const char *p) { return is_secret(p) || is_guard(p); }
     FRESULT fopen(const char *p, uint8_t flags, File **out)
+    {
+        if (is_secret(p) || ((flags & ~FA_READ) && is_guard(p))) {
+            *out = 0;
+            return FR_DENIED;
+        }
+        return fopen_private(p, flags, out);
+    }
+    FRESULT fopen_private(const char *p, uint8_t flags, File **out)
     {
         FileFAT *f = new FileFAT;
         FRESULT r = f_open(f->getFIL(), map(p).c_str(), flags);
@@ -78,7 +91,8 @@ public:
         f_close(static_cast<FileFAT *>(f)->getFIL());
         delete f;
     }
-    FRESULT delete_file(const char *p) { fhb_removes++; return f_unlink(map(p).c_str()); }
+    FRESULT delete_file(const char *p) { return is_own_path(p) ? FR_DENIED : delete_private(p); }
+    FRESULT delete_private(const char *p) { fhb_removes++; return f_unlink(map(p).c_str()); }
     FRESULT create_dir(const char *p) { return f_mkdir(map(p).c_str()); }
     int count_open_writes(const char *prefix)
     {

@@ -100,8 +100,10 @@ background. A badge shows `?` until the host has looked at the entry.
 | **UP**, **DOWN** | Select an entry |
 | **RETURN** | Start the selected entry (4.5); with its auto config when it has one (4.11) |
 | **R** | Check the selected entry again (4.4.2) |
+| **SHIFT** + **R** | Check all entries that are not green (4.4.5) |
 | **RIGHT** | Open the configs of the core (4.11). Only when the core has configs |
 | **+**, **-** | One page down, one page up |
+| **CLR/HOME** (USB keyboard: **Home**) | The first entry |
 | **SHIFT** + **+**, **SHIFT** + **-** | Four pages down, four pages up (to the last or the first row at the end). On a USB keyboard **SHIFT** with the key of **+** or **-**; the bare keys page as before |
 | **V** | Open the Picture page (4.4.3) |
 | **C=** + **SPACE** | Open the search (4.4.4) |
@@ -114,9 +116,16 @@ background. A badge shows `?` until the host has looked at the entry.
 
 4.4.4 **C=** + **SPACE** opens the search over the page (a USB keyboard: the **WIN** / **CMD** key and **SPACE**). It finds the pages, the rows of the pages and the keys of the WiFi page by their names in the menu, each with its place (`F8 System > WiFi`), never a file, a folder or a boot menu entry. Type to search: all words must be in the name or the path, a name that starts with the word comes first, the rows of the page you are on come before equal hits. With nothing typed the search shows the last five rows you opened in this session. **UP**, **DOWN**, **+**, **-** and the page keys move through the hits (8 rows at a time; the footer shows `n of m`), **DEL** takes a letter back. **RETURN** opens the page of the hit and selects its row; for a button or a key it then does what **RETURN** or that key does there, with the page's own question. A row that cannot be used now shows why, and **RETURN** does nothing. **<-**, **RUN/STOP**, the left-arrow key or **C=** + **SPACE** again close the search (**CRSR LEFT** does nothing); while it is open every key belongs to it, its foot is the only key bar, and it does not open in a text field, a question or the Picture page.
 
+4.4.5 **SHIFT** + **R** checks every entry that is not green, as **R** does for one. Use it after an update of MultiCore or after copying cores, when entries are marked for a check. Green entries
+are not read again. A bar shows the progress; **<-** stops it. At the end a page says how many of the checked cores are ready and names each other one with the reason. When every entry is green, the note
+reads `All cores are ready. Nothing to check.` The web page has the same as a button above the list; it is there only while an entry is not green.
+
 ![The Picture page: Auto and the modes that the screen names, each with its refresh rate and the tag now](img/host-picture-page.png)
 
 *Figure 4-1a. The Picture page (V). The screen of this picture offers three modes.*
+
+When the menu opens after a power-on or after a core, the cursor stands on the core that was started last. When that entry is gone, it stands on the first one.
+What starts by itself is a different matter: 4.7.
 
 ## 4.5 Start an entry
 
@@ -213,22 +222,14 @@ added.
 
 4.7.6 A patch as the auto config starts at power-on like any other config. The question `Boot anyway?` (the module's ESP32 firmware is older than the patch needs, or could not be read) comes only when no **Y** was ever given for this patch: after **Y**, the host remembers the patch with the module version (`/Flash/trx/txp.cfg`) and starts it without a question at power-on, from **RETURN** and from the network. A **Y** given while the module's version could not be read is remembered for the patch whatever the version is later. A known module version that was never answered with **Y** and is older than the patch needs asks again. When the question is due at power-on, the menu comes up and starts the auto entry at once: **Y** starts it, **N** stays in the menu.
 
-## 4.8 Menu picture
+## 4.8 What the host keeps about the menu
 
-4.8.1 The host saves the picture of the settled menu in `/Flash/menu.snap`. At the next start into the menu, it shows the
-saved picture at once, while the menu is built. Keys pressed meanwhile are kept and handled in order.
+4.8.1 At a start into the menu the TRX64 MultiCore picture shows while the menu is built. Keys pressed meanwhile are kept and handled in order.
 
-4.8.2 The host saves the picture when all of these are true for 2 s without change:
+4.8.2 The host keeps the rows it has read (name, version, icon and state, 32 at most) in `/Flash/menu.rows`, so the next menu does not open every core file again. It writes the file when the
+rows have not changed for 2 s, and only the parts that differ. If the power goes right then, only these rows are lost: the host reads them from the core files again.
 
-- the Boot menu is open,
-- the note line is empty and no entry is being checked,
-- the first entry is at the top and the auto (or the first) entry is selected.
-
-4.8.3 The host shows the saved picture only if it matches the current state: the text of `boot.cfg` and `menu.cfg` and the boot behaviour of `boot.state` (not its `last=` line), the picture mode and
-the build of the host application. Otherwise the host ignores the file. A picture of more than 1 MiB is not saved.
-The picture is the 960 x 540 canvas: in the compact modes (4.10) it is not saved, and the first picture at the start is the splash.
-
-4.8.4 The file is not a setting. You can delete it.
+4.8.3 The file is not a setting. You can delete it. `/Flash/menu.snap`, the picture that older hosts kept, is not used any more and is removed at the first write of `menu.rows`.
 
 ## 4.9 What the host does when it starts a core
 
@@ -291,7 +292,7 @@ about 550 of the 576 lines, so all 540 fit), **480p** (640 x 480) and **800 x 60
 
 *Figure 4-8. RIGHT on the VIC-20 entry opens its configs. The second row, a config, is selected: the footer shows A, R and DEL. The list ends with the row `Boot safe graphics mode` (4.11.5).*
 
-4.11.3 The Edit menu shows the auto config (7.1.3) and sets it with **LEFT** and **RIGHT** (7.2).
+4.11.3 The Edit menu shows the auto config (7.1.3); **RIGHT** opens the same list there (7.2).
 
 4.11.4 A core with an auto config always starts with it: at power-on with the boot behaviour `Auto`, and with **RETURN** on its row (and from the web page and the service when no config is named). The boot behaviour `Last` starts the core with the config it was started with, `No config` included. The core that is started last and its config are stored in `boot.cfg` (`last=`; 8.9).
 
@@ -313,3 +314,11 @@ with its own defaults, and the next core start saves them as its file. No file i
 next core start (deleted, moved, or its medium is not connected), its settings of that session are not saved. Until 30 seconds after power-on, the host first waits
 for the medium of that firmware; the start panel shows `Waiting for <medium> to save the firmware settings - RUN/STOP skips`, and **RUN/STOP** or **<-** stops
 the wait. A direct start (4.7) shows no such line; there **C=** or fire stops the wait. When the wait is stopped, the settings of that session are not saved.
+
+4.11.7 The row `Take over settings from ...`, above `Start with default settings`, copies the settings of another stock firmware into this one, for example those of
+version 1.1.0 into 1.2.1. **RETURN** on it opens a list of the other stock firmwares in the boot menu that have settings, with their versions; the one that ran last stands first. Firmwares with the
+same name and version are listed with their medium and file. The list holds 24; when there are more, it says so. Choose one with **RETURN**; the board
+names both firmwares and asks (with their files when the names are the same). At the board, **RETURN** counts from one second after the list or the question has opened, so a held key answers nothing. **RETURN** takes the settings over, **<-** leaves everything as it is. The settings that this firmware had are replaced; the other firmware keeps its own.
+They are copied once: a later change in one firmware does not reach the other. The firmware uses them from its next start. The settings of the firmware that ran last are
+taken as it left them. The board warns when you take settings over into an older version, or between a U64 and a C64U firmware; it says nothing when a file does not name its version. When no other stock
+firmware in the boot menu has settings yet, the row says so. The list on the web page has the same row, with the button `Choose`.

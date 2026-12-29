@@ -2,8 +2,8 @@ name: Pipeline
 
 # T239.5 D22 (Alex, 2026-11-26: "Away with the monolith."): this file is the trigger of the pipeline and nothing else - its one job calls the matrix
 # (.github/workflows/matrix.yml), which holds every job: the dispatcher (plan, work order), the approval, lint, the key tests, the app tests, the lanes, the sims, the
-# cor jobs, the package, the update files, the emulator tests and the pre-release (T239.5 §5 has the inventory). The file keeps its name because the builder serves the
-# runs of this workflow (its SRC_WORKFLOW_PATH): it reads the work order of the run and releases the environment `bitstreams` (T239.1 D11, D21).
+# cor jobs, the package, the update files, the emulator tests and the pre-release (T239.5 §5 has the inventory). The file keeps its name: the job-started hook of the
+# Hetzner server's runner takes only this workflow's jobs (T278), and the builder, when it is the host (VIVADO_HOST=builder), serves its runs (T239.1 D11, D21).
 #
 # T239.1 D51 (Alex, 2026-11-22): tests run on the way into integration; a push to main or a v* tag runs no test (input tests false): it only builds, packs and publishes.
 # Pushes of this repository's branches run on `push`; a pull request from a fork runs on `pull_request` (a pull request from a branch of this repository is the push's
@@ -13,7 +13,7 @@ name: Pipeline
 # (scratch/nightly/**) whose head commit carries a marker; this pipeline ignores those branches (the tier-3 workflow sims-long is gone: no bench is left in tier 3, T284).
 on:
   push:
-    branches: ['**', '!scratch/nightly/**']
+    branches: ['**', '!scratch/nightly/**', '!dev/**']     # dev/**: the dev loop (dev.yml, T278 D13)
     tags: ['v*']
     paths-ignore:
       - '**.md'

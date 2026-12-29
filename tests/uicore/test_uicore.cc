@@ -19,7 +19,7 @@ struct Env {
     bool ui = false;
     bool have_file = false;
     std::string file;
-    bool fail_save = false;
+    bool fail_save = false, medium_out = false;
     std::vector<std::string> log;              // order of events: "save", "answer"
     UicService *svc = nullptr;
     int locks = 0;
@@ -33,9 +33,8 @@ static void pump();
 static void p_sleep(void *, int ms) { E.t += ms; pump(); }
 static bool p_ui(void *) { return E.ui; }
 static int p_entropy(void *, uint8_t *o, int n) { for (int i = 0; i < n && i < 16; i++) o[i] = (uint8_t)(i * 7 + 3); return n < 16 ? n : 16; }
-static int p_load(void *, char *b, int cap) { if (!E.have_file) return -1; int n = (int)E.file.size(); if (n > cap) n = cap; memcpy(b, E.file.data(), n); return n; }
+static int p_load(void *, char *b, int cap) { if (E.medium_out) return UIC_FILE_BAD; if (!E.have_file) return -1; int n = (int)E.file.size(); if (n > cap) n = cap; memcpy(b, E.file.data(), n); return n; }
 static bool p_save(void *, const char *b, int n) { if (E.fail_save) return false; E.log.push_back("save"); E.file.assign(b, n); E.have_file = true; return true; }
-static bool p_remove(void *) { E.have_file = false; return true; }
 
 struct Dom : UicDomain {
     std::string owner = "menu";
@@ -101,7 +100,7 @@ struct Dom : UicDomain {
 static Dom D;
 static UicService S;
 static char SNAP[6000];
-static UicPort PORT = { nullptr, p_now, p_lock, p_unlock, p_sleep, p_ui, p_entropy, p_load, p_save, p_remove };
+static UicPort PORT = { nullptr, p_now, p_lock, p_unlock, p_sleep, p_ui, p_entropy, p_load, p_save, nullptr, nullptr };
 
 static void ui_pass() { E.ui = true; uic_service(&S); E.ui = false; }
 static void pump() { ui_pass(); }
@@ -130,14 +129,46 @@ static std::string http(const char *m, const char *path, const char *body, int *
     if (n < 0) { *status = n; return ""; }
     return std::string(out, n);
 }
-static std::string grant_token()
+static std::string new_key()                    // as F8, tab Network does it: the UI task
 {
-    int st; std::string b = http("POST", "/v1/ui/grant", 0, &st);
-    if (st != 200) return "";
-    char t[64]; uic_json_get(b.c_str(), (int)b.size(), "token", t, sizeof(t));
-    return t;
+    E.ui = true;
+    const bool ok = uic_key_new(&S);
+    char k[UIC_TOKEN_LEN + 1] = "";
+    uic_key_text(&S, k);
+    E.ui = false;
+    return ok ? k : "";
 }
 static bool has(const std::string &s, const char *x) { return s.find(x) != std::string::npos; }
+
+static void t_pin()                             // T360 D21
+{
+    printf("the PIN of the web page\n");
+    int st = 0;
+    fresh();
+    ui_pass(); ui_pass();
+    CHECK(has(http("GET", "/v1/ui/hello", 0, &st), "\"pin\":false,\"key\":false"));
+    http("POST", "/v1/ui/pin", "{\"pin\":\"1234\"}", &st); CHECK(st == 409);           // none yet
+    for (const char *b : { "{\"new\":\"123\"}", "{\"new\":\"12345\"}", "{\"new\":\"12a4\"}", "{}", "" }) { http("POST", "/v1/ui/pin", b, &st); CHECK(st == 400); }
+    std::string r = http("POST", "/v1/ui/pin", "{\"new\":\"0420\"}", &st);               // the first visit: a PIN, and a key with it
+    char k[UIC_TOKEN_LEN + 1], p[UIC_PIN_LEN + 1];
+    CHECK(st == 200 && uic_key_text(&S, k) && has(r, k) && uic_pin_text(&S, p) && !strcmp(p, "0420"));
+    CHECK(E.file == std::string(k) + "\npin=0420\n" && uic_token_ok(&S, k));
+    CHECK(has(http("GET", "/v1/ui/hello", 0, &st), "\"pin\":true,\"key\":true") && !has(http("GET", "/v1/ui/hello", 0, &st), "0420"));
+    http("POST", "/v1/ui/pin", "{\"new\":\"1111\"}", &st); CHECK(st == 409);           // never over one that is there
+    for (int i = 0; i < 40; i++) { http("POST", "/v1/ui/pin", "{\"pin\":\"9999\"}", &st); CHECK(st == 403); }
+    r = http("POST", "/v1/ui/pin", "{\"pin\":\"0420\"}", &st); CHECK(st == 200 && has(r, k));                  // no pause after wrong ones
+    http("GET", "/v1/ui/pin", 0, &st); CHECK(st == 405);
+    const uint32_t gen = S.key_gen;
+    E.ui = true; CHECK(uic_pin_set(&S, "7777") && !uic_pin_set(&S, "77")); E.ui = false;           // at the board: the key and the open pages stay
+    CHECK(S.key_gen == gen && uic_token_ok(&S, k) && E.file == std::string(k) + "\npin=7777\n");
+    const std::string k2 = new_key();                                                            // a new key: the PIN stays
+    CHECK(k2.size() == UIC_TOKEN_LEN && k2 != k && E.file == k2 + "\npin=7777\n");
+    fresh(true);                                                                                 // the next start reads both
+    CHECK(uic_pin_text(&S, p) && !strcmp(p, "7777") && uic_token_ok(&S, k2.c_str()));
+    fresh(); E.have_file = true; E.file = "0123456789abcdef0123456789abcdef\n"; ui_pass(); E.t += 3000; ui_pass();     // a key of before without a PIN: the first visit sets one, the key stays
+    r = http("POST", "/v1/ui/pin", "{\"new\":\"1234\"}", &st);
+    CHECK(st == 200 && has(r, "0123456789abcdef0123456789abcdef") && E.file == "0123456789abcdef0123456789abcdef\npin=1234\n");
+}
 
 // ---- tests -------------------------------------------------------------------------------------------------------------------------------
 static void t_json()
@@ -197,37 +228,38 @@ static void t_ids()
 
 static void t_token()
 {
-    printf("T192.1-S14..S17, S1..S3 token\n");
+    printf("T192.1-S14..S17, S1..S3 access key\n");
     fresh();
     int st;
     std::string h = http("GET", "/v1/ui/hello", 0, &st);
-    CHECK(st == 200 && has(h, "\"grant\":true") && has(h, "\"ui\":2"));
-    CHECK(uic_gate(&S, "GET", "/v1/ops", 0, 0, 0) == 401);       // before any token everything but the public routes is refused
+    CHECK(st == 200 && has(h, "\"key\":false") && !has(h, "grant") && has(h, "\"ui\":2"));
+    CHECK(uic_gate(&S, "GET", "/v1/ops", 0, 0, 0) == 401);       // before there is a key everything but the public routes is refused
     CHECK(!uic_token_ok(&S, "00000000000000000000000000000000"));   // T268 B8: no token yet, nothing is one
-    std::string tok = grant_token();
-    CHECK(tok.size() == 32);
-    CHECK(E.log.size() == 1 && E.log[0] == "save" && E.file.substr(0, 32) == tok);   // S1: on disk before the answer left
-    CHECK(grant_token() == "");                                   // S14 control: a second fresh login must not get it
+    std::string tok = new_key();
+    CHECK(tok.size() == 40 && tok.compare(0, 4, "trx_") == 0);
+    CHECK(E.log.size() == 1 && E.log[0] == "save" && E.file == tok + "\n");           // on the medium, plain text
+    CHECK(tok.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789", 4) == std::string::npos);       // T360 D18: the form of an ordinary access token
     h = http("GET", "/v1/ui/hello", 0, &st);
-    CHECK(has(h, "\"grant\":false"));
+    CHECK(has(h, "\"key\":true") && !has(h, tok.c_str()));              // hello says that there is one, never which
     // S15/S16: token as parameter, as bearer, as header; wrong digit refused
     CHECK(uic_gate(&S, "GET", "/v1/ops", 0, 0, 0) == 401);
     CHECK(uic_gate(&S, "GET", "/v1/ops", tok.c_str(), 0, 0) == 0);
     CHECK(uic_gate(&S, "GET", "/v1/ops", 0, tok.c_str(), 0) == 0);
     CHECK(uic_gate(&S, "GET", "/v1/ops", 0, 0, tok.c_str()) == 0);
-    std::string bad = tok; bad[31] = bad[31] == '0' ? '1' : '0';
+    std::string bad = tok; bad[39] = bad[39] == '0' ? '1' : '0';
     CHECK(uic_gate(&S, "GET", "/v1/ops", bad.c_str(), 0, 0) == 401);
     CHECK(uic_gate(&S, "GET", "/v1/ops", (tok + "0").c_str(), 0, 0) == 401);     // longer
-    CHECK(uic_gate(&S, "GET", "/v1/ops", tok.substr(0, 31).c_str(), 0, 0) == 401);   // shorter
+    CHECK(uic_gate(&S, "GET", "/v1/ops", tok.substr(0, 39).c_str(), 0, 0) == 401);   // shorter
     CHECK(uic_gate(&S, "GET", "/v1/ops", "", 0, 0) == 401);
+    for (size_t i = 4; i < tok.size(); i++) if (isalpha((unsigned char)tok[i])) { std::string c = tok; c[i] ^= 0x20; CHECK(!uic_token_ok(&S, c.c_str())); break; }     // upper and lower case are different letters
     // T268 B8: token_ok (SvcNet::token_ok for a library's own socket) says the same as the gate
     CHECK(uic_token_ok(&S, tok.c_str()));
-    CHECK(!uic_token_ok(&S, bad.c_str()) && !uic_token_ok(&S, (tok + "0").c_str()) && !uic_token_ok(&S, tok.substr(0, 31).c_str()));
+    CHECK(!uic_token_ok(&S, bad.c_str()) && !uic_token_ok(&S, (tok + "0").c_str()) && !uic_token_ok(&S, tok.substr(0, 39).c_str()));
     CHECK(!uic_token_ok(&S, "") && !uic_token_ok(&S, 0) && !uic_token_ok(0, tok.c_str()));
     // S2: the public routes are exactly these; the table walk with no token
-    const char *routes[][2] = { { "GET", "/" }, { "GET", "/v1/ui/hello" }, { "POST", "/v1/ui/grant" }, { "GET", "/v1/info" }, { "GET", "/v1/ops" }, { "POST", "/v1/ops/x" },
+    const char *routes[][2] = { { "GET", "/" }, { "GET", "/v1/ui/hello" }, { "GET", "/v1/info" }, { "GET", "/v1/ops" }, { "POST", "/v1/ops/x" },
         { "GET", "/v1/state" }, { "GET", "/v1/state/x" }, { "GET", "/v1/events" }, { "GET", "/v1/ui/state" }, { "POST", "/v1/ui/intent" }, { "GET", "/v1/ws" }, { "GET", "/v1/ui/ws" },
-        { "GET", "/v1/report" }, { "PUT", "/v1/machine:reset" }, { "GET", "/v1/boot" }, { "GET", "/v1/ui/grant" }, { "POST", "/v1/ui/hello" }, { "GET", "/index.html" } };
+        { "GET", "/v1/report" }, { "PUT", "/v1/machine:reset" }, { "GET", "/v1/boot" }, { "POST", "/v1/ui/grant" }, { "POST", "/v1/ui/hello" }, { "POST", "/v1/ui/pin" }, { "GET", "/v1/ui/pin" }, { "GET", "/index.html" } };
     int pub = 0;
     for (auto &r : routes) { bool open = uic_gate(&S, r[0], r[1], 0, 0, 0) == 0; pub += open; CHECK(open == uic_route_public(r[0], r[1])); }
     CHECK(pub == 3);
@@ -242,24 +274,89 @@ static void t_token()
     for (uint32_t i = 0; i < S.ev_count; i++) CHECK(!has(S.ev[(S.ev_head + i) % UIC_EVENTS].text, tok.c_str()));
     char ack[300]; UicIntent in; memset(&in, 0, sizeof(in)); uic_ack_json(in, r, false, ack, sizeof(ack));
     CHECK(!has(ack, tok.c_str()));
-    // S17: the file deleted: the next fresh login gets a NEW token, the old one stops working
-    p_remove(0);
-    E.t += 2500; ui_pass();                                        // the UI task looks at the file every two seconds; one miss may be a busy medium, two are a deleted file
-    E.t += 2500; ui_pass();
-    CHECK(uic_gate(&S, "GET", "/v1/ops", tok.c_str(), 0, 0) == 401);
-    std::string t2 = grant_token();
-    CHECK(t2.size() == 32 && t2 != tok);
+    // T360 D17: a new key ends the old one at once; it changes by nothing else
+    std::string t2 = new_key();
+    CHECK(t2.size() == 40 && t2 != tok);
     CHECK(uic_gate(&S, "GET", "/v1/ops", t2.c_str(), 0, 0) == 0 && uic_gate(&S, "GET", "/v1/ops", tok.c_str(), 0, 0) == 401);
-    // S1: a crash between the write and the answer leaves the file: after the restart a fresh login cannot be granted again
-    fresh(true);
-    CHECK(E.have_file);
-    CHECK(grant_token() == "");
-    ui_pass();
-    CHECK(uic_gate(&S, "GET", "/v1/ops", t2.c_str(), 0, 0) == 0);   // and the token that was written is the one that works
-    // a file that cannot be written grants nothing, and leaves no half token
+    CHECK(!uic_key_new(&S));                                       // not from a network task
+    fresh(true);                                                   // a restart
+    CHECK(uic_gate(&S, "GET", "/v1/ops", t2.c_str(), 0, 0) == 0 && E.file == t2 + "\n" && E.log.empty());
+    // a file that cannot be written: the old key stays valid, in memory and on the medium
+    E.fail_save = true;
+    CHECK(new_key() == "" && uic_gate(&S, "GET", "/v1/ops", t2.c_str(), 0, 0) == 0 && E.file == t2 + "\n");
+    E.fail_save = false;
+    // the medium of the settings is out for a while: the key stays
+    E.medium_out = true;
+    for (int i = 0; i < 5; i++) { E.t += 2500; ui_pass(); }
+    CHECK(uic_gate(&S, "GET", "/v1/ops", t2.c_str(), 0, 0) == 0);
+    // ... and a start with the medium out: nobody knows whether there is a key. Not "wrong", no new one, and hello says so; when it is back the key is the one of before
+    {
+        const uint32_t save_t = E.t; const std::string f = E.file;
+        fresh(true); E.t = save_t; E.medium_out = true;
+        memset(&S, 0, sizeof(S)); uic_init(&S, &PORT, &D, SNAP, sizeof(SNAP));
+        CHECK(uic_key_unread(&S) && uic_gate(&S, "GET", "/v1/ops", t2.c_str(), 0, 0) == 503);              // before the first look
+        ui_pass();
+        char b[300]; int st = 0;
+        CHECK(uic_http(&S, "GET", "/v1/ui/hello", "", 0, b, sizeof(b), &st) > 0 && has(b, "\"key_unread\":true") && !has(b, "\"key\":"));
+        CHECK(uic_gate(&S, "GET", "/v1/ops", t2.c_str(), 0, 0) == 503 && uic_gate(&S, "GET", "/v1/ui/hello", 0, 0, 0) == 0 && new_key() == "" && E.file == f);
+        E.medium_out = false; E.t += 2500; ui_pass();
+        CHECK(!uic_key_unread(&S) && uic_gate(&S, "GET", "/v1/ops", t2.c_str(), 0, 0) == 0);
+    }
+    // a key that ends by another way than uic_key_new (its file exchanged, or gone) ends the sockets that came in with it
+    {
+        UicClient c1, c2; char b[400];
+        uic_client_open(&S, &c1);
+        CHECK(uic_client_next(&S, &c1, b, sizeof(b)) > 0 && !c1.closing);
+        const std::string f = E.file;
+        E.file = "trx_MadeUpKeyForTheTestsNotARealOne01234\n"; E.t += 2500; ui_pass();
+        uic_client_open(&S, &c2);
+        CHECK(uic_client_next(&S, &c1, b, sizeof(b)) == 0 && c1.closing && uic_client_next(&S, &c2, b, sizeof(b)) > 0 && !c2.closing);
+        E.file = "nothing usable\n";
+        for (int i = 0; i < 2; i++) { E.t += 2500; ui_pass(); }
+        uic_client_next(&S, &c2, b, sizeof(b));
+        CHECK(c2.closing && !uic_key_unread(&S));
+        uic_client_close(&S, &c1); uic_client_close(&S, &c2);
+        E.file = f; E.t += 2500; ui_pass();
+        CHECK(uic_gate(&S, "GET", "/v1/ops", t2.c_str(), 0, 0) == 0);
+    }
+    // the file is gone: one miss may be a busy medium, two are a deleted file
+    E.have_file = false;
+    E.t += 2500; ui_pass();
+    E.t += 2500; ui_pass();
+    CHECK(uic_gate(&S, "GET", "/v1/ops", t2.c_str(), 0, 0) == 401);
+    // a key of a board of before (any 32 characters of lower case hex) is taken as it is
+    E.file = "0123456789abcdef0123456789abcdef\n"; E.have_file = true;
+    E.t += 2500; ui_pass();
+    CHECK(uic_gate(&S, "GET", "/v1/ops", 0, 0, "0123456789abcdef0123456789abcdef") == 0);
+    CHECK(uic_gate(&S, "GET", "/v1/ops", 0, 0, "0123456789ABCDEF0123456789ABCDEF") == 401);
+    // what a key's file may hold: either form, then a blank, a line end or the end
+    {
+        const std::string P = "trx_MadeUpKeyForTheTestsNotARealOne01234", H = "0123456789abcdef0123456789abcdef";
+        auto len = [](const std::string &s) { return uic_key_len(s.c_str(), (int)s.size()); };
+        CHECK(len(P) == 40 && len(P + "\n") == 40 && len(P + "\r\n") == 40 && len(H) == 32 && len(H + "\r\n") == 32);
+        CHECK(len(P + "x") == 0 && len(P.substr(0, 39)) == 0 && len(P.substr(0, 39) + "-") == 0 && len("TRX_" + P.substr(4)) == 0 && len(H + "0") == 0 && len("") == 0);
+    }
+    // the brake: ten different wrong keys in a row from one address, then 30 s in which the right one is refused too; another address goes on
+    {
+        const char *good = "0123456789abcdef0123456789abcdef", *A1 = "192.0.2.7", *A2 = "192.0.2.8";
+        for (int i = 0; i < 40; i++) CHECK(uic_gate(&S, "GET", "/v1/ops", 0, 0, "ffffffffffffffffffffffffffffffff", A1) == 401);      // the same old key again and again: a script, no guess
+        char k[33];
+        for (int i = 0; i < 40; i++) CHECK(uic_gate(&S, "GET", "/v1/ops", 0, 0, i & 1 ? "ffffffffffffffffffffffffffffffff" : "00000000000000000000000000000000", A1) == 401);      // nor two old keys in turn
+        for (int i = 1; i < UIC_KEY_TRIES - 1; i++) { snprintf(k, sizeof(k), "%032d", i); CHECK(uic_gate(&S, "GET", "/v1/ops", 0, 0, k, A1) == 401); }
+        CHECK(uic_gate(&S, "GET", "/v1/ops", 0, 0, good, A1) == 429 && uic_gate(&S, "GET", "/v1/ops", 0, 0, 0, A1) == 401 && uic_gate(&S, "GET", "/v1/ops", 0, 0, good, A2) == 0);
+        E.t += UIC_KEY_PAUSE_MS;                                                                                            // then the count starts at zero: nine more are looked at
+        for (int i = 20; i < 20 + UIC_KEY_TRIES - 1; i++) { snprintf(k, sizeof(k), "%032d", i); CHECK(uic_gate(&S, "GET", "/v1/ops", 0, 0, k, A1) == 401); }
+        CHECK(uic_gate(&S, "GET", "/v1/ops", 0, 0, good, A1) == 0);
+        CHECK(uic_gate(&S, "GET", "/v1/ops", 0, 0, "1", A1) == 401 && uic_gate(&S, "GET", "/v1/ops", 0, 0, good, A1) == 0);      // the right key ended the count
+    }
+    // the browser's own words (T360 A): the host and every core ask these two
+    CHECK(!uic_cross_site("", "board", "") && !uic_cross_site("http://board", "board", "same-origin") && !uic_cross_site("", "board", "same-site"));
+    CHECK(uic_cross_site("http://evil.example", "board", "") && uic_cross_site("", "board", "cross-site") && uic_cross_site("null", "board", "") && uic_cross_site("http://board", "", ""));
+    CHECK(uic_host_ok("") && uic_host_ok("192.0.2.20:80") && uic_host_ok("board") && !uic_host_ok("evil.example"));
+    // no file and none that can be written: no key
     fresh();
     E.fail_save = true;
-    CHECK(grant_token() == "" && uic_gate(&S, "GET", "/v1/ops", "0123456789abcdef0123456789abcdef", 0, 0) == 401);
+    CHECK(new_key() == "" && uic_gate(&S, "GET", "/v1/ops", "0123456789abcdef0123456789abcdef", 0, 0) == 401);
 }
 
 static void t_dispatch()
@@ -533,7 +630,7 @@ static void t_http()
 {
     printf("routes\n");
     fresh();
-    std::string tok = grant_token();
+    std::string tok = new_key();
     int st;
     std::string b = http("GET", "/v1/ui/state", 0, &st);
     CHECK(st == 200 && has(b, "\"ui\":2") && has(b, "\"app\":\"core\"") && has(b, "\"rev\":") && has(b, "\"keys_owner\":\"menu\"") && has(b, "\"dialog\":null") && has(b, "\"jobs\":[]"));
@@ -558,6 +655,7 @@ int main()
     t_json();
     t_ids();
     t_token();
+    t_pin();
     t_dispatch();
     t_events();
     t_jobs();

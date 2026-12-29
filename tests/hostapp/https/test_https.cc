@@ -267,16 +267,16 @@ static void test_d2_hosts(void)
     const int f0 = fails;
     stub_net = true; stub_utc = NOW; trng_fake_health = true;
     static const char *const bad[] = { "https://example.com/index.json", "https://api.github.com/repos/trx64-mc/registry/releases", "https://codeload.github.com/x/y/zip/main",
-                                       "https://raw.githubusercontent.com/x/y/main/index.json", "https://github.com.example.com/x", "https://evilgithub.com/x" };
+                                       "https://commodore.net/downloads/", "https://downloads.commodore.net.example.com/x", "https://github.com.example.com/x", "https://evilgithub.com/x" };
     int c0 = stub_connects;
     for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
         char why[200];
         int r = https_get(bad[i], sink, 0, why, sizeof(why));
-        CHECK(r == -1 && strstr(why, "is not one of the GitHub hosts the registry downloads from"), bad[i]);
+        CHECK(r == -1 && strstr(why, "is not one of the hosts the registry downloads from"), bad[i]);
     }
     log_since_mark();
     CHECK(stub_connects == c0 && sink_calls == 0, "no connection for a host off the list");
-    if (fails == f0) fprintf(stderr, "PASS D2 (review): %d URLs off GitHub's download hosts (example.com, the API, codeload, raw, look-alikes) refused before a connection\n",
+    if (fails == f0) fprintf(stderr, "PASS D2 (review): %d URLs off GitHub's download hosts (example.com, the API, codeload, look-alikes) refused before a connection\n",
             (int)(sizeof(bad) / sizeof(bad[0])));
 }
 
@@ -366,7 +366,7 @@ static void test_d9_roots(void)
         names += std::string(names.empty() ? "" : ", ") + https_roots[i].name;
         mbedtls_x509_crt_free(&c);
     }
-    CHECK(ok == 4, "four roots");
+    CHECK(ok == 5, "five roots");
     if (fails == f0) fprintf(stderr, "PASS D9 (review): %d built-in roots, each a self-signed CA that verifies its own signature: %s\n", ok, names.c_str());
 }
 

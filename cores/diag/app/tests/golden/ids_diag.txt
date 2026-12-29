@@ -1,26 +1,27 @@
-Port Diagnostics F1/home 0 media:pd.port1
-Port Diagnostics F1/home 1 media:pd.port2
-Port Diagnostics F1/home 2 media:pd.cmp
-Port Diagnostics F1/home 3 media:pd.pot1
-Port Diagnostics F1/home 4 media:pd.pot2
-Port Diagnostics F1/home 5 media:pd.last
-Port Diagnostics F1/home 6 task:Pick a test and run it
-Port Diagnostics F1/home 7 task:Open a panel
-Port Diagnostics F1/home 8 task:Save the screen's EDID
-Port Diagnostics F1/home 9 task:HDMI audio test
+Port Diagnostics F1/home 0 fixed:21:Reset
+Port Diagnostics F1/home 1 fixed:6:Restart Core
+Port Diagnostics F1/home 2 media:pd.port1
+Port Diagnostics F1/home 3 media:pd.port2
+Port Diagnostics F1/home 4 media:pd.cmp
+Port Diagnostics F1/home 5 media:pd.pot1
+Port Diagnostics F1/home 6 media:pd.pot2
+Port Diagnostics F1/home 7 media:pd.last
+Port Diagnostics F1/home 8 task:Pick a test and run it
+Port Diagnostics F1/home 9 task:Open a panel
+Port Diagnostics F1/home 10 task:Save the screen's EDID
+Port Diagnostics F1/home 11 task:HDMI audio test
 Port Diagnostics F8/expert 0 fixed:13:Actions
-Port Diagnostics F8/expert 1 fixed:6:Restart core
-Port Diagnostics F8/expert 2 fixed:7:Return to host menu
-Port Diagnostics F8/expert 3 fixed:18:Power cycle
-Port Diagnostics F8/expert 4 fixed:19:Power off
-Port Diagnostics F8/expert 5 fixed:13:Network
-Port Diagnostics F8/expert 6 fixed:9:WiFi
-Port Diagnostics F8/expert 7 fixed:13:Support
-Port Diagnostics F8/expert 8 fixed:8:Bug report
-Port Diagnostics F8/expert 9 fixed:17:Keys and help
-Port Diagnostics F8/expert 10 fixed:13:Reset
-Port Diagnostics F8/expert 11 fixed:5:Reset to host defaults
-Port Diagnostics F8/expert 12 fixed:13:Status
-Port Diagnostics F8/expert 13 info:Build
-Port Diagnostics F8/expert 14 info:ROMs
-Port Diagnostics F8/expert 15 info:Libraries
+Port Diagnostics F8/expert 1 fixed:7:Return to host menu
+Port Diagnostics F8/expert 2 fixed:18:Power cycle
+Port Diagnostics F8/expert 3 fixed:19:Power off
+Port Diagnostics F8/expert 4 fixed:13:Network
+Port Diagnostics F8/expert 5 fixed:9:WiFi
+Port Diagnostics F8/expert 6 fixed:13:Support
+Port Diagnostics F8/expert 7 fixed:8:Bug report
+Port Diagnostics F8/expert 8 fixed:17:Keys and help
+Port Diagnostics F8/expert 9 fixed:13:Reset
+Port Diagnostics F8/expert 10 fixed:5:Reset to host defaults
+Port Diagnostics F8/expert 11 fixed:13:Status
+Port Diagnostics F8/expert 12 info:Build
+Port Diagnostics F8/expert 13 info:ROMs
+Port Diagnostics F8/expert 14 info:Libraries

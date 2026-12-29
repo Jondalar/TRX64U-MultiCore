@@ -8,8 +8,10 @@
 #include "host_core_flow.h"
 #include "host_core_ui.h"
 #include "regaccess.h"
+#include "regrow.h"
 #include "regsetup.h"
 #include "listwin.h"
+#include "svcjson.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -80,6 +82,10 @@ int prog_cb(void *, uint32_t done, uint32_t total)
 {
     g_pdone = done;
     g_ptotal = total;
+    if (g_w.all) {                                                 // T374: a firmware's three steps under one bar
+        g_pdone = g_w.base + done;
+        g_ptotal = g_w.all;
+    }
     const uint32_t t = now();
     if (done == 0 || done >= total || t - g_pdrawn >= 150) {      // a frame costs more than a chunk: at most every 150 ms, the first and the last always
         paint();
@@ -99,7 +105,11 @@ void bar_begin(const RcEntry &e, int k, int n)
 {
     memset((void *)&g_w, 0, sizeof(g_w));
     memset(&g_wv, 0, sizeof(g_wv));
-    snprintf(g_ptitle, sizeof(g_ptitle), "Downloading %s %s", e.name, e.version);
+    if (e.site[0]) {                                              // T374: a maker's firmware is downloaded, unpacked and made into a .cor: the line below names the step
+        snprintf(g_ptitle, sizeof(g_ptitle), "%s", e.name);
+    } else {
+        snprintf(g_ptitle, sizeof(g_ptitle), "Downloading %s %s", e.name, e.version);
+    }
     g_pdone = 0;
     g_ptotal = e.size;
     g_pk = k;
@@ -130,6 +140,8 @@ const char *mark_text(int m)
     case RCM_INSTALLED: return "installed";
     case RCM_UPDATE: return "update";
     case RCM_NOSOURCE: return "no source";
+    case RCM_NEEDFW: return "needs fw";
+    case RCM_NOFIT: return "no fit";
     }
     return "";
 }
@@ -139,9 +151,77 @@ int mark_tone(int m)
     switch (m) {
     case RCM_HOST: return HCT_HOST;
     case RCM_INSTALLED: return HCT_OK;
-    case RCM_UPDATE: return HCT_WARN;
+    case RCM_UPDATE:
+    case RCM_NEEDFW:
+    case RCM_NOFIT: return HCT_WARN;
     }
     return HCT_MUTED;
+}
+
+// T379: U may update patches beside cores: "core", or "entry" when one of them is a patch
+bool g_mixed;                                                     // taken when U asks: the rows change while it runs
+void mixed_now(void)
+{
+    g_mixed = false;
+    for (int i = 0; g_rc && i < g_rc->count(); i++) {
+        g_mixed = g_mixed || (g_rc->row(i).mark == RCM_UPDATE && g_rc->has_entry(i) && g_rc->entry_of(i).kind == RCK_PATCH);
+    }
+}
+const char *things(int n) { return g_mixed ? (n == 1 ? "entry" : "entries") : n == 1 ? "core" : "cores"; }
+
+// T379: why the patch of row `row` cannot start now, and what helps; "" when it fits
+void patch_needs(int row, char *t, int n)
+{
+    const RcRow &r = g_rc->row(row);
+    const RcEntry &e = g_rc->entry_of(row);
+    const char *offer = "";                                       // the version of that firmware this list offers
+    for (int i = 0; i < g_rc->count(); i++) {
+        if (g_rc->has_entry(i) && g_rc->entry_of(i).fw && !strcmp(g_rc->entry_of(i).id, e.fwid)) {
+            offer = g_rc->entry_of(i).version;
+        }
+    }
+    const bool same = !strcmp(offer, e.fwver);
+    t[0] = 0;
+    if (r.fit == RCP_NOMENU) {
+        snprintf(t, (size_t)n, "Its %s %s is installed but not in the boot menu: add it in F3.", e.fwname, e.fwver);
+    } else if (r.fit == RCP_NOFW && (same || !offer[0])) {
+        snprintf(t, (size_t)n, "It needs %s %s, which is not in the boot menu%s", e.fwname, e.fwver, same ? ": install that from this list." : ".");
+    } else if (r.fit == RCP_NOFW) {
+        snprintf(t, (size_t)n, "It needs %s %s; the maker offers %s now, which it does not fit yet.", e.fwname, e.fwver, offer);
+    } else if (r.fit == RCP_OTHER && same) {
+        snprintf(t, (size_t)n, "It needs %s %s, installed is %s: update that first.", e.fwname, e.fwver, r.fwhave[0] ? r.fwhave : "another");
+    } else if (r.fit == RCP_OTHER) {
+        snprintf(t, (size_t)n, "It does not fit yet: it needs %s %s, installed is %s.", e.fwname, e.fwver, r.fwhave[0] ? r.fwhave : "another");
+    }
+}
+
+// the version stands here too: at 480p the row's column cuts 1.2.1s2p24 before the number that counts
+void patch_help(int row, char *h, int n)
+{
+    const RcRow &r = g_rc->row(row);
+    const RcEntry &e = g_rc->entry_of(row);
+    const char *reg = g_rc->source(e.src).name;
+    char t[160];
+    patch_needs(row, t, sizeof(t));
+    if (r.flags & RCF_OTHER_SOURCE) {
+        snprintf(h, (size_t)n, "Version %s, a patch. Installed on %s from another registry: %s does not replace it.", e.version, r.medium, reg);
+    } else if ((r.flags & RCF_HOLDS) && t[0]) {
+        snprintf(h, (size_t)n, "Installed %s fits and stays. The list has %s. %s", r.installed, e.version, t);
+    } else if (r.mark == RCM_NOSOURCE) {
+        snprintf(h, (size_t)n, "On %s without a source. RETURN or I binds it to %s: the file is replaced by %s.", r.medium, reg, e.version);
+    } else if (r.flags & RCF_INSTALLED) {
+        if (t[0]) {
+            snprintf(h, (size_t)n, "Installed %s. %s DEL removes it.", r.installed, t);
+        } else if (r.mark == RCM_UPDATE) {
+            snprintf(h, (size_t)n, "Installed %s on %s; %s has %s. RETURN or I updates it.", r.installed, r.medium, reg, e.version);
+        } else {
+            snprintf(h, (size_t)n, "Installed %s. RIGHT on the boot menu's row of %s %s chooses it. DEL removes it.", r.installed, e.fwname, e.fwver);
+        }
+    } else if (t[0]) {
+        snprintf(h, (size_t)n, "Version %s, a patch. %s RETURN or I puts it on the SD card anyway.", e.version, t);
+    } else {
+        snprintf(h, (size_t)n, "Version %s, a patch for %s %s. RETURN or I installs it; RIGHT on that firmware's boot menu row then chooses it.", e.version, e.fwname, e.fwver);
+    }
 }
 
 void clamp(void)
@@ -384,6 +464,17 @@ void act(int row, int what)                                       // what: 1 ins
         }
         return;
     }
+    if (e.kind == RCK_PATCH) {                                     // T379
+        char t[160] = "";
+        for (int i = 0; i < g_rc->count(); i++) {                  // the rows were made anew
+            if (g_rc->has_entry(i) && g_rc->entry_of(i).kind == RCK_PATCH && g_rc->entry_of(i).src == e.src && !strcmp(g_rc->entry_of(i).id, e.id)) {
+                patch_needs(i, t, sizeof(t));
+            }
+        }
+        snprintf(m, sizeof(m), "%s %s %s. %s", e.name, e.version, o.replaced ? "is in place of the old one" : "installed", t[0] ? t : "RIGHT on its firmware's boot menu row chooses it.");
+        note(m, t[0] ? HCT_WARN : HCT_OK);
+        return;
+    }
     if (o.bound) {
         snprintf(m, sizeof(m), "%s bound to %s: its updates come from there", e.name, g_rc->source(e.src).name);
     } else if (o.replaced) {
@@ -412,12 +503,12 @@ void update_all(void)
     clamp();
     char m[200];
     if (o.cancelled) {
-        snprintf(m, sizeof(m), "Stopped: %d of %d core%s updated", o.updated, o.total, o.total == 1 ? "" : "s");
+        snprintf(m, sizeof(m), "Stopped: %d of %d %s updated", o.updated, o.total, things(o.total));
         note(m, HCT_MUTED);
         return;
     }
     if (!o.failed) {
-        snprintf(m, sizeof(m), "Updated %d of %d core%s", o.updated, o.total, o.total == 1 ? "" : "s");
+        snprintf(m, sizeof(m), "Updated %d of %d %s", o.updated, o.total, things(o.total));
         note(m, HCT_OK);
         return;
     }
@@ -427,7 +518,7 @@ void update_all(void)
         copy(g_failed[i].why, sizeof(g_failed[i].why), o.fail[i].why[0] ? o.fail[i].why : rc_result_str(o.fail[i].result));
     }
     g_nfailed = o.nfail;
-    snprintf(m, sizeof(m), "Updated %d of %d core%s - %d not updated", o.updated, o.total, o.total == 1 ? "" : "s", o.failed);
+    snprintf(m, sizeof(m), "Updated %d of %d %s - %d not updated", o.updated, o.total, things(o.total), o.failed);
     note(m, HCT_BAD);
 }
 
@@ -444,12 +535,20 @@ void help_of(int row, char *h, int n)
         return;
     }
     const RcEntry &e = g_rc->entry_of(row);
-    const char *reg = g_rc->source(e.src).name;
+    const char *reg = e.fw ? e.site : g_rc->source(e.src).name;     // T374: a firmware comes from its maker's site
     for (int i = 0; r.mark == RCM_UPDATE && i < g_nfailed; i++) {   // T328 D21: the reason of the last U
         if (!strcmp(g_failed[i].id, e.id)) {
-            snprintf(h, (size_t)n, "Not updated by U: %s. RETURN or I tries again; its folder (ROMs, saves, configs) stays.", g_failed[i].why);
+            if (e.kind == RCK_PATCH) {                              // the version here too, as in patch_help
+                snprintf(h, (size_t)n, "Not updated by U to %s: %s. RETURN or I tries again.", e.version, g_failed[i].why);
+            } else {
+                snprintf(h, (size_t)n, "Not updated by U: %s. RETURN or I tries again; its folder (ROMs, saves, configs) stays.", g_failed[i].why);
+            }
             return;
         }
+    }
+    if (e.kind == RCK_PATCH) {
+        patch_help(row, h, n);
+        return;
     }
     if (r.mark == RCM_HOST) {
         if (r.flags & RCF_HOST_NEWER) {
@@ -462,9 +561,11 @@ void help_of(int row, char *h, int n)
     } else if (r.mark == RCM_INSTALLED) {
         snprintf(h, (size_t)n, "Installed %s on %s from %s. DEL removes it; its folder (ROMs, saves, configs) stays.", r.installed[0] ? r.installed : e.version, r.medium, reg);
     } else if (r.mark == RCM_NOSOURCE) {
-        snprintf(h, (size_t)n, "On %s without a source. RETURN or I binds it to %s: the .cor is replaced by %s, its folder stays.", r.medium, reg, e.version);
+        snprintf(h, (size_t)n, e.fw ? "On %s without a source. RETURN or I binds it to %s and makes it anew from version %s." : "On %s without a source. RETURN or I binds it to %s: the .cor is replaced by %s, its folder stays.", r.medium, reg, e.version);
     } else if (r.flags & RCF_OTHER_SOURCE) {
         snprintf(h, (size_t)n, "Installed on %s from another registry: %s does not replace it.", r.medium, reg);
+    } else if (e.fw) {
+        snprintf(h, (size_t)n, "The official firmware from %s. RETURN or I downloads it, makes a .cor of it and adds it to the boot menu; D leaves the boot menu as it is.", e.site);
     } else {
         snprintf(h, (size_t)n, "%s%s. RETURN or I installs it and adds it to the boot menu; D only downloads it to the core folder.", r.mark == RCM_TEST ? "A test entry from " : "From ", reg);
     }
@@ -588,7 +689,11 @@ static void overlay(HcDlView *v)
         done = g_pdone;
         total = g_ptotal;
         if (g_pn) {
-            snprintf(v->pstep, sizeof(v->pstep), "core %d of %d", g_pk, g_pn);
+            snprintf(v->pstep, sizeof(v->pstep), "%s %d of %d", things(1), g_pk, g_pn);
+        }
+        if (w.all) {                                               // T374: the step is named; the bar runs over all three
+            const size_t k = strlen(v->pstep);
+            snprintf(v->pstep + k, sizeof(v->pstep) - k, "%sstep %d of 3", k ? ", " : "", w.step == RCS_MAKE ? 3 : w.step == RCS_UNPACK ? 2 : 1);
         }
     } else {
         copy(v->ptitle, sizeof(v->ptitle), "Reading the registries");
@@ -599,6 +704,10 @@ static void overlay(HcDlView *v)
     char a[24], b[24];
     if (g_stop) {
         copy(v->pwhat, sizeof(v->pwhat), "Stopping ...");
+    } else if (g_busy && w.step == RCS_UNPACK) {
+        copy(v->pwhat, sizeof(v->pwhat), "Unpacking the file for this machine");
+    } else if (g_busy && w.step == RCS_MAKE) {
+        copy(v->pwhat, sizeof(v->pwhat), "Making the .cor for the boot menu");
     } else if (g_busy && w.attempt > 1) {                          // T239.4.2 D13: a try after the first resumes where the file broke off
         group(a, sizeof(a), w.from);
         if (w.from) {
@@ -617,14 +726,16 @@ static void overlay(HcDlView *v)
     }
     // T356 D1, D5: the bytes and the bar of a download only while its file is received (the connection is made: "Receiving from <host>"); a read of the registries has none
     // (its bytes are the index files', too short for a percentage, T356 section 1 P3); a try that resumes shows its bytes in its text and its bar comes back at them
-    if (!g_busy || w.step != RCS_FILE || !w.host[0] || g_stop) {
+    if (!g_busy || (w.step != RCS_FILE && w.step != RCS_UNPACK && w.step != RCS_MAKE) || !w.host[0] || g_stop) {
         return;
     }
     group(a, sizeof(a), done);
     if (total) {
         v->pbar = true;
         group(b, sizeof(b), total);
-        snprintf(v->pbytes, sizeof(v->pbytes), "%s of %s bytes", a, b);
+        if (!w.all) {                                              // T374: over three steps the bytes of one say nothing beside the bar's percentage
+            snprintf(v->pbytes, sizeof(v->pbytes), "%s of %s bytes", a, b);
+        }
         const unsigned pct = (unsigned)((uint64_t)done * 100 / total);
         snprintf(v->ppct, sizeof(v->ppct), "%u %s", pct > 100 ? 100 : pct, "%");   // the firmware's printf has no %% (it prints both)
         v->pval = (int)(done / 1024);
@@ -720,14 +831,14 @@ void hc_dl_view(HcDlView *v)
         if (g_rc->has_entry(i)) {
             const RcEntry &e = g_rc->entry_of(i);
             copy(o.name, sizeof(o.name), e.name);
-            copy(o.ver, sizeof(o.ver), e.version);
+            copy(o.ver, sizeof(o.ver), rc_row_version(r, e.version));
             o.host = e.kind == RCK_HOST;
             // Alex 2026-12-18 ("1: '-', origin unknown"): the cell of a row marked no source is where the installed core came from, the registry its .source
             // record names, "-" when it has no record; every other row shows the registry that offers it (the two rows of an id installed from another source differ by it)
             if (!o.host && r.mark == RCM_NOSOURCE) {
                 copy(o.reg, sizeof(o.reg), r.origin[0] ? r.origin : "-");
             } else {
-                copy(o.reg, sizeof(o.reg), g_rc->source(e.src).name);
+                copy(o.reg, sizeof(o.reg), e.fw ? e.site : g_rc->source(e.src).name);
             }
         } else {                                                   // T328 D19: the .cor's name and version, the registry its record names
             const RcLoose &l = g_rc->loose_of(i);
@@ -755,7 +866,7 @@ void hc_dl_view(HcDlView *v)
     }
     if (g_ask == HDQ_ALL) {
         const int n = g_rc->update_count();
-        snprintf(v->note, sizeof(v->note), "Update %d core%s? RETURN = yes, <- = no", n, n == 1 ? "" : "s");
+        snprintf(v->note, sizeof(v->note), "Update %d %s? RETURN = yes, <- = no", n, things(n));
         v->note_tone = HCT_WARN;
         v->foot = HCF_DL_ASK;
         return;
@@ -826,6 +937,7 @@ void hc_dl_key(int a)
             update_all();
         } else if (q == HDQ_REMOVE) {
             char name[RC_NAME_MAX];
+            const bool patch = g_rc->has_entry(g_ask_row) && g_rc->entry_of(g_ask_row).kind == RCK_PATCH;
             copy(name, sizeof(name), name_of(g_ask_row));             // the rows are made again by the remove
             RcOutcome o;
             memset(&o, 0, sizeof(o));
@@ -837,7 +949,7 @@ void hc_dl_key(int a)
                 fail_note(name, r, o);
             } else {
                 char m[200];
-                snprintf(m, sizeof(m), "%s removed; its folder stays", name);
+                snprintf(m, sizeof(m), patch ? "%s removed; its firmware starts plain" : "%s removed; its folder stays", name);
                 note(m, HCT_OK);
             }
         }
@@ -878,6 +990,7 @@ void hc_dl_key(int a)
         break;
     case HCA_DL_ALL:                                               // T328 D21: one question with the count
         if (g_rc->update_count()) {
+            mixed_now();
             g_ask = HDQ_ALL;
         }
         break;
@@ -893,6 +1006,8 @@ struct Src {
     char name[48];
     char url[RC_URL_MAX];
     bool official;
+    bool ok;                 // its index was read at the last load of the client that filled this copy
+    char why[RC_WHY];        // when not ok: what the client says went wrong ("" when nothing was read yet)
 };
 Src g_src[HC_REG_SRC_MAX];
 int g_nsrc;
@@ -926,6 +1041,8 @@ void tab_copy(RegClient *rc)
         copy(s.name, sizeof(s.name), rc->source(i).name);
         copy(s.url, sizeof(s.url), rc->source(i).url);
         s.official = rc->source(i).official;
+        s.ok = rc->source(i).ok;
+        copy(s.why, sizeof(s.why), rc->source(i).why);
     }
 }
 }  // namespace
@@ -947,6 +1064,8 @@ int hc_reg_count(void) { return g_nsrc; }
 const char *hc_reg_name(int i) { return i >= 0 && i < g_nsrc ? g_src[i].name : ""; }
 const char *hc_reg_url(int i) { return i >= 0 && i < g_nsrc ? g_src[i].url : ""; }
 bool hc_reg_official(int i) { return i >= 0 && i < g_nsrc && g_src[i].official; }
+bool hc_reg_read_ok(int i) { return i >= 0 && i < g_nsrc && g_src[i].ok; }
+const char *hc_reg_read_why(int i) { return i >= 0 && i < g_nsrc ? g_src[i].why : ""; }
 const char *hc_reg_why(void) { return g_rwhy; }
 
 bool hc_reg_remove_ask(int i, char *q, int qn)
@@ -1059,3 +1178,173 @@ void hc_dl_resume(void)
         act(row, 1);
     }
 }
+
+// ---- T360: the page's F5 --------------------------------------------------------------------------------------------------------------------------
+// The page uses the same client and the same rows as the board's F5 (this file's state), on the UI task, whatever view the board shows. Not while the board is on F5 itself (the
+// caller checks): one list, one reader. The client is held while the page needs it and let go by hc_dl_web_close (the page leaves F5/F1, or hostapi_pass after a quiet time).
+// It never reads the registries: while they are read no remote intent is taken (owner() is "download"), which is right on F5, where the board's own keys are bound as well, and wrong
+// on F1 and F7, where the page only wants the installed versions (its clicks were refused for as long as the read ran). F5 reads, in its first view of a start and with R.
+bool hc_dl_web_open(void)
+{
+    if (g_rd || g_rc) {
+        return true;
+    }
+    g_ask = HDQ_NONE;
+    g_note[0] = 0;
+    g_why[0] = 0;
+    g_nfailed = 0;
+    g_rc = reg_open(g_why, sizeof(g_why));
+    if (!g_rc) {
+        g_state = HDL_NOCLIENT;
+        if (!g_why[0]) {
+            copy(g_why, sizeof(g_why), "The registry client could not be loaded.");
+        }
+        return false;
+    }
+    g_rc->set_watch(&g_w);
+    if (g_rc->index_kept()) {
+        g_state = HDL_LIST;
+        clamp();
+    } else {
+        g_state = HDL_NOINDEX;
+        copy(g_why, sizeof(g_why), "The registries were not read yet.");
+    }
+    return true;
+}
+
+void hc_dl_web_close(void)
+{
+    if (g_state != HDL_CLOSED || g_rc) {
+        hc_dl_leave();
+    }
+}
+
+bool hc_dl_web_open_now(void) { return g_rc != 0 || g_rd; }
+
+static int web_find_row(const char *rid)
+{
+    if (!g_rc) {
+        return -1;
+    }
+    char want[RC_ID_MAX + 8];
+    for (int i = 0; i < g_rc->count(); i++) {
+        if (g_rc->has_entry(i)) {
+            snprintf(want, sizeof(want), "%s@%d", g_rc->entry_of(i).id, g_rc->entry_of(i).src);
+        } else {
+            snprintf(want, sizeof(want), "%s@-", g_rc->loose_of(i).id);
+        }
+        if (!strcmp(want, rid)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+// The registry as JSON: the state, what the read is doing, every row. Returns the length, -1 when it does not fit.
+int hc_dl_web_json(char *out, int cap)
+{
+    int p = 0;
+    const char *st = g_rd ? "reading" : g_state == HDL_LIST ? "list" : g_state == HDL_NOCLIENT ? "noclient" : g_state == HDL_GATE ? "gate" : g_state == HDL_NOINDEX ? "noindex" :
+                     g_state == HDL_LOADING ? "reading" : "closed";
+    bool ok = json_put(out, cap, &p, "{\"state\":\"%s\",\"busy\":%s,\"why\":", st, g_busy ? "true" : "false") && json_put_string(out, cap, &p, g_why);
+    ok = ok && json_put(out, cap, &p, ",\"note\":") && json_put_string(out, cap, &p, g_note);
+    if (g_rd) {
+        wsnap();
+        ok = ok && json_put(out, cap, &p, ",\"read\":{\"step\":%d,\"src\":%d,\"nsrc\":%d,\"name\":", g_wv.step, g_wv.src, g_wv.nsrc) && json_put_string(out, cap, &p, g_wv.name) &&
+             json_put(out, cap, &p, ",\"done\":%u,\"total\":%u}", (unsigned)g_wv.done, (unsigned)g_wv.total);
+    }
+    if (g_state == HDL_GATE) {
+        ok = ok && json_put(out, cap, &p, ",\"gate\":{\"network\":%s,\"clock\":%s,\"tls\":%s,\"random\":%s,\"why\":", g_gate.network ? "true" : "false", g_gate.clock ? "true" : "false",
+                            g_gate.tls ? "true" : "false", g_gate.random ? "true" : "false") && json_put_string(out, cap, &p, g_gate.why) && json_put(out, cap, &p, "}");
+    }
+    if (g_rc && (g_state == HDL_LIST || g_state == HDL_NOINDEX || g_state == HDL_GATE) && !g_rd && !g_busy) {
+        char t[8];
+        ok = ok && json_put(out, cap, &p, ",\"time\":%u,\"updates\":%d,\"sources\":[", (unsigned)g_rc->read_time(), g_rc->update_count());
+        for (int i = 0; ok && i < g_rc->source_count(); i++) {
+            const RcSource &s = g_rc->source(i);
+            ok = json_put(out, cap, &p, "%s{\"name\":", i ? "," : "") && json_put_string(out, cap, &p, s.name) && json_put(out, cap, &p, ",\"ok\":%s,\"why\":", s.ok ? "true" : "false") &&
+                 json_put_string(out, cap, &p, s.why) && json_put(out, cap, &p, "}");
+        }
+        ok = ok && json_put(out, cap, &p, "],\"rows\":[");
+        (void)t;
+        for (int i = 0; ok && i < g_rc->count(); i++) {
+            const RcRow &r = g_rc->row(i);
+            char rid[RC_ID_MAX + 8];
+            const bool e = g_rc->has_entry(i);
+            if (e) {
+                snprintf(rid, sizeof(rid), "%s@%d", g_rc->entry_of(i).id, g_rc->entry_of(i).src);
+            } else {
+                snprintf(rid, sizeof(rid), "%s@-", g_rc->loose_of(i).id);
+            }
+            const char *fail = "";
+            for (int k = 0; k < g_nfailed; k++) {
+                if (e && !strcmp(g_failed[k].id, g_rc->entry_of(i).id)) {
+                    fail = g_failed[k].why;
+                }
+            }
+            const bool patch = e && g_rc->entry_of(i).kind == RCK_PATCH;
+            char needs[160] = "";
+            if (patch) {
+                patch_needs(i, needs, sizeof(needs));
+            }
+            ok = json_put(out, cap, &p, "%s{\"id\":", i ? "," : "") && json_put_string(out, cap, &p, rid) && json_put(out, cap, &p, ",\"name\":") &&
+                 json_put_string(out, cap, &p, name_of(i)) && json_put(out, cap, &p, ",\"kind\":\"%s\",\"mark\":", e && g_rc->entry_of(i).kind == RCK_HOST ? "host" : patch ? "patch" : "core") &&
+                 json_put_string(out, cap, &p, mark_text(r.mark)) && json_put(out, cap, &p, ",\"version\":") && json_put_string(out, cap, &p, e ? g_rc->entry_of(i).version : "") &&
+                 json_put(out, cap, &p, ",\"installed\":") && json_put_string(out, cap, &p, r.installed) && json_put(out, cap, &p, ",\"medium\":") && json_put_string(out, cap, &p, r.medium) &&
+                 json_put(out, cap, &p, ",\"src\":%d,\"origin\":", e ? g_rc->entry_of(i).src : -1) && json_put_string(out, cap, &p, e ? r.origin : g_rc->loose_of(i).source) &&
+                 json_put(out, cap, &p, ",\"site\":") && json_put_string(out, cap, &p, e ? g_rc->entry_of(i).site : "") &&
+                 json_put(out, cap, &p, ",\"size\":%u,\"flags\":%u,\"act\":\"%s\"", e ? (unsigned)g_rc->entry_of(i).size : 0u, r.flags, e ? rc_row_act(r, g_rc->entry_of(i).kind) : "") &&
+                 json_put(out, cap, &p, ",\"failed\":") && json_put_string(out, cap, &p, fail) && (!patch || (json_put(out, cap, &p, ",\"needs\":") && json_put_string(out, cap, &p, needs))) && json_put(out, cap, &p, "}");
+        }
+        ok = ok && json_put(out, cap, &p, "]");
+    }
+    ok = ok && json_put(out, cap, &p, "}");
+    return ok ? p : -1;
+}
+
+// T360 D13: the page shows the board's own F5: the row the board's cursor is on (as an id of the list above), what the board asks and what it does. The page selects a row through
+// hc_dl_web_select: the same g_sel the board's keys move.
+static bool web_rid_of(int i, char *rid, int n)
+{
+    if (!g_rc || i < 0 || i >= g_rc->count()) {
+        return false;
+    }
+    if (g_rc->has_entry(i)) {
+        snprintf(rid, (size_t)n, "%s@%d", g_rc->entry_of(i).id, g_rc->entry_of(i).src);
+    } else {
+        snprintf(rid, (size_t)n, "%s@-", g_rc->loose_of(i).id);
+    }
+    return true;
+}
+
+bool hc_dl_web_select(const char *rid)
+{
+    const int row = web_find_row(rid);
+    if (row < 0 || g_state != HDL_LIST || hc_dl_ctx() != HCX_DOWNLOAD) {
+        return false;
+    }
+    g_sel = row;
+    clamp();
+    g_note[0] = 0;
+    hc_ui_changed();                                               // the board draws its cursor there
+    return true;
+}
+
+int hc_dl_web_live(char *out, int cap)
+{
+    const int ctx = hc_dl_ctx();
+    char rid[RC_ID_MAX + 8];
+    if (!web_rid_of(g_sel, rid, sizeof(rid))) {
+        rid[0] = 0;
+    }
+    int p = 0;
+    bool ok = json_put(out, cap, &p, "{\"sel\":") && json_put_string(out, cap, &p, rid) &&
+              json_put(out, cap, &p, ",\"ask\":\"%s\",\"busy\":%s,\"reading\":%s,\"note\":", ctx == HCX_DL_ASK ? "ask" : ctx == HCX_DL_HOME ? "home" : "", g_busy ? "true" : "false", g_rd ? "true" : "false");
+    HcDlView v;
+    hc_dl_view(&v);
+    ok = ok && json_put_string(out, cap, &p, v.note) && json_put(out, cap, &p, ",\"title\":") && json_put_string(out, cap, &p, v.ptitle) && json_put(out, cap, &p, ",\"step\":") &&
+         json_put_string(out, cap, &p, v.pstep) && json_put(out, cap, &p, ",\"what\":") && json_put_string(out, cap, &p, v.pwhat) && json_put(out, cap, &p, ",\"bytes\":") && json_put_string(out, cap, &p, v.pbytes) && json_put(out, cap, &p, ",\"pct\":") &&
+         json_put_string(out, cap, &p, v.ppct) && json_put(out, cap, &p, "}");
+    return ok ? p : -1;
+}
+

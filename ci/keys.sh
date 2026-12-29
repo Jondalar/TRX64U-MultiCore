@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The cache entry names of every gateware target of this tree, one per line, in a fixed order (D13, D19):
-#   host-<H>   aux-<A>   mono-<id>-<K>   (every core is a large core since T284: no core-<id>-<C> entry, no reference core)
+#   host-<H>   aux-<A>   mono-<id>-<K>   mono-host_100t-<H>   mono-<id>_100t-<K>   (every core is a large core since T284: no core-<id>-<C> entry, no reference core)
 # The names are the directory names of /cache/multicore/bit and, with a "bit-" in front, the tags of the bitstream releases. Build options come
-# from ci/vivado.env, the part from the c64u branch of ci/bitstream.sh: nothing is read from the caller's environment, so every caller gets the same names.
+# from ci/vivado.env, the parts from the c64u and ue2 branches of ci/bitstream.sh: nothing is read from the caller's environment, so every caller gets the same names.
 #   ci/keys.sh [--env FILE] [--data DIR]
 #     --env FILE   replaces ci/vivado.env (tests)
 #     --data DIR   the checkout whose files are hashed and read (default: the tree this script sits in). Every script and Python file still runs
@@ -46,9 +46,17 @@ vivado_env_load "$envfile"
 part="$(sed -n 's/^  c64u) part=\([^;]*\);.*/\1/p' "$ROOT/ci/bitstream.sh")"
 [ -n "$part" ] || { echo "ci/keys.sh: no c64u part in ci/bitstream.sh" >&2; exit 1; }
 
+# T53 D6: the XC7A100T's host is an entry of its own, mono-host_100t-<H>, and so is a core that names t100 in its descriptor (parts): mono-<id>_100t-<K>. The names have the
+# shape of a large core's entry, so the builder builds each as a lane of its own (large:host_100t, large:<id>_100t: ci/child.sh vivado) and a red one names itself.
+part100="$(sed -n 's/^  ue2) *part=\([^;]*\);.*/\1/p' "$ROOT/ci/bitstream.sh")"
+[ -n "$part100" ] || { echo "ci/keys.sh: no ue2 part in ci/bitstream.sh" >&2; exit 1; }
+
 H="$(host_key "$part")"; echo "host-$H"
+H100="$(host_key "$part100")"      # with the build options, as the 50T host's
 echo "aux-$(aux_key "$part")"
 # a large core's key is made without build options; its flat build still reads TRX_FEATURES when the builder exports ci/vivado.env (12 build_mono.tcl,
 # default {jtag} = vivado.env's value today). A change of TRX_FEATURES in vivado.env would not move these keys (T302 section 5).
 for k in $(compgen -e); do case "$k" in TRX_*|T79_*|T16_*) unset "$k" ;; esac; done
 while IFS= read -r core; do echo "mono-$core-$(mono_key "$part" "$core")"; done < <(CI_DATA_ROOT="$ROOT" python3 -I "$CI_CODE/ci/plan.py" lanes | sed -n 's/^large://p')
+echo "mono-host_100t-$H100"
+while IFS= read -r core; do [ -z "$core" ] || echo "mono-${core}_100t-$(mono_key "$part100" "$core")"; done < <(CI_DATA_ROOT="$ROOT" python3 -I "$CI_CODE/tools/core_toml.py" parts t100)

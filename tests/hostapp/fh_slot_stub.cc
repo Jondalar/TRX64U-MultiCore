@@ -3,6 +3,7 @@
 #include <stdint.h>
 class File;
 File *fh_board_open_slot(const char *, uint32_t, uint32_t) { return 0; }
+bool fh_board_cache_save(const char *, const void *, uint32_t, uint32_t) { return false; }
 // T327 review 2: hostfs.cc takes the flash drive's lock (guardnote.h) for every write to /Flash; the media benches have no other task, so it is always free
 bool fdrive_try(const char *) { return true; }
 void fdrive_give(void) { }

@@ -1,0 +1,37 @@
+name: "Vivado: Hetzner sweep"
+
+# T278 D3 (TRX64-Ultimate's U27): the safety net behind the keeper of every pipeline run (matrix.yml, job vivado_server). Every hour it deletes this repository's Hetzner Vivado
+# servers that no live run holds and that are idle, and the runner registrations of Vivado runners whose server is gone (ci/ephemeral/vivado_server.py sweep). GitHub runs a schedule
+# only from the default branch, so there is no sweep before this file is on main. The secrets are the environment `hetzner`'s; HETZNER_READY=true says that they are entered.
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vivado-sweep
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    name: Sweep this repository's idle Vivado servers
+    if: ${{ github.repository == 'Jondalar/TRX64U-MultiCore' && vars.HETZNER_READY == 'true' }}
+    runs-on: ubuntu-latest
+    environment: hetzner
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Sweep
+        env:
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+          EPH_APP_KEY: ${{ secrets.EPH_APP_KEY }}
+          GH_READ_TOKEN: ${{ github.token }}
+        run: python3 -I ci/ephemeral/vivado_server.py sweep --repo "$GITHUB_REPOSITORY"

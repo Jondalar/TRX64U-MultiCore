@@ -79,7 +79,7 @@ static void s1_s2(const char *url, const char *ref, const char *archive)
     fprintf(stderr, "PASS S1+S2: %s -> HTTP %d, %zu bytes in %d pieces, equal to curl's copy, %.2f s on the Mac\n", url, st, m.data.size(), m.calls, t1 - t0);
     Mem a;
     st = https_get(archive, mem_sink, &a, why, sizeof(why));
-    CHECK(st == -1 && !strcmp(why, "Not fetched: codeload.github.com is not one of the GitHub hosts the registry downloads from") && a.calls == 0, why);
+    CHECK(st == -1 && !strcmp(why, "Not fetched: codeload.github.com is not one of the hosts the registry downloads from") && a.calls == 0, why);
     fprintf(stderr, "PASS D2 (review): %s -> -1 \"%s\", 0 bytes to the sink\n", archive, why);
 }
 

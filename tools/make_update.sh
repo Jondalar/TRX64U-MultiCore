@@ -6,7 +6,8 @@
 #                                   (0x1E0000 and 0x21F000 on the XC7A50T, 0x380000 and 0x3BF000 on the XC7A100T) after the application.
 #   --bitstream2 <file.bit>: a second bitstream, for the other part (T53 section 8, TRXPKG03): the package then holds one for the XC7A50T and one for the XC7A100T and the
 #                            installer writes the one of the running FPGA. Which part a bitstream is for is read from its IDCODE; a 100T bitstream as the main one makes a package for the 100T only.
-#   --test-menu: the package opens with "Test install" (writes nothing, backs up the whole flash) and "Install" (locked until a Test install passed).
+#                            This is the package of a release (T53 D6): one file for both boards.
+#   --test-menu: only for a package to named testers: it opens with "Test install" (writes nothing, backs up the whole flash) and "Install" (locked until a Test install passed).
 #
 # The id, and the two commits it records, come from the CI package's manifest.json
 # (--manifest-json) or from --id/--bit-commit/--app-commit. Output: <out>/trx64-<id>/
@@ -28,7 +29,7 @@ OUT="$ROOT/dist"
 IMAGE="u64-build-env"
 ID="" BITC="" APPC="" MJSON="" NATIVE=0 RECOVERY="" BIT2="" TESTMENU=0
 
-usage() { sed -n '2,17p' "$0"; exit 2; }
+usage() { sed -n '2,18p' "$0"; exit 2; }
 while [ $# -gt 0 ]; do
     case "$1" in
         --manifest-json) MJSON="$2"; shift 2;;
@@ -74,8 +75,8 @@ fi
 [ "$TESTMENU" = 1 ] && XARG+=(--test-menu)
 
 echo ">>> blobs ($ID)"
-# 1. the inputs are checked here (bitstream <= 0x220000 and a .bit whose header length matches, AXSS found,
-#    app record valid, data <= 0x1DFFF4) and the blob region (manifest, bitstream, app) is written
+# 1. the inputs are checked here (each bitstream below the recovery program of its part and a .bit whose header length matches, AXSS found,
+#    app record valid and within the smaller slot of the parts) and the blob region (manifest, bitstream, app, recovery, second bitstream) is written
 RECARG=()
 if [ -n "$RECOVERY" ]; then
     [ -f "$RECOVERY" ] || { echo "--recovery $RECOVERY: no such file" >&2; exit 1; }
@@ -94,7 +95,7 @@ if [ "$NATIVE" = 1 ]; then echo ">>> updater (in place)"; else echo ">>> updater
 # 2. the host tools (hex2bin, checksum) are built for the container once, in vendor/gideon/tools/. The updater also compiles three files of coreapp/src (T358: the settings
 #    pointer's block, setloc.h with fm_setio.cc and mediasniff.cc), so that folder is given to make (COREAPP_SRC) and mounted read-only into the container.
 TEST_OPTS=""
-[ "$EMUTEST" = 1 ] && TEST_OPTS="-DTRX_EMU_TEST=1 ${TRX_GUARD_MUTANT:+-DTRX_GUARD_MUTANT=$TRX_GUARD_MUTANT} ${TRX_GUARD_CUT:+-DTRX_GUARD_CUT=$TRX_GUARD_CUT} ${TRX_RO_MUTANT:+-DTRX_RO_MUTANT=$TRX_RO_MUTANT} ${TRX_PROT_SEAM:+-DTRX_PROT_SEAM=$TRX_PROT_SEAM}"
+[ "$EMUTEST" = 1 ] && TEST_OPTS="-DTRX_EMU_TEST=1 ${TRX_GUARD_MUTANT:+-DTRX_GUARD_MUTANT=$TRX_GUARD_MUTANT} ${TRX_GUARD_CUT:+-DTRX_GUARD_CUT=$TRX_GUARD_CUT} ${TRX_RO_MUTANT:+-DTRX_RO_MUTANT=$TRX_RO_MUTANT} ${TRX_PROT_SEAM:+-DTRX_PROT_SEAM=$TRX_PROT_SEAM} ${TRX_FLASH_FAIL:+-DTRX_FLASH_FAIL=$TRX_FLASH_FAIL} ${TRX_RAM_MUTANT:+-DTRX_RAM_MUTANT=$TRX_RAM_MUTANT}"
 UPD_SCRIPT='set -eo pipefail
         [ -x "$PROJ/tools/hex2bin" ] && [ -x "$PROJ/tools/checksum" ] && head -c4 "$PROJ/tools/hex2bin" | grep -q ELF || make -C "$PROJ/tools" hex2bin checksum swap >/dev/null
         cd "$PROJ/target/u64ii/riscv/update_trx"

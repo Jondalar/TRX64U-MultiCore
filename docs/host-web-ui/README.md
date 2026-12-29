@@ -26,7 +26,7 @@ Use the CSS variables in style.css. Background #080b13, panel #0e1321, rules #25
 
 ## Part B · needed from the host
 
-Start with T200 P1/P2. Use T192 hello, grant, state, intent and WebSocket events per [§3.3](../specs/T360-host-web-ui.md). Map host actions to controls. Never ship the demo state manager as the authority. Check host/app/lib/hostdecl.cc and uicore/uic.h before extending the contract.
+Start with T200 P1/P2. Use T192 hello, state, intent and WebSocket events per [§3.3](../specs/T360-host-web-ui.md). Map host actions to controls. Never ship the demo state manager as the authority. Check host/app/lib/hostdecl.cc and uicore/uic.h before extending the contract.
 
 - Stable entry IDs and revisioned move before/after for a single write per drop. A file can have several entries.
 - Installed package identity, source record, icon, version and registry metadata for provenance. A matching filename alone proves nothing.

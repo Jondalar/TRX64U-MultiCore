@@ -73,10 +73,10 @@ _TEXT_ALLOW = (
         "tests/netshare/emu/netdrives.cfg", "tests/netshare/emu/scenarios/A.txt", "tests/netshare/emu/scenarios/C1.txt", "tests/netshare/emu/scenarios/C2.txt",
         "tests/netshare/emu/scenarios/C3.txt", "tests/netshare/emu/scenarios/D2.txt", "tests/netshare/emu/scenarios/D3.txt", "tests/netshare/emu/scenarios/D5.txt",
         "tests/netshare/emu/scenarios/D.txt", "tests/netshare/emu/scenarios/E1.txt", "tests/netshare/emu/scenarios/F2.txt", "tests/netshare/emu/scenarios/F3.txt",
-        "tests/netshare/emu/scenarios/F4.txt", "tests/netshare/emu/slowdns.py", "tests/netshare/emu/scenarios/M.txt", "tests/netshare/emu/scenarios/P1.txt", "tests/netshare/emu/scenarios/T.txt",
+        "tests/netshare/emu/scenarios/F4.txt", "tests/netshare/emu/slowdns.py", "tests/netshare/emu/scenarios/M.txt", "tests/netshare/emu/scenarios/N.txt", "tests/netshare/emu/scenarios/P1.txt", "tests/netshare/emu/scenarios/T.txt",
         "tests/netshare/emu/scenarios/X1.txt", "docs/ui/trx64u-row-audit-2026-11-18.md",
         ".claude/skills/ux-review/SKILL.md", "docs/manual/00-index.md",
-        "docs/manual/03-first-start.md", "docs/specs/done/T328-f8-grouped.md")),
+        "docs/manual/03-first-start.md", "docs/specs/done/T328-f8-grouped.md", "tests/hostapp/emu_t379.py")),
     ("10.255.255.1 of the network drive tests: an address nothing answers (a black hole), and 192.168.1.5, a made-up server in the drive file test", _ADDR, (
         "tests/netshare/run_nfs.sh", "tests/netshare/run_smb.sh", "tests/netshare/test_netdrive_cfg.cc")),
     ("link-local and mDNS constants and examples of the lwIP sources", _ADDR, (

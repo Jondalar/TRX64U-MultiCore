@@ -23,6 +23,7 @@ struct WinSlot {
     uint32_t size;
     char name[48];                        // the file's name, for the status line
     char spec[200];                       // what the .cfg and a media set say about it: the file's path (T180 D2, D5); empty: nothing stored for it
+    bool own;                             // win_mount_ro: a disk of the core itself, empty after a restart (mounts_keep)
 };
 
 struct WinState {
@@ -35,6 +36,10 @@ WinState &win_all(void);
 // ---- operations (the base registers them as window.mount / window.eject / media.poll's share) ----
 // Mounts the file at `path` in slot n. 0 or a reason in msg. A mounted slot is ejected first (flushed, then replaced).
 int win_mount(CoreCtx *c, int n, const char *path, char *msg, int msglen);
+// The same for a disk that belongs to the core (a driver disk beside its .cor): the file is opened read only, so what the machine writes stays in the window and is gone at the eject, and
+// the slot is not stored (after a restart it is empty).
+#define WIN_MOUNT_RO 1
+int win_mount_ro(CoreCtx *c, int n, const char *path, char *msg, int msglen);
 // Writes this drive's marked tracks back first, then tells the core and closes the file. A write-back that fails keeps the disk mounted: 5 and the
 // reason in msg (T180 D4).
 int win_eject(CoreCtx *c, int n, char *msg, int msglen);

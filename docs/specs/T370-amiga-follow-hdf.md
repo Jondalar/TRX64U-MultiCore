@@ -50,7 +50,7 @@ MiSTer (Main_MiSTer `video.cpp`, `video_mode_adjust`; `sys/pll_hdmi_adj.vhd`): w
 - **D1** The pixel clock and the lines are the row's; the length of the line carries the rate. 1080p at 50 and at 60 Hz are the same clock and the same 1125 lines and differ only in the front porch (CEA 31 and 16),
   so one row reaches from 47 to 62 Hz without a change of the synthesizer. A new clock per rate, as MiSTer does, lost: the CDCE has only integer N/M and its registers are written by I2C, so every change drops the
   TMDS clock.
-- **D2** The core's frame is measured (mean of 32), divided by the lines; the remainder r makes the first r lines of each frame one pixel longer. Phase: every 16 frames, 1/256 of the error, at most two pixels a line.
+- **D2** The core's frame is measured (mean of 16), divided by the lines; the remainder r makes the first r lines of each frame one pixel longer. Phase: every 16 frames, 1/256 of the error, at most two pixels a line.
 - **D3** The added pixels stand at `cx` = 1 in the front porch, so nothing behind `hdmi_timing` sees another numbering. The sync pulse of a followed row begins at `cx` 4, with the data island's preamble (D20).
 - **D4** No core event: the last geometry stays. A rate outside the row's reach (line shorter than an 8 pixel front porch, or longer than 17/16): the table's row, as `Off`.
 - **D5** All rows follow. A 60 Hz row therefore follows an NTSC machine and never goes to 50 Hz (a screen that cannot show 50 Hz); a 50 Hz row follows both. `Off` is unchanged and stays the default.
@@ -226,7 +226,7 @@ pixels has no room for 112 pixels of island beside the pulse. So "never in the i
 
 **Size (the A1200 did not place at e9f8d19: 5854 slices needed, 5814 there; run 52014343828)**
 - The cause, from `utilization_hier_synth.rpt`: `hdmi_timing` 1158 LUTs (`mode_req` 58, not the cause). yosys on the file alone: 555 LUT / 410 FF / 94 CARRY4 in 0.9.0, 1285 / 851 / 220 at e9f8d19.
-- D23 The arithmetic of Frame follow is a small processor now: one 28 bit adder, 32 registers in distributed RAM, a program of 338 words in one RAMB18, three clocks a word (`tools/follow_rom.py` holds the program and assembles it into `hdmi_timing.v`; `check` runs in `ci/lint.sh tree`).
+- D23 The arithmetic of Frame follow is a small processor now: one 28 bit adder, 32 registers in distributed RAM, a program of 404 words in one RAMB18, three clocks a word (`tools/follow_rom.py` holds the program and assembles it into `hdmi_timing.v`; `check` runs in `ci/lint.sh tree`).
   The division is a loop of subtractions, the row's values are the program's constants. What followed from the row by adders (porches, totals) is a table of constants of the row; the window compares are flags that change at one position.
   yosys: **411 LUT + 16 LUT RAM, 436 FF, 33 CARRY4, 1 RAMB18** (the 28 bit pixel counter is meant for a DSP48 in Vivado, `use_dsp`, and is counted here as LUTs): about 860 LUTs less than e9f8d19, 130 less than 0.9.0. Block RAM of the A1200 68.5 of 75 before, of the A500 69 of 75.
 - The IDE engine of the A1200 (its text alone): 1110 LUT / 425 FF / 6 DSP before the repair D19, 1055 / 399 / 2 after it: heads and sectors are kept in 5 and 8 bits.
@@ -239,7 +239,7 @@ pixels has no room for 112 pixels of island beside the pulse. So "never in the i
 | What | Result |
 |---|---|
 | `run_ide.sh`, both cores: also 32 heads x 63, 4 heads x 300, 70000 x 1 x 1, $91 with other values, reads and writes over head 16, over sector 300, up to the last block, over the end | `PASS tb_ide: 136 commands, 4173 sectors read, 2013 written`, twice; the engine of f56bd5e: FAIL (geometry, then wrong blocks) |
-| `run_follow.sh`, six runs, 14 phases | PASS: no frame twice or dropped once locked, frames within 24 pixels, sync at cx 4, shortest front porch 13 pixels (576p), 88 at 60 Hz 1080p; menu: not one pixel |
+| `run_follow.sh`, eight runs, 14 phases | PASS: no frame twice or dropped once locked, frames within 24 pixels, sync at cx 4, shortest front porch 13 pixels (576p), 88 at 60 Hz 1080p; menu: not one pixel |
 | `hdmi_timing/run.sh` (follow off, all 13 rows against the table) | PASS |
 | `ci/lint.sh tree`, `core:amiga`, `core:amiga1200` with the app units | green (the last change, the one status bit, after it; the lint's file checks repeated) |
 | Model: 1.3 without any disk, with the driver and with zeros | `PASS none`: the same screen, 4.8 s with the driver, 4.4 s without (pictures every 0.2 s) |
@@ -267,3 +267,12 @@ Built: trx64-mc/amiga, branch `follow-slew`, d8124de and c16bc59, run 5232294352
 
 Bench: 313 to 312 and back, missing and late events, disturbed frames, the core standing and coming back: line steps of 1 pixel, no long frame, no frame twice or left out at the change of lines; phase within 1/32 frame after about 12 s.
 **Open:** the two rate checks for 720p NTSC and 576p PAL (-21.6 and -25.3 ppm, limit 20, measured while the phase still settled) run again with a longer settling; the board.
+
+**Board, 2026-12-28, Pinball Fantasies on the A1200 core (AmigaVision, PAL, build of 17:15 with the glide, Frame follow On):** no black moments any more, but it still stutters and the music wavers at times (Alex).
+Counters of the core (`/v1/report`, a line every 10 s), in play for 150 s (215.9 s to 366.0 s): 48.16 to 49.96 frames per second instead of 50.08, sound underruns from 2 to 65, the sound FIFO down to 13 of 480
+(`305.9 s 48.16 fps, under 43, fill now 13`). So the machine itself runs about 2 to 4 % slow in play: `amiga_ce` pays back stalls of at most 10 % of the clocks, the stalls are above that. The same kind of fault as T340 P2, with another load;
+Frame follow cannot repair it. Not measured: which accesses wait (STAT_SEL 0 to 6), and whether the flip of the buffers in the application's loop (`Video::poll`) adds to it.
+
+**The glide (amiga d8124de, c16bc59; the same in the C264):** when the machine's frame changes by up to 1/32, the line length moves there in small steps and the monitor keeps its picture; a bigger change syncs once.
+Known limit (review of 2026-12-28, by reading, no bench phase covers it): when the glide reaches the shortest line a mode allows, the length jumps back to the table's value within one frame. It concerns the narrow modes: 576p (shortest 860,
+table 867: up to 7 pixels a line) and 480p (792, 800). Example: a C264 program that goes from 312 to 308 lines in 576p. Normal PAL and NTSC keep enough distance. The review found nothing that holds the release.

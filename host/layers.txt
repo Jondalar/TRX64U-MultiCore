@@ -84,6 +84,10 @@ cores/common
 
 ignore:
 host/app
+# T360: the web page (host/web/build.py packs it into host/app/lib/webui_pkg.inc): software, no bitstream reads it
+host/web/
+# T355: the stub of the packed host application (tools/hostpack.py): software, no bitstream reads it
+host/hoststub
 host/sim
 # T320: the boot ROM a large core carries, built from host/bootrom with TRX_FASTSTART 0; no host build reads it, core-example's sync copies it
 host/bootrom_core_pkg.vhd

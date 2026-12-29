@@ -122,6 +122,13 @@ Scenario: S8 a core whose .cor lives on the USB stick (finish plan wave 1 item 1
   The page is a one-shot mailbox: each application copies it first thing, before heap, ROM or cartridge loads reuse that DDR2.
   TRX64U-FW checked that its boot code does not write the range before main, so HANDOVER_ADDR stays (Alex, 2026-10-30: "so that is settled").
 
+- **D15 (#541, Alex, 2026-12-28, translated: "good, open an issue and then build"): the folder is made for certain.** dabbler77 (#511) had to make
+  `/SD/cores/amiga1200/roms` by hand. The core waited for a stick but not for the card, tried once and told only the log. Now the core waits for the card as
+  for a stick, tries up to four times on a medium that lists, and says so in the menu when it still fails (not for a network drive; cores built with SDK 0.9.1, `mediumwait.cc`, `run.cc`). The host makes the folder
+  too, right before it starts a core of ours (`hc_start_sequence`, `HcPlatform::core_folder`), so a core that is not rebuilt gets it as well; a stock firmware
+  does not. A failure there is logged and stops nothing. The cause in #511 is not proven (the core may have run from USB). Tests: `test_mediumwait` (card up
+  after 700 ms; a card that takes no write), `test_hostcore` (called for a `.cor` of ours, not for a `.cfw`; a failure goes on). Open: board.
+
 ## §4 Out
 
 - Moving media (games) into core folders.

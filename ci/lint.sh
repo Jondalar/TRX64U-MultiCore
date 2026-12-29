@@ -112,6 +112,9 @@ check "menu controller gate: selftest" python3 tools/check_menuctl_gate.py --sel
 # T192.3 (Alex, 2026-11-09): one state and one reader of it, the UI service's; red if the v1 state (uistate, `?v=1`, `seq`) or a second reader of the screen returns
 check "no v1 UI state, no second reader (T192.3)" python3 tools/check_no_v1_ui.py
 check "no v1 UI state: selftest" python3 tools/check_no_v1_ui.py --selftest
+gcheck tree "installer's screen and characters match the mock-up (T351 D6)" python3 -I tools/installer_screen.py --check
+# T360 D8: the web page in the host application (webui_pkg.inc) is made of the files of host/web/
+check "web package matches host/web (T360 D8)" python3 -I tools/check_web_pkg.py
 # T211 S1 (D1): the host app names its keys itself; no Gideon page/help/tasks code treated as an F key
 gcheck host "host key names (T211 S1)" bash -c 'python3 -I tools/check_host_keys.py --selftest && python3 -I tools/check_host_keys.py'
 # T265 P5, T320: the boot ROM packages (the host's, a large core's, the bench's) are made by hand; red when a source or a package differs from the stamp
@@ -122,8 +125,10 @@ gcheck sdk "u2a_pack test" python3 tools/test_u2a_pack.py
 # the unit test has a complete document and one with a missing section, and runs the real headers against the real document
 gcheck sdk "API document of the SDK (T239.3 S1)" python3 -I tools/check_api_doc.py
 gcheck sdk "API document: unit test (T239.3 S1)" python3 -I tools/test_check_api_doc.py
-check "release checks test" python3 tools/test_release_check.py
+check "release archives test (T53 D6)" python3 tools/test_release_zips.py
+check "installer is the flash of the .txu, test" python3 tools/test_check_release_flash.py
 check "release bundle test" python3 tools/test_make_release_mc.py
+check "packed host application (T355: the encoder, the image, the stamp rule, the refusals)" python3 -W ignore tools/test_hostpack.py
 check "source records of the release bundle (T363)" python3 tools/test_release_add_cores.py
 check "update package test (T53)" python3 tools/test_trx_pkg.py
 check "UI runner: the known red mark (T336 S9)" python3 -W ignore tools/test_ui_runner.py
@@ -180,7 +185,6 @@ check "layers.txt" ci/layers_check.sh
 check "large-core host copies (T164)" bash -c 'python3 tools/check_large_copies.py selftest && python3 tools/check_large_copies.py'
 check "layer keys" ci/test_layers.sh
 check "bundle path (T172: version stamp, .txu kept)" ci/test_bundle.sh
-check "updater centring measure (T132, tests/updater/screen_centre.py)" python3 -I tests/updater/screen_centre.py selftest
 check "cache gc" ci/test_cache_gc.sh
 check "host stage flow (fake vivado)" ci/test_host_flow.sh
 # T100 D9 (build by change): the choice of the diff base, and the scenarios D9-1..D9-6 on a scratch clone, each with a control that must fail
@@ -209,6 +213,11 @@ check "pre-release staging (T239.1 D1, D42)" ci/test_prerelease.sh
 check "import entries (T239.1 D43)" python3 -W ignore ci/test_imports.py
 # T239.1 D13, D19, D1: the work order, the bitstream fetch and the pre-release publication, each against a fake builds repository (ci/fakegh.py, no network)
 check "work order (T239.1 D13, S15)" python3 -W ignore ci/test_order.py
+check "dev loop: what goes to the public repository (T278 D13)" python3 -W ignore tools/test_dev_sh.py
+check "publish the bitstreams (T278 D6)" python3 -W ignore ci/test_publish_bits.py
+check "Vivado on Hetzner, dry run (T278)" ci/ephemeral/test_dryrun.sh
+# the server computes its keys with the libraries of the image the dispatcher's keys come from
+check "one build image in matrix.yml and ci/ephemeral/codehash.sh (T278)" bash -c 'd="$(grep -h -o -E "trx64u-build@sha256:[0-9a-f]{64}" .github/workflows/matrix.yml ci/ephemeral/codehash.sh | sort -u)"; [ "$(printf "%s\n" "$d" | wc -l)" -eq 1 ] || { printf "%s\n" "$d"; exit 1; }'
 check "bitstream fetch (T239.1 D19)" python3 -W ignore ci/test_fetch_bits.py
 check "entry names once (T276 P2, S4)" python3 -W ignore ci/test_entry_names.py
 check "package taken over: the choice (T276 S2, S3)" python3 -W ignore ci/test_promote.py
@@ -218,14 +227,6 @@ check "pre-release publication (T239.1 D1)" python3 -W ignore ci/test_publish_re
 check "SDK pipeline: publish decision, lanes, pin, pin push (T303)" python3 -W ignore ci/test_sdk_pipeline.py
 check "select.sh" bash -c '
   t() { [ "$(env -i HOME="$HOME" PATH="$PATH" "${@:2}" ci/select.sh $1)" = "$EXPECT" ]; }
-  EXPECT=no  t ue2 GITHUB_REF_NAME=main GITHUB_EVENT_NAME=push &&
-  EXPECT=no  t ue2 GITHUB_REF_NAME=main GITHUB_EVENT_NAME=workflow_dispatch UE2_INPUT=false &&
-  EXPECT=yes t ue2 GITHUB_REF_NAME=main GITHUB_EVENT_NAME=workflow_dispatch UE2_INPUT=true &&
-  EXPECT=yes t ue2 GITHUB_REF_NAME=main GITHUB_EVENT_NAME=workflow_call UE2_INPUT=true &&
-  EXPECT=no  t ue2 GITHUB_REF_NAME=main GITHUB_EVENT_NAME=workflow_call UE2_INPUT= &&
-  EXPECT=no  t ue2 GITHUB_REF_NAME=v1.0 GITHUB_REF_TYPE=tag GITHUB_EVENT_NAME=push &&
-  EXPECT=no  t ue2 GITHUB_REF_NAME=release/1 GITHUB_EVENT_NAME=push &&
-  EXPECT=yes t ue2 GITHUB_REF_NAME=v1.0 GITHUB_REF_TYPE=tag GITHUB_EVENT_NAME=workflow_dispatch UE2_INPUT=true &&
   EXPECT=yes t update GITHUB_REF_NAME=integ-m1 &&
   EXPECT=yes t update GITHUB_REF_NAME=main &&
   EXPECT=yes t update GITHUB_REF_NAME=integration &&

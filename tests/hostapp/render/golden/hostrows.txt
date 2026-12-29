@@ -1,4 +1,4 @@
-page menu|Boot menu|UP/DOWN select    RETURN start    RIGHT configs    R check entry    V picture
+page menu|Boot menu|UP/DOWN select    RETURN start    RIGHT configs    R check entry    SHIFT R check not ready    V picture
   sub|Pick a core.
   hint|No cores yet. Press F5 to download one, or F3 to add
 a .cor or .cfw from SD or USB.|hidden
@@ -19,7 +19,7 @@ page browse|File Browser|UP/DOWN select    RETURN open    V picture
   kv 4|Format|no medium|
   msg|RETURN opens it|muted
 page download|Download|
-page edit|Edit menu|UP/DOWN select    +/- move    A auto    C rename    DEL twice removes
+page edit|Edit menu|UP/DOWN select    +/- move    A auto    C rename    RIGHT configs    DEL twice removes
   auto|Auto: TRX64 Ultimate (C64)
   menu|Menu: on the flash disk
   pos|
@@ -44,8 +44,8 @@ page settings|System|UP/DOWN select    LEFT/RIGHT or RETURN change    1-5 tab   
     settings.avcol|A/V colour|Auto|Colour system of the analogue picture: Auto is PAL at 50 Hz and NTSC at 60 Hz. A TV that shows PAL in black and white needs NTSC. Saved at once.|
     settings.joymenu|Joystick in menus|Off|Off: only the keyboard moves the menus; a joystick or mouse in a port does not. The host follows at once, a core at its next start.|
     settings.setup|Setup|open|The setup wizard of the first start: System Mode, the core folders, the ROMs of each core, the boot menu and the configs. RETURN opens it; <- ends it on any page.|
-    settings.cores|Cores and ROMs|open|Each core's folder, its ROM files and saves; what belongs to no core and what is there twice. Deletes the files that belong to no core.|SEL
-    settings.report|Bug report|20261030-140510.txt|RETURN writes report/<date-time>.txt on the SD card, else on a USB stick: versions, settings, the cores in the menu and the last log lines. No passwords or keys. The same text is at /v1/report.|DIV 
+    settings.cores|Cores and ROMs|open|Each core's folder, its ROM files and saves. The page imports ROMs from a folder (I) and deletes the files that belong to no core (DEL).|SEL
+    settings.report|Bug report|20261030-140510.txt|RETURN writes report/<date-time>.txt in the MultiCore folder, else on the SD card or a USB stick: versions, settings, the cores in the menu and the last log lines. No passwords or keys. The same text is at /v1/report.|DIV 
     settings.power_cycle|Power cycle||RETURN asks first, then the ESP32 control module switches the board off and on, as the power button does. What is running ends.|
     settings.power_off|Power off||RETURN asks first, then the ESP32 control module switches the board off. What is running ends; the power button starts it again.|
   tab 2|Network|
@@ -54,10 +54,14 @@ page settings|System|UP/DOWN select    LEFT/RIGHT or RETURN change    1-5 tab   
     settings.ftp|FTP service|on, port 21, no password|Switches the FTP file service. Stored in host.cfg; the listener follows at once, a connection that is already open ends with its session.|
     settings.ntp|NTP|on|On: the clock is set from the time servers when a network is up. LEFT/RIGHT: off. Stored in host.cfg.|
     settings.esp|Inspect .cfw/.ue2 for ESP32|open|Looks into a firmware file for its ESP32 image set and version. RETURN opens the File Browser; pick the file there. Reads the file only, writes nothing.|
+    settings.webpin|Web PIN|not set|The first visit of the web page sets the four digits, or RETURN does it here.|
+    settings.webkey|Access key|none|Scripts need a key. RETURN makes one; it stays until you make a new one here. FTP: /Flash/trx/ui.token|
   tab 3|Flash|
     settings.appslot|Application slot|512 clusters (2048 KiB)|The room of the application slot in /Flash/trx: a large core's program must fit. LEFT/RIGHT change it by 64 clusters (256 KiB); stored at once, the slot follows at the next start.|
     settings.protect|Protect Flash from updates|on|On: a large core's start locks the host and its app (flash 0x000000-0x3FFFFF) until power-off. LEFT/RIGHT: off.|
+    settings.corecheck|Check the core copy|Off|On: every core start checks the core again and compares the copy in the flash: slower. For cores that freeze at the start.|
     settings.fhbackup|Backup while compacting|DDR2|LEFT/RIGHT: DDR2 (fast) or the SD card / USB stick (survives a power cut).|
+    settings.mcfolder|MultiCore folder|no cores yet|RETURN puts everything of MultiCore into its folder, or moves all to another medium or folder ("+ settings": they are in the folder). It asks first; the board restarts at the end.|
     settings.freelost|Free lost clusters||RETURN gives the clusters back that the FAT marks used and no file holds. No file changes.|DIV 
     settings.compact|Compact||RETURN asks first, then every file of /Flash is copied to the backup place and written back in one run each: the free space becomes one run. <- stops it before it deletes.|
     settings.delcopy|Delete the core copy||RETURN asks first, then the copy of the last large core in /Flash/legacy is deleted. It is a cache: the next start of a large core writes it again.|
@@ -89,7 +93,7 @@ page settings/eth|Ethernet|UP/DOWN select    LEFT/RIGHT or RETURN change    <- b
   eth.gw|Static Gateway|192.168.2.1|muted|dim 
   eth.dns|Static DNS|8.8.8.8|muted|dim 
   note||warn
-page settings/cores|Cores and ROMs|UP/DOWN scroll    <- back
+page settings/cores|Cores and ROMs|UP/DOWN scroll    I import ROMs    <- back
   head|Each core keeps its ROMs and saves in a folder beside its .cor.|muted
   line 0|Cores (folder beside the .cor, its ROM files, its saves)|host
   line 1|SD trx64.cor  no folder yet|muted

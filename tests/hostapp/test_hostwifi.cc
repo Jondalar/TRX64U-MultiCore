@@ -367,6 +367,13 @@ int main(int argc, char **argv)
     signal(SIGALRM, on_alarm);
     alarm(30);
     if (argc < 2) { printf("usage: test_hostwifi <golden> [--write-golden]\n"); return 2; }
+    {   // T358: a choice list made in memory that held something else is a plain list, not the config overlay with badges (the move's "Keep the old copy" was drawn as one)
+        static HcWifiPick pk;
+        const char *const rows[2] = { "Keep the old copy", "Delete the old copy" };
+        memset((void *)&pk, 0xA5, sizeof(pk));
+        hc_choice_pick(&pk, "Moved and checked", "", rows, 2, 0, 0);
+        if (pk.cfgov || pk.item[0].patch || pk.item[1].patch || pk.item[0].b[0] || pk.item[1].c[0]) { printf("FAIL a choice list is a plain list\n"); return 1; }
+    }
     std::string golden_path = argv[1];
     bool write = argc > 2 && !strcmp(argv[2], "--write-golden");
     std::string all;

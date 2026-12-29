@@ -85,7 +85,7 @@ It lands in the package `trx64u-multicore/<branch>-<commit8>`; `tools/release_mc
 `trx64host_update_*` pair to a release. On a machine that runs Commodore 1.1.0, start the `.ue2`:
 1. Copy `trx64host_update_*.ue2` to a USB stick (any folder).
 2. In the firmware's file browser pick the stick, the `.ue2`, **Run Update** (T49 section 6.1).
-3. Read installed/package, YES, wait for "Update OK"; do not pull the stick or switch off meanwhile. The machine
+3. Answer the pages (RETURN is a safe answer), Install on the summary, wait for "Installed"; do not pull the stick or switch off meanwhile. The machine
    switches itself off; switch it on again. The update writes 0x000000 and 0x220000, so Commodore's firmware is gone
    from the flash afterwards (way back: its own `.ue2`, run from our menu the same way).
 
@@ -106,11 +106,11 @@ It lands in the package `trx64u-multicore/<branch>-<commit8>`; `tools/release_mc
 `trx64host_update_*` pair to a release. On a machine that runs Commodore 1.1.0, start the `.ue2`:
 1. Copy `trx64host_update_*.ue2` to a USB stick (any folder).
 2. In the firmware's file browser pick the stick, the `.ue2`, **Run Update** (the procedure of T49 section 6.1).
-3. Read installed/package, YES, wait for "Update OK"; do not pull the stick or switch off meanwhile. The machine
+3. Answer the pages (RETURN is a safe answer), Install on the summary, wait for "Installed"; do not pull the stick or switch off meanwhile. The machine
    switches itself off; switch it on again. The update writes 0x000000 and 0x220000, so Commodore's firmware is gone
    from the flash afterwards (way back: its own `.ue2`, run from a firmware whose file browser offers Run Update).
 
-Updating from the MultiCore host application itself is built since T152: the package also holds `trx64host_update_<commit8>.txu` (a tag's package: `trx64host_update_<x.y.z>.txu`)
+Updating from the MultiCore host application itself is built since T152: the package also holds `trx64host_update_<commit8>_50T.txu` and `..._100T.txu`, one per FPGA (T53 D6; a tag's package: `trx64host_update_<x.y.z>_50T.txu` and `..._100T.txu`)
 (`tools/txu_pack.py`: the host `c64_basic.bit` and the host app of the run, SHA-256 per part, the host key and the host-app interface
 in its header). On the stick, File Browser (F3), select it, **U**; two questions (Y, then RETURN after a second); only the parts that
 differ are written, read back, then switch the power off and on. It never carries cores (no core is bound to the host key; a partial core of 0.3.x on the media is refused by the host and the question counts them), and the vendors' firmware is T137's (R, P). `tests/hostapp/emu_txu.sh` runs it in ue2emu

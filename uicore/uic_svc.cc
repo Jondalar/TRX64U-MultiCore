@@ -1,4 +1,4 @@
-// uicore service: revision, event ring, the intent dispatcher, questions, jobs, history, the token. Everything here runs on the UI task except where a
+// uicore service: revision, event ring, the intent dispatcher, questions, jobs, history, the access key. Everything here runs on the UI task except where a
 // function says it is the network side (uic_net.cc).
 #include "uic_priv.h"
 #include <stdio.h>
@@ -379,15 +379,43 @@ static void do_history(UicService *s, const UicIntent &in, UicReply *r)
     r->r = UR_TAKEN;
 }
 
-// ---- token (T192.1 D-G, Q3) --------------------------------------------------------------------------------------------------------------
-static bool hex_token(const char *b, int n)
+// ---- the access key (T192.1 D-G, Q3; T360 D17) --------------------------------------------------------------------------------------------------------------
+static bool key_char(char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+
+int uic_key_len(const char *b, int n)
 {
-    if (n < UIC_TOKEN_LEN) return false;
-    for (int i = 0; i < UIC_TOKEN_LEN; i++) {
-        char c = b[i];
-        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+    const bool pat = n >= UIC_TOKEN_LEN && !memcmp(b, "trx_", 4);
+    const int len = pat ? UIC_TOKEN_LEN : 32;
+    if (n < len || (n > len && !strchr(" \t\r\n", b[len]))) return 0;                 // strchr finds a 0 byte too: the text's end
+    for (int i = pat ? 4 : 0; i < len; i++) {
+        if (pat ? !key_char(b[i]) : !((b[i] >= '0' && b[i] <= '9') || (b[i] >= 'a' && b[i] <= 'f'))) return 0;
     }
-    return true;
+    return len;
+}
+
+bool uic_pin_valid(const char *p)
+{
+    int n = 0;
+    while (p[n] >= '0' && p[n] <= '9') n++;
+    return n == UIC_PIN_LEN && !p[n];
+}
+
+// The second line of the key's file, "pin=1234" (D21); "" when there is none.
+static void pin_of_file(const char *b, int n, int at, char out[UIC_PIN_LEN + 1])
+{
+    memset(out, 0, UIC_PIN_LEN + 1);
+    while (at < n && (b[at] == ' ' || b[at] == '\t' || b[at] == '\r' || b[at] == '\n')) at++;
+    if (n - at < 4 + UIC_PIN_LEN || memcmp(b + at, "pin=", 4)) return;
+    memcpy(out, b + at + 4, UIC_PIN_LEN);
+    const int e = at + 4 + UIC_PIN_LEN;
+    if (!uic_pin_valid(out) || (e < n && b[e] >= '0' && b[e] <= '9')) memset(out, 0, UIC_PIN_LEN + 1);
+}
+
+static bool key_store(UicService *s, const char *key, const char *pin)
+{
+    char b[UIC_TOKEN_LEN + UIC_PIN_LEN + 8];
+    const int n = snprintf(b, sizeof(b), pin[0] ? "%s\npin=%s\n" : "%s\n", key, pin);
+    return s->port.file_save(s->port.user, b, n);
 }
 
 static void token_poll(UicService *s, uint32_t t)
@@ -399,71 +427,113 @@ static void token_poll(UicService *s, uint32_t t)
     int n = (s->port.file_poll ? s->port.file_poll : s->port.file_load)(s->port.user, b, sizeof(b));
     if (n == UIC_POLL_SAME) return;
     uic_lock(s);
-    if (n >= 0 && hex_token(b, n)) {
+    const int len = n > 0 ? uic_key_len(b, n) : 0;
+    if (len) {
+        if (s->tok_have && (memcmp(s->tok, b, len) || s->tok[len])) s->key_gen = s->key_gen + 1;       // another key took its place, by another way than uic_key_new
         memset(s->tok, 0, sizeof(s->tok));
-        memcpy(s->tok, b, UIC_TOKEN_LEN);
+        memcpy(s->tok, b, len);
+        pin_of_file(b, n, len, s->pin);
         s->tok_have = true;
         s->tok_miss = 0;
-    } else if (n < 0 && ++s->tok_miss >= 2) {
+    } else if (n != UIC_FILE_BAD && ++s->tok_miss >= 2) {
+        if (s->tok_have) s->key_gen = s->key_gen + 1;
         memset(s->tok, 0, sizeof(s->tok));
+        memset(s->pin, 0, sizeof(s->pin));
         s->tok_have = false;
     }
+    s->tok_known = s->tok_have || n != UIC_FILE_BAD;
     uic_unlock(s);
 }
 
-static void do_grant(UicService *s, const UicIntent &in, UicReply *r)
+// A new key: entropy, the key before it, the clock and a counter through SHA-256, as many bytes as needed: "trx_" and 36 letters and digits
+// (T360 D18), the form of an ordinary access token.
+static bool key_make(UicService *s, const char pin[UIC_PIN_LEN + 1])
 {
-    if (!s->port.file_save) {
-        r->r = UR_REFUSED;
-        snprintf(r->why, sizeof(r->why), "this build has no token");
-        return;
-    }
-    // look at the file once more: a token file made by someone else since the last look is not ours to replace
-    char b[80];
-    int n = s->port.file_load ? s->port.file_load(s->port.user, b, sizeof(b)) : -1;
-    if (s->tok_have || (n >= 0 && hex_token(b, n))) {
-        r->r = UR_REFUSED;
-        snprintf(r->why, sizeof(r->why), "a token exists; delete %s to hand out a new one", "the token file");
-        if (n >= 0 && hex_token(b, n) && !s->tok_have) {
-            uic_lock(s);
-            memset(s->tok, 0, sizeof(s->tok));
-            memcpy(s->tok, b, UIC_TOKEN_LEN);
-            s->tok_have = true;
-            s->tok_miss = 0;
-            uic_unlock(s);
-        }
-        return;
-    }
-    uint8_t mat[160];
-    int m = 0;
-    if (s->port.entropy) m = s->port.entropy(s->port.user, mat, 96);
+    if (!on_ui(s)) { s->violations++; return false; }
+    if (!s->port.file_save || uic_key_unread(s)) return false;
+    uint8_t mat[200];
+    int m = s->port.entropy ? s->port.entropy(s->port.user, mat, 96) : 0;
     if (m < 0) m = 0;
-    uint32_t t1 = now(s);
-    int l = snprintf((char *)mat + m, sizeof(mat) - m, "|%u|%u|%u|%s", (unsigned)t1, (unsigned)++s->grant_n, (unsigned)s->rev, in.value);
-    uint8_t h[32];
-    uic_sha256(mat, (size_t)(m + l), h);
-    char hex[UIC_TOKEN_LEN + 2];
-    static const char X[] = "0123456789abcdef";
-    for (int i = 0; i < 16; i++) {
-        hex[i * 2] = X[h[i] >> 4];
-        hex[i * 2 + 1] = X[h[i] & 15];
+    m += snprintf((char *)mat + m, sizeof(mat) - m, "|%u|%u|%u|%s|", (unsigned)now(s), (unsigned)++s->key_n, (unsigned)s->rev, s->tok);
+    static const char X[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    char key[UIC_TOKEN_LEN + 1] = "trx_";
+    int k = 4;
+    for (uint8_t round = 0; k < UIC_TOKEN_LEN; round++) {
+        mat[m] = round;
+        uint8_t h[32];
+        uic_sha256(mat, (size_t)m + 1, h);
+        for (int i = 0; i < 32 && k < UIC_TOKEN_LEN; i++) if (h[i] < 248) key[k++] = X[h[i] % 62];      // 248 = 4 * 62: every character is as likely
     }
-    hex[UIC_TOKEN_LEN] = '\n';
-    hex[UIC_TOKEN_LEN + 1] = 0;
-    if (!s->port.file_save(s->port.user, hex, UIC_TOKEN_LEN + 1)) {
-        r->r = UR_REFUSED;
-        snprintf(r->why, sizeof(r->why), "the token file could not be written");
-        return;
-    }
+    key[UIC_TOKEN_LEN] = 0;
+    if (!key_store(s, key, pin)) return false;
     uic_lock(s);
-    memset(s->tok, 0, sizeof(s->tok));
-    memcpy(s->tok, hex, UIC_TOKEN_LEN);
-    s->tok_have = true;
+    memcpy(s->pin, pin, sizeof(s->pin));
+    memcpy(s->tok, key, UIC_TOKEN_LEN);
+    s->tok[UIC_TOKEN_LEN] = 0;
+    if (s->tok_have) s->key_gen = s->key_gen + 1;
+    s->tok_have = s->tok_known = true;
     s->tok_miss = 0;
     uic_unlock(s);
-    memcpy(r->token, hex, UIC_TOKEN_LEN);
-    r->token[UIC_TOKEN_LEN] = 0;
-    r->r = UR_TAKEN;
+    uic_note(s);
+    return true;
+}
+
+bool uic_key_new(UicService *s)
+{
+    char pin[UIC_PIN_LEN + 1];
+    memcpy(pin, s->pin, sizeof(pin));                   // the PIN stays
+    return key_make(s, pin);
+}
+
+bool uic_pin_set(UicService *s, const char *text)
+{
+    if (!on_ui(s)) { s->violations++; return false; }
+    if (!uic_pin_valid(text)) return false;
+    char pin[UIC_PIN_LEN + 1];
+    memcpy(pin, text, sizeof(pin));
+    if (!s->tok_have) return key_make(s, pin);
+    if (!s->port.file_save || !key_store(s, s->tok, pin)) return false;
+    uic_lock(s);
+    memcpy(s->pin, pin, sizeof(s->pin));
+    uic_unlock(s);
+    uic_note(s);
+    return true;
+}
+
+bool uic_pin_text(UicService *s, char out[UIC_PIN_LEN + 1])
+{
+    memcpy(out, s->pin, UIC_PIN_LEN + 1);
+    return out[0] != 0;
+}
+
+// The first PIN, typed on the page: stored here, on the UI task. Never over one that is there.
+static void pin_service(UicService *s)
+{
+    if (s->quiet) return;
+    uic_lock(s);
+    const bool take = s->pin_state == 1;
+    if (take) s->pin_state = 3;
+    uic_unlock(s);
+    if (!take) return;
+    const bool ok = !s->pin[0] && uic_pin_set(s, s->pin_new);
+    uic_lock(s);
+    s->pin_ok = ok;
+    s->pin_state = s->pin_state == 4 ? 0 : 2;
+    uic_unlock(s);
+}
+
+bool uic_key_text(UicService *s, char out[UIC_TOKEN_LEN + 1])
+{
+    memcpy(out, s->tok, UIC_TOKEN_LEN + 1);
+    return s->tok_have;
+}
+
+bool uic_key_unread(UicService *s)
+{
+    uic_lock(s);
+    const bool r = s->port.file_load && !s->tok_have && !s->tok_known;
+    uic_unlock(s);
+    return r;
 }
 
 // ---- the dispatcher ----------------------------------------------------------------------------------------------------------------------
@@ -480,16 +550,13 @@ static void apply_inner(UicService *s, const UicIntent &in, UicReply *r)
     const char *owner = s->dom->keys_owner();
     const bool menu_owner = !strcmp(owner, "menu");
     switch (in.kind) {
-    case UD_GRANT:
-        do_grant(s, in, r);
-        return;
     case UD_SELECT:
     case UD_ACTIVATE:
     case UD_SET:
         if (s->q_open) {
             r->r = UR_BLOCKED;
             snprintf(r->why, sizeof(r->why), "a question is open: answer it first");
-        } else if (!menu_owner) {
+        } else if (!menu_owner && (in.kind == UD_SET || !s->dom->takes_rows())) {
             r->r = UR_BLOCKED;
             snprintf(r->why, sizeof(r->why), "the keys belong to %s now", owner);
         } else {
@@ -532,7 +599,7 @@ void uic_apply(UicService *s, const UicIntent &in, UicReply *r)
 {
     apply_inner(s, in, r);
     if (s->port.log) {
-        static const char *const N[] = { "none", "select", "activate", "set", "key", "history", "back", "open", "answer", "cancel", "op", "grant", "text" };
+        static const char *const N[] = { "none", "select", "activate", "set", "key", "history", "back", "open", "answer", "cancel", "op", "text" };
         char line[160];
         const char *arg = in.item[0] ? in.item : in.key[0] ? in.key : in.choice[0] ? in.choice : in.target;
         if (in.local && in.kind == UD_KEY) return;                // the board's own keys stay out of the log
@@ -688,7 +755,7 @@ int uic_service(UicService *s)
         uic_unlock(s);
         if (!take) continue;
         UicReply rep;
-        if (s->slot[i].in.kind != UD_GRANT && s->slot[i].gen != s->local_gen) {   // T192.3 S10: the person pressed a key since: the local input wins, the remote one is refused
+        if (s->slot[i].gen != s->local_gen) {   // T192.3 S10: the person pressed a key since: the local input wins, the remote one is refused
             memset(&rep, 0, sizeof(rep));
             rep.r = UR_BLOCKED;
             rep.rev = s->rev;
@@ -703,6 +770,7 @@ int uic_service(UicService *s)
         uic_unlock(s);
     }
     token_poll(s, t);
+    pin_service(s);
     bool want = s->req_gen != s->done_gen;
     if (want || (s->nclients > 0 && (!s->snap_valid || s->snap_rev != s->rev || (int32_t)(t - s->snap_at) >= 500))) {
         uint32_t gen = s->req_gen;

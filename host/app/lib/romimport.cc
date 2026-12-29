@@ -1,0 +1,730 @@
+// The import of ROM files (romimport.h).
+#include "romimport.h"
+#include "cfgswap.h"
+#include "hostfs.h"
+#include "setloc.h"
+#include "sha256.h"
+#include <ctype.h>
+#include <new>
+#include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
+#include <strings.h>
+
+RiPlan::~RiPlan()
+{
+    for (int i = 0; i < ncores; i++) {
+        if (core[i].rows) {
+            core[i].rows->~CmRows();
+            free(core[i].rows);
+        }
+        free(core[i].sums);
+    }
+}
+
+// The core's list of known dumps, in a block of its size; no memory: the ROMs are found by name and size, as without it
+static void read_sums(CmFs &list, const char *cor, RiCore *o)
+{
+    RomSum *all = (RomSum *)malloc(ROMSUM_MAX * sizeof(RomSum));
+    const int n = all ? list.core_sums(cor, all, ROMSUM_MAX) : 0;
+    o->sums = n > 0 ? (RomSum *)malloc((size_t)n * sizeof(RomSum)) : 0;
+    if (o->sums) {
+        memcpy(o->sums, all, (size_t)n * sizeof(RomSum));
+        o->nsums = n;
+    }
+    free(all);
+}
+
+static const char *base_name(const char *p)
+{
+    const char *s = strrchr(p, '/');
+    return s ? s + 1 : p;
+}
+
+bool ri_cores(CmFs &list, RiPlan *p, RiTick tick, void *ctx)
+{
+    static CmRomList rl;
+    if (!cm_rom_list(list, &rl)) {
+        return false;
+    }
+    for (int i = 0; i < rl.n && p->ncores < CM_CORES; i++) {
+        const CmRomCore &c = rl.core[i];
+        RiCore &o = p->core[p->ncores];
+        char cores[CM_PATH], cor[CM_PATH], base[56];
+        memset(&o, 0, sizeof(o));
+        void *m = malloc(sizeof(CmRows));                         // malloc: the board's operator new stops the machine when the heap is empty
+        if (!m) {
+            return false;
+        }
+        o.rows = new (m) CmRows;
+        p->ncores++;
+        snprintf(base, sizeof(base), "%s", c.file);
+        base[strlen(base) - 4] = 0;                               // ".cor" (cm_rom_list lists nothing else)
+        cm_cores_path(c.medium, c.pre, cores, sizeof(cores));
+        snprintf(cor, sizeof(cor), "%s/%s", cores, c.file);
+        snprintf(o.dir, sizeof(o.dir), "%s/%s", cores, base);
+        snprintf(o.label, sizeof(o.label), "%s %s", c.medium, base);
+        o.known = cm_rows_of_core(list, cor, o.rows);
+        if (o.known) {
+            read_sums(list, cor, &o);
+        }
+        if (tick && tick(ctx, "Reading cores", p->nfiles)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// The version a Kickstart image names in its first 16 bytes (app/loaders/kickstart.h: 1111 or 1114, the version at 12, the revision at 14; 30..60 are versions)
+static bool kick_version(FoFs &fs, const char *path, uint16_t *ver, uint16_t *rev)
+{
+    uint8_t h[16];
+    void *f = fs.open_read(path);
+    if (!f) {
+        return false;
+    }
+    const int n = fs.read(f, h, sizeof(h));
+    fs.close(f);
+    if (n != 16 || h[0] != 0x11 || (h[1] != 0x11 && h[1] != 0x14)) {
+        return false;
+    }
+    *ver = (uint16_t)(h[12] << 8 | h[13]);
+    *rev = (uint16_t)(h[14] << 8 | h[15]);
+    return *ver >= 30 && *ver <= 60;
+}
+
+static bool sha_of(FoFs &fs, const char *path, uint8_t out[32])
+{
+    uint8_t b[512];
+    sha256_t h;
+    int n;
+    void *f = fs.open_read(path);
+    if (!f) {
+        return false;
+    }
+    sha256_init(&h);
+    while ((n = fs.read(f, b, sizeof(b))) > 0) {
+        sha256_update(&h, b, (uint32_t)n);
+    }
+    fs.close(f);
+    sha256_final(&h, out);
+    return n == 0;
+}
+
+static bool sha_file(FoFs &fs, RiFile &f)
+{
+    f.hashed = f.hashed || sha_of(fs, f.path, f.sha);
+    return f.hashed;
+}
+
+static bool sha1_of(FoFs &fs, const char *path, uint8_t out[20])
+{
+    static uint8_t b[4096];
+    Sha1 h;
+    int n;
+    void *f = fs.open_read(path);
+    if (!f) {
+        return false;
+    }
+    sha1_begin(&h);
+    while ((n = fs.read(f, b, sizeof(b))) > 0) {
+        sha1_add(&h, b, (uint32_t)n);
+    }
+    fs.close(f);
+    sha1_end(&h, out);
+    return n == 0;
+}
+
+static int sum_rom(const CmReq &r, int row) { return r.flags & 4 ? ROMSUM_SET : row; }
+
+// The place of the file in the core's list for that row (0 = the preferred dump), the entry in *at; -1: not listed, or a size the core does not take
+static int listed(const RiCore &c, int row, const RiFile &f, int *at = 0)
+{
+    const CmReq &r = c.rows->req[row];
+    return f.summed && cm_row_size(r, f.size) ? romsum_find(c.sums, c.nsums, sum_rom(r, row), f.sha1, at) : -1;
+}
+
+static void take_file(FoFs &fs, RiPlan *p, const char *dir, const HostPageEntry &e, RiTick tick, void *ctx, bool *go)
+{
+    bool plain = false, set = false, versioned = false, sums = false;
+    for (int c = 0; c < p->ncores; c++) {
+        const CmRows &r = *p->core[c].rows;
+        for (int i = 0; i < r.n; i++) {
+            if (cm_row_takes(r.req[i], e.name, e.size) >= 0) {
+                plain = plain || !(r.req[i].flags & 4);
+                set = set || ((r.req[i].flags & 4) && !(r.req[i].flags >> 4));
+                versioned = versioned || ((r.req[i].flags & 4) && (r.req[i].flags >> 4));
+            }
+            sums = sums || (cm_row_size(r.req[i], e.size) && romsum_has(p->core[c].sums, p->core[c].nsums, sum_rom(r.req[i], i)));
+        }
+    }
+    if (!plain && !set && !versioned && !sums) {
+        return;
+    }
+    RiFile f;
+    memset(&f, 0, sizeof(f));
+    const size_t dl = strlen(dir);
+    if (dl + 1 + strlen(e.name) >= sizeof(f.path)) {
+        p->unread = true;
+        return;
+    }
+    snprintf(f.path, sizeof(f.path), "%s/%s", dir, e.name);
+    f.name_at = (uint8_t)(dl + 1);
+    f.size = (uint32_t)e.size;
+    if (sums) {                                                   // T378: the content is read only for a size that a listed dump can have; <- stops before the next file
+        if (tick && tick(ctx, dir, p->nfiles)) {
+            *go = false;
+            return;
+        }
+        f.summed = sha1_of(fs, f.path, f.sha1);
+        for (int c = 0; f.summed && c < p->ncores; c++) {
+            for (int i = 0; i < p->core[c].rows->n; i++) {
+                if (listed(p->core[c], i, f) >= 0) {
+                    const int fl = p->core[c].rows->req[i].flags;
+                    versioned = versioned || ((fl & 4) && (fl >> 4));
+                    plain = plain || !(fl & 4) || !(fl >> 4);
+                }
+            }
+        }
+    }
+    f.head = versioned && kick_version(fs, f.path, &f.ver, &f.rev);
+    if (!plain && !set && !f.head) {
+        return;                                                   // the size of a Kickstart, and no Kickstart; or the size of a listed dump, and none
+    }
+    if (p->nfiles >= RI_FILES) {
+        p->full = true;
+        return;
+    }
+    p->file[p->nfiles++] = f;
+}
+
+static bool walk(RiPage page, FoFs &fs, const char *dir, int depth, RiPlan *p, RiTick tick, void *ctx)
+{
+    const int N = 32;
+    HostPageEntry *e = (HostPageEntry *)malloc(N * sizeof(HostPageEntry));
+    char after[256] = "";
+    bool after_dir = false, go = true;
+    if (!e) {
+        p->unread = true;
+        return true;
+    }
+    for (int seen = 0, total = 1; go && seen < total;) {
+        bool cut = false;
+        const int n = hostpage_part(page(dir, after, after_dir, e, N, &total), &cut);
+        if (cut) {                                          // what was read of it is looked at, and the list says that it was not all
+            p->unread = true;
+        }
+        if (n <= 0) {
+            break;
+        }
+        seen += n;
+        if (tick && tick(ctx, dir, p->nfiles)) {
+            go = false;
+        }
+        for (int i = 0; go && i < n; i++) {
+            if (!e[i].dir) {
+                p->seen++;
+                take_file(fs, p, dir, e[i], tick, ctx, &go);
+            } else if (e[i].name[0] != '.' && strcasecmp(e[i].name, "System Volume Information")) {
+                char sub[CM_PATH];
+                if (depth >= RI_DEPTH || strlen(dir) + 1 + strlen(e[i].name) >= sizeof(sub)) {
+                    p->unread = true;
+                    continue;
+                }
+                snprintf(sub, sizeof(sub), "%s/%s", dir, e[i].name);
+                go = walk(page, fs, sub, depth + 1, p, tick, ctx);
+            }
+        }
+        snprintf(after, sizeof(after), "%s", e[n - 1].name);
+        after_dir = e[n - 1].dir;
+    }
+    free(e);
+    return go;
+}
+
+bool ri_walk(RiPage page, FoFs &fs, const char *root, RiPlan *p, RiTick tick, void *ctx)
+{
+    snprintf(p->root, sizeof(p->root), "%s", root);
+    size_t l = strlen(p->root);
+    while (l > 1 && p->root[l - 1] == '/') {
+        p->root[--l] = 0;
+    }
+    return walk(page, fs, p->root, 0, p, tick, ctx);
+}
+
+// "VIC-20" and "vic20" are one word: letters and digits only, case ignored
+static bool same_word(const char *a, int an, const char *b)
+{
+    int i = 0;
+    for (;;) {
+        while (i < an && !isalnum((unsigned char)a[i])) {
+            i++;
+        }
+        while (*b && !isalnum((unsigned char)*b)) {
+            b++;
+        }
+        if (i >= an || !*b) {
+            return i >= an && !*b;
+        }
+        if (tolower((unsigned char)a[i++]) != tolower((unsigned char)*b++)) {
+            return false;
+        }
+    }
+}
+
+// The file lies in a folder named as the core (VIC20/kernal, C128/kernal: two machines use one file name)
+static bool own_folder(const RiFile &f, const char *core)
+{
+    for (const char *s = f.path; *s == '/'; ) {
+        const char *e = strchr(s + 1, '/');
+        if (!e) {
+            break;
+        }
+        if (same_word(s + 1, (int)(e - s - 1), core)) {
+            return true;
+        }
+        s = e;
+    }
+    return false;
+}
+
+static bool in_list(const CmEntry *e, int n, const char *name)
+{
+    for (int i = 0; i < n; i++) {
+        if (!strcasecmp(e[i].name, name)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+struct Sort {
+    CmEntry e[CM_SUB + 48];
+    int n;
+};
+
+static void plan_copy(RiPlan *p, int core, int row, int file, const char *as, Sort &s)
+{
+    if (p->ncopies >= RI_COPIES || s.n >= (int)(sizeof(s.e) / sizeof(s.e[0]))) {
+        p->full = true;
+        return;
+    }
+    RiCopy &c = p->copy[p->ncopies++];
+    memset(&c, 0, sizeof(c));
+    c.file = (short)file;
+    c.core = (short)core;
+    snprintf(c.as, sizeof(c.as), "%s", as);
+    int at;
+    if (listed(p->core[core], row, p->file[file], &at) >= 0) {
+        c.role = p->core[core].rows->req[row].role;
+        c.label = p->core[core].sums[at].label;
+    }
+    memset(&s.e[s.n], 0, sizeof(s.e[0]));
+    snprintf(s.e[s.n].name, sizeof(s.e[0].name), "%s", as);
+    s.e[s.n++].size = p->file[file].size;
+    p->core[core].ncopy++;
+}
+
+// How well a file fits a row, the smallest first. A file with a name and a size the core takes in a folder named as the core (that folder is the person's own word): the first
+// accepted name, a listed dump before another file of that name. Then the dumps the core lists (T378), whatever they are called, in the order of the list: first those with an accepted
+// name. Then any other file with an accepted name and size.
+#define RANK_LISTED 10000
+#define RANK_NAME 100000
+#define RANK_NONE (1 << 20)
+static int rank_of(const RiCore &c, int row, const RiFile &f, const char *core_name)
+{
+    const int k = cm_row_takes(c.rows->req[row], f.name(), f.size), l = listed(c, row, f);
+    if (k >= 0 && own_folder(f, core_name)) {
+        return k * 200 + (l >= 0 ? l : 199);
+    }
+    return l >= 0 ? RANK_LISTED + (k >= 0 ? 0 : 200) * 20 + l * 20 + (k >= 0 ? k : 0) : k >= 0 ? RANK_NAME + k : RANK_NONE;
+}
+
+// The name a listed dump gets: its own when the core takes it, else the accepted name that holds the first word of its label (901465-22: the PET tells its models by it), else the first
+// one; never a name that is there. False: every accepted name is there.
+static bool dump_name(const CmReq &r, const RiFile &f, const char *label, const Sort &s, char *out, int cap)
+{
+    if (cm_row_takes(r, f.name(), f.size) >= 0 && !in_list(s.e, s.n, f.name())) {
+        snprintf(out, (size_t)cap, "%s", f.name());
+        return true;
+    }
+    char word[ROMSUM_LABEL];
+    snprintf(word, sizeof(word), "%s", label);
+    word[strcspn(word, " ")] = 0;
+    for (int pass = word[0] ? 0 : 1; pass < 2; pass++) {
+        for (int k = 0; cm_row_name(r, k, out, cap); k++) {
+            if ((pass || strstr(out, word)) && !in_list(s.e, s.n, out)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// A row with names: the file that fits it best (rank_of). Several files of one accepted name with different bytes, none of them listed: none is taken and it is said.
+static void sort_named(FoFs &fs, RiPlan *p, int core, int row, Sort &s)
+{
+    const RiCore &c = p->core[core];
+    const char *cn = base_name(c.dir);
+    int best = -1, rank = RANK_NONE, at = 0;
+    for (int i = 0; i < p->nfiles; i++) {
+        const int rk = rank_of(c, row, p->file[i], cn);
+        if (rk < rank) {
+            rank = rk;
+            best = i;
+        }
+    }
+    if (best < 0) {
+        return;
+    }
+    if (listed(c, row, p->file[best], &at) >= 0) {                // the same place in the list is the same content
+        char as[48];
+        if (dump_name(c.rows->req[row], p->file[best], c.sums[at].label, s, as, sizeof(as))) {
+            plan_copy(p, core, row, best, as, s);
+        }
+        return;
+    }
+    for (int i = best + 1; i < p->nfiles; i++) {
+        RiFile &a = p->file[best], &b = p->file[i];
+        if (rank_of(c, row, b, cn) == rank && (!sha_file(fs, a) || !sha_file(fs, b) || memcmp(a.sha, b.sha, 32))) {
+            snprintf(p->core[core].unsure, sizeof(p->core[core].unsure), "%s", a.name());
+            return;
+        }
+    }
+    if (in_list(s.e, s.n, p->file[best].name())) {
+        return;                                                   // a file of that name with a wrong size is there: it is never overwritten, the row stays missing
+    }
+    plan_copy(p, core, row, best, p->file[best].name(), s);
+}
+
+// ---- a set (the Kickstarts) ----
+// A core lists the files of its set by name and its choice Auto starts the first one of the version it wants (app/loaders/kickstart.cc ks_pick, coreapp/src/romset.cc). So a file more in the
+// folder can change what a person's machine starts with. The rule of the import: what Auto starts today it starts after the import too.
+#define KS_AGA 39            // kickstart.h KS_VER_AGA, KS_VER_13
+#define KS_13 34
+
+struct SetName {
+    char name[56];
+    uint16_t ver;
+};
+struct SetList {
+    SetName f[RI_SET_MAX];
+    int n;
+};
+
+// 0 the version Auto wants, 1 one of the same family, 2 another Kickstart, 3 none
+static int auto_class(uint16_t ver, int want)
+{
+    return ver == want ? 0 : !ver ? 3 : (want >= KS_AGA ? ver >= KS_AGA : ver <= KS_13) ? 1 : 2;
+}
+
+// What Auto starts: the best class, in it the first name
+static int set_auto(const SetList &l, int want)
+{
+    int best = -1;
+    for (int i = 0; i < l.n; i++) {
+        const int d = best < 0 ? -1 : auto_class(l.f[i].ver, want) - auto_class(l.f[best].ver, want);
+        if (d < 0 || (d == 0 && strcasecmp(l.f[i].name, l.f[best].name) < 0)) {
+            best = i;
+        }
+    }
+    return best;
+}
+
+static bool set_add(SetList &l, const char *name, uint16_t ver)
+{
+    if (l.n >= RI_SET_MAX) {
+        return false;
+    }
+    snprintf(l.f[l.n].name, sizeof(l.f[0].name), "%s", name);
+    l.f[l.n++].ver = ver;
+    return true;
+}
+
+// The name a file of a set gets: its own; a long one, one that is taken or has not the extension: by its version, or without a version by its own name with a number
+static void set_name(const CmReq &r, const RiFile &f, bool own, const Sort &s, char *as, int cap)
+{
+    if (own && strlen(f.name()) < 40 && !in_list(s.e, s.n, f.name())) {
+        snprintf(as, (size_t)cap, "%s", f.name());
+        return;
+    }
+    int k = 0;
+    do {
+        if (!f.head) {
+            const char *dot = strrchr(f.name(), '.');
+            const int l = dot && dot > f.name() ? (int)(dot - f.name()) : (int)strlen(f.name());
+            char no[8] = "";
+            if (k) {
+                snprintf(no, sizeof(no), "-%d", k + 1);
+            }
+            char stem[31];                                        // the board's printf knows no precision from an argument
+            snprintf(stem, l < 30 ? l + 1 : sizeof(stem), "%s", f.name());
+            snprintf(as, (size_t)cap, "%s%s%s", stem, no, r.names);
+        } else if (k) {
+            snprintf(as, (size_t)cap, "kick%u-%u-%d%s", f.ver, f.rev, k + 1, r.names);
+        } else {
+            snprintf(as, (size_t)cap, "kick%u-%u%s", f.ver, f.rev, r.names);
+        }
+    } while (in_list(s.e, s.n, as) && ++k < 20);
+}
+
+// Is the file in the core's folder already, or in the plan, under any name?
+static bool set_has(FoFs &fs, const RiPlan *p, int core, RiFile &f, const Sort &s, int there)
+{
+    if (!sha_file(fs, f)) {
+        return true;                                              // not readable: nothing to copy
+    }
+    for (int k = 0; k < p->ncopies; k++) {
+        const RiFile &o = p->file[p->copy[k].file];
+        if (p->copy[k].core == core && o.hashed && !memcmp(o.sha, f.sha, 32)) {
+            return true;
+        }
+    }
+    for (int k = 0; k < there; k++) {
+        char q[CM_PATH + 70];
+        uint8_t sh[32];
+        snprintf(q, sizeof(q), "%s/roms/%s", p->core[core].dir, s.e[k].name);
+        if (s.e[k].size == f.size && (!strcmp(q, f.path) || (sha_of(fs, q, sh) && !memcmp(sh, f.sha, 32)))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// An empty folder: the file Auto shall start. The first dump of the core's list; without one the version Auto wants, its highest revision; two different files of that revision cannot be told
+// apart (3.1 (40.68) is there for the A1200, the A3000 and the A4000): none is taken and it is said. -1: none
+static int set_first(FoFs &fs, RiPlan *p, int core, int row)
+{
+    const CmReq &r = p->core[core].rows->req[row];
+    const int want = r.flags >> 4;
+    int best = -1, rank = 0;
+    bool twice = false;
+    for (int i = 0; i < p->nfiles; i++) {
+        RiFile &f = p->file[i];
+        const int l = listed(p->core[core], row, f);
+        if ((l < 0 && cm_row_takes(r, f.name(), f.size) < 0) || (want && !f.head)) {
+            continue;
+        }
+        const int cls = want ? auto_class(f.ver, want) : 0;
+        const int rk = cls * 100000000 + (l >= 0 ? l : 10000000 - (f.ver & 127) * 65536 - (f.rev & 0xFFFF));
+        if (best < 0 || rk < rank) {
+            best = i;
+            rank = rk;
+            twice = false;
+        } else if (rk == rank && want && l < 0) {
+            RiFile &a = p->file[best];
+            twice = twice || !sha_file(fs, a) || !sha_file(fs, f) || memcmp(a.sha, f.sha, 32);
+        }
+    }
+    if (twice) {
+        snprintf(p->core[core].unsure, sizeof(p->core[core].unsure), "%s %u.%u", r.role, p->file[best].ver, p->file[best].rev);
+        return -1;
+    }
+    return best;
+}
+
+// First the file for Auto when the core has none, then every other one (the listed dumps before the others, the same bytes once, at most as many as the core reads) that leaves Auto as it is.
+static void sort_set(FoFs &fs, RiPlan *p, int core, int row, Sort &s)
+{
+    const CmReq &r = p->core[core].rows->req[row];
+    const int want = r.flags >> 4, there = s.n;
+    SetList l;
+    l.n = 0;
+    for (int i = 0; i < there; i++) {
+        if (cm_row_takes(r, s.e[i].name, s.e[i].size) < 0) {
+            continue;
+        }
+        uint16_t ver = 0, rev = 0;
+        char q[CM_PATH + 70];
+        snprintf(q, sizeof(q), "%s/roms/%s", p->core[core].dir, s.e[i].name);
+        if (want && !kick_version(fs, q, &ver, &rev)) {
+            ver = 0;
+        }
+        if (!set_add(l, s.e[i].name, ver)) {
+            return;                                               // the core reads no more
+        }
+    }
+    int first = -1;
+    if (!l.n) {
+        first = set_first(fs, p, core, row);
+        if (first < 0) {
+            return;
+        }
+    }
+    for (int pass = first >= 0 ? -1 : 0; pass < 2; pass++) {
+        for (int i = 0; i < p->nfiles; i++) {
+            RiFile &f = p->file[i];
+            const bool named = cm_row_takes(r, f.name(), f.size) >= 0, known = listed(p->core[core], row, f) >= 0;
+            if ((!named && !known) || (want && !f.head) || (pass < 0 ? i != first : (known ? 0 : 1) != pass) || set_has(fs, p, core, f, s, there)) {
+                continue;
+            }
+            char as[48];
+            SetList t;
+            bool keeps = false;
+            for (int own = named ? 1 : 0; own >= 0 && !keeps; own--) {        // its own name; when Auto would start it by that one, the name by its version
+                set_name(r, f, own != 0, s, as, sizeof(as));
+                t = l;
+                if (!set_add(t, as, f.ver)) {
+                    return;
+                }
+                keeps = !l.n || set_auto(t, want) != t.n - 1;
+            }
+            if (!keeps) {
+                p->core[core].left++;                             // it stays where it is
+                continue;
+            }
+            l = t;
+            plan_copy(p, core, row, i, as, s);
+        }
+    }
+}
+
+bool ri_sort(CmFs &list, FoFs &fs, RiPlan *p, RiTick tick, void *ctx)
+{
+    static Sort s;
+    for (int c = 0; c < p->ncores; c++) {
+        RiCore &o = p->core[c];
+        char dir[CM_PATH + 8];
+        if (tick && tick(ctx, o.label, p->nfiles)) {
+            return false;
+        }
+        if (!o.known) {
+            continue;
+        }
+        snprintf(dir, sizeof(dir), "%s/roms", o.dir);
+        s.n = list.dir_exists(dir) ? list.list(dir, s.e, CM_SUB) : 0;
+        s.n = s.n < 0 ? 0 : s.n;
+        cm_rom_status_rows(*o.rows, s.e, s.n, &o.need, &o.have, o.missing, sizeof(o.missing));
+        for (int i = 0; i < o.rows->n; i++) {
+            const CmReq &r = o.rows->req[i];
+            if (r.flags & 4) {
+                sort_set(fs, p, c, i, s);
+            } else if (!cm_row_present(r, s.e, s.n) && !((r.flags & 8) && (r.flags >> 4) <= o.rows->n && cm_row_present(o.rows->req[(r.flags >> 4) - 1], s.e, s.n)) &&
+                       !cm_row_parts_present(*o.rows, i + 1, s.e, s.n)) {
+                sort_named(fs, p, c, i, s);
+            }
+        }
+        int need;
+        cm_rom_missing_rows(*o.rows, s.e, s.n, &need, &o.after, o.missing, sizeof(o.missing));
+    }
+    return true;
+}
+
+bool ri_copy(FoFs &fs, RiPlan *p, int i, uint8_t *buf, uint32_t cap, FoProgress cb, void *ctx)
+{
+    RiCopy &c = p->copy[i];
+    const RiFile &f = p->file[c.file];
+    char dir[CM_PATH + 8];
+    FoStat st;
+    FoPlan pl;
+    c.done = true;
+    snprintf(dir, sizeof(dir), "%s", p->core[c.core].dir);
+    if (!fs.stat(dir, &st) && !fs.make_dir(dir)) {
+        c.why = "the folder of the core could not be made";
+        return true;
+    }
+    snprintf(dir, sizeof(dir), "%s/roms", p->core[c.core].dir);
+    if (!fs.stat(dir, &st) && !fs.make_dir(dir)) {
+        c.why = "the roms folder could not be made";
+        return true;
+    }
+    FoResult r = fo_plan(fs, f.path, dir, false, &pl);
+    if (r == FO_EXISTS || r == FO_OK) {                           // FO_EXISTS: a file of the source's name; the copy may have another one
+        if (strlen(dir) + 1 + strlen(c.as) >= sizeof(pl.dst)) {
+            c.why = "the path is too long";
+            return true;
+        }
+        snprintf(pl.dst, sizeof(pl.dst), "%s/%s", dir, c.as);
+        pl.exists = false;
+        r = fs.stat(pl.dst, &st) ? FO_EXISTS : fo_copy(fs, pl, false, buf, cap, cb, ctx);
+    }
+    c.why = r == FO_OK ? 0 : r == FO_EXISTS ? "a file of that name is there and stays" : fo_text(r);
+    return r != FO_CANCELLED;
+}
+
+// ---- the folder the web page puts dropped files into ----
+bool hc_roms_drop_root(const char *path)
+{
+    SetVolume v[SETLOC_VOLS_MAX];
+    const int n = path[0] == '/' && setloc_volumes_fn() ? setloc_volumes_fn()(v, SETLOC_VOLS_MAX) : 0;
+    for (int i = 0; i < n; i++) {
+        if (!strcasecmp(v[i].name, path + 1)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool hc_roms_drop_ours(FoFs &fs, const char *folder)
+{
+    static const char want[] = HC_ROMS_MARK_TEXT;
+    char p[CM_PATH + 60], got[sizeof(want)];
+    if (snprintf(p, sizeof(p), "%s/%s", folder, HC_ROMS_MARK) >= (int)sizeof(p)) {
+        return false;
+    }
+    void *h = fs.open_read(p);
+    if (!h) {
+        return false;
+    }
+    const int n = fs.read(h, got, sizeof(got));
+    fs.close(h);
+    return n == (int)sizeof(want) - 1 && !memcmp(got, want, sizeof(want) - 1);
+}
+
+// The files in the page's folder (it has no subfolders), and with `whole` the folder itself: the mark goes last, so a cut in between leaves a folder that is still known as ours, or an empty one.
+void hc_roms_drop_clear(FoFs &fs, CmFs &cm, const char *dir, bool whole)
+{
+    static CmEntry e[64];
+    char p[CM_PATH + 60];
+    if (!hc_roms_drop_ours(fs, dir)) {
+        return;
+    }
+    for (int round = 0; round < 8; round++) {
+        const int n = cm.list(dir, e, 64);
+        int gone = 0;
+        for (int i = 0; i < n; i++) {
+            snprintf(p, sizeof(p), "%s/%s", dir, e[i].name);
+            gone += !e[i].dir && strcasecmp(e[i].name, HC_ROMS_MARK) && fo_delete(fs, p) == FO_OK;
+        }
+        if (n < 64 || !gone) {
+            break;
+        }
+    }
+    if (whole && fs.dir_entries(dir) == 1) {
+        snprintf(p, sizeof(p), "%s/%s", dir, HC_ROMS_MARK);
+        fo_delete(fs, p);
+        fo_delete(fs, dir);
+    }
+}
+
+bool hc_roms_drop_open(FoFs &fs, CmFs &cm, const char *medium, char *folder, int cap, const char **why)
+{
+    FoStat st;
+    if (!hc_roms_drop_root(medium)) {
+        *why = "Put an SD card or a USB stick into the board first.";
+        return false;
+    }
+    snprintf(folder, (size_t)cap, "%s/%s", medium, HC_ROMS_DROP);
+    if (hc_roms_drop_ours(fs, folder)) {
+        hc_roms_drop_clear(fs, cm, folder, false);
+        return true;
+    }
+    if (fs.stat(folder, &st) ? !st.dir || fo_delete(fs, folder) != FO_OK : !cfgswap_absent(&fs, folder)) {      // an empty one goes (a cut before the mark); fo_delete refuses one with anything in it. A stat that failed is no proof that it is not there
+        *why = "The drive has a folder trx64-rom-drop that this host did not make. Rename it first.";
+        return false;
+    }
+    char p[CM_PATH + 60];
+    snprintf(p, sizeof(p), "%s/%s", folder, HC_ROMS_MARK);
+    static const char text[] = HC_ROMS_MARK_TEXT;
+    void *h = fs.make_dir(folder) ? fs.open_write(p) : 0;
+    const bool w = h && fs.write(h, text, sizeof(text) - 1);
+    if (!h || !fs.close(h) || !w || !hc_roms_drop_ours(fs, folder)) {
+        if (h) {
+            fo_delete(fs, p);
+        }
+        fo_delete(fs, folder);                                                        // only an empty one
+        *why = "The drive did not make a folder for the files. Is it write protected?";
+        return false;
+    }
+    return true;
+}

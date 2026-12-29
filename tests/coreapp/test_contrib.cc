@@ -270,7 +270,7 @@ int main(int argc, char **argv)
         CHECK_EQ(r.merged.nsettings, testcore::desc.nsettings);
         CHECK_EQ(r.merged.nfiletypes, testcore::desc.nfiletypes);
         CHECK_STR(join(r.tab("F5", "settings")).c_str(), "Sound | Speed");
-        CHECK_STR(join(r.tab("F1", "home")).c_str(), "Do it | Slot");          // T212: the core's tasks stand on Home, below them the drive rows
+        CHECK_STR(join(r.tab("F1", "home")).c_str(), "Reset | Restart Core | Do it | Slot");          // T212: the core's tasks stand on Home, below them the drive rows
     }
 
     // ---- the nodes of a library, an application and a second library at one anchor
@@ -1296,6 +1296,8 @@ int main(int argc, char **argv)
         CHECK_EQ(r.m->list_tone(5), 3);
         CHECK_EQ(r.m->list_tone(4), 0);
         CHECK_STR(r.left(200).c_str(), "More results");
+        CHECK(r.m->select_index(7) && r.m->selected() == 7);                          // T377: a remote intent reaches a row of a picker (its cursor, not the list's under it)
+        CHECK(r.m->select_index(0) && r.m->selected() == 0 && !r.m->select_index(201));
         r.m->key(KEY_DOWN); r.m->key(KEY_DOWN); r.m->key(KEY_DOWN);
         r.m->key(KEY_RETURN);                                                         // RETURN on the third row after the first: the operation gets its index and its value
         CHECK_EQ(g_taken, 3);

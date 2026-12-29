@@ -4,6 +4,7 @@
 # tests/parallel.sh). Until D12 they ran in `lint` on every push and cost 17 of its 19 minutes (Gitea run 158).
 #
 #   ci/apptests.sh [--tier fast|integration|nightly] [--plan] [--base REF] [-f] [suite ...]
+#   ci/apptests.sh --keep-going ...      every unit runs and every red one is named, in one run (tests/keepgoing.sh); without it the first red unit ends the run
 #   ci/apptests.sh --key suite            print the suite's key and stop
 #   ci/apptests.sh --emu-pass NAME        fallback only: record that the emulator script NAME passed for the tree as it is now, when it could not run here
 #
@@ -44,7 +45,7 @@ ok_dir="${CI_APPTESTS_OK:-/cache/multicore/apptests-ok}"
 # What each suite reads. Shared by all: the application trees, our copy of Gideon's software (hostapp's FatFS bench), the python
 # tools the run.sh files call (and what those import), the parallel helper. A pathspec that matches nothing makes files_key fail.
 common=(coreapp uicore app host/app host-app/software/io host-app/software/lvgl_port host-app/software/filesystem host-app/software/filemanager
-        host-app/software/components host-app/software/infra host-app/software/system host-app/software/api host-app/software/network host-app/patches vendor/gideon/software tests/parallel.sh tests/hostgen.sh tests/ctlcache_selftest.sh tests/ccwrap.sh tests/ccwrap_selftest.sh
+        host-app/software/components host-app/software/infra host-app/software/system host-app/software/api host-app/software/network host-app/patches vendor/gideon/software tests/parallel.sh tests/keepgoing.sh tests/hostgen.sh tests/ctlcache_selftest.sh tests/ccwrap.sh tests/ccwrap_selftest.sh
         tools/gen_xexboot.sh tools/64tass.sh tools/check_app_size.py tools/u2a_pack.py
         tools/cor_pack.py tools/trx_pkg.py tools/test_cor_pack.py tools/txu_pack.py tools/pack_txu_mc.sh tools/descrec.py tools/libtab.py tools/exfat_check.py tools/gen_cfw_icons.py tests/lvgl_objs.sh tools/core_logos/firmware cores/c64u/logo tools/core_logos/trx64 'cores/*/app/*' tools/pack_large_cor.sh tools/core_toml.py ci/version.sh)
 # T174 D3: the core application tests are one suite per group (tests/coreapp/cores.txt, tests/coreapp/run.sh CA_GROUP): `coreapp` = the units that name no
@@ -57,7 +58,7 @@ core_excl() {   # core_excl KEEP : exclude pathspecs for the files of every core
 suite_specs() {
   case "$1" in
     # hostapp and loader link no core's files (T174 D3): the sources of the cores are out of their key, as of the shared coreapp group
-    hostapp) printf '%s\n' "${common[@]}" tests/hostapp vendor/mbedtls apps/registry tools/check_host_cut.py tools/host_cut_ledger.txt tools/render_compare.py tools/app_build.py; core_excl "" ;;   # app_build.py: srclist.sh compiles the host's record with it (T239.6 S1)
+    hostapp) printf '%s\n' "${common[@]}" tests/hostapp tests/updater/pages_dump.cc vendor/mbedtls apps/registry apps/miniz tools/check_host_cut.py tools/host_cut_ledger.txt tools/render_compare.py tools/app_build.py; core_excl "" ;;   # app_build.py: srclist.sh compiles the host's record with it (T239.6 S1)
     coreapp) printf '%s\n' "${common[@]}" tests/coreapp; core_excl "" ;;
     coreapp:cross) printf '%s\n' "${common[@]}" tests/coreapp ;;
     coreapp:*) printf '%s\n' "${common[@]}" tests/coreapp; core_excl "${1#coreapp:}" ;;
@@ -67,7 +68,7 @@ suite_specs() {
     # the render benches draw with LVGL, the view layer and the board build's source list (the Makefile); their units carry the exact reads, this is the plan's scope
     view)           printf '%s\n' "${common[@]}" tests/view app/view app/video ;;
     coreapp_render) printf '%s\n' "${common[@]}" tests/coreapp app/view app/video app/loaders app/lib app/edit host-app/target/u64ii/riscv/coreapp ;;
-    hostapp_render) printf '%s\n' "${common[@]}" tests/hostapp app/view app/video tools/app_build.py ;;
+    hostapp_render) printf '%s\n' "${common[@]}" tests/hostapp apps/registry apps/miniz app/view app/video tools/app_build.py ;;
     # emulator scripts (ue2emu through ci/ue2emu.sh, T174 D2.8): they run on the built RISC-V images; a PASS is cached for the content below
     # the round of the old pipeline is the VIC-20's: its profile and description are read by tools/ue2emu_core.py
     hostapp_emu)    printf '%s\n' "${common[@]}" tests/hostapp vendor/mbedtls apps/registry ci/ue2emu.sh ci/emu_kit.sh tools/ue2emu_kit.sh tools/ue2emu_core.py ;;
@@ -83,13 +84,14 @@ suite_key() {   # suite_key <suite>
   printf '%s %s driver=%s ckv=%s %s' "$1" "$fk" "$driver" "$(sed -n 's/^CC_KEY_VERSION=\([0-9]*\).*/\1/p' tests/ctlcache.sh)" "$(${CXX:-c++} --version 2>/dev/null | head -1)" | sha256sum | cut -c1-16
 }
 
-scoped="" force="${CI_APPTESTS_FORCE:-}" suites=() tier=auto plan="" base="" emu_pass=""
+scoped="" force="${CI_APPTESTS_FORCE:-}" suites=() tier=auto plan="" base="" emu_pass="" keep="" reds=()
 while [ $# -gt 0 ]; do
   case "$1" in
     -f) force=1; shift ;;
     --key) suite_key "$2"; exit $? ;;
     --tier) tier="$2"; shift 2 ;;
     --plan) plan=1; shift ;;
+    --keep-going) keep=1; export TEST_KEEP_GOING=1; shift ;;
     --base) base="$2"; shift 2 ;;
     --emu-pass) emu_pass="$2"; shift 2 ;;
     *) suites+=("$1"); shift ;;
@@ -334,11 +336,11 @@ if [ ${#par[@]} -gt 0 ]; then
       if [ ! -f "$pdir/$i.rc" ]; then
         kill -0 "${pids[$i]}" 2>/dev/null && continue
         # its process is gone and left no verdict (killed from outside, out of memory): red, never a wait until the job's timeout
-        [ -f "$pdir/$i.rc" ] || { cat "$pdir/$i.log"; echo "=== apptests ${par[$i]}: its process ended without a verdict" >&2; red_stop "${par[$i]}"; }
+        [ -f "$pdir/$i.rc" ] || { cat "$pdir/$i.log"; echo "=== apptests ${par[$i]}: its process ended without a verdict" >&2; [ -n "$keep" ] || red_stop "${par[$i]}"; echo 1 > "$pdir/$i.rc"; : > "$pdir/$i.log"; }
       fi
       shown[$i]=1; left=$((left - 1))
       cat "$pdir/$i.log"
-      [ "$(cat "$pdir/$i.rc")" = 0 ] || red_stop "${par[$i]}"
+      [ "$(cat "$pdir/$i.rc")" = 0 ] || { [ -n "$keep" ] || red_stop "${par[$i]}"; reds+=("${par[$i]}"); }
     done
     [ "$left" -eq 0 ] || sleep 0.5
   done
@@ -346,6 +348,7 @@ if [ ${#par[@]} -gt 0 ]; then
 fi
 # T300 D2: the wrapper is for the test suites only; the render and emulator suites build with the plain compiler, as before
 [ -z "$ccw" ] || PATH="${PATH#"$CCW_BIN":}"
-for s in ${seq[@]+"${seq[@]}"}; do run_one "$s" || { ccw_stats; echo "=== apptests FAILED: $s" >&2; exit 1; }; done
+for s in ${seq[@]+"${seq[@]}"}; do run_one "$s" || { [ -z "$keep" ] || { reds+=("$s"); continue; }; ccw_stats; echo "=== apptests FAILED: $s" >&2; exit 1; }; done
 ccw_stats
+[ ${#reds[@]} -eq 0 ] || { echo "=== apptests FAILED (kept going): ${reds[*]}" >&2; exit 1; }
 echo "=== apptests ok (tier $tier) in $((SECONDS - t_par))s"

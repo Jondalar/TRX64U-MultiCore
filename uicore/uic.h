@@ -1,5 +1,5 @@
 // uicore - the UI service layer both apps compile (T192.1, MVP of T192 D20): a versioned state snapshot with stable item ids, intents, an event
-// stream, jobs and questions, and the token. Pure C++11: no LVGL, no FreeRTOS, no lwIP, no include from an app or from Gideon's tree. Everything the
+// stream, jobs and questions, and the access key. Pure C++11: no LVGL, no FreeRTOS, no lwIP, no include from an app or from Gideon's tree. Everything the
 // target supplies comes through UicPort; everything role specific (host or core) comes through UicDomain, which an app implements and registers.
 //
 // Threads (T192.1-S17): the app has ONE UI task (the host's hostui loop, the core app's menu loop). It alone calls uic_service(), uic_note(),
@@ -23,7 +23,13 @@
 #define UIC_HISTORY 32                    // entries kept for `history` (epic D19d: RAM only, 20-50)
 #define UIC_HISTORY_LEN 64
 #define UIC_POLL_SAME (-2)                // file_poll: no read has finished since the last look
-#define UIC_TOKEN_LEN 32                  // 16 bytes as lower case hex
+#define UIC_FILE_BAD (-3)                 // file_load, file_poll: the file is there and cannot be read now: never taken for "no file" (the key in memory stays)
+#define UIC_KEY_TRIES 10                  // so many different wrong keys in a row from one address, and it waits UIC_KEY_PAUSE_MS before the next one is looked at (uic_gate: 429)
+#define UIC_KEY_PAUSE_MS 30000
+#define UIC_KEY_ADDRS 8                   // so many addresses are remembered
+#define UIC_KEY_UNREAD_WHY "The board cannot read its access key now. Is the card or stick with the settings in? Try again in a moment."
+#define UIC_TOKEN_LEN 40                  // the access key (T360 D18): "trx_" and 36 of A-Z a-z 0-9. A key of before, 32 lower case hex digits, stays valid until a new one is made (uic_key_len)
+#define UIC_PIN_LEN 4                     // T360 D21: the PIN of the web page
 
 // ---- what the target supplies ---------------------------------------------------------------------------------------------------------
 struct UicPort {
@@ -33,10 +39,9 @@ struct UicPort {
     void (*unlock)(void *u);
     void (*sleep_ms)(void *u, int ms);    // a network task waits for the UI task
     bool (*on_ui_task)(void *u);          // true on the UI task; null: not checked (T192.1-S17 asserts with it)
-    int (*entropy)(void *u, uint8_t *out, int n);   // raw material for the token (T192.1 Q3): up to n bytes, returns how many; null: none
-    int (*file_load)(void *u, char *buf, int cap);  // the token file's text, its length; -1 when there is no file
-    bool (*file_save)(void *u, const char *buf, int n);   // writes the token file (replacing it); false on failure
-    bool (*file_remove)(void *u);
+    int (*entropy)(void *u, uint8_t *out, int n);   // raw material for a new access key (T192.1 Q3): up to n bytes, returns how many; null: none
+    int (*file_load)(void *u, char *buf, int cap);  // the access key's file (T360 D17), its length; -1 when there is no file, UIC_FILE_BAD when it is there and cannot be read. Null: this build has no key and asks for none
+    bool (*file_save)(void *u, const char *buf, int n);   // writes the key's file (replacing it); false on failure. Null: this app makes no key (a core)
     void (*log)(void *u, const char *line);   // optional: one line per applied intent ("[ui] activate fs:x.adf -> asked"); null: silent
     int (*file_poll)(void *u, char *buf, int cap);  // optional: what the two-second look calls instead of file_load, without a wait for the medium: as file_load, the
                                           // result of a read no look has had yet, or UIC_POLL_SAME; null: file_load
@@ -75,7 +80,7 @@ void uic_id_make(const char *prefix, const char *raw, char *out, int cap);
 bool uic_id_valid(const char *id);
 
 // ---- intents (client -> app) ----------------------------------------------------------------------------------------------------------
-enum UicDo { UD_NONE = 0, UD_SELECT, UD_ACTIVATE, UD_SET, UD_KEY, UD_HISTORY, UD_BACK, UD_OPEN, UD_ANSWER, UD_CANCEL, UD_OP, UD_GRANT, UD_TEXT };
+enum UicDo { UD_NONE = 0, UD_SELECT, UD_ACTIVATE, UD_SET, UD_KEY, UD_HISTORY, UD_BACK, UD_OPEN, UD_ANSWER, UD_CANCEL, UD_OP, UD_TEXT };
 enum UicR { UR_TAKEN = 0, UR_REFUSED, UR_ASKED, UR_HELD, UR_BLOCKED, UR_GONE, UR_BUSY, UR_BAD };
 
 struct UicIntent {
@@ -99,7 +104,6 @@ struct UicReply {
     char job[12], q[12];
     char why[120];                        // the producing module's text, never composed by the framework (R23)
     char text[UIC_HISTORY_LEN + 1];       // history: the recalled entry
-    char token[UIC_TOKEN_LEN + 1];        // UD_GRANT
 };
 const char *uic_r_name(int r);
 
@@ -125,6 +129,10 @@ class UicDomain {
 public:
     virtual ~UicDomain() { }
     virtual const char *app() = 0;                            // "core" | "host"
+    virtual bool page() { return false; }                      // the application serves the web page at "/" (T377): the page of the other application then loads itself again
+    virtual const char *name() { return ""; }                 // what runs, for `hello` ("" = not named): the page shows it before a browser is let in
+    virtual bool takes_rows() { return false; }               // a list stands over the menu (a picker) whose rows `select` and `activate` may take although the keys are not the menu's
+    virtual const char *version() { return ""; }              // the application's version for `hello` ("" = not named): the page shows it in its top bar
     // Who takes keys now: "menu", "dialog", "monitor", "picture", "search", "job", "closed" (the menu is not open). select/activate/set/back-to-an-item
     // are `blocked` unless it is "menu" (T192.1-S8).
     virtual const char *keys_owner() = 0;
@@ -172,6 +180,7 @@ struct UicJob {
 struct UicClient {                        // one WebSocket client
     bool hello_sent, first_snap_sent, snap_on, closing;
     uint32_t ev_rev, snap_rev, hello_rev;   // hello_rev: the first snapshot is at least this fresh
+    uint32_t key_gen;                       // the access key it was opened under (UicService.key_gen): another one, and it closes
 };
 
 struct UicService {
@@ -197,12 +206,19 @@ struct UicService {
     // jobs
     UicJob job[UIC_JOBS];
     uint32_t job_n;
-    // token
+    // the access key
     char tok[UIC_TOKEN_LEN + 1];
     bool tok_have;
-    uint32_t tok_polled, grant_n;
-    bool quiet;                           // the app asks for no file access of the service's own (the token poll) while it writes flash
-    int tok_miss;                         // consecutive looks that found no file: one miss may be a busy medium, two are a deleted file
+    char pin[UIC_PIN_LEN + 1];            // T360 D21: the PIN of the web page, "" when there is none; the second line of the key's file
+    int pin_state;                        // a first PIN from the page (uic_http /v1/ui/pin): 0 none, 1 waits for the UI task, 2 answered, 3 being stored, 4 being stored and nobody waits
+    char pin_new[UIC_PIN_LEN + 1];
+    bool pin_ok;
+    bool tok_known;                       // the last look could say whether there is a key; false: none in memory and the file not read yet or not readable now (its medium is out or slow)
+    volatile uint32_t key_gen;            // grows when a key ends: a new one took its place, or its file is gone
+    uint32_t tok_polled, key_n;           // key_n: counts the keys made in this run
+    struct UicGuess { char from[16]; int n; uint32_t at, seen[UIC_KEY_TRIES]; } guess[UIC_KEY_ADDRS];   // the addresses that sent wrong keys: how many different ones, when the last new one came, and which (hashes)
+    bool quiet;                           // the app asks for no file access of the service's own (the look at the key's file) while it writes flash
+    int tok_miss;                         // consecutive looks that found no file or none with a key in it: one miss may be a busy medium, two are a deleted file
     // history
     char hist[UIC_HISTORY][UIC_HISTORY_LEN + 1];
     int hist_n, hist_cur;
@@ -217,7 +233,7 @@ void uic_init(UicService *s, const UicPort *port, UicDomain *dom, char *snap_buf
 // The state changed (a key taken, open/close, a row changed, a job step): the revision grows, a snapshot client is told.
 void uic_note(UicService *s);
 // Once per pass: domain tick, questions and jobs polled, queued intents applied (the remote ones, after the board's own), the snapshot rendered when
-// someone wants it, the token file looked at every two seconds.
+// someone wants it, the key's file looked at every two seconds.
 int uic_service(UicService *s);   // returns how many queued intents it applied (the app redraws its screen when > 0)
 // The board's own input enters the same dispatcher (T192.1-S7): applied at once, ahead of everything remote.
 void uic_local(UicService *s, const UicIntent &in, UicReply *r);
@@ -245,17 +261,33 @@ int uic_render(UicService *s, char *out, int cap);
 // The service's short critical section for an adapter that keeps state of its own beside it (the host's T106 page: the question it raised): hold, read or write, release.
 // The service's own fields (q_open, q_id, q) are read inside it. Network side.
 void uic_hold(UicService *s);
-// UI task: while true the service reads no token file (a flow that writes the flash must not have a file read in the middle of it); the poll goes on afterwards.
+// UI task: a new access key (T360 D17), on the action of a person at the board or on its page and on nothing else: the file first, then memory. False: the file could not be written and the old
+// key stays valid. The old one ends at once; the app lets the open sessions go. uic_key_text: the key there is now, false when there is none (UI task; for the F8 row, never for a log).
+bool uic_key_new(UicService *s);
+int uic_key_len(const char *b, int n);           // the length of the key at the start of a file's text (either form, then a blank, a line end or the end); 0: none
+bool uic_key_text(UicService *s, char out[UIC_TOKEN_LEN + 1]);
+// T360 D21: the PIN of the web page, four digits. The page changes it for the access key (POST /v1/ui/pin), so a person types the PIN and a script sends the key. uic_pin_set: UI task; stores a
+// new PIN beside the key and makes a key when there is none; sessions that are open stay open. False: not four digits, or not stored (the old PIN stays). uic_pin_text: false when there is none.
+bool uic_pin_valid(const char *pin);
+bool uic_pin_set(UicService *s, const char *pin);
+bool uic_pin_text(UicService *s, char out[UIC_PIN_LEN + 1]);
+bool uic_key_unread(UicService *s);              // no key in memory, and the file could not be read: whether the board has one is not known now (uic_gate: 503; uic_key_new refuses). Any task
+// UI task: while true the service does not read the key's file (a flow that writes the flash must not have a file read in the middle of it); the poll goes on afterwards.
 // With file_poll no new read is asked for, but one the look just before asked for can still run.
 void uic_quiet(UicService *s, bool on);
 void uic_release(UicService *s);
-// Token gate for every request of a transport: returns 0 to go on, 401 to refuse. `query_tok`, `bearer`, `xtrx` are what the request carried (null
-// when absent); the transport strips `t=` from its query. Public: GET /, GET /v1/ui/hello, POST /v1/ui/grant. Everything else needs the token.
-int uic_gate(UicService *s, const char *method, const char *path, const char *query_tok, const char *bearer, const char *xtrx);
+// The key's gate for every request of a transport: 0 to go on, 401 no valid key, 503 the board cannot read its key now (uic_key_unread), 429 this address sent UIC_KEY_TRIES different wrong keys in a row and waits (no key is looked at meanwhile).
+// `query_tok`, `bearer`, `xtrx` are what the request carried (null when absent), `from` the client's address as text; the transport strips `t=` from its query. Public: GET /, GET /v1/ui/hello, POST /v1/ui/pin.
+int uic_gate(UicService *s, const char *method, const char *path, const char *query_tok, const char *bearer, const char *xtrx, const char *from = "");
 bool uic_route_public(const char *method, const char *path);
-// T268 B8: true when `t` is the service's token (the same comparison as uic_gate's), false for anything else, before a token exists and in a build without one.
+// What a browser says about a request (T360 A; one rule for the host and every core). Each takes a header as text, "" when the request had none.
+// uic_cross_site: a page of another origin sent it; asked for every route that needs the key and for a socket. uic_host_ok: the name in Host is one of this board that no page
+// of the internet can take; asked for every request. `host` was kept in 64 bytes (httpreq.h): 63 characters count as cut.
+bool uic_cross_site(const char *origin, const char *host, const char *fetch_site);
+bool uic_host_ok(const char *host);
+// T268 B8: true when `t` is the access key (the same comparison as uic_gate's, without its pause), false for anything else, before a key exists and in a build without one.
 bool uic_token_ok(UicService *s, const char *t);
-// The /v1/ui/hello, /v1/ui/grant, /v1/ui/state and /v1/ui/intent routes. Returns the body length (status in *status), or -1 when `out` is too small,
+// The /v1/ui/hello, /v1/ui/pin, /v1/ui/state and /v1/ui/intent routes. Returns the body length (status in *status), or -1 when `out` is too small,
 // or -2 when the path is none of these (the transport goes on). `v1` is the transport's own handler for /v1/ui/state?v=1; here only v2.
 int uic_http(UicService *s, const char *method, const char *path, const char *body, int body_n, char *out, int cap, int *status);
 // The cached snapshot, fresh for the current rev (asks the UI task and waits at most 3 s). The length, -1 on a timeout or when cap is too small.

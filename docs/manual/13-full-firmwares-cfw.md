@@ -32,7 +32,7 @@ Any other file is read once and copied into `fullcore.bit` and `fullcore.app`; t
 
 ## 13.3 Refusals
 
-13.3.1 The host refuses a firmware image without a bitstream for the XC7A50T, a damaged image, a full flash drive area or a fragmented flash file. The note line or the
+13.3.1 The host refuses a firmware image without a bitstream for the FPGA of the board (XC7A50T or XC7A100T), a damaged image, a full flash drive area or a fragmented flash file. The note line or the
 start screen names the reason (4.5.5). Nothing is loaded.
 
 ## 13.4 The logo

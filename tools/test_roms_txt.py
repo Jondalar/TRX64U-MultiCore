@@ -108,7 +108,8 @@ class PackageLayout(unittest.TestCase):
         d = os.path.join(t.out, "trx64mc-main-deadbeef")
         self.assertTrue(os.path.exists(os.path.join(d, "ROMS.txt")))
         self.assertEqual(L.violations(L.names_of(d)), [])
-        self.assertEqual(L.violations(L.names_of(os.path.join(t.out, "trx64mc-main-deadbeef.zip"))), [])
+        for part in ("50T", "100T"):
+            self.assertEqual(L.violations(L.names_of(os.path.join(t.out, "trx64mc-main-deadbeef-%s.zip" % part))), [])
 
 
 if __name__ == "__main__":

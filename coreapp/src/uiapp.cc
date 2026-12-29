@@ -1,4 +1,5 @@
 #include "uiapp.h"
+#include "webapi.h"
 #include "ops_glue.h"
 #include "rest.h"
 #include "settings.h"
@@ -7,6 +8,9 @@
 #include "picmodes.h"
 #include "contrib.h"
 #include "corefolder.h"
+#include "setloc.h"
+#include "fsif.h"
+#include "handover.h"
 #include "keyboard.h"
 #include "board.h"
 #include "cores.h"
@@ -18,8 +22,9 @@
 namespace {
 
 #define SNAP_BUF 12000
-#define TOKEN_FILE_NAME "ui.token"
 #define FOCUS_WINDOW 24
+#define SNAP_TAIL 2000              // what stands behind the rows of a snapshot at most: the medium, a prompt, the footer, the lines, the question, four jobs
+#define SNAP_ROW 170                // a row without its choices, as a rule
 
 CoreCtx *g_ctx;
 UiAppEnv g_env;
@@ -40,43 +45,54 @@ void p_sleep(void *, int ms) { g_plat.sleep_ms(ms); }
 bool p_ui(void *) { return g_plat.on_ui(); }
 void p_log(void *, const char *line) { printf("%s\n", line); }
 
-// T192.1 Q3: the raw material is the platform's (the board: timer jitter against the ticks); the core's own path joins it. The service hashes it all.
-int p_entropy(void *, uint8_t *out, int n)
+// T360 D17: one access key for the whole board. It is the host's, where the host keeps it (setloc.h SETF_API_TOKEN: the flash, or the MultiCore folder on the card or stick). A core only reads
+// it: a new one is made in the host's F8, tab Network, and nowhere else. The ui.token files that cores before SDK 0.9.0 left in their folders are not read.
+bool token_place_ok() { return setloc_medium() == SETM_FLASH || setloc_state() == SETS_THERE; }
+
+// "No file" counts only when the folder of the token answers, or the medium does and has no such folder: a card or stick that is out for a moment has not lost the token.
+bool token_folder_answers(const SetPath &p)
 {
-    int o = g_plat.entropy ? g_plat.entropy(out, n) : 0;
-    for (const char *p = g_ctx->cor_path; *p && o < n; p++) {
-        out[o++] = (uint8_t)*p;
-    }
-    return o;
+    uint64_t size;
+    bool dir;
+    return setloc_medium() == SETM_FLASH || (g_ctx->fs->stat(p.dir, &size, &dir) && dir) || g_ctx->fs->stat(setloc_root(setloc_medium()), &size, &dir);
 }
 
-bool token_path(char *out, int n)
+int token_load(const char *path, char *buf, int cap)
 {
-    char dir[HANDOVER_PATH_MAX];
-    if (!corefolder_dir(g_ctx->cor_path, dir, sizeof(dir))) {
-        return false;
+    if (g_plat.token_load) {
+        return g_plat.token_load(path, buf, cap);
     }
-    return snprintf(out, n, "%s/%s", dir, TOKEN_FILE_NAME) < n;
+    uint64_t size;
+    bool dir;
+    const int n = g_ctx->fs->load(path, buf, (uint32_t)cap);
+    return n < 0 && g_ctx->fs->stat(path, &size, &dir) && !dir ? UIC_FILE_BAD : n;         // there but not readable now: the key in memory stays
 }
 
 int token_read(char *buf, int cap)
 {
-    char path[HANDOVER_PATH_MAX + 20];
-    if (!token_path(path, sizeof(path))) {
-        return -1;
+    const SetPath p(SETF_API_TOKEN);                       // first: it looks the medium up again
+    if (!token_place_ok()) {
+        return UIC_FILE_BAD;                               // the medium of the settings is not there: nobody knows whether there is a key
     }
-    return g_ctx->fs->load(path, buf, (uint32_t)cap);
+    int n = token_load(p.path, buf, cap);
+    if (n == -1) {                                         // the host was cut off while it changed the key: the new one lies beside (host: keyfile.h, which puts it right)
+        const SetPath q(SETF_API_TOKEN_NEW);
+        n = token_load(q.path, buf, cap);
+    }
+    if (n == -1 && !token_folder_answers(p)) {
+        return UIC_FILE_BAD;
+    }
+    return n;
 }
 
-// The token file is on the medium of the .cor, and a read of it on a USB stick took about 130 ms (measured with the A1200 core, 2026-12-21). uic_service looks every two
+// The token file may be on a card or a stick, and a read of it on a USB stick took about 130 ms (measured with the A1200 core, 2026-12-21). uic_service looks every two
 // seconds, on the UI task, which is also the task that flips the core's frame buffers (Video::poll): the picture stood still for six frames every two seconds
 // (TRX64U-MultiCore #426). So a task of its own reads the file: a look takes the result of the read the look before asked for, and asks for the next one. The service
-// counts the misses, one per read as before, and while it is quiet no read is asked for. A grant reads and writes the file itself; `gen` drops a read that began before the write.
+// counts the misses, one per read as before, and while it is quiet no read is asked for.
 #define TOKEN_TASK_MS 100
 struct TokenFile {
     bool bg;                                               // the task runs; false: the UI task reads the file itself
     bool want, fresh;                                      // a look asked for a read; a read's result no look has taken yet
-    uint32_t gen;
     int n;                                                 // the length, -1: no file
     char b[80];                                            // uic_svc.cc reads as much
 } g_tokf;
@@ -87,7 +103,6 @@ void token_task()
         g_plat.sleep_ms(TOKEN_TASK_MS);
         g_plat.lock();
         bool want = g_tokf.want;
-        uint32_t gen = g_tokf.gen;
         g_tokf.want = false;
         g_plat.unlock();
         if (!want) {
@@ -96,25 +111,14 @@ void token_task()
         char b[sizeof(g_tokf.b)] = { 0 };
         int n = token_read(b, sizeof(b));
         g_plat.lock();
-        if (gen == g_tokf.gen) {
-            g_tokf.n = n;
-            g_tokf.fresh = true;
-            memcpy(g_tokf.b, b, sizeof(b));
-        }
+        g_tokf.n = n;
+        g_tokf.fresh = true;
+        memcpy(g_tokf.b, b, sizeof(b));
         g_plat.unlock();
     }
 }
 
-// The UI task wrote or removed the file: what the task has read or is reading is older.
-void token_newer()
-{
-    g_plat.lock();
-    g_tokf.gen++;
-    g_tokf.fresh = false;
-    g_plat.unlock();
-}
-
-int p_load(void *, char *buf, int cap) { return token_read(buf, cap); }   // a grant's own look; a refused one must not drop the task's results (a deleted token would live on)
+int p_load(void *, char *buf, int cap) { return token_read(buf, cap); }
 
 int p_poll(void *, char *buf, int cap)
 {
@@ -132,32 +136,12 @@ int p_poll(void *, char *buf, int cap)
     return n;
 }
 
-bool p_save(void *, const char *buf, int n)
-{
-    char path[HANDOVER_PATH_MAX + 20];
-    if (!token_path(path, sizeof(path))) {
-        return false;
-    }
-    corefolder_ensure(g_ctx->fs, g_ctx->cor_path);
-    bool ok = g_ctx->fs->save(path, buf, (uint32_t)n);
-    token_newer();
-    return ok;
-}
-
-bool p_remove(void *)
-{
-    char path[HANDOVER_PATH_MAX + 20];
-    bool ok = token_path(path, sizeof(path)) && g_ctx->fs->remove(path);
-    token_newer();
-    return ok;
-}
-
 // ---- the keys ------------------------------------------------------------------------------------------------------------------------------
 int key_code(const char *name)
 {
     static const struct { const char *n; int k; } K[] = {
         { "up", KEY_UP }, { "down", KEY_DOWN }, { "left", KEY_LEFT }, { "right", KEY_RIGHT }, { "ret", KEY_RETURN }, { "return", KEY_RETURN },
-        { "enter", KEY_RETURN }, { "back", KEY_ESCAPE }, { "esc", KEY_ESCAPE }, { "del", KEY_BACK }, { "runstop", KEY_BREAK }, { "space", KEY_SPACE },
+        { "enter", KEY_RETURN }, { "back", KEY_ESCAPE }, { "esc", KEY_ESCAPE }, { "del", KEY_BACK }, { "runstop", KEY_BREAK }, { "space", KEY_SPACE }, { "find", KEY_CBM_SPACE },
         { "home", KEY_HOME }, { "pgup", KEY_PAGEUP }, { "pgdn", KEY_PAGEDOWN }, { "tab", KEY_TAB }, { "any", KEY_SPACE },
         { "f1", KEY_F1 }, { "f2", KEY_F2 }, { "f3", KEY_F3 }, { "f4", KEY_F4 }, { "f5", KEY_F5 }, { "f6", KEY_F6 }, { "f7", KEY_F7 }, { "f8", KEY_F8 }
     };
@@ -568,10 +552,21 @@ const char *tone_name(int t)
     return t >= 0 && t < 5 ? n[t] : "";
 }
 
+int choices_len(const Setting &s)
+{
+    int n = 80;
+    for (int v = 0; v < s.nvalues; v++) n += (int)strlen(s.values[v]) + 4;
+    return n;
+}
+
 class CoreDomain : public UicDomain {
 public:
     const char *app() override { return "core"; }
     const char *keys_owner() override { return owner_of(act()); }
+    bool page() override { return web_api() != 0; }
+    const char *name() override { return g_ctx->desc && g_ctx->desc->cor_name ? g_ctx->desc->cor_name : ""; }
+    const char *version() override { return g_ctx->core_version; }
+    bool takes_rows() override { return is_open() && !picture_up() && !dialog_up() && !act()->mapping() && !act()->find_open() && ctx_of(act()) == C_PICK; }
 
     void snapshot(UicW &w) override
     {
@@ -608,6 +603,7 @@ public:
         if (!open) {
             w.ks("screen", "closed");
             w.ks("title", g_ctx->desc && g_ctx->desc->cor_name ? g_ctx->desc->cor_name : "");
+            shape(w, act());
             return;
         }
         MenuCtl *m = act();
@@ -617,8 +613,8 @@ public:
         char scr[80];
         snprintf(scr, sizeof(scr), "%s/%s", m->tree().a[m->area()].key, m->tab_id());
         w.ks("screen", scr);
-        if (!m->layout_param("title", tmp, sizeof(tmp))) {
-            snprintf(tmp, sizeof(tmp), "%s", m->tab_name());
+        if (m->picking() || !m->layout_param("title", tmp, sizeof(tmp))) {
+            snprintf(tmp, sizeof(tmp), "%s", m->picking() ? m->title() : m->tab_name());      // T377: a picker's own title (its folder), as the screen shows it
         }
         w.ks("title", tmp);
         if (m->layout_param("crumb", tmp, sizeof(tmp))) {
@@ -661,16 +657,28 @@ public:
             ui_name(lay, ln, sizeof(ln));
             w.ks("layout", lay ? ln : "list");
         }
-        w.kopen("areas", '[');
-        for (int a = 0; a < m->tree().nareas; a++) {
-            w.sep();
-            w.open('{');
-            w.ks("id", m->tree().a[a].key);
-            w.ks("title", m->tree().a[a].name);
-            w.kb("active", a == m->area());
+        shape(w, m);
+        if (m->find_open()) {                                // the search overlay: its text, the window of its results, why a row cannot be used now
+            const FindState &f = m->find_state();
+            w.kopen("find", '{');
+            w.ks("text", f.q);
+            w.ki("first", f.first);
+            w.ki("total", f.nhit);
+            w.kopen("rows", '[');
+            for (int i = f.first; i < f.nhit && i < f.first + FIND_ROWS; i++) {
+                const FindEntry &e = f.e[f.hit[i]];
+                w.sep();
+                w.open('{');
+                w.ks("title", e.label);
+                w.ks("sub", e.path);
+                if (e.value && e.value[0]) w.ks("value", e.value);
+                if (e.why) w.ks("why", e.why);
+                if (i == f.sel) w.kb("focused", true);
+                w.close('}');
+            }
+            w.close(']');
             w.close('}');
         }
-        w.close(']');
         w.kopen("tabs", '[');
         for (int t = 0; t < m->tree().a[m->area()].ntabs; t++) {
             if (m->tab_is_hidden(m->area(), t)) continue;
@@ -700,6 +708,7 @@ public:
         focus[0] = 0;
         char (*seen)[UIC_ID_MAX + 1] = g_seen;
         int nseen = 0;
+        bool more = false;
         w.kopen("items", '[');
         for (int i = (c == C_ITEMS || c == C_SHEET) ? 0 : first; i < last; i++) {
             char ident[160], rid[UIC_ID_MAX + 1];
@@ -716,8 +725,8 @@ public:
             }
             if (hid) continue;
             if (i == sel) snprintf(focus, sizeof(focus), "%s", rid);
-            if (w.cap - w.p < 700) {
-                w.kb("more", true);
+            if (w.cap - w.p < SNAP_TAIL + 700) {
+                more = true;                                 // said behind the rows: the state stays whole
                 break;
             }
             w.sep();
@@ -742,7 +751,21 @@ public:
                 if (it->toggle) { w.kb("toggle", true); w.kb("on", it->on); }
                 if (!strncmp(ident, "set:", 4)) {
                     int si = g_ctx->settings ? g_ctx->settings->find(ident + 4) : -1;
-                    if (si >= 0) w.kb("live", g_ctx->desc->settings[si].when == WHEN_LIVE);
+                    if (si >= 0) {
+                        const Setting &s = g_ctx->desc->settings[si];
+                        w.kb("live", s.when == WHEN_LIVE);
+                        if (s.kind) {
+                            w.kb("typed", true);             // a text, a file, a folder: RETURN opens its own field
+                        } else if (s.nvalues > 1 && s.nvalues <= 24 && choices_len(s) < w.cap - w.p - SNAP_TAIL - 700 - (last - i) * SNAP_ROW) {      // the page offers them at once, when the rows behind still fit; without them it steps, as the board does
+                            w.kopen("choices", '[');
+                            for (int v = 0; v < s.nvalues; v++) {
+                                w.sep();
+                                w.str(s.values[v]);
+                            }
+                            w.close(']');
+                            w.ks("key", s.key);
+                        }
+                    }
                 }
             } else if (c == C_LIBRARY) {
                 MenuCtl::BrowseRow r;
@@ -754,7 +777,9 @@ public:
                 if (r.primary[0]) w.ks("primary", r.primary);
                 if (r.badge[0]) w.ks("badge", r.badge);
                 if (r.marked) w.kb("marked", true);
-                if (r.more) w.kb("more", true);
+                const MediaSlot *ms = m->mount_slot() >= 0 ? &g_ctx->desc->media[m->mount_slot()] : 0;       // T377: a drive waits for its file: RETURN mounts, it opens no sheet
+                const bool waits = ms && ((ms->mount && !strcmp(ms->mount, r.primary)) || (ms->replace && !strcmp(ms->replace, r.primary)));
+                if (r.more && !waits) w.kb("more", true);
                 w.kb("enabled", true);
             } else if (c == C_PICK) {
                 char left[120], right[60], sub[120];
@@ -776,6 +801,7 @@ public:
             w.close('}');
         }
         w.close(']');
+        if (more) w.kb("more", true);
         w.ks("focus", focus);
         w.ks("focus_id", focus);                            // T192.3 S8: the id is the memory of the position; the row index is for drawing
         w.kopen("rows", '{');
@@ -849,6 +875,46 @@ public:
         const char *h = m->hint();
         if (h) w.ks("hint", h);
         if (m->toast_text()[0]) w.ks("toast", m->toast_text());
+    }
+
+    // What the page draws around every screen, also while the menu is closed (T377): the areas of the strip, and where the rows of the base's own three actions stand. The page opens the
+    // place and chooses the row there, as a person at the board does.
+    void shape(UicW &w, MenuCtl *m)
+    {
+        const MenuTree &t = m->tree();
+        w.kopen("areas", '[');
+        for (int a = 0; a < t.nareas; a++) {
+            w.sep();
+            w.open('{');
+            w.ks("id", t.a[a].key);
+            w.ks("title", t.a[a].name);
+            w.kb("active", is_open() && a == m->area());
+            w.close('}');
+        }
+        w.close(']');
+        static const EntryKind kinds[] = { EK_RESET, EK_RESTART_CORE, EK_RETURN_HOST };
+        w.kopen("actions", '[');
+        for (int k = 0; k < 3; k++) {
+            bool done = false;
+            for (int a = 0; a < t.nareas && !done; a++) {
+                for (int b = 0; b < t.a[a].ntabs && !done; b++) {
+                    const MenuTab &tab = t.a[a].tabs[b];
+                    for (int i = tab.first; i < tab.first + tab.count && !done; i++) {
+                        if (t.e[i].kind == kinds[k]) {
+                            char place[80];
+                            snprintf(place, sizeof(place), "%s/%s", t.a[a].key, tab.id ? tab.id : "");
+                            w.sep();
+                            w.open('{');
+                            w.ks("title", t.e[i].label);
+                            w.ks("place", place);
+                            w.close('}');
+                            done = true;
+                        }
+                    }
+                }
+            }
+        }
+        w.close(']');
     }
 
     void intent(const UicIntent &in, UicReply *r) override
@@ -1051,6 +1117,14 @@ public:
             return;
         }
         case UD_TEXT: {
+            if (is_open() && m->find_open()) {
+                m->find_text(in.value);
+                if (in.submit) {
+                    press_named("return");
+                }
+                r->r = UR_TAKEN;
+                return;
+            }
             if (!is_open() || !m->entering() || !m->replace_text(in.value)) {
                 r->r = UR_REFUSED;
                 snprintf(r->why, sizeof(r->why), "no text field is open");
@@ -1222,13 +1296,11 @@ void uiapp_init(CoreCtx *c, const UiAppEnv *env, const UiAppPlatform *plat)
     }
     g_ctx = c;
     g_plat = *plat;
-    static const UicPort port = { 0, p_now, p_lock, p_unlock, p_sleep, p_ui, p_entropy, p_load, p_save, p_remove, p_log, p_poll };
+    static const UicPort port = { 0, p_now, p_lock, p_unlock, p_sleep, p_ui, 0, p_load, 0, p_log, p_poll };
     UicPort p = port;
-    char probe[HANDOVER_PATH_MAX + 20];
-    if (!token_path(probe, sizeof(probe))) {
-        p.file_save = 0;                              // no core folder (JTAG, developer): no token file, no authentication (T192.1 §5)
-        p.file_load = 0;
-        p.file_remove = 0;
+    char probe[HANDOVER_PATH_MAX];
+    if (!corefolder_dir(c->cor_path, probe, sizeof(probe))) {
+        p.file_load = 0;                              // not started by a host (JTAG, developer): no key, no authentication (T192.1 §5)
     }
     if (p.file_load && g_plat.background) {               // before the service: its first look finds the file as it is now
         g_tokf.n = token_read(g_tokf.b, sizeof(g_tokf.b));

@@ -17,6 +17,7 @@
 struct CoreCtx;
 class OpRegistry;
 struct RomSetSpec;
+struct RomSum;
 struct WindowMediaSpec;
 struct SectorMediaSpec;
 struct MouseSinkSpec;
@@ -344,11 +345,11 @@ struct CoreDesc {
     // The operation that resets the machine and runs the program at `path` (one argument "path"): "Mount & Run" of a PRG inside a disk image mounts
     // the image and then calls this with the path of the file inside it. Null: the core cannot.
     const char *run_op;
-    // "Restart core" (F8, a cold boot of the core without the host): the machine RAM, in bytes from address 0, that the application clears
+    // "Restart Core" under a host older than 0.4.0 (a cold boot of the core without the host): the machine RAM, in bytes from address 0, that the application clears
     // through the RAM window while the core is held, as a power-on leaves it. 0: the application cannot clear this machine's RAM and the
     // restart leaves it as it is. A core's menu record sets it too ([restart] clear_ram, T228 R17; cold_ram_only below).
     uint32_t cold_ram_bytes;
-    // T104 5.14: the cold start of a core that has no partial bitstream to load again (a flat build, the C128's .cfw): "Restart core" calls it
+    // T104 5.14: the cold start of a core that has no partial bitstream to load again (a flat build, the C128's .cfw): "Restart Core" calls it
     // before the restart sequence, so what the registers cannot reach is brought back by the core's own means. 0, or a reason in msg: the
     // restart then stops and the machine keeps running. Null: nothing to do (every core of today).
     core_hook_t cold_start;
@@ -405,7 +406,7 @@ struct CoreDesc {
     // T212 D3: the settings (by label, else key; comma separated) whose values make the one line of Home that says what machine this is ("AGA - Chip RAM 2M").
     // A value "None" is left out. Null: Home has no such line. Last in the record, so the positional initialisers stay as they are.
     const char *machine_info;
-    // T228 R17: "Restart core" clears cold_ram_bytes through the RAM window in its memory-only mode (CoreIo::ram_memonly: RAM under the I/O range too, as
+    // T228 R17: "Restart Core" clears cold_ram_bytes through the RAM window in its memory-only mode (CoreIo::ram_memonly: RAM under the I/O range too, as
     // trx64u's C64 needs). A core's menu record sets it ([restart] ram_only). Last in the record, so the positional initialisers stay as they are.
     bool cold_ram_only;
     // T239.3 D17: the descriptor was made of a bundle's description record (descrec_core), not compiled in. Last in the record, so the positional initialisers stay as they are.
@@ -427,6 +428,10 @@ struct CoreDesc {
     // T354 D16: the core leaves the Ultimate's REST routes out (/v1/machine:, /v1/runners:, /v1/drives, /v1/streams, /v1/configs, /v1/apps, /v1/version): the build does not link the block ultimate_rest
     // (coreapp/libs/blocks.toml), so the routes answer 404. The flag is the record's; what the image holds is the block's. Last in the record, so the positional initialisers stay as they are.
     bool no_ultimate_rest;
+    // T377: the core has no network: the build does not link the block web (the server on port 80 with REST and the WebSocket, and the web page)
+    bool no_network;
+    // T378: the known dumps of the core's ROMs (romsum.h; `sha1` of a [[rom]] or the [romset], record 11 of the .cor): what the menu names a file by. Null: none. Last in the record, too.
+    const RomSum *rom_sums; int nrom_sums;
 };
 
 static inline bool desc_has_capability(const CoreDesc *d, const char *cap)

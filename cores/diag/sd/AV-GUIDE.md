@@ -71,8 +71,8 @@ Note: each question waits 30 s, then counts as no. If you cannot see the menu an
 The core's menu answers on the board's network address (port 80, the core app; WiFi or LAN):
 
 ```
-GET  /v1/ui/hello                      -> {"grant":true} when no token exists yet
-POST /v1/ui/grant                      -> {"token":"..."} (also written to cores/diag/ui.token)
+GET  /v1/ui/hello                      -> {"key":true} when the board has an access key
+                                       the key: host menu, F8, tab Network, row Access key (or ui.token beside the settings, by FTP)
 GET  /v1/ui/state                      header X-Trx-Token: the screen, the rows, "appdlg" (the open dialog), "dialog" (a question)
 POST /v1/ui/intent                     header X-Trx-Token, JSON body:
      {"do":"key","key":"return"}       keys as named in the menu: up, down, right, return, f1, single characters

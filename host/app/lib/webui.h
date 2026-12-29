@@ -1,13 +1,14 @@
-// The host application on the network: one page a browser renders and the same facts as JSON (T106).
+// The host application on the network: the facts as JSON (T106), the web page of T360 beside it (webpkg.h, host/web/).
 //
 // A board that shows nothing cannot be told anything - the file browser lists only `.cor`, the boot
 // menu is empty after a fresh install, and the keyboard only helps somebody who can see. The FTP
 // server beside this one is already a way in for files; this is the way in for a person with a phone,
 // and for a test with no keyboard.
 //
-// One writer (T106 D2): nothing here touches the menu, the settings or the picture. A request puts a
-// command in the mailbox below and is answered at once; the UI task picks it up on its next pass,
-// applies it and refreshes the snapshot that the page and the JSON are both rendered from.
+// One writer (T106 D2): the UI task alone changes the menu, the settings and the picture. A request puts a
+// command in the mailbox below (or, as an intent of the UI service, in its slots) and is answered at once;
+// the UI task picks it up on its next pass, applies it and refreshes the snapshot that the page and the JSON
+// are both rendered from. Since T360 A every route that changes anything needs the access key (webnet.cc).
 #ifndef HOST_WEBUI_H
 #define HOST_WEBUI_H
 
@@ -43,6 +44,7 @@ struct WebSnapshot {
     int boot;                 // T290 D8: boot behaviour BOOT_AUTO / BOOT_LAST / BOOT_MENU
     unsigned size[BOOT_MAX];                // the bundle's size when it was added (0 = unknown)
     char hash[BOOT_MAX][65];                // ... and its SHA-256 as boot.cfg keeps it
+    char settext[1600];                     // T383 D9: the settings of F8, "name: value" a line (hc_settings_text)
     char cfgtext[512];                      // the host settings as the store writes them, without the core= lines
     // T192 D19a: a destructive form (remove) does not run: it opens a question (webnet.cc asks the service); the page shows it with Yes / No while it is open
     char q_id[12], q_text[120];
@@ -60,6 +62,7 @@ struct WebCmd {
 };
 
 // The UI task's side.
+unsigned web_menu_rev(void);                // the revision of the last published menu (the page reads the list again when it differs)
 void web_publish(const WebSnapshot *s);     // the snapshot the page is rendered from
 bool web_take(WebCmd *out);                 // true when a command was waiting; it is cleared
 void web_result(const char *text);          // what the page shows about the last command
@@ -74,17 +77,16 @@ const char *web_note(void);                 // what the last command was answere
 // One field of a form body ("a=1&b=2"), percent-decoded. False when it is not there.
 bool web_form_field(const char *body, const char *key, char *out, int max);
 
-// Pure, so the test drives them without a socket: the route and the two renderings.
+// Pure, so the test drives it without a socket: the JSON of /v1/status. The page of T106 is gone (T360 D8): the page is host/web/, served from webpkg.h.
 // `out` is written up to `max` bytes; the length is returned (never more than max - 1).
-int web_page(const WebSnapshot *s, const char *note, char *out, int max);
 int web_json(const WebSnapshot *s, const char *note, char *out, int max);
-// Which GET route a request is, query string ignored. The web task's dispatch asks this and nothing else.
-WebGet web_get_route(const char *uri);
+// Which GET route a request is, by its decoded path alone (never the query joined to it again: "/v1/report%3Fx" is another path than "/v1/report?x").
+WebGet web_get_route(const char *path);
 // T162 S2: the extra headers of the report answer (Content-Type text/plain, Content-Disposition: attachment with the file name the menu would
 // write). The body is hostreport.cc's, made where the web task answers (the clock and the log are read there, the rest is the snapshot).
 int web_report_head(uint32_t fattime, bool time_valid, char *out, int max);
-// Reads one form body ("a=1&b=2") or query string into a command. False when the route is unknown or
+// Reads one form body ("a=1&b=2"), or the query when there is no body, into a command. False when the route is unknown or
 // the body does not hold what the route needs.
-bool web_parse(const char *uri, const char *body, WebCmd *cmd, const WebSnapshot *s, int *status);
+bool web_parse(const char *path, const char *query, const char *body, WebCmd *cmd, const WebSnapshot *s, int *status);
 
 #endif

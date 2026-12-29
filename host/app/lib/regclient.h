@@ -9,6 +9,7 @@
 //   <medium>/cores/<id>/<id>.source              the source record: "url=<source url>\nname=<owner/name>\n"
 //   <medium>/cores/<id>.cor.part                 the download, until its size and SHA-256 equal the entry; a body that breaks off keeps it for the next try (D13)
 //   <medium>/cores/<id>.cor.old                  the old .cor, for the instant of a replace only
+//   <medium>/cores/<id>.fwz, <id>.fwb            T374: a maker's firmware on its way to <id>.cor: the zip as downloaded, the file for this machine out of it; both go at the end
 //   <medium>/txu/<id>-<version>.txu              a host entry (kind host), handed to the existing .txu update
 //   RcEnv::keep_file()                           D10: the index of every source as last read, with the time it was read
 //   RcEnv::sessions_file()                       D11: the kept TLS sessions (https.h); it holds keys: the settings block's class SECRET, in no report or backup
@@ -41,13 +42,17 @@
 #define RC_PARTS       16          // the .txu.part files of one medium's txu folder load() cleans in one go
 #define RC_LINK_SLICE  16384       // T347 D9: bytes of a file one link_step reads
 #define RC_OLDER       8           // T512 D2: earlier files of one entry kept (size and SHA-256 of each, from the entry's "older" list; more are ignored)
+#define RC_SITE_MAX    32          // T374: the maker's site a firmware comes from ("commodore.net")
+#define RC_FW_MAX      (32u * 1024 * 1024)   // T374: the biggest firmware file unpacked
 #define RC_TRIES       4           // T239.4.2 D13: a download that breaks off is resumed at most 3 times after the first try
 
 #define RC_KEEP_MAX      (128 * 1024)                // the biggest kept file read back
 #define RC_OFFICIAL_URL "https://github.com/trx64-mc/registry"   // T239.4 D17, D19: the one source the package ships; the default; not removable (T239.4.2 D1)
 
 enum RcListed { RCL_STABLE = 0, RCL_TEST, RCL_HIDDEN };          // T239.4.6 D1: "stable", "test", "hidden"; a missing field is stable (S29)
-enum RcKind { RCK_CORE = 0, RCK_HOST };
+enum RcKind { RCK_CORE = 0, RCK_HOST, RCK_PATCH };              // T379: an app patch (.txp) on a maker's firmware, from the index's list "patches"
+// T379: does the firmware a patch belongs to stand in the boot menu? Decided by the SHA-256 of the bitstream, never by a name or a version.
+enum RcFit { RCP_FITS = 0, RCP_NOFW, RCP_NOMENU, RCP_OTHER };   // yes; that maker's firmware is not installed; it is on a medium without a boot menu line; another version of it is installed
 
 // The mark at the right of a row (T328 D17, S10). The maintainer and the maintenance state (T239.4 D14) are not kept.
 enum RcMark {
@@ -56,8 +61,10 @@ enum RcMark {
     RCM_HOST,                      // an entry of the kind host: a host update
     RCM_INSTALLED,                 // installed from this source, at this version or newer
     RCM_UPDATE,                    // installed from this source, the entry is newer
-    RCM_NOSOURCE                   // a core of this id is installed and has no source record (or its source is not in the list): I binds it (D4);
+    RCM_NOSOURCE,                  // a core of this id is installed and has no source record (or its source is not in the list): I binds it (D4);
                                    // also a row without an entry (T328 D19): a core whose record names a source that lists it no more
+    RCM_NEEDFW,                    // T379: a patch whose firmware is not installed, or has no boot menu line (RCP_NOFW, RCP_NOMENU)
+    RCM_NOFIT                      // T379: a patch whose firmware is installed in another version (RCP_OTHER)
 };
 // RcRow::flags
 #define RCF_INSTALLED     1        // a <id>.cor is on a medium (RcRow::installed, ::medium)
@@ -65,6 +72,9 @@ enum RcMark {
 #define RCF_HOST_NEWER    4        // a host entry newer than the running host (or one whose version cannot be compared)
 #define RCF_OTHER_SOURCE  8        // the id is installed from another source: this entry is not offered as an update and does not replace it (S22)
 #define RCF_IN_MENU       16       // the installed .cor has a boot menu line
+#define RCF_NEWER         32       // T379: a patch: the entry is another, newer version than the installed file
+#define RCF_HOLDS         64       // T379: a patch: the installed file fits a firmware of the boot menu; an entry that does not fit never replaces it
+#define RC_PATCH_ID_MAX   27       // T379: <id>.txp is a default config's name "@<id>.txp" (host_core_txp.h HC_TXP_FILE_MAX: 31 characters)
 
 // What the board (or a test) supplies.
 struct RcEnv {
@@ -74,12 +84,15 @@ struct RcEnv {
     virtual int media(char out[][RC_MEDIUM_MAX], int max) = 0;     // the media a core can be installed on, in the order they are searched: "SD", "Usb0", ... never Flash
     virtual const BootCfg &boot() = 0;                             // the host's boot menu as it is now
     virtual int boot_add(const char *path, char *why, int whylen) = 0;   // the .cor's header checks (its parts are not hashed again: the caller checked the whole file's SHA-256, T331 P2), then the menu line (added, or refreshed when there is one); 0 = done
+    // T374: makes the .cor `cor` (a new one is written beside it, read back and only then takes the name) of the firmware file `fw`, by P's converter. prog: the bytes done of all the work, non-zero cancels.
+    // RcResult: RCR_OK, RCR_NOT_COR (not a firmware for this machine), RCR_NO_ROOM, RCR_DOWNLOAD with why "cancelled", RCR_WRITE.
+    virtual int fw_make(const char *fw, const char *cor, int (*prog)(void *ctx, uint32_t done, uint32_t total), void *ctx, char *why, int whylen) { (void)fw; (void)cor; (void)prog; (void)ctx; snprintf(why, (size_t)whylen, "this host makes no .cor of a firmware"); return 5; }
     virtual int boot_remove(int index) = 0;                        // drops entry `index` and saves boot.cfg; 0 = done
     virtual bool cor_info(const char *path, char *version, int vcap, int *hooks) = 0;   // probes a .cor (cor_probe: well formed, large or not); its manifest version; the number of hook records it carries (0, 1 or 2); false: not a usable .cor
     virtual const char *host_version() = 0;                        // the running host's bundle version (txu_running_version)
     virtual bool show_test() = 0;                                  // S30: "Show test entries", the stored setting, off in a new installation
     virtual bool set_show_test(bool on) = 0;                       // stores it; false when it did not land
-    virtual int sources_load(char *buf, int cap) = 0;              // the sources the user added: one URL a line; its length, -1 when there is none
+    virtual int sources_load(char *buf, int cap) = 0;              // the sources the user added: one URL a line; its length, -1 when there is none, -2 when it cannot be read (then it is not written)
     virtual bool sources_save(const char *text, int n) = 0;
     // T358 review F1, D5: where the kept index (T239.4.2 D10) and the kept TLS sessions (D11, "stored for 7 days") lie, as the host's settings block resolves them now; null: the settings medium is not there (nothing is
     // read or written). The default is the flash drive's own place, which a bench without a block uses.
@@ -97,6 +110,12 @@ struct RcEnv {
     virtual bool file_date(const char *path, uint64_t *size, uint32_t *mtime) { (void)path; (void)size; (void)mtime; return false; }   // a file's size and its directory date (FAT date<<16 | time): what a result of the comparison is kept for
     virtual bool link_seen(const char *path, uint64_t size, uint32_t mtime) { (void)path; (void)size; (void)mtime; return false; }     // this file (this size and date) was compared before and is not the entry's: it is not read again
     virtual void link_remember(const char *path, uint64_t size, uint32_t mtime) { (void)path; (void)size; (void)mtime; }              // ... kept by the host while it runs: the client lives only while F5 is up
+    // T379: what the patches need; an env without them installs none
+    virtual bool patches_dir(char *out, int cap, const char *id) { (void)out; (void)cap; (void)id; return false; }   // the patches folder that holds <id>.txp, else the one a new patch goes to (T383); false: no place
+    virtual bool txp_info(const char *path, char *version, int vcap, char bits[65]) { (void)path; (void)version; (void)vcap; (void)bits; return false; }   // a .txp's version and the SHA-256 of the bitstream it names for this FPGA ("" when none); false: not a usable .txp
+    virtual bool bits_in_menu(const char *bits) { (void)bits; return false; }               // a boot menu entry has the bitstream of this SHA-256
+    virtual bool cor_bits(const char *path, char bits[65]) { (void)path; (void)bits; return false; }   // the same SHA-256 of a .cor on a medium
+    virtual void patch_changed(const char *file, bool gone) { (void)file; (void)gone; }     // a .txp of that folder was written or (gone) deleted: the boot menu reads the folder anew; an entry that started with a deleted one starts plain
 };
 
 struct RcOlder {                   // T512 D2: an earlier file of an entry (the index lists it as "older": version, size, sha256)
@@ -115,6 +134,10 @@ struct RcEntry {
     char sha256[65];               // lower case hex
     uint32_t idcode;               // 0 when the entry has none
     int src;                       // index into the source list
+    bool fw;                       // T374: a maker's firmware (the index's list "firmware"): kind core, its file is a zip, the host makes the .cor of it
+    char site[RC_SITE_MAX];        // T374: the maker's site
+    char fwid[RC_ID_MAX], fwname[RC_SITE_MAX], fwver[RC_VER_MAX], bits[65];   // T379: a patch: the maker's firmware it belongs to (its id in the list "firmware", its name, its version) and the SHA-256 of that one's bitstream
+    uint32_t offset, packed, unpacked;   // T374: where in the zip the file for this machine lies (deflate), its packed and its real size
     int nolder;                    // T512 D2: how many earlier files the entry names (RegClient::older, 0 to RC_OLDER)
 };
 
@@ -126,6 +149,8 @@ struct RcRow {
     char installed[RC_VER_MAX];    // the installed .cor's version ("" when not installed or not readable)
     char medium[RC_MEDIUM_MAX];    // the medium it is installed on ("" when not installed)
     char origin[48];               // an installed core's origin: the registry its .source record names ("" when it has no record, or is not installed)
+    int fit;                       // T379: a patch: RcFit
+    char fwhave[RC_VER_MAX];       // T379: a patch: the installed version of that maker's firmware ("" when none is)
 };
 
 // T328 D19: an installed core whose source record names a source that lists it no more (a removed registry, or an id every index dropped). It stays
@@ -173,7 +198,8 @@ enum RcResult {
     RCR_DUPLICATE,                 // the source is there already
     RCR_FIXED,                     // the official source is not removed
     RCR_FULL,                      // RC_SOURCES sources
-    RCR_SAVE                       // the source list or the setting could not be stored
+    RCR_SAVE,                      // the source list or the setting could not be stored
+    RCR_NO_FIT                     // T379: the entry's patch needs another firmware than the installed one, which fits and stays
 };
 const char *rc_result_str(int r);
 
@@ -195,7 +221,7 @@ struct RcAllOutcome {
 // T239.4.2 D10: what a read of the indexes or a download is doing now, for the screen's overlay. The screen owns it (RegClient::set_watch); the task that runs
 // the transfer writes it: `seq` is odd while it writes, so the screen copies it when `seq` is even and the same before and after. `cancel` is the screen's: the
 // transfer ends at its next read or write ("Cancelled"), and a read keeps the list that was shown.
-enum RcStep { RCS_NONE = 0, RCS_CHECKS, RCS_CONNECT, RCS_INDEX, RCS_FILE };
+enum RcStep { RCS_NONE = 0, RCS_CHECKS, RCS_CONNECT, RCS_INDEX, RCS_FILE, RCS_UNPACK, RCS_MAKE };   // T374: the last two: a firmware's file out of its zip, and the .cor of it
 struct RcWatch {
     volatile uint32_t seq;
     int step;                      // RcStep: the four checks (network, clock, TLS, random generator), a connection, the index of a source, the bytes of a file
@@ -205,6 +231,7 @@ struct RcWatch {
     uint32_t done, total;          // RCS_INDEX, RCS_FILE: bytes so far; total 0 while the size is not known
     int attempt, attempts;         // D13, a download: its try k (from 1) of RC_TRIES; a try after the first resumes
     uint32_t from;                 // D13: the byte that try asks from (0: the whole file)
+    uint32_t base, all;            // T374: a firmware: what the steps before this one and all three steps together count (one bar over the three); all 0: any other download
     volatile bool cancel;          // set by the screen
     volatile bool over;            // the read is over (index_read returned): the screen calls index_take on its own task
 };
@@ -278,7 +305,7 @@ public:
     RcResult home(char *medium, int cap);                                   // the medium an install goes to now; RCR_HOME_ASK when it is not known
     void set_home(const char *medium);                                      // the user's answer for this session (used only while the rule gives none)
     RcResult install(int row, RcOutcome *o);                                // RETURN, I: download, check, name, source record, boot menu line; an installed core is updated or bound (D4) in place
-    RcResult download(int row, RcOutcome *o);                               // D: as I, without a boot menu line
+    RcResult download(int row, RcOutcome *o);                               // D: as I, without a boot menu line; a patch (T379) has none: both put <id>.txp into the patches folder
     RcResult remove(int row, RcOutcome *o);                                 // DEL: the .cor, its source record and its boot menu line go; <id>.cfg, roms/, saves/ and configs/ stay (S15)
     RcResult install_host(int row, RcOutcome *o);                           // a host entry: downloaded to <home>/txu/, checked, o->path is the .txu for the existing update flow (S24)
     void set_progress(int (*cb)(void *ctx, uint32_t done, uint32_t total), void *ctx) { prog_ = cb; prog_ctx_ = ctx; }   // called per chunk with the bytes so far and the entry's size (S33); non-zero cancels the download and leaves no .part
@@ -330,8 +357,14 @@ private:
     int parse_index(int src, const char *text, int n, const char *part);
     void skipped(int src, const char *id, const char *why);
     RcResult act(int row, bool menu, RcOutcome *o);
+    RcResult fetch_fw(const RcEntry &e, const char *dir, const char *cor, RcOutcome *o);   // T374
     RcResult fetch(const RcEntry &e, const char *dir, const char *part_path, const char *final_path, RcOutcome *o, bool is_cor);
     int find_cor(const char *id, char *medium);
+    void patch_row(RcRow &r, const RcEntry &e);                             // T379
+    void patch_clean(const RcEntry &e);
+    RcResult patch_act(int row, RcOutcome *o);
+    RcResult patch_remove(int row, RcOutcome *o);
+    void txu_dir(const char *medium, char *dir, int cap);                     // T383: the txu folder beside the cores folder
     void cores_dir(const char *medium, const char *id, char *dir, int cap);   // T358: the cores folder of `medium` that holds <id>.cor, else the one a new file goes to
     void list_loose();
     friend struct RcTestPeek;

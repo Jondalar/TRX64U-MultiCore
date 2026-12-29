@@ -23,7 +23,7 @@
 # (walk-<mode>.log, repair.log), the pictures and summary.txt: the [registry] heap lines of every run and what failed.
 # What is checked in the logs (the console lines of reg_open / reg_close, host/app/lib/regaccess_board.cc, regload.cc, regfix.cc): every run has the line
 # "[registry] heap free N KB before load, N KB after open (min ever N KB)" without "(no client)" and an "after close" line behind the last of them;
-# "registry: /Flash/trx/registry.u2a loaded"; none of "... is not there" (the walk; the repair needs it once, before its write), "... is refused", "... does
+# "registry: registry.u2a loaded"; none of "... is not there" (the walk; the repair needs it once, before its write), "... is refused", "... does
 # not match", "no heap for the client", "... from <.txu> NOT written", "no .txu in ...", or the screen's "Registry app missing" / "Registry app does not match".
 # So a refused load never passes as the box of a missing network. The repair also needs "registry.u2a written from <medium>/txu/update.txu". Every step's
 # picture must differ from the one before (png_diff.py: more than PXMIN pixels; the C64's cursor behind the panel blinks).
@@ -93,17 +93,17 @@ reg_bad() {   # reg_bad LOG [repair]
     case "$last_open" in *"(no client)"*) bad="$bad the last reg_open had no client" ;; esac
     last_close="$(grep -anE '\[registry\] heap free [0-9]+ KB after close' "$l" | tail -n 1 | cut -d: -f1)"
     [ -n "$last_close" ] && [ -n "$opens" ] && [ "$last_close" -gt "${last_open%%:*}" ] || bad="$bad no '[registry] heap free ... after close' line after the last open (reg_close)"
-    grep -aqF 'registry: /Flash/trx/registry.u2a loaded, ' "$l" || bad="$bad no 'registry: /Flash/trx/registry.u2a loaded' line"
+    grep -aqF 'registry: registry.u2a loaded, ' "$l" || bad="$bad no 'registry: registry.u2a loaded' line"
     local p
-    for p in 'registry: /Flash/trx/registry.u2a is refused' 'registry: /Flash/trx/registry.u2a does not match' 'registry: no heap for the client' \
+    for p in 'registry: registry.u2a is refused' 'registry: registry.u2a does not match' 'registry: no heap for the client' \
              'registry: /Flash/trx/registry.u2a from ' 'registry: no .txu in ' 'registry: the media cannot be listed' 'Registry app missing' 'Registry app does not match'; do
         ! grep -aqF "$p" "$l" || bad="$bad '$p' in the log"
     done
     if [ "${2:-}" = repair ]; then
-        grep -aqF 'registry: /Flash/trx/registry.u2a is not there' "$l" || bad="$bad the flash held registry.u2a before F5 (no 'is not there')"
+        grep -aqF 'registry: registry.u2a is not there' "$l" || bad="$bad the flash held registry.u2a before F5 (no 'is not there')"
         grep -aqE 'registry: /Flash/trx/registry.u2a written from /[^ ]+/txu/update\.txu, [0-9]+ bytes, read back' "$l" || bad="$bad no 'registry.u2a written from <medium>/txu/update.txu' line"
     else
-        ! grep -aqF 'registry: /Flash/trx/registry.u2a is not there' "$l" || bad="$bad 'is not there' although the flash held registry.u2a"
+        ! grep -aqF 'registry: registry.u2a is not there' "$l" || bad="$bad 'is not there' although the flash held registry.u2a"
     fi
     printf '%s' "$bad"
 }

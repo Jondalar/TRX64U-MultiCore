@@ -50,9 +50,13 @@ An option changes in its row. Only the rows `Ethernet`, `WiFi`, `Picture`, `Setu
 | 2 | `FTP service` | the state of the FTP line of the data box (`on, port 21, no password`, `waiting for the network`, `off`); every change key toggles it. The note reads `FTP service on` or `FTP service off` | on | 8.13, 16.1 |
 | 2 | `NTP` | `on`, `off`; **LEFT** and **RIGHT** toggle it. On: the host sets its clock from the time servers when a network is up. Off: no time servers; the host sets the clock once when a download needs it (6.7.2). The note reads `NTP on` or `NTP off` | on | 6.7.2 |
 | 2 | `Inspect .cfw/.ue2 for ESP32` | `open` | none | 8.6 |
+| 2 | `Web PIN` | the four digits the web page asks for, `not set`, or `cannot be read now`; RETURN opens the entry field for new ones | not set | 8.13.6, 16.2.2 |
+| 2 | `Access key` | the key of scripts, `none`, or `cannot be read now`; RETURN makes a new one and asks first | none | 8.13.5, 16.2.2 |
 | 3 | `Application slot` | `<n> clusters (<n x 4> KiB)`; LEFT and RIGHT step by 64 clusters, from 256 to 1024 | 512 clusters | 8.16.5 |
 | 3 | `Protect Flash from updates` | `on`, `off`. The row exists only in a build with the flash lock | `off` | 8.5 |
+| 3 | `Check the core copy` | `Off`, `On`; every change key toggles it | `Off` | 8.16.5 |
 | 3 | `Backup while compacting` | `DDR2` or the name of the medium (`SD card`, `USB stick`); every change key toggles it | `DDR2` | 8.16.5 |
+| 3 | `MultiCore folder` | where the cores are, with `+ settings` when the settings are in that folder, too; **RETURN** opens the list | - | 8.20 |
 | 3 | `Free lost clusters` | none; says at once when there is nothing to free | none | 8.16.6 |
 | 3 | `Compact` | none; asks first, or says at once when there is nothing to compact | none | 8.16.7 |
 | 3 | `Delete the core copy` | none; asks first; the row is shown only when a core copy is on the drive | none | 8.16.8 |
@@ -235,6 +239,14 @@ there twice. It deletes the files that belong to no core.
 
 *Figure 8-4. Cores and ROMs. The folder `ghost` holds a save and stays. `junk.txt` and `old-notes.txt` belong to no core. `/USB0/cores/roms/kernal.bin` is an old copy of a file that the folder of `vc20.cor` holds.*
 
+**Import ROMs from a folder.** Put all your ROM files into one folder, on an SD card, a USB stick, the flash or a network drive. Subfolders are searched, too. Press **I** on the page
+`Cores and ROMs`, open the folder and press **RETURN** on `..` or on a file. The host shows which core gets which file and what is still missing. **RETURN** copies the files into
+`cores/<core>/roms/` and reads each one back; **<-** cancels. What a core needs comes from its `.cor`: file names and sizes. A Kickstart is known by its size and by the version in the
+file, so its name does not matter. A ROM that several cores need goes to each of them. A ROM that is there already stays, and your files stay where they are. When two different files have the
+same name, for example `kernal`, put each into a folder named as the core (`vic20/kernal`, `c128/kernal`). After installing another core, run the import again. On the web page, drop the ROM
+files on the page `Cores and ROMs`. The board keeps them in the folder `trx64-rom-drop` on the first drive until the import ends, then it deletes that folder. When a folder of this name is
+there that the board did not make, nothing in it is touched and the page asks you to rename it. When a folder of your ROM files is damaged, the host uses what it could read and says so.
+
 8.7.3 The list has up to three blocks:
 
 | Block | Content |
@@ -347,17 +359,22 @@ start does not read or write `Wizard` in `host.cfg` (3.2.4).
 |---|---|
 | `Ethernet` | `link up, <address>` (green), or `no link or no address yet` (amber) |
 | `FTP` | `on, port 21, no password`, `on, port 21, password set`, `waiting for the network` or `off` (the row `FTP service` switches it) |
-| `REST` | `on, port 80, token required` (or `... token required, none granted yet`), `on, port 80, no token`, `waiting for the network`, or `off` |
+| `REST` | `on, port 80, access key required`, `on, port 80, no access key yet`, `on, port 80, access key cannot be read now`, `waiting for the network`, or `off` |
 
 ![F8 System, tab 2 Network: the two data boxes, then the rows Ethernet, WiFi, FTP service and Inspect .cfw/.ue2 for ESP32](img/host-network.png)
 
 *Figure 8-1a. F8 System, tab 2 `Network`, with the link up. The WiFi box shows a module without a link.*
 
-8.13.2 The rows under the boxes set the network: `Ethernet` opens the Ethernet page (8.14), `WiFi` the WiFi page (8.10), `FTP service` switches FTP, `NTP` switches the time servers and `Inspect .cfw/.ue2 for ESP32` looks into a firmware file (8.6).
+8.13.2 The rows under the boxes set the network: `Ethernet` opens the Ethernet page (8.14), `WiFi` the WiFi page (8.10), `FTP service` switches FTP, `NTP` switches the time servers and `Inspect .cfw/.ue2 for ESP32` looks into a firmware file (8.6). `Web PIN` shows and changes the PIN of the web page (8.13.6). `Access key` shows the key and makes a new one (8.13.5).
 
 8.13.3 The address shows on this tab and in the header chip.
 
 8.13.4 The tab has no line for the media. The File Browser lists them (5.1.3). FTP gives access to the same media (16.1).
+
+8.13.5 `Access key` is the one key that your scripts need, at the host and at every core (16.2.2a); a browser gets it for the PIN. The row shows it in full: `trx_` and 36 letters and digits, or 32 digits and letters `a` to `f` when it was made by an earlier version. RETURN asks
+`Make a new access key? The old one ends at once. RETURN = yes, <- = no`; on a board without a key it asks `Make an access key?`. The key changes in no other way. The help text names the file in which FTP reads it. `cannot be read now`: the card or stick with the settings is out or does not answer; RETURN makes no new key then.
+
+8.13.6 `Web PIN` holds the four digits that the web page asks for once in each browser (16.2.2). RETURN opens the entry field; RETURN there stores the new digits. Browsers that are in stay in; to log them all out, make a new access key.
 
 > **WARNING** FTP, the web page and the JSON status ask for no password. Use them in a network that you trust only.
 
@@ -465,6 +482,7 @@ When the host cannot read the drive the line reads `There is no flash drive.` or
 |---|---|
 | `Application slot` | **LEFT** and **RIGHT** change the setting by 64 clusters (256 KiB), from 256 to 1024, and go round at the ends. The host stores it at once. The note reads `Application slot <n> clusters (<x> MiB), from the next start`. The host makes the slot at its next start, and only from a free run of that size (`Slots` says `needs room` when there is none). A slot that exists is never made smaller. When a core is larger than the setting, the page names it in a note when it opens: `Raise the slot: <name> needs <n> clusters` |
 | `Protect Flash from updates` | 8.5. The row is only in a build with the flash lock |
+| `Check the core copy` | `Off` (the default) or `On`. Every change key toggles. With `On`, every start of a large core reads the core from the medium again and checks it against its SHA-256 (a `.cfw` has none: the host reads it twice). Then the host compares the copy in the flash with it. A wrong copy is written again, at most twice. A core that is read wrong three times is not started, and the menu stays. Starts take longer. Use it when cores freeze at the start. The start log has a line `core check:` with the result |
 | `Backup while compacting` | The place for the copy of the files while Compact runs: `DDR2` (fast; lost when the power goes) or the medium that the host runs from, named `SD card` or `USB stick` (slower; a power cut leaves the copy there). Every change key toggles. The note reads `Backup on the <medium>: survives a power cut` or `Backup in DDR2: fast, lost with the power`. Without a medium it reads `Backup: DDR2. No SD card or USB stick is in`. The copy on a medium is the file `flashdrive.bak` |
 
 8.16.6 `Free lost clusters`. **RETURN** gives the lost clusters back. No file changes, and the host asks no question. The note reads `Freed <n> lost clusters. Every file is as it was.` or `Nothing freed: <reason>`. When there is nothing to do the host says so at once, from the check, and runs nothing: the note reads `No lost clusters: nothing to free.`, or, with a damaged drive, `FAT damaged. Format or restore a backup` or `Directory damaged. Format or restore a backup`. The help text of the row names the same reason while it applies. The row stays selectable. The host reads the drive again when **RETURN** is pressed, after it has checked that no job holds the drive: a drive that changed since the page was read (an FTP upload) is judged as it is now, and a busy drive says `Busy (<holder>): try again later`.
@@ -531,10 +549,30 @@ The note reads `<name> added. T tests it.`, or `Not saved: <reason>` (`This name
 
 ## 8.19 Where the settings live
 
-8.19.1 The settings of the host (`host.cfg`, the boot menu, the keys and passwords) lie in the flash drive, in `/Flash/trx`. A small file there, `settings.ptr`, can name an SD card or a USB stick instead: then the settings lie in the folder `trx` of that medium. The medium is named by its volume serial number, not by its port, so a stick that you move to another port is found again. Without the file everything is as before. The installer and F8 will write the file; until then it is written by hand (three lines: `multicore=sd` or `multicore=usb`, `settings=flash` or `settings=multicore`, `serial=` and the eight hexadecimal digits of the volume serial number; a fourth, `folder=`, names the folder that holds `cores` and `trx` on the medium: `/MultiCore`, or any folder of any depth, `/TRX64/My Cores`; at most 95 characters, no empty part, no `.` or `..`, none of `\ : * ? " < > |`; a line that breaks this is not read. Without it they lie in the root or in `/MultiCore`, whichever holds them).
+8.19.1 The settings of the host (`host.cfg`, the boot menu, the keys and passwords) lie in the flash drive, in `/Flash/trx`. A small file there, `settings.ptr`, can name an SD card or a USB stick instead: then the settings lie in the folder `trx` of that medium. The medium is named by its volume serial number, not by its port, so a stick that you move to another port is found again. Without the file everything is as before. The installer (2.4.3) and `MultiCore folder` (8.20) write the file. Written by hand it has three lines (`multicore=sd` or `multicore=usb`, `settings=flash` or `settings=multicore`, `serial=` and the eight hexadecimal digits of the volume serial number; a fourth, `folder=`, names the folder that holds `cores` and `trx` on the medium: `/MultiCore`, or any folder of any depth, `/TRX64/My Cores`; at most 95 characters, no empty part, no `.` or `..`, none of `\ : * ? " < > |`; a line that breaks this is not read. Without it they lie in the root or in `/MultiCore`, whichever holds them).
 
 8.19.2 The host and every core read the file once at the start, before the first settings file. A card is waited for up to 2 s, a stick up to 6 s. The host at power-on waits for a stick up to 15 s in all: the picture is up first, and two rows count down in the text layer, `Waiting for the USB stick: <n> s` and `C= or fire: go to the menu`. C= or a press of fire on port 1 ends the wait at once and shows the menu with the note; those are the only keys the host can read at that time.
 
 8.19.2a A card or stick with several partitions shows them to the file manager as `/SD/Part0`, `/SD/Part1` ... (a stick `/USB0/Part0`); then `/SD` itself holds no files and cannot be written. MultiCore uses each partition that has a FAT or exFAT file system as a volume of its own, with its own serial number, and names it `SD/Part2`: that is what the media lists, the cores folder, F5, the update, the start file and the bug report use. A partition with another file system, or one that cannot be read, is left out without a word. A card with one partition is the volume `/SD` as always.
 
 8.19.3 When the medium is not there at the start, the host starts on the defaults of a new installation, marks them as not saved and writes nothing, in the flash either: there is no second copy that could differ from the one on the medium. The menu shows the note `SD card with your settings is missing: defaults, nothing saved. Put it in and restart.` (`USB stick ...` for a stick; the note is one line, so it is short). When only the cores lie on the medium and the settings are in the flash, the note reads `SD card with the MultiCore folder is missing. Put it in and restart.` When the medium comes back later, the note reads `The SD card is back. Restart to use its settings and cores.`; nothing that was read at the start is read again under you. When two media have the same serial number (a copy of a stick made block by block), the note reads `Two media have the same serial number. Take one out and restart.`; nothing is written until only one is left.
+
+## 8.20 MultiCore folder
+
+8.20.1 The MultiCore folder holds everything: `cores` (the cores with their ROMs, saves and configs, and in `cores/apps` the programs they load), `trx` (the settings of the host), `patches`, `report` and `txu` (host updates). The flash drive keeps only `settings.ptr`, which says where the folder is, the recovery copy of the host, the copy for the fast start, and for now `netdrives.u2a` for older cores. An installation from before 0.4.0 stays as it is until you move it here. It can lie on the SD card or on a USB stick, in the root or in any folder.
+
+8.20.2 On tab 3 press **RETURN** on `MultiCore folder`. The list offers:
+
+- `Move all to another medium or folder`: choose a medium (the list shows its size and free space) or `Another folder (File Browser)`. The settings go with it when they are in the folder now.
+- `Put everything into the folder`: shown when something of MultiCore lies outside it. The line under the title says what: settings in the flash, and patches, bug reports and updates in the root of a medium. All of it goes into the folder, passwords and keys too. When `cores` lies in the root of the medium, the row is `Put everything into /MultiCore`, and the folder is renamed first. Files that are not MultiCore's stay.
+- `Remove the unfinished copy`: only when a copy to another medium was cut. It deletes the half copy (`cores.new`). When that medium is not in the board, the row is `Forget the unfinished copy`.
+
+8.20.3 The host says what it will do and how much room it needs. When other settings lie at the new place, it says that they are replaced. **RETURN** starts, **<-** cancels. Every file is read back. **<-** also stops a running copy; then everything is as it was. From the question until the restart nobody else can change these folders: FTP answers `450`, and the web page takes no upload. A file over 4 GB does not fit on a FAT32 medium; the host says so before it starts.
+
+8.20.4 At the end you choose whether the old copy stays (`Keep the old copy` is selected) or goes. A file that is not at the new place, or that changed after it was copied, always stays. Cores made with an SDK before 0.8.0 still read the settings in the flash. The board restarts.
+
+8.20.5 If the power fails during a move, nothing is lost. The next start uses the old place or finishes the move. When a copy was cut, the menu shows `A copy of MultiCore was cut. See F8, MultiCore folder`: start the move again, or remove the unfinished copy there.
+
+8.20.6 To use a MultiCore folder that is there already, for example `/SD/Part2/TRX64`: put the cursor on it in the File Browser and press **H**. It must hold a folder `cores`. When it has settings of its own and your settings are kept in the MultiCore folder, its settings are used.
+
+8.20.7 New patches, bug reports and host updates go to `patches`, `report` and `txu` in the MultiCore folder. Patches and updates at the old places, `/SD/patches` and `txu` in the root of a medium, are still found. Without the medium that holds the folder the board starts, but has no boot menu, no network settings and no passwords (8.19.3).

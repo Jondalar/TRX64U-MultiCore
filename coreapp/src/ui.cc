@@ -973,6 +973,7 @@ static void ui_menu_render_page(MenuCtl &m)
         return;
     }
     msg_up = false;
+    msg_text_s[0] = 0;                                               // no message stands now
     g_msg_label = g_msg_panel = 0;
     if (g_look_dirty) {                                              // a new transparency or colour scheme: the frame is built again with it
         g_look_dirty = false;
@@ -2059,6 +2060,7 @@ void ui_message_clear(void)
     msg_up = false;
     pq_up = false;
     g_msg_label = g_msg_panel = 0;
+    msg_text_s[0] = 0;
     if (have_ui) {
         trx_shell_forget();
         ui_menu_forget_rows();
@@ -2122,6 +2124,7 @@ static void still_clear(void)
 static void scr_forget(void)
 {
     msg_up = false;
+    msg_text_s[0] = 0;
     pq_up = false;
     g_msg_label = g_msg_panel = 0;
     trx_shell_forget();

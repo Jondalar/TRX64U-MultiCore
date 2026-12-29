@@ -101,6 +101,9 @@ controls (T174 D5.4) only where a flash/SD write is the point (S1, S8, S9).
   a config row has no second line. The meta line (mounted media, "all settings") is dropped completely, with its file reading; a row is the name plus the `default` badge.
   "Plain start" is one line too (the panel keeps one row height; its meaning is in the sub text/foot keys). The row pitch shrank accordingly (36 px, 30 compact).
 - **D17 (Alex, 2026-11-11, "I give the names myself as I want", translated):** adding a bundle that is already in the boot menu refreshes its hash, size and header, never its name (`bootcfg_add` used to overwrite the name with the .cor header's).
+- **D18 (Alex, 2026-12-27, #534: "Im F7 Menu geht mir RECHTS das Config Overlay nicht mehr auf", translated: "in the F7 menu RIGHT does not open the config overlay
+  any more"; "mit "A" bitte"):** RIGHT opens the overlay in the Edit menu too, on every row the boot menu opens it on; `A` in it sets the auto config, LEFT goes
+  back to the editor. It replaces D13's stepping through the configs with LEFT and RIGHT (the actions `entry.config_prev` and `entry.config_next` are gone).
 
 Everything below is **proposed**, not decided (see §6 for the open questions):
 

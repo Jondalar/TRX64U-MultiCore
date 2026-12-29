@@ -54,6 +54,10 @@ fh_control() {   # name, source file name (in $H), sed expression, the tests tha
   grep -q '^FAIL' "$D/mut_$name.log" || { echo "CONTROL $name: it failed without a red check" >&2; exit 1; }
   echo "control $name: fails as it must ($(grep -c '^FAIL' "$D/mut_$name.log") check(s) red)"
 }
+# D11: a rewrite reads, removes and makes the files the ordinary calls refuse (board find 2026-12-29: Compact failed with a password on the drive)
+fh_control fh_own_read flashhealth_board.cc 's/return open_own(t, FA_READ, /return fm()->fopen(t, FA_READ, /' s5
+fh_control fh_own_remove flashhealth_board.cc 's/return delete_own(t) == FR_OK;/return fm()->delete_file(t) == FR_OK;/' s5
+fh_control fh_own_create flashhealth_board.cc 's/if (open_own(t, FA_WRITE | FA_CREATE_NEW, /if (fm()->fopen(t, FA_WRITE | FA_CREATE_NEW, /' s5
 # S3: today's path (the new copy beside the old one, then the rename) changes the largest free run
 fh_control fh_copy_not_inplace guard.cc 's/    int ip = guard_copy_inplace(src, len, crc, why);/    int ip = -1;/' s3
 # S3: the header goes last, the body is written behind a zeroed header
@@ -180,4 +184,7 @@ fh_control fh_t358_blk_volume_aligned flashhealth_board.cc 's/return fe_unit(g_v
 fh_control fh_t358_blk_verify_first flashhealth_board.cc 's/        for (uint32_t s = 0; s < bytes; s += 4096) {/        for (uint32_t s = 0; s < 4096; s += 4096) {/' t358h
 fh_control fh_t358_blk_not_used corecopy.cc 's/        uint32_t unit = io.raw->erase_unit(off + a, total - a);/        uint32_t unit = SEC;/' t358b
 fh_control fh_t358_blk_misaligned_unit flashhealth_board.cc 's/return fe_unit(g_vol.fl, g_vol.start + off, remaining);/return fe_unit(g_vol.fl, g_vol.start + off, remaining) == 4096 ? 4096 : fe_unit(g_vol.fl, (g_vol.start + off) \& ~65535u, remaining);/' t358b
+# T358 D18: a cache is written in place: no directory entry at the close, no new file at every save
+fh_control fh_cache_entry_written flashhealth_board.cc 's/        fil_of(f)->flag \&= (BYTE)~FIL_MODIFIED;/        ;/' t358r
+fh_control fh_cache_made_new flashhealth_board.cc 's/(f_size(fil_of(f)) < reserve || f_size(fil_of(f)) % S)/true/' t358r
 echo "run_flashhealth: ok"

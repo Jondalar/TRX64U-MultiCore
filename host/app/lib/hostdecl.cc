@@ -33,6 +33,7 @@ const HAction ACTIONS[] = {
     KEYS("web.start", "Start (web page)", -1, "entry", HAF_ROW | HAF_FLOW, 0, -1, "the T106 page's start: as Start, with no question"),
     KEYS("web.default", "Make auto (web page)", -1, "entry", HAF_ROW, 0, -1, "the T106 page's default"),
     KEYS("web.video", "Picture (web page)", -1, 0, 0, 0, -1, "the T106 page's picture: the argument is the mode"),
+    KEYS("web.move", "Move to a place (web page)", HVW_EDIT, "entry", HAF_ROW, 0, -1, "a row dropped on the web page: the entry goes to its new place in one step (web.menu.move)"),
     KEYS("config.list", "Configs", HVW_MENU, "entry", HAF_ROW, 0, -1, "a core with configs: opens the list, the cursor on its auto config; none: nothing happens"),
     KEYS("config.start", "Start with the config", -1, 0, 0, 0, -1, "while the config list is open: the config under the cursor (the first row, No config, is the start with no config)"),
     KEYS("config.rename", "Rename the config", -1, 0, HAF_FLOW, 0, -1, "while the config list is open: opens the name field"),
@@ -41,12 +42,11 @@ const HAction ACTIONS[] = {
     KEYS("setloc.pick1", "First medium", HVW_MENU, 0, 0, 0, -1, "two media have the serial number of the settings: the first one is the medium (nothing happens when no question is up)"),
     KEYS("setloc.pick2", "Second medium", HVW_MENU, 0, 0, 0, -1, "two media have the serial number of the settings: the second one is the medium"),
     KEYS("entry.recheck", "Check again", HVW_MENU, "entry", HAF_ROW, 0, -1, "the full check of the entry, stored anew"),
+    KEYS("entry.check_all", "Check all that are not ready", HVW_MENU, 0, HAF_FLOW, 0, -1, "the full check of every entry that is not green (SHIFT with R on the keyboard); Cancel stops it"),
     KEYS("entry.move_up", "Move up", HVW_EDIT, "entry", HAF_ROW, 0, -1, "the editor"),
     KEYS("entry.move_down", "Move down", HVW_EDIT, "entry", HAF_ROW, 0, -1, "the editor"),
     KEYS("entry.default", "Make auto", HVW_EDIT, "entry", HAF_ROW, 0, -1, "the editor"),
     KEYS("entry.remove", "Remove from the menu", HVW_EDIT, "entry", HAF_ROW | HAF_DESTRUCTIVE, "Remove this entry from the boot menu?", -1, "the editor: the screen arms with DEL and removes with the second DEL"),
-    KEYS("entry.config_prev", "Auto config, previous", HVW_EDIT, "entry", HAF_ROW, 0, -1, "the editor: none / the core's configs, backwards"),
-    KEYS("entry.config_next", "Auto config, next", HVW_EDIT, "entry", HAF_ROW, 0, -1, "the editor: none / the core's configs, forwards"),
     KEYS("entry.rename", "Rename", HVW_EDIT, "entry", HAF_ROW | HAF_FLOW | HAF_TEXT, 0, -1, "the editor: opens the name field; `value` is the new name"),
     // ---- the File Browser (F3) ---------------------------------------------------------------------------------------------------------
     KEYS("browse.open", "Open", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, -1, "a folder opens; in the pick modes RETURN is the pick"),
@@ -54,6 +54,7 @@ const HAction ACTIONS[] = {
     KEYS("list.page_down", "Page down", -1, 0, 0, 0, -1, "one page of rows of the list on the page"),
     KEYS("list.page_up", "Page up", -1, 0, 0, 0, -1, "one page of rows of the list on the page"),
     KEYS("list.jump_down", "Jump down", -1, 0, 0, 0, -1, "four pages of rows of the list on the page (SHIFT with + on the keyboard)"),
+    KEYS("list.first", "First entry", HVW_MENU, 0, 0, 0, -1, "the cursor goes to the first entry of the boot menu (CLR/HOME, on a USB keyboard Home)"),
     KEYS("list.jump_up", "Jump up", -1, 0, 0, 0, -1, "four pages of rows of the list on the page (SHIFT with - on the keyboard)"),
     // T296: the published names of the old per-view page actions stay; hc_act_by_name resolves them to list.page_down / list.page_up
     KEYS("menu.page_down", "Page down", HVW_MENU, 0, 0, 0, -1, "one page of rows (alias of list.page_down)"),
@@ -69,11 +70,13 @@ const HAction ACTIONS[] = {
     KEYS("browse.restore", "Restore a firmware", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, HMODE_NORMAL, "a .cfw file or a backup .cor; asks before any write"),
     KEYS("browse.update", "Install an update", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, HMODE_NORMAL, "a .txu file; asks before any write"),
     KEYS("browse.unzip", "Unzip", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, HMODE_NORMAL, "a .zip file; asks into a folder, here or one file"),
+    KEYS("browse.mcfolder", "Use as MultiCore folder", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, HMODE_NORMAL, "a folder that holds cores; asks first, the board restarts"),
     KEYS("browse.format", "Format the medium", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, HMODE_NORMAL, "at the media level; its pages ask for the medium's name"),
     KEYS("browse.pick_cancel", "Cancel the pick", HVW_BROWSE, 0, 0, 0, -1, "copy / move target pick, firmware inspection pick"),
     ACT("browse.pick_here", "Use this folder", HA_FIELD, HVW_BROWSE, 0, "pick.here", 1, HAF_FLOW, 0, HMODE_PICK, "the folder the browser shows is the target of the copy or move"),
     // ---- the settings (F8) -----------------------------------------------------------------------------------------------------------
     FIELD("set.boot", "Boot behaviour: next", HVW_SET, "settings.boot", 1, 0, "Auto, Last, Menu; by name (auto, last, menu) with a set"),
+    FIELD("set.boot_prev", "Boot behaviour: previous", HVW_SET, "settings.boot", -1, 0, "Menu, Last, Auto; the board's LEFT (T360: the web page's left arrow)"),
     FIELD("set.coreapp", "Core program: SD card / Flash", HVW_SET, "settings.coreapp", 1, 0, "toggles; by name (sd, flash) with a set (T297 D16)"),
     FIELD("set.joymenu", "Joystick in menus: Off / On", HVW_SET, "settings.joymenu", 1, 0, "toggles; by name (off, on) with a set (T287)"),
     FIELD("set.hdmi_next", "Picture: next mode", HVW_SET, "settings.hdmi", 1, 0, "only what the screen names; asks for a key within 8 s"),
@@ -88,12 +91,14 @@ const HAction ACTIONS[] = {
     FIELD("set.wifi_open", "WiFi page", HVW_SET, "settings.wifi", 1, 0, "opens the WiFi page"),
     FIELD("set.eth_open", "Ethernet page", HVW_SET, "settings.eth", 1, 0, "opens the Ethernet page (T328 D13)"),
     FIELD("set.esp_inspect", "Inspect a .cfw / .ue2 for the ESP32", HVW_SET, "settings.esp", 1, HAF_FLOW, "opens the File Browser to pick the file"),
+    FIELD("set.mcfolder", "MultiCore folder", HVW_SET, "settings.mcfolder", 1, HAF_FLOW, "puts everything into the MultiCore folder, or moves all to another medium or folder; asks first"),
     FIELD("set.cores_open", "Cores and ROMs page", HVW_SET, "settings.cores", 1, 0, "opens the page"),
     FIELD("set.setup_open", "Setup wizard", HVW_SET, "settings.setup", 1, 0, "starts the setup wizard at page 1 (T294)"),
-    FIELD("set.report", "Write the bug report", HVW_SET, "settings.report", 1, HAF_FLOW, "report/<date-time>.txt on the SD card, else on a USB stick"),
+    FIELD("set.report", "Write the bug report", HVW_SET, "settings.report", 1, HAF_FLOW, "report/<date-time>.txt in the MultiCore folder, else on the SD card or a USB stick"),
     FIELD("set.format", "Format the flash drive", HVW_SET, "settings.format", 2, HAF_FLOW, "asks first (RETURN = yes, <- = no); erases every file on /Flash (T327 D10)"),
     FIELD("set.appslot", "Application slot: 64 clusters more", HVW_SET, "settings.appslot", 1, 0, "256 to 1024 clusters, stored in host.cfg (T327 D6)"),
     FIELD("set.appslot_prev", "Application slot: 64 clusters less", HVW_SET, "settings.appslot", -1, 0, "256 to 1024 clusters, stored in host.cfg (T327 D6)"),
+    FIELD("set.corecheck", "Check the core copy: Off / On", HVW_SET, "settings.corecheck", 1, 0, "toggles; by name (off, on) with a set (T297 D17)"),
     FIELD("set.fhbackup", "Backup while compacting: DDR2 / medium", HVW_SET, "settings.fhbackup", 1, 0, "toggles (T327 D7)"),
     FIELD("set.freelost", "Free lost clusters", HVW_SET, "settings.freelost", 2, HAF_FLOW, "gives back what no file holds (T327 D4)"),
     FIELD("set.compact", "Compact the flash drive", HVW_SET, "settings.compact", 2, HAF_FLOW, "asks first (RETURN = yes, <- = no); names the backup place (T327 D4, D7)"),
@@ -102,6 +107,8 @@ const HAction ACTIONS[] = {
     FIELD("set.regadd", "Add a registry by URL", HVW_SET, "settings.regadd", 1, HAF_FLOW, "opens the entry field for the URL (T328 D14)"),
     FIELD("set.ndadd", "Add a network drive", HVW_SET, "settings.ndadd", 1, HAF_FLOW, "adds a network drive (T352)"),
     FIELD("set.power_cycle", "Power cycle the board", HVW_SET, "settings.power_cycle", 1, HAF_FLOW, "asks first (RETURN = yes, <- = no); the ESP32 control module switches the board off and on (T305)"),
+    FIELD("set.webpin", "Web PIN", HVW_SET, "settings.webpin", 1, HAF_FLOW, "opens the entry field for the four digits the web page asks for (T360 D21)"),
+    FIELD("set.webkey", "New access key", HVW_SET, "settings.webkey", 1, HAF_FLOW, "asks first (RETURN = yes, <- = no); the old key ends at once, every script needs the new one and browsers ask for the PIN again (T360 D17)"),
     FIELD("set.power_off", "Power off the board", HVW_SET, "settings.power_off", 1, HAF_FLOW, "asks first (RETURN = yes, <- = no); the ESP32 control module switches the board off (T305)"),
     // ---- the WiFi page (over the settings) -----------------------------------------------------------------------------------------------
     FIELD("wifi.radio", "WiFi radio on / off", HVW_SET, "wifi.radio", 1, 0, "the WiFi page"),
@@ -114,6 +121,7 @@ const HAction ACTIONS[] = {
     // ---- the Ethernet page (over the settings, T328 D13): the WiFi page's rows on the store "Ethernet Settings" ---------------------------------------------------------
     FIELD("eth.dhcp", "Use DHCP (Ethernet)", HVW_SET, "eth.dhcp", 1, 0, "the Ethernet page"),
     // ---- Cores and ROMs (over the settings): the question is the page's own, its answer is Y --------------------------------------------------
+    KEYSF("cores.import", "Import ROMs from a folder", HVW_SET, 0, HAF_FLOW, 0, "the Cores and ROMs page: pick a folder, then a list of what each core gets, then RETURN copies"),
     KEYSF("cores.delete", "Delete what belongs to no core", HVW_SET, 0, HAF_FLOW | HAF_DESTRUCTIVE | HAF_FIND, "Delete the files that belong to no core?", "the Cores and ROMs page: the page asks twice"),
     // ---- the colour test (tab 1 of F8, the C key; it was the key of the F7 page) ----------------------------------------------------------------
     KEYS("net.colors", "Colour test", HVW_SET, 0, HAF_FIND, 0, -1, "F8 tab 1: the layer proof screen; <- returns"),
@@ -132,12 +140,16 @@ const HItem ITEMS[] = {
     { "settings", "wifi", HI_BUTTON, "WiFi", "settings.wifi", "set.wifi_open", 0 },
     { "settings", "ftp", HI_TOGGLE, "FTP service", "settings.ftp", "set.ftp", 0 },
     { "settings", "ntp", HI_TOGGLE, "NTP", "settings.ntp", "set.ntp", 0 },
+    { "settings", "webpin", HI_BUTTON, "Web PIN", "settings.webpin", "set.webpin", 0 },
+    { "settings", "webkey", HI_BUTTON, "Access key", "settings.webkey", "set.webkey", 0 },
     { "settings", "esp", HI_BUTTON, "Inspect .cfw/.ue2 for ESP32", "settings.esp", "set.esp_inspect", 0 },
     { "settings", "cores", HI_BUTTON, "Cores and ROMs", "settings.cores", "set.cores_open", 0 },
+    { "settings", "mcfolder", HI_BUTTON, "MultiCore folder", "settings.mcfolder", "set.mcfolder", 0 },
     { "settings", "setup", HI_BUTTON, "Setup", "settings.setup", "set.setup_open", 0 },
     { "settings", "report", HI_BUTTON, "Bug report", "settings.report", "set.report", 0 },
     { "settings", "format", HI_BUTTON, "Format flash drive", "settings.format", "set.format", 0 },
     { "settings", "appslot", HI_VALUE, "Application slot", "settings.appslot", "set.appslot", 0 },
+    { "settings", "corecheck", HI_CHOICE, "Check the core copy", "settings.corecheck", "set.corecheck", 0 },
     { "settings", "fhbackup", HI_CHOICE, "Backup while compacting", "settings.fhbackup", "set.fhbackup", 0 },
     { "settings", "freelost", HI_BUTTON, "Free lost clusters", "settings.freelost", "set.freelost", 0 },
     { "settings", "compact", HI_BUTTON, "Compact", "settings.compact", "set.compact", 0 },
@@ -190,9 +202,9 @@ const HPage PAGES[] = {
 };
 
 const char *const ROW_ENTRY[] = { "entry.start", "config.list", "entry.recheck", 0 };
-const char *const ROW_EDIT[] = { "entry.move_up", "entry.move_down", "entry.default", "entry.config_prev", "entry.config_next", "entry.rename", "entry.remove", 0 };
+const char *const ROW_EDIT[] = { "entry.move_up", "entry.move_down", "entry.default", "entry.rename", "entry.remove", 0 };
 const char *const ROW_FILE[] = { "browse.open", "browse.add", "browse.start", "browse.copy", "browse.move", "browse.delete", "browse.convert", "browse.restore",
-                                 "browse.update", "browse.unzip", "browse.format", 0 };
+                                 "browse.update", "browse.unzip", "browse.mcfolder", "browse.format", 0 };
 
 const HostDecl DECL = {
     PAGES, (int)(sizeof(PAGES) / sizeof(PAGES[0])), ITEMS, (int)(sizeof(ITEMS) / sizeof(ITEMS[0])), ACTIONS, (int)(sizeof(ACTIONS) / sizeof(ACTIONS[0])),

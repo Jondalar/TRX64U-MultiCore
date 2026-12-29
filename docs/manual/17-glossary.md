@@ -12,13 +12,13 @@
 | ICAP | The port inside the FPGA through which the host starts a core by IPROG |
 | Partial core | A `.cor` of 0.3.x that holds a partial bitstream. A host of 0.4.x refuses it. Its large version replaces it |
 | Large core | A `.cor` that holds a full bitstream and its application. The host starts it like a full firmware (no question, 13.5.2). It carries its own copy of the host |
-| `.u2a` | An application file that a core or the File Browser starts: `unzip.u2a`. They lie in `cores/apps` (2.7.1). The registry client `registry.u2a` lies in `/Flash/trx` (6.1.5) |
+| `.u2a` | An application file that a core or the File Browser starts: `unzip.u2a`. They lie in `cores/apps` (2.7.1). The registry client `registry.u2a` lies there too (6.1.5) |
 | Config | A named copy of the settings of one core and of its mounted media, a file in `cores/<name>/configs/` (2.7.1) |
 | Common application | The one application that runs most cores: file browser, settings, menu |
 | `boot.cfg` | The settings of the boot menu, stored in `/Flash` |
 | `menu.cfg` | The list of the boot menu (up to 256 cores), stored in `/Flash/trx` |
 | Backup `.cor` | The old firmware as a large `.cor`, written by the installer. The boot menu shows the badge `backup`. **R** restores it (9.4) |
-| Backup (`TRXBK_<date>_nnn.BIN`) | The raw copy of the flash that the installer writes before it writes the flash (2.4.4) |
+| Backup (`TRXBK_<date>_nnn.BIN`) | The raw copy of the flash that the installer writes before it writes the flash (2.4.6) |
 | Restore bundle (`TRXBK_<date>_nnn.CFW`) | The installable package of the state before the install (14.3) |
 | Boot behaviour | What the power-on does: `Auto` starts the auto entry, `Last` the core started last, `Menu` brings up the menu (4.7, 8.2) |
 | Host key | The identity of the host bitstream. No core is bound to it |
@@ -28,7 +28,7 @@
 | ROM | A file with the firmware of a machine. Not part of this release |
 | JTAG | The programming cable port (USB-Blaster). The FPGA configures from the flash with the cable plugged in. A core that the cable loaded stays until the next power cycle |
 | W25Q128 | The flash chip of the board |
-| XC7A50T | The FPGA of the board |
+| XC7A50T, XC7A100T | The two FPGAs a board can have. A core file is made for one of them (2.1.1b) |
 | HDMI | The video output of the host and of every core. The C128 core has an analogue output as well, with its board check open. The menu of `trx64u` has the row `Analog video mode` |
 | Compact layout | The layout of the host menu and the core menus in the modes narrower than 960 px (4.10) |
 | Cores folder | The folder that holds the `.cor` files of a medium: `cores` in the root of a medium of an existing installation, `MultiCore/cores` in a new one. The host finds both on every medium (2.7.2) |

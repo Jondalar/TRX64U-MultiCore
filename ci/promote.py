@@ -68,12 +68,27 @@ def polled(read, sleep):
             sleep(POLL_S)
 
 
+FINAL_JOB = "matrix / Result (the matrix)"
+
+
+def settled(gh, run, sleep):
+    """The run, as completed when its matrix is over and only the keeper of the Hetzner server (matrix.yml vivado_server, up to an hour, T278 D3) keeps it going."""
+    if run.get("status") != "in_progress":
+        return run
+    for page in (1, 2):
+        for j in polled(lambda: gh.get("actions/runs/%d/jobs?per_page=100&page=%d" % (run["id"], page)), sleep).get("jobs", []):
+            if j.get("name") == FINAL_JOB and j.get("status") == "completed":
+                return dict(run, status="completed", conclusion=j.get("conclusion"))
+    return run
+
+
 def choose_main(gh, tree, sleep=time.sleep, clock=time.monotonic):
     """(run | None, reason): the integration run whose package main takes over. Main is often merged while the integration run of the
     same tree is still going (2026-11-30): the newest run of the tree that has not finished is waited for, up to WAIT_S."""
     t0 = clock()
     while True:
         same = [r for r in polled(lambda: gh.runs(branch="integration", event="push"), sleep) if gh.tree_of(r) == tree]
+        same = [settled(gh, r, sleep) for r in same]
         if same and same[0].get("status") != "completed" and clock() - t0 < WAIT_S:
             sleep(POLL_S)
             continue
@@ -100,7 +115,7 @@ def choose_tag(gh, sha, sleep=time.sleep, clock=time.monotonic):
             if waited >= APPEAR_S:
                 return None, "no run of the pipeline on main for the commit %s" % sha[:8]
         else:
-            r = runs[0]
+            r = settled(gh, runs[0], sleep)
             if r.get("status") == "completed":
                 if r.get("conclusion") != "success":
                     raise Stop("the main run %d of the commit %s is %s: nothing is released from it" % (r["id"], sha[:8], r.get("conclusion")))

@@ -1,6 +1,7 @@
 #include "cfw.h"
 #include "flashregion.h"
 #include "handover.h"
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <stdio.h>
@@ -139,6 +140,39 @@ bool cfw_read_self(CorSource &src, CfwInfo &ci)
     snprintf(ci.self_ver, sizeof(ci.self_ver), "%s", ver);
     snprintf(ci.self_name, sizeof(ci.self_name), "%s %s", vendor, ver);
     return true;
+}
+
+const char *cfw_family(const CfwInfo &ci)
+{
+    return !strncmp(ci.self_name, "Commodore ", 10) ? "C64U" : !strncmp(ci.self_name, "Gideon ", 7) ? "U64" : "";
+}
+
+bool cfw_older(const CfwInfo &a, const CfwInfo &b)
+{
+    const size_t la = strlen(a.self_name), lb = strlen(b.self_name), va = strlen(a.self_ver), vb = strlen(b.self_ver);
+    if (!va || !vb || la <= va || la - va != lb - vb || strncmp(a.self_name, b.self_name, la - va)) {
+        return false;
+    }
+    const char *p = a.self_ver, *q = b.self_ver;
+    const auto digit = [](char c) { return c >= '0' && c <= '9'; };
+    while (*p && *q) {
+        if (digit(*p) && digit(*q)) {
+            char *pe, *qe;
+            const unsigned long x = strtoul(p, &pe, 10), y = strtoul(q, &qe, 10);
+            if (x != y) {
+                return x < y;
+            }
+            p = pe;
+            q = qe;
+        } else if (*p == *q) {
+            p++;
+            q++;
+        } else {
+            return *p >= 'a' && *q >= 'a' && *p < *q;            // "3.14a" and "3.14d"; anything else (a dot against a letter) cannot be told
+        }
+    }
+    q += strspn(q, ".0");
+    return !*p && *q && *q != '-';                                // "1.2" and "1.2.1", "3.14" and "3.14d"; not "1.2" and "1.2.0", nor a pre-release "1.2-rc1", "1.2.0-rc1"
 }
 
 const char *cfw_title(const CfwInfo &ci)
@@ -383,7 +417,10 @@ static cfw_result_t probe_large_cor(CorSource &src, uint32_t running_idcode, Cfw
     memcpy(ci.bit_sha, c.sha[COR_PART_FULL], sizeof(ci.bit_sha));
     memcpy(ci.app_sha, c.sha[COR_PART_APP], sizeof(ci.app_sha));
     snprintf(ci.name, sizeof(ci.name), "%s", c.name);
-    snprintf(ci.part, sizeof(ci.part), "%s", c.fpga);
+    snprintf(ci.part, sizeof(ci.part), "%s", cfw_part_name(id));    // not the manifest's text: a converter before 2026-12-28 wrote xc7a50t for every FPGA (#511)
+    for (char *l = ci.part; *l; l++) {
+        *l = (*l >= 'A' && *l <= 'Z') ? *l + 32 : *l;
+    }
     snprintf(ci.id, sizeof(ci.id), "%s", c.id);
     return CFW_OK;
 }

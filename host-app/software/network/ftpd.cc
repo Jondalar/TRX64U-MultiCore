@@ -146,6 +146,7 @@ int dbg_printf(const char *fmt, ...);
  dataset).
  */
 #define msg553 "553 Requested action not taken."
+#define msg553dir "553 %s is a folder: a file cannot have the same name."
 #define msg554size "554 REST %s: the file has %s bytes."
 #define msg554none "554 REST %s: there is no such file to continue."
 /*
@@ -716,10 +717,11 @@ void FTPDaemonThread::cmd_list_common(const char *arg, int listType)
 
     send_msg(msg150);
 
+    const bool cut = vfs_dir->cut;              // read in part: what was read is sent, and no 226 calls it the whole folder
     FTPTransferResult result = connection->directory(listType, vfs_dir);
     destroy_connection();
 
-    send_msg(transfer_result_message(result));
+    send_msg(result == FTP_TRANSFER_OK && cut ? msg451 : transfer_result_message(result));
 }
 
 void FTPDaemonThread::cmd_mlst(const char *arg)
@@ -853,6 +855,14 @@ __attribute__((noinline)) bool FTPDaemonThread::rest_fits(const char *arg, uint6
     return true;
 }
 
+// Asked after an upload that failed: a folder of that name is there (a core's folder beside its .cor, #540).
+__attribute__((noinline)) bool FTPDaemonThread::is_folder(const char *arg)
+{
+    vfs_stat_t st;
+
+    return (vfs_stat(vfs, arg, &st) == 0) && VFS_ISDIR(st.st_mode);
+}
+
 // STOR continues at the position REST named (the file keeps its first rest_now bytes, whatever followed is cut off); APPE continues at the end of the
 // file, or starts it when there is none.
 void FTPDaemonThread::upload(const char *arg, bool append)
@@ -882,6 +892,10 @@ void FTPDaemonThread::upload(const char *arg, bool append)
     FTPTransferResult result = connection->receivefile(vfs, arg, start, append, claim);
     destroy_connection();
 
+    if (result == FTP_TRANSFER_STORAGE_ERROR && is_folder(arg)) {
+        send_msg(msg553dir, arg);
+        return;
+    }
     send_msg(transfer_result_message(result));
 }
 
@@ -1038,7 +1052,9 @@ void FTPDaemonThread::cmd_mkd(const char *arg)
         send_msg(msg553);
         return;
     }
-    if (vfs_mkdir(vfs, arg, VFS_IRWXU | VFS_IRWXG | VFS_IRWXO) != 0) {
+    if (vfs_open_elsewhere(vfs, arg)) {         // T358: the board moves this folder now
+        send_msg(msg450busy);
+    } else if (vfs_mkdir(vfs, arg, VFS_IRWXU | VFS_IRWXG | VFS_IRWXO) != 0) {
         send_msg(msg553);
     } else {
         send_msg(msg257MKD, path, arg);
@@ -1066,7 +1082,9 @@ void FTPDaemonThread::cmd_rmd(const char *arg)
         send_msg(msg550);
         return;
     }
-    if (vfs_rmdir(vfs, arg) != 0) {
+    if (vfs_open_elsewhere(vfs, arg)) {
+        send_msg(msg450busy);
+    } else if (vfs_rmdir(vfs, arg) != 0) {
         send_msg(msg550);
     } else {
         send_msg(msg250);

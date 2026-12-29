@@ -1,6 +1,8 @@
 // The modules host_core.cc calls that live on the board or in the hardware's policy (hostvideo, flashlock, ftpstate), as the host tests see them: recorded calls
 // instead of a picture, a flash chip and a settings store. Prototypes as in hostvideo.h, flashlock.h and ftpstate.h (no board headers here).
 #include <stdio.h>
+#include "host_core.h"
+#include "romimport.h"
 #include <string.h>
 
 int stub_pic_calls, stub_pic_last = -2, stub_keep_calls, stub_protect = -1, stub_ftp = -1, stub_load_default_calls;
@@ -79,11 +81,15 @@ int stub_cor_origin = 0;                             // T290: the manifest origi
 bool stub_app_flash = true;
 bool hs_app_flash(void) { return stub_app_flash; }
 bool hs_app_flash_set(bool flash) { stub_app_flash = flash; return true; }
-bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify, const char *patch, bool app_sd)
+bool stub_core_check = false;                        // T297 D17: [Start] Check the core copy
+bool hs_core_check(void) { return stub_core_check; }
+bool hs_core_check_set(bool on) { stub_core_check = on; return true; }
+bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify, const char *patch, bool app_sd, bool check)
 {
     stub_patch_seen = patch ? patch : "";
-    stub_calls.push_back(std::string("legacy_stage") + (verify ? " verify" : "") + (patch ? " patch" : "") + (app_sd ? " sd" : ""));
+    stub_calls.push_back(std::string("legacy_stage") + (verify ? " verify" : "") + (patch ? " patch" : "") + (app_sd ? " sd" : "") + (check ? " check" : ""));
     memset(p, 0, sizeof(*p));
+    snprintf(p->check, sizeof(p->check), "%s", check ? "copy right, 0 wrong reads from the medium" : "");
     p->info.from_cor = !cfw_is_name(path);               // as cfw_probe sets it: a .cfw is no .cor; a .cor carries the manifest's origin
     p->info.cor_origin = p->info.from_cor ? stub_cor_origin : 0;
     p->app_sd = app_sd && p->info.from_cor && !cfw_vendor(p->info) && !patch;   // as legacy_stage decides it (D16)
@@ -133,6 +139,7 @@ bool legacy_restage_app(const char *, LegacyPlan *p, const char **why, core_prog
     return true;
 }
 bool legacy_fast_failed(void) { return false; }
+const char *legacy_fast_text(void) { return "none was asked for"; }
 bool legacy_fast_oneshot(const LegacyPlan &, const char **why, core_progress_t, void *)
 {
     stub_calls.push_back("fast_oneshot");
@@ -158,3 +165,30 @@ bool flashprot_before_handover(const char **msg)
 
 // host_core_wiz.cc names a busy flash drive through host_core_fh.cc (hc_save_failed_text); these benches link neither it nor a drive's lock: nothing holds it
 const char *hc_save_failed_text(char *, int, const char *fallback) { return fallback; }
+
+// T360: the web page's start (hostdomain.cc web_op) arms the screen's one-shot config and asks whether a config of that name exists
+#include "host_core_cfgov.h"
+__attribute__((weak)) bool hc_cfgov_exists(const char *, const char *name) { return name && !strcmp(name, "Demo"); }
+char g_stub_wc_path[200], g_stub_wc_name[40];
+int g_stub_wc_mode;                                      // what the last web start armed: 0 the auto config, 1 no config at all, 2 a named config
+void hc_ui_web_config_none(const char *path) { snprintf(g_stub_wc_path, sizeof(g_stub_wc_path), "%s", path); g_stub_wc_name[0] = 0; g_stub_wc_mode = 1; }
+char g_stub_add_path[220];
+bool hc_ui_web_add(const char *path, char *msg, int cap)
+{
+    snprintf(g_stub_add_path, sizeof(g_stub_add_path), "%s", path);
+    if (strstr(path, "bad")) {
+        snprintf(msg, (size_t)cap, "refused: not a core");
+        return false;
+    }
+    const bool ok = hc_entry_add("Added", path, "hh", 1, 1, 0) == HCR_OK;
+    snprintf(msg, (size_t)cap, "Added is in the boot menu");
+    return ok;
+}
+void hc_ui_web_config(const char *path, const char *name) { snprintf(g_stub_wc_path, sizeof(g_stub_wc_path), "%s", path); snprintf(g_stub_wc_name, sizeof(g_stub_wc_name), "%s", name); g_stub_wc_mode = name[0] ? 2 : 0; }
+void hc_ui_list_changed(void) {}                       // the web page snapshot's trigger (host_core_ui.cc)
+
+unsigned web_menu_rev(void) { return 0; }                       // webui.cc is not linked here
+
+// romimport.cc's: the folder of dropped ROM files (test_romimport.cc has the real ones)
+bool hc_roms_drop_root(const char *path) { return !strcmp(path, "/SD"); }
+bool hc_roms_drop_ours(FoFs &, const char *) { return true; }

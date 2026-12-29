@@ -6,6 +6,9 @@
 #include "hostfs.h"
 #include "host_core.h"
 #include "coretouch.h"
+#include "host_core_cfgov.h"
+#include "host_core_txp.h"
+#include "host_core_flow_convert.h"
 #include "coremaint.h"
 #include "startcheck.h"
 #include "cfw.h"
@@ -95,6 +98,7 @@ public:
         }
         return 0;
     }
+    int fw_make(const char *fw, const char *cor, int (*prog)(void *, uint32_t, uint32_t), void *ctx, char *why, int whylen) { return hc_convert_quiet(fw, cor, prog, ctx, why, whylen); }   // T374
     int boot_remove(int index) { return hc_entry_remove(index) == HCR_OK ? 0 : 1; }
     bool cor_info(const char *path, char *version, int vcap, int *hooks)
     {
@@ -111,7 +115,7 @@ public:
     const char *host_version() { return txu_running_version; }
     bool show_test() { return rs_show_test(); }
     bool set_show_test(bool on) { return rs_show_test_set(on); }
-    int sources_load(char *buf, int cap) { return hostfs_load(setloc_cpath(SETF_REG_SOURCES), buf, cap); }
+    int sources_load(char *buf, int cap) { return hostfs_load_sure(setloc_cpath(SETF_REG_SOURCES), buf, cap); }
     bool sources_save(const char *text, int n) { const SetPath p(SETF_REG_SOURCES); return hostfs_save(p.dir, p.name, text, n); }
     // T358 review F1: registry.u2a has a settings state of its own that nothing sets (every image that includes setloc.h has one), so it would put these two files into the flash whatever the pointer says: the host resolves them.
     // Null while the settings medium is not there: the app keeps both in memory only.
@@ -177,6 +181,57 @@ public:
         snprintf(s.path, sizeof(s.path), "%s", path);
         s.size = size;
         s.mtime = mtime;
+    }
+    // T379: the patches
+    bool patches_dir(char *out, int cap, const char *id)
+    {
+        if (!hc_txp_place()) {
+            return false;
+        }
+        char f[2][SETLOC_PATH_MAX + 40];
+        snprintf(f[0], sizeof(f[0]), "%s/%s.txp", HC_TXP_DIR, id);
+        snprintf(f[1], sizeof(f[1]), "%s/%s.txp", HC_TXP_DIR_OLD, id);
+        FoStat st;
+        const bool old = !hostfs_fo()->stat(f[0], &st) && hostfs_fo()->stat(f[1], &st);
+        return snprintf(out, cap, "%s", old ? HC_TXP_DIR_OLD : HC_TXP_DIR) < cap;
+    }
+    bool txp_info(const char *path, char *version, int vcap, char bits[65])
+    {
+        FileSource src(path);
+        static TxpInfo ti;
+        if (!src.ok() || txp_probe(src, ti) != TXP_OK) {
+            return false;
+        }
+        snprintf(version, vcap, "%s", ti.version);
+        bits[0] = 0;
+        for (int i = 0; i < ti.nbits; i++) {
+            if (((ti.bits[i].idcode ^ cfw_host_idcode()) & 0x0FFFFFFFu) == 0) {
+                memcpy(bits, ti.bits[i].sha, 65);
+            }
+        }
+        return true;
+    }
+    bool bits_in_menu(const char *bits)
+    {
+        for (int i = 0; i < hc_cfg().n; i++) {
+            const char *s = hc_ebitsha(i);
+            char now[65];
+            if (!s[0] && hc_efull(i) && !cfw_is_name(hc_cfg().e[i].path) && hc_bitsha_now(hc_cfg().e[i].path, now)) {   // a .cor whose check at the start has not come to it yet: its manifest names the SHA-256, nothing is hashed
+                s = now;
+            }
+            if (!strcmp(s, bits)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    bool cor_bits(const char *path, char bits[65]) { return hc_bitsha_now(path, bits); }
+    void patch_changed(const char *file, bool gone)
+    {
+        hc_cfgov_forget();
+        if (gone) {
+            hc_txp_gone(file);
+        }
     }
     bool cor_name(const char *path, char *name, int ncap)
     {

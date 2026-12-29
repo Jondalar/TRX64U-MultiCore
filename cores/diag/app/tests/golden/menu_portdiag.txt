@@ -1,6 +1,8 @@
 core DIAG Port Diagnostics
 area F1 Home
   tab 1 Home
+    fixed Reset
+    fixed Restart Core
     media Port 1
     media Port 2
     media Comparators
@@ -18,7 +20,6 @@ area F3 Library
 area F8 System (shifted)
   tab 1 System
     heading Actions
-    fixed Restart core
     fixed Return to host menu
     fixed Power cycle
     fixed Power off

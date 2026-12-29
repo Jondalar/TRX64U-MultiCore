@@ -54,6 +54,8 @@ for p in "$here"/tools/patches/gideon-app/*.patch; do
   [ -e "$p" ] || continue
   patch -s -p1 -d "$dst" < "$p" || { echo "$p: does not apply to the copied files" >&2; exit 1; }
 done
+# T351: the frame and the character set of the first installer are made from its mock-up
+python3 "$here/tools/installer_screen.py"
 
 # LVGL's scripts/ are Python tools of its own build, not read by anything here (and the repository's ruff would lint them)
 rm -rf "$dst/software/lvgl/scripts"
@@ -78,10 +80,11 @@ grep -q "Our own copy" "$dst/VENDOR.md" || { echo "VENDOR.md: the generated sent
   echo "Changed after copying (tools/patches/gideon-app, applied by the script): software/io/wifi/{wifi,wifi_cmd}.{cc,h}, software/io/network/network_esp32.{cc,h},"
   echo "software/u64ctrl/main/rpc_calls.h, and the new software/io/wifi/{wifi_reply,wifi_scan_result,wifi_connection_feedback}.h - T184 D4, the driver fixes of"
   echo "https://github.com/omnicron-c64/ultimate-community-edition at f7f665ab (GPL-3.0, like this tree); each changed file says so in its first line."
-  echo "Ours, also in tools/patches/gideon-app: software/application/update_u2p/update_trx.cc (T239.4.2 D9, the first installer writes registry.u2a to /Flash/trx; T512, it copies the <id>.source records of a bundle into the core folders)"
+  echo "Ours, also in tools/patches/gideon-app: software/application/update_u2p/update_trx.cc (T239.4.2 D9, the first installer writes registry.u2a to /Flash/trx; T512, it copies the <id>.source records of a bundle into the core folders; T358 review, a package folder that could not be read to its end is asked about; T53 D6, one package for both FPGAs without the test menu, target/u64ii/riscv/update_trx/linker.x and software/io/rtc/trx_time_handover.h with it; and T351, the installer in pages: also the new software/application/update_u2p/{trxpages.cc,trxpages.h,trxtexts.h,trx_screen.h} and target/u64ii/riscv/update_trx/chars.bin)"
   echo "and software/io/network/network_interface.{cc,h} (T328 S13, dhcp_start_if_stopped: turning DHCP back on starts the stopped client again)."
   echo "Also: update_trx.cc, the new software/application/update_u2p/trx_medium_serial.cc and target/u64ii/riscv/update_trx/Makefile (T358 D13, the updater follows the settings pointer when it marks the update occasion; the Makefile compiles"
   echo "coreapp/src/fm_setio.cc and mediasniff.cc from the repository, COREAPP_SRC)."
   echo "Also: software/network/{ftpd.cc,ftpd.h,vfs.cc,vfs.h} and software/filesystem/{file.h,filesystem_fat.cc,filesystem_fat.h} (T367, the FTP server resumes an interrupted transfer: REST, APPE; File::truncate)."
+  echo "Also: software/io/usb/usb_scsi.{cc,h} and the new software/io/usb/usb_bot.h (T376, a short or shifted answer of a USB stick is not taken for data)."
 } >> "$dst/VENDOR.md"
 echo "software added to $dst"

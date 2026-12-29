@@ -79,7 +79,7 @@ EUR 0.14 a month; U20 §6 F-b).
    `always()` (U27 `pipeline.yml:104-108`); its behaviour under such a cancel is unproved.
 5. `heavy_lock required` refuses a Vivado run under CI without its lock files (`ci/lib.sh:350-353`); `CI_HEAVY_LOCK` and `CI_HEAVY_SLOT_DIR` move them.
 6. MultiCore's Vivado cache (`TRX_CACHE`, default `/cache/multicore`, `ci/bitstream_layers.sh:64`) is on the builder; the snapshot holds TRX64-Ultimate's.
-7. The project's dedicated-vCPU limit is recorded as 8 in `.github/workflows/ephemeral-b.yml` (header) and U20 §6 F-b, to be confirmed in the Hetzner console.
+7. The project's dedicated-vCPU limit is recorded as 8 in `.github/workflows/ephemeral-b.yml` (header) and U20 §6 F-b, to be confirmed in the Hetzner console. It is 16 since Alex had it raised (Alex, 2026-12-27).
    TRX64-Ultimate's CCX23 takes 4; U27 §5 plans Kawari's CCX23 for the other 4.
 8. The same as TRX64-Ultimate: the Actions policy allows only a SHA-pinned list without `actions/create-github-app-token` (API, 2026-12-01: 9 patterns,
    `sha_pinning_required` true); `pipeline.yml:61` passes `secrets: inherit`, so U27's missing-secret failure (run 46673922522) cannot happen here; the
@@ -161,11 +161,18 @@ here is a flash or persistence operation (T174 D5.4).
   in the code, chosen by the switch of D2.
 - **D13 (the MultiCore session, 2026-12-27, from D12): the dev loop leaves it too.** `tools/dev.sh riscv` and `test` run on GitHub's own runners, started by a push to a scratch branch, the results
   fetched back to the same place; the builder and any other ssh host stay possible by an option. Free of cost, the repository is public.
+- **D14 (the MultiCore session, 2026-12-27, after an independent review): the two secrets are the environment `hetzner`'s, not the repository's.** Every account with Write could print a repository
+  secret from a branch of its own with a changed workflow. The environment takes deployments only from the branches `main`, `integration`, `release/*`, `hw/*` and the tags `v*`, without a reviewer;
+  rulesets let only the administrator create, update or delete those refs. The dispatcher cannot see an environment's secrets, so the repository variable `HETZNER_READY=true` says that they are
+  entered. A gateware change on any other branch is red at once with "push this as hw/<name>".
+- **D15 (the MultiCore session, 2026-12-27, same review): no server without its keeper.** The keeper is a job of the matrix, started together with `hz_start`; a re-run of the failed jobs, which starts no
+  keeper, is refused with "use Re-run all jobs".
+- **D16 (the MultiCore session, 2026-12-27, same review): `tools/dev.sh` publishes no file by accident.** Changes of tracked files go; an untracked one goes only when it is named.
 
 **What a repository needs to join** (from U27's files; MultiCore's form of each is part of the build).
 1. The GitHub App `trx64-hetzner-vivado` installed on `Jondalar/TRX64U-MultiCore`: Administration: write (runner registrations), Variables: read and write
    (the switch). It already has Contents: write on `trx64mc-builds`. Secret `EPH_APP_KEY`, variable `EPH_APP_ID`, secret `HCLOUD_TOKEN` (of MultiCore's own project, Q5).
-2. Workflows: `vivado-host.yml`, `vivado-sweep.yml`, the keeper job in `pipeline.yml`, the jobs `hz_start`, `hz_vivado`, `hz_publish` in `matrix.yml`.
+2. Workflows: `vivado-host.yml`, `vivado-sweep.yml`, the jobs `vivado_server` (the keeper, D15), `hz_start`, `hz_vivado`, `hz_publish` in `matrix.yml`.
 3. The dispatcher reads `VIVADO_HOST` (`hetzner` only for push and dispatch); `ci/order.py` leaves the Hetzner entries out of the builder's work order. The
    builder approves `bitstreams` at once for an empty work order (`pull/poll.py:158-160`), so the fetch jobs need `hz_publish` before them.
 4. The build on the server: `ci/child.sh vivado <lane>` in `vivado-env:2024.1` with `ci/vivado.env`'s options, as builder `pull/build.sh` runs it; lock files
@@ -225,9 +232,78 @@ here is a flash or persistence operation (T174 D5.4).
 
 ## §4 Out
 
-- The host and the DFX core lanes on Hetzner (Q1 b): they stay on the builder, so no host checkpoint leaves it.
+- (D12 took the host lane in; no DFX core lane is left, T284.)
+- A Vivado cache of MultiCore's own in the snapshot (Q8 b): D12 says the same snapshot as the core repositories, so the first build is cold for MultiCore's IP.
 - A cost ceiling (Q6 a).
 
 ## §5 Decisions taken while building
 
-Filled while building.
+**D13, the dev loop on GitHub (built 2026-12-27; the decisions here are the session's).**
+- `tools/dev.sh build|test|riscv|update|integrate` makes one commit of the working tree (a copy of the index, `git write-tree`, `git commit-tree`; index and branch of the caller stay
+  as they are) on top of the merge base with integration, so the parent is the base of "changed" and no unpushed commit of the caller is published. The file `.dev-run` in that commit holds
+  the mode and its options (`ci/dev_run.sh env` takes known names and plain values only). The push to `dev/<branch>` runs `.githooks/pre-push` as every push does.
+- D16: the commit takes `git add -u` on the copy of the index (changes of tracked files, and what the caller staged). An untracked file that no ignore rule names is listed and stops the run; `--add PATH`
+  takes one file or folder, `--untracked` all, both list what goes. `tools/dev.sh` runs `tools/check_public_tree.py --rev` on the commit itself and refuses to push without that check or without the
+  pre-push hook. Test: `tools/test_dev_sh.py` (a throw-away repository, a stand-in for `gh`), in `ci/lint.sh`.
+- `.github/workflows/dev.yml` runs `ci/dev_run.sh` in the matrix's build image: `ci/trxapps.sh`, `ci/apptests.sh`, `ci/render.sh`, and for `update` `ci/fetch_bits.sh` and the children `collect`, `package`, `update`.
+  `pipeline.yml`, `public-tree.yml` and `ci-images.yml` leave `dev/**` out, so nothing else starts and the builder, which reads the runs of `pipeline.yml` only, sees nothing.
+- `tools/dev.sh` follows the run, prints its red lines, takes the artifact `dev` home, deletes the ref (with a lease: not when a newer run has moved it) and all but the newest cache of it.
+- `update` is new: the installer and both `.txu` with the published bitstreams of the tree's keys, and the installer's builds for the emulator (`tests/updater/mk_t53_pkgs.sh` with its fixture, and the
+  real parts as `both.cfw` and `50t.cfw`). It needs every gateware entry of the tree published; a missing one is red with its name. It makes no `.cor` of diag (its matrix lane does).
+- Limits: the version string shows the scratch commit, not the caller's; GitHub restores no cache of `integration` for a `dev/` ref (the tests take integration's test cache from its artifact, T300 D1),
+  so the first run of a branch compiles everything. `DEV_HOST=<ssh host>` keeps the ssh way for every mode but `update`.
+- Measured on 2026-12-27, each cold, wall clock on the Mac: `riscv` 6:52 (run 52095259487), `DEV_SUITES=hostapp` `test` 14:37 (run 52096099122, "apptests ok (tier fast) in 764s"),
+  `update` 10:18 (run 52097692460, all 7 published entries fetched, "bundle PASS"). Not run: `build`, `emu` and `integrate` by this way, the red path, Ctrl-C, a warm second run.
+
+**D12, the bitstreams on Hetzner (built 2026-12-27; no real run yet: it needs the App's installation, the environment `hetzner` with its two secrets, and `HETZNER_READY`). The decisions marked (s) are the session's.**
+- **The switch** (`ci/order.py`, `VIVADO_HOST`): unset or `hetzner` = Hetzner, `builder` = as before (D12 reverses Q7 a). `vivado-host.yml` ("Vivado: Hetzner or builder") writes it. With Hetzner
+  the work order is empty and `host_missing`, `bits_missing`, `collect_missing` are false, so no job names the environment `bitstreams` (`cor.yml` gets it by the input `builder`).
+- **Nothing missing:** no server, no secret read, no job names the environment `hetzner`, on any branch; the run is green. **Something missing** (an entry, an import or the parity build): the dispatcher is
+  red at once with the entries' names when the ref is not one of the environment's (`HZ_REFS` in `ci/order.py`: "push this as hw/<name>"), then when `HETZNER_READY` is not `true` (what to enter and where).
+- **D14 in the workflows:** `environment: hetzner` stands in `hz_start`, `hz_publish`, `vivado_server`, `vivado-sweep.yml` and `vivado-host.yml` only, each with a condition that is false before
+  `HETZNER_READY`: a job that names an environment that does not exist would create it without the branch policy. `tools/check_workflows.py` rule 8 keeps both, the two secrets and that condition.
+  Rulesets on 2026-12-27: `main` and `integration` (creation, update, deletion) and every tag were covered, `release/**` and `hw/**` were not.
+- **Jobs in `matrix.yml`:** `hz_start` (one CCX33 per run, taken again or made), `hz_vivado` (`ci/ephemeral/vivado_build.sh`: `ci/child.sh vivado <lane>` in the snapshot's image, the lanes one after
+  another, a red lane does not stop the next), `hz_publish` (`ci/publish_bits.py`). (s) `hz_publish` runs with `always()`: a finished lane is published even when a later one or another job is red, so the
+  next run builds only the rest. (s) `hz_vivado` holds no token that can cancel a run (D8); the job `stop-hz-vivado` does T239.5 D25 for it.
+- **Publication** into `bit-<entry>` of the builds repository by the App `trx64-hetzner-vivado` (`EPH_APP_ID` in `ci/pkg.env`), not into this repository: its ruleset lets only the administrator make tags,
+  which every release needs. `ci/fetch_bits.py` is unchanged. (s) The imports (`imp-trx64u-*`, `imp-trx64uk-*`) are fetched from the release their pin names and published by the same job, without a server.
+- **Trusted key code (Q9 b):** `ci/trusted_keys.sh` computes the names with the key code of `integration` (or the repository variable `KEYCODE_REF`). (s) The dispatcher does it before the server is made, so a
+  difference costs three minutes, not an hour of Vivado; the publisher takes only names of the dispatcher's list. The imports are named by the commit's own `ci/imports.py`: their pin fixes the SHA-256.
+- **Fork pull requests:** no build and no approval with Hetzner; the summary says that the maintainer has to push the commit to a branch here. (s) The jobs that fetch a missing bitstream are red then. The
+  builder's fork slot (D5, T276 P5) serves only with `VIVADO_HOST=builder`.
+- **The keeper** (D15) is the job `vivado_server` of `matrix.yml` with the needs and conditions of `hz_start`, so its 340 min count from the server's creation, not from the run's start: `hz_start` 25 min,
+  `hz_vivado` 240 min and one paid hour fit. When its time is up it deletes what is idle at once. No job needs it. It keeps its run "in progress" to minute 55, and `ci/promote.py` waits for the integration
+  run before main takes its package over: (s) `promote.py` counts a run as finished when the matrix's result job is. The base of a push and the test cache still take completed runs only.
+- (s) The hand-over of D3 stays: a keeper that ends for a waiting newer run of its ref leaves the step "A server is left" green, the newer run's dispatcher reads it (`vivado_server.py left`, output `hz_left`,
+  early, so also when the dispatcher turns red later) and starts a keeper of its own. That is the one case in which a run with nothing missing names the environment, on a ref that may.
+- **A second attempt** (D15): "Re-run failed jobs" does not start a keeper that ended well. `hz_start` (`vivado_server.py guard`) refuses then, before it reads a secret; `hz_vivado` runs only with a label
+  of its own attempt, else `stop-hz-vivado` ends the run; both say "use Re-run all jobs". A re-run of `hz_publish` alone works.
+- **An API error of one entry** in `ci/publish_bits.py`, or an import that could not be packed, does not stop the entries after it; the job is red in the end with the names.
+- (s) A server is taken again only up to its age of 120 min (`EPH_TAKE_MINUTES` 195 less the script's margin of 75): every lane cold may take up to 240 min and the power-off cap is 360.
+- (s) The host lane builds host and aux together also when one of them is published; only the missing one is published.
+- `tools/check_workflows.py` rule 6 now asks for a GitHub-hosted image on every job but `hz_vivado`, with its exact label expression and the event guard. The copied files name their source.
+- `ci/ephemeral/test_dryrun.sh` runs in `ci/lint.sh tree`; the lint image has no jq, so there its shell part (tokens, user data, create) is left out and only a run by hand has it.
+- The parity run (D7): a branch `hw/<name>` with `ci/ephemeral/parity.txt`, one line `<full commit> <published entry>`; `1e7e933cd6afa5efa858858378562158183a35f7 host-d579cbe162d0e20b` is the host's. It takes a
+  server also when nothing is missing, publishes nothing, and its table is in the job's summary. The file is never merged.
+
+- (s) The keeper job is `continue-on-error`: an outage of Hetzner's API must not turn a green run red, which main and a tag would then refuse to take over.
+- Measured without a run, in the build image on this tree with the real builds repository and no secret (2026-12-27): "work order: 0 of 5 needed entries are missing: none", "missing: nothing, no Vivado in
+  this run", exit 0, `hz_server=false`, `hz_publish=false`. `ci/trusted_keys.sh` with the key code of `integration` gives host, aux and diag the same names; it does not know the two XC7A100T entries, so
+  until the 0.4.0 branch is merged a run of that branch that misses one of those two ends red with that reason (`KEYCODE_REF` is the way out).
+
+| # | State on 2026-12-27 |
+|---|---|
+| S1 | The switch: `ci/test_order.py` (Hetzner: empty work order, nobody waits; `builder`: as before). Open: real run after the secrets. |
+| S2 | `ci/ephemeral/test_dryrun.sh`: lease and reuse, minute 55, 115. Open: two real runs. |
+| S3 | Dry run: a server whose run is over is adopted and deleted, the sweep takes an orphan (the sweep runs only once `vivado-sweep.yml` is on `main`); a keeper whose time is up, a second attempt without a keeper. Open: a real red run (whether the keeper's `always()` outlives the cancel of T239.5 D25). |
+| S4 | The project's limit is 16 dedicated vCPU (Alex, 2026-12-27), a CCX33 needs 8: two servers fit side by side. Open: two at the same time in a real run. |
+| S5 | `vivado_parity.py` on made-up entries (dry run). Open: the real parity run. |
+| S6 | Dry run: the user data switches package upgrades and service restarts off. Open: the real run's step "Server state". |
+| S7 | Open: the real run's log ("heavy lock held: slot 0 of 1", the count of `TRX_CACHE` entries before and after each lane). |
+| S8 | Does not apply any more: no DFX core lane and no host checkpoint since T284. |
+| S9 | `ci/test_order.py`: only the missing lanes are in `hz_lanes`. Open: real run. |
+| S10 | `ci/test_publish_bits.py`: a host, an aux, a 100T core and an import published to a fake repository and restored by `ci/fetch_bits.py` unchanged. Open: real run. |
+| S11 | `ci/test_publish_bits.py`: a published release stays as it is; an API error of one entry leaves the others published. |
+| S12 | `ci/test_order.py` (a fork's pull request: nothing built), the hook cases of the dry run, the label rule's and rule 8's self-test in `tools/check_workflows.py`, the refs of the environment in `ci/test_order.py` (D14). Open: a real fork run. |
+| S13 | Dry run: no Hetzner token, no App token, no root password in any log; the registration token only in its file and its mask line. Open: the real logs. |
