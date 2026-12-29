@@ -276,7 +276,7 @@ Targets whose entry exists already come from the builds repository; only a missi
 | S14 | A tag stamps the files of both FPGAs and changes nothing else | `tools/test_promote_package.py`, `tools/release_promote.py selftest` |
 | S15 | A firmware for the XC7A100T packaged on the board names that FPGA | `tests/hostapp/run_fwconvert.sh` |
 | S16 | The 100T bitstreams of these keys close timing and fit | the first pipeline run, **open** |
-| S17 | A release installs on a real 100T board | board, **open** |
+| S17 | A release installs on a real 100T board | board, **passed** 2026-12-29 (#511, dabbler77, a C64C board, 0.4.0-rc1 from the stock 1.2.1 it had just restored) |
 
 **Before the first run.** The builder computes the entry names it allows with the key code of its trusted ref, `integration`. Until this change is there, a run of the branch is refused
 ("key drift"): the ref is set to the branch for that run, or the key code goes to `integration` first.
@@ -335,5 +335,7 @@ XC7A100T, `trx64mc-0.4.0-rc1-cable.zip`. `trx_pkg_check.py` PASS, `emu_t53_100t.
 - **First restore on a real 100T (#511, dabbler77, 2026-12-29, host da63bdac): passed.** Commodore's `update_1.2.1.ue2`, F3, **R**: "Now restored to 1.2.1 stock from within host menu". The update by `_100T.txu` with **U** passed as well.
   Two defects came out of it, both fixed for 0.4.0: the `.cfw` of the same release was refused (only the `.ue2` was on the list of official firmware; now 1.2.1, 3.15a and 3.16 are listed with both files), and a `.cor` of an older
   converter showed `xc7a50t` over a 100T bitstream (the page now names the bitstream's own part). A converted `.cor` still offers no **R** (T137 Q5). Proof: `tests/hostapp/run_fwconvert.sh`.
+- **First whole installation of 0.4.0-rc1 on a real 100T (#511, dabbler77, 2026-12-29): passed.** From the restored stock 1.2.1: the new pages, the MultiCore folder on the SD card, the rainbow; "All working fine, no problems so
+  far!". Only the `.cfw` ran there, not the `.ue2` (cause not looked into).
 - **Review of the installer's writes (2026-12-29, reading only): nothing that bricks a board or takes the other FPGA's image.** Open, low: a `TRXBK .BIN` that did not read back stays on the medium (`backup_to`); an older `.cor`
   of the same version is lost when writing it again fails (`segs_to`); a medium without a serial number is preselected with a folder the pointer does not name (`plan_setup`, `write_boot_cfg`); one text on cancel can be wrong.
