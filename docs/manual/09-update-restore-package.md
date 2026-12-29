@@ -164,10 +164,13 @@ vendor.
 
 | Name on the page | Version |
 |---|---|
-| Commodore 64 Ultimate | 1.1.0 |
+| Commodore 64 Ultimate | 1.1.0 (`.ue2`) |
+| Commodore 64 Ultimate | 1.2.1 (`.ue2` and `.cfw`) |
 | Gideon Ultimate firmware | 3.12a |
 | Gideon Ultimate firmware | 3.14 |
 | Gideon Ultimate firmware | 3.14d |
+| Gideon Ultimate firmware | 3.15a (`.ue2` and `.cfw`) |
+| Gideon Ultimate firmware | 3.16 (`.ue2` and `.cfw`) |
 
 9.4.4 To restore the firmware:
 

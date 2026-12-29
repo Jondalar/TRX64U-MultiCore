@@ -6,6 +6,7 @@
 #include "sha256.h"
 #include "known_fw.h"
 #include "coretouch.h"
+#include <algorithm>
 #include <stdio.h>
 #include <string.h>
 #include <map>
@@ -248,6 +249,17 @@ int main(int argc, char **argv)
         CHECK(fwcv_plan(*fs, c100, 0, true, "/SD/cores/vendor.cor", &pl) == FWCV_OK && pl.size == want100.size());
         CHECK(fw_convert(*fs, src100, c100, pl, icon.data(), false, buf, sizeof(buf), 0, 0) == FWCV_OK);
         CHECK(fs->files["/SD/cores/vendor.cor"] == want100);
+        // #511: a file of an older converter says xc7a50t over the 100T's bitstream: the name shown is the bitstream's
+        Bytes old = want100;
+        const char good[] = "\"fpga\":\"xc7a100t\"", bad[] = "\"fpga\":\"xc7a50t\" ";
+        auto at = std::search(old.begin(), old.end(), good, good + sizeof(good) - 1);
+        CHECK(at != old.end());
+        if (at != old.end()) {
+            std::copy(bad, bad + sizeof(bad) - 1, at);
+        }
+        MemSrc osrc(old);
+        CfwInfo oi;
+        CHECK(cfw_probe(osrc, CFW_IDCODE_XC7A100T, oi) == CFW_OK && !strncmp(oi.part, "xc7a100t", 8));
         delete fs;
     }
     // without an icon the manifest has no icon keys, and the size the plan named is the size written
@@ -377,6 +389,8 @@ int main(int argc, char **argv)
         CHECK(fw_known_lookup("487a7d2104d6d32f61f33ca36a16439d947cd1b0eab75d5b1e78248de51bb58e") == 0);
         const FwKnown *k121 = fw_known_lookup("62fa562adf832d5f59b87b1e01d36f5aec0e803ac9a7f48c0682c1875f3a3d98");      // T271: update_1.2.1.ue2, the firmware PRKL patches
         CHECK(k121 && !strcmp(k121->vendor, "Commodore") && !strcmp(k121->name, "64 Ultimate") && !strcmp(k121->version, "1.2.1"));
+        const FwKnown *c121 = fw_known_lookup("d1a9242d00fdce4534fdad78443d95860086e11eeb6f38acb1d9fb9f3bab9c15");      // #511: the .cfw of the same release
+        CHECK(c121 && !strcmp(c121->version, "1.2.1"));
         for (int i = 0; known_fw[i].sha256; i++) {                                       // every row is a lower-case SHA-256
             CHECK(strlen(known_fw[i].sha256) == 64 && strspn(known_fw[i].sha256, "0123456789abcdef") == 64);
         }
