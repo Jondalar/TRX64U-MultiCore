@@ -86,3 +86,6 @@ Not run: the comparison "a 50T package installs as before T351" of `emu_t53_100t
 - **D9, board (Alex, 2026-12-29, build d60dcb1a): PASS** (logs and settings in the report).
 - **Cores on the new SDK (2026-12-29).** `tests/hostapp/emu_core_folder.py`: the real host and the rebuilt app of `c264` (720p60), `amiga` (480p60) and `amiga1200` (720p60), SDK 0.10.0 before its release, everything in `/SD/MultiCore`:
   start with ROM folder and settings, web PIN and key, a disk in, Reset, Restart Core with the disk kept, back to the host, a normal start. 21 rows each, 0 FAIL. ROMs are zeros and the gateware is a profile: picture and sound are not tested by it.
+- **The other 19 cores with SDK 0.10.0 (2026-12-29),** the `.cor` and `.elf` their pipelines delivered, the same script: 0 FAIL each. 14 run (vc20, c128, atari800, cpc, ddt_novic, msx, msx2, zx, zxnext and, waiting for a
+  program with the menu open, 5 cartridge cores: gameboy, gba, neogeo, nes, snes); no disk was put in. c64scpu, pet, apple2, lynx and exelvision check their ROMs, so with the zero files they stop on the ROM page: there only the
+  folder, the page and the way back are shown, not the PIN, the key or Restart Core.
