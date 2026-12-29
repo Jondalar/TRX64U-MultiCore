@@ -311,3 +311,5 @@ Open, for Alex, one at a time:
   - f_again, S9: PASS. The next boot checks again.
   - f_keys, Q7-Q10: PASS. The actions of tab 3 run only on RETURN; LEFT, RIGHT and SPACE do nothing; a held RETURN never answers a question.
   - Open: S8's board half (the slots made at the first boot of the new host on a drive without them) has no card in this round. The spec stays IN PROGRESS until Alex says that S9's first boot covers it or a card is run.
+
+**Board (Alex, 2026-12-29, build da63bdac): PASS.** D11, Compact runs to its end ("all fits, works", translated).
