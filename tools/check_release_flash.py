@@ -9,7 +9,8 @@ reference core instead of the host with the null core): the host menu had no pic
 
   * the installer's bitstream blob of each FPGA (T53 D6: TRXPKG03 holds two, each with its IDCODE) is byte-equal to the host part of that FPGA's .txu; the installer holds the
     bitstreams of the given .txu and no other; every .txu carries the same app part, and the installer's app blob is that one;
-  * --recovery: the bundle's hostrecovery.bin (T265 S10) is byte-equal to the .txu's app part;
+  * --recovery: the bundle's hostrecovery.bin (T265 S10) is byte-equal to the .txu's app part; the installer's recovery program is the one inside that application
+    (unpacked first when it is a packed one, T355);
   * no bitstream of the installer is a --reject file (a bitstream the installer must not carry);
   * probe, every run: the same comparison is made to fail on purpose - once with a --reject file (or one flipped byte when
     none is given) in place of each bitstream of the installer, once with one byte of the app flipped. A comparison that does not
@@ -23,6 +24,7 @@ import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hostpack  # noqa: E402
 import trx_pkg as P  # noqa: E402
 import txu_pack  # noqa: E402
 from trx_pkg_check import find_manifest  # noqa: E402
@@ -143,6 +145,8 @@ def main():
             # T265 D14: the installer writes the recovery program and the guard's record; the program is the one the host application (= hostrecovery.bin) carries
             rec = installer_recovery(f)
             hostapp = open(a.recovery, "rb").read()
+            if hostpack.is_packed(hostapp):      # T355: the host application lies packed in the flash, the recovery program is inside the unpacked one
+                hostapp = hostpack.unpack(hostapp)
             if not rec:
                 print("  FAIL the installer carries no recovery program: it writes no guard record (issue #196)")
                 bad += 1
