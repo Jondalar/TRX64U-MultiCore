@@ -671,7 +671,7 @@ static void start_sequence()
             stub_core_check = false;
             lines.clear();
             r = run_seq(true, false, false, HC_START_MENU);
-            CHECK(!has(r.calls, " check") && line_with("core check:").empty());
+            CHECK(!has(r.calls, " check") && line_with("core check:") == "(none)");
             stub_cor_origin = 0;
             stub_in_flash = false;
             stub_app_flash = true;

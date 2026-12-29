@@ -3840,7 +3840,7 @@ static void scenarios_t328(const char *out)
         size_t t3 = s.find("  tab 3|"), t4 = s.find("  tab 4|");
         std::string tab3 = s.substr(t3, t4 - t3);
         bool ok = tab3.find("settings.format|") != std::string::npos && tab3.find("settings.format|") > tab3.find("settings.protect|") && tab3.find("DIV ") > tab3.find("settings.protect|")
-                  && tab3.find("DIV ") < tab3.find("settings.format|") && hc_set_divider(2) == 4;
+                  && tab3.find("DIV ") < tab3.find("settings.format|") && hc_set_divider(2) == 5;
         t328("S10", ok, "tab 3 holds Protect Flash from updates and Format flash drive, the actions after the divider (T327's page, UI-2 S17)");
     }
     // S12, S13: the Ethernet page
@@ -5853,9 +5853,10 @@ static void scenarios_ui2(const char *out)
         std::string t = tab_rows(3);
         snprintf(p, sizeof(p), "%s/ui2_tab3_fragmented.png", out); png(p, 2);
         auto at = [&](const char *k) { return t.find(k); };
-        bool order = at("settings.appslot|Application slot|512 clusters (2048 KiB)|") < at("settings.protect|") && at("settings.protect|") < at("settings.fhbackup|Backup while compacting|DDR2|")
+        bool order = at("settings.appslot|Application slot|512 clusters (2048 KiB)|") < at("settings.protect|") && at("settings.protect|") < at("settings.corecheck|Check the core copy|Off|")
+                     && at("settings.corecheck|") < at("settings.fhbackup|Backup while compacting|DDR2|")
                      && at("settings.fhbackup|") < at("settings.freelost|") && at("settings.freelost|") < at("settings.compact|") && at("settings.compact|") < at("settings.delcopy|")
-                     && at("settings.delcopy|") < at("settings.format|") && t.find("|DIV ", at("settings.freelost|")) < at("settings.compact|") && hc_set_divider(2) == 4;
+                     && at("settings.delcopy|") < at("settings.format|") && t.find("|DIV ", at("settings.freelost|")) < at("settings.compact|") && hc_set_divider(2) == 5;
         bool data = t.find("    map|") != std::string::npos && t.find("L", t.find("    map|")) != std::string::npos
                     && t.find("    data|Largest free run|812 clusters (3.2 MiB), 4 pieces|") != std::string::npos
                     && t.find("    data|Lost / bad|21 lost, 0 bad|warn") != std::string::npos && t.find("    data|Slots|") != std::string::npos
@@ -6050,7 +6051,7 @@ static void scenarios_ui2(const char *out)
           hc_fh_backup_step(m, sizeof(m)); fit("backup step", m, nw); hc_fh_backup_step(m, sizeof(m)); fit("backup step", m, nw); hc_fh_backup_step(m, sizeof(m)); }
         // the help lines of the rows this review reworded: two lines at most, and the rows' own words
         bool help = true;
-        for (int kind : { SK_PROTECT, SK_FHBACKUP }) {
+        for (int kind : { SK_PROTECT, SK_FHBACKUP, SK_CORECHECK }) {
             char vv[64]; const char *name, *hp;
             hc_set_row_text(kind, name, vv, hp, true);
             lv_point_t sz; lv_text_get_size(&sz, hp, f14, 0, 0, hw, LV_TEXT_FLAG_NONE);

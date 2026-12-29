@@ -3,7 +3,7 @@
 T374 (the makers' firmware in F5) and T358 part B (S7, S12, S13, S15: the MultiCore folder moved, renamed, named; a power cut in the copy; S17: the question after an update),
 T382 (the settings of one stock firmware taken over into another).
 
-  tests/hostapp/emu_host040.py <images dir> <out dir> --kit=DIR --cors=DIR [--only=boot,check,roms,fw,tab3,damaged,moves,ask,take,pin] [--old=ELF] [--screens=480p60,720p60] [--no-page] [--no-net-fw]
+  tests/hostapp/emu_host040.py <images dir> <out dir> --kit=DIR --cors=DIR [--only=boot,check,roms,fw,tab3,damaged,moves,ask,take,pin,copy] [--old=ELF] [--screens=480p60,720p60] [--no-page] [--no-net-fw]
 
 --old: the released 0.3.9 as an emulator build (tag v0.3.9); part `ask` starts it once before the new host, so its flash is what an update finds (without it the host.cfg of 0.3.9 is written by hand).
 <images dir>: hostapp_emu.elf and registry.u2a of one build (tools/dev.sh riscv leaves the ELF in the builder's .dev-out/trxapps, tools/dev.sh emu copies both). --kit: ci/emu_kit.sh. --cors: a folder
@@ -1185,8 +1185,70 @@ def f_pin(scr, page, fl0, im):
     row(s + "T383 D9 no card: both logs lie on the stick", logs == ["/report/menutime.txt", "/report/startlog.txt"], str(logs))
 
 
+def flip(image, chunk):
+    """One bit of the one place in an image that holds `chunk`; the place."""
+    d = open(image, "rb").read()
+    at = d.find(chunk)
+    if at < 0 or d.find(chunk, at + 1) >= 0:
+        raise RuntimeError("%s holds the core's bytes not once" % os.path.basename(image))
+    with open(image, "r+b") as h:
+        h.seek(at)
+        h.write(bytes([chunk[0] ^ 0x10]))
+    return at
+
+
+def f_copy(scr, fl0, im):
+    """T297 D17 (#539): Check the core copy. The same core started again and again; between the starts one bit of its copy in the flash, then of its file on the stick, is another one."""
+    s = scr + " T297 D17 "
+    u0, f = os.path.join(W, scr + "-copy-u0.img"), os.path.join(W, scr + "-copy.bin")
+    subprocess.check_call(["cp", "-c", im["u0"], u0])
+    shutil.copy(fl0, f)
+    cor = open(os.path.join(CORS, "amiga.cor"), "rb").read()
+    chunk = next(cor[o:o + 64] for o in range(1000000, 2000000, 4096) if len(set(cor[o:o + 64])) > 40)      # inside the bitstream
+
+    def start(name, toggle=False, stays=False):
+        b = Board("copy-" + name, scr, f, ["--usb", u0])
+        if toggle:
+            b.tab(3)
+            b.go("settings.corecheck")
+            b.pic("copy-" + name)
+            b.e.keys("f1")
+            time.sleep(0.6)
+        focus = titles(b, "")
+        b.e.key("return", 300)
+        up = b.e.waitlog("core check: the" if stays else "legacy handover", 150)
+        time.sleep(2)
+        if stays:
+            b.pic("copy-" + name)
+            up = up and "legacy handover" not in b.e.text() and b.e.http("GET", "/v1/report")[0] == 200
+        t = b.e.text()
+        b.e.stop()
+        return up and focus == ["Core amiga"], t
+
+    up, t = start("1-on", True)
+    row(s + "the first start: written once and right", up and "core check: no copy yet; written 1 times, now right; 0 wrong reads" in t, "")
+    up, t = start("2-right")
+    row(s + "a right copy: started, nothing written", up and "core check: copy right, 0 wrong reads from the medium" in t and "record written" not in t, "")
+    flip(f, chunk)
+    up, t = start("3-wrong")
+    row(s + "one wrong bit in the copy: found, written again, started", up and "core check: bitstream copy wrong in 1 bytes from 0x" in t and "written 1 times, now right" in t, "")
+    row(s + "... and the copy is right again", open(f, "rb").read().count(chunk) == 1, "")
+    flip(f, chunk)
+    up, t = start("4-off", True)
+    row(s + "Off: the start is the one of before, nothing is compared", up and "core check:" not in t and "bitstream in flash" in t, "")
+    at = flip(u0, chunk)
+    up, t = start("5-file", True, True)
+    row(s + "one wrong bit in the file: read three times, not started, the menu stays", up and "core check: the bitstream was read wrong 3 times from the medium: not started" in t, "")
+    with open(u0, "r+b") as h:
+        h.seek(at)
+        h.write(chunk[:1])
+    log = [k for k in tree(u0) if k.endswith("startlog.txt")]
+    raw = open(u0, "rb").read()
+    row(s + "the start log on the stick has the findings", len(log) == 1 and b"core check: bitstream copy wrong in 1 bytes" in raw and b"core check: the bitstream was read wrong 3 times" in raw, str(log))
+
+
 def main():
-    only = OPT.get("--only", "boot,check,roms,fw,tab3,damaged,moves,ask,take,pin").split(",")
+    only = OPT.get("--only", "boot,check,roms,fw,tab3,damaged,moves,ask,take,pin,copy").split(",")
     shutil.copy(os.path.join(IMG, "hostapp_emu.elf"), os.path.join(W, "hostapp_emu.elf"))
     for m, k in (("TRXVSTAMP", "hostapp"), ("TRXHSTAMP", "host"), ("TRXBSTAMP", "bundle")):
         v = subprocess.check_output([os.path.join(ROOT, "ci", "version.sh"), k]).decode().strip()
@@ -1237,6 +1299,7 @@ def main():
         part("ask", lambda: f_ask(scr, page, fl0))
         part("take", lambda: f_take(scr, page))
         part("pin", lambda: f_pin(scr, page, fl0, im))
+        part("copy", lambda: f_copy(scr, fl0, im))
     bad = [r for r in REP if r.startswith("FAIL")]
     print("emu_host040: %d rows, %d FAIL" % (len(REP), len(bad)))
     if "--keep" not in OPT:
