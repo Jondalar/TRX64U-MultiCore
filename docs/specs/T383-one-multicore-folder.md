@@ -84,3 +84,5 @@ Not run: the comparison "a 50T package installs as before T351" of `emu_t53_100t
 - **D10 (2026-12-29).** `test_mcmove` 28,819 checks, 0 failed, its ten controls noticed; `emu_host040.py --only=moves`, 480p60 and 720p60: 26 rows each, 0 FAIL (the bar only goes up, 51 to 94 % seen on a small stick).
   The move itself on Alex's board (2026-12-29, build d60dcb1a, before the bar): 30 menu entries, settings, patches, reports and updates in `/SD/MultiCore`, `settings.ptr` names it.
 - **D9, board (Alex, 2026-12-29, build d60dcb1a): PASS** (logs and settings in the report).
+- **Cores on the new SDK (2026-12-29).** `tests/hostapp/emu_core_folder.py`: the real host and the rebuilt app of `c264` (720p60), `amiga` (480p60) and `amiga1200` (720p60), SDK 0.10.0 before its release, everything in `/SD/MultiCore`:
+  start with ROM folder and settings, web PIN and key, a disk in, Reset, Restart Core with the disk kept, back to the host, a normal start. 21 rows each, 0 FAIL. ROMs are zeros and the gateware is a profile: picture and sound are not tested by it.
