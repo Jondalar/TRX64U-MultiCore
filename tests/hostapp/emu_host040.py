@@ -1247,8 +1247,37 @@ def f_copy(scr, fl0, im):
     row(s + "the start log on the stick has the findings", len(log) == 1 and b"core check: bitstream copy wrong in 1 bytes" in raw and b"core check: the bitstream was read wrong 3 times" in raw, str(log))
 
 
+def f_compact(scr, fl0, im):
+    """T327 D11: Compact with a network drive password and the access key on the flash drive, over the application's own file manager. 480p: the backup in DDR2; else on the stick."""
+    s = scr + " T327 D11 "
+    u0, f, h = os.path.join(W, scr + "-compact-u0.img"), os.path.join(W, scr + "-compact.bin"), os.path.join(W, scr + "-hole")
+    subprocess.check_call(["cp", "-c", im["u0"], u0])
+    shutil.copy(fl0, f)
+    pw = "made-up-name\tmade-up-password\n"
+    for path, data in (("hole.bin", "h" * 409600), ("after.txt", "after\n"), ("trx/netdrives.pw", pw), ("hole.bin", "h\n")):       # the short hole.bin leaves its room between two files
+        open(h, "w").write(data)
+        sh(FAT + ["put", f, path, h])
+    key = fl(f, "trx/ui.token")
+    b = Board("compact", scr, f, ["--usb", u0])
+    b.tab(3)
+    if not scr.startswith("480"):
+        b.go("settings.fhbackup")
+    b.go("settings.compact")
+    b.pic("compact-1-question")
+    b.e.key("return", 300)
+    b.e.ctl("wait 90000", 200)
+    b.pic("compact-2-done")
+    t = json.dumps(b.e.st(), ensure_ascii=False)
+    st, body, _ = b.e.http("GET", "/v1/report")
+    rep = body.decode("latin1") if isinstance(body, bytes) else body
+    b.end()
+    row(s + "the drive is compacted", "Not compacted" not in t and "Compact: free space is split" not in rep and "Flash Check: " in rep, "; ".join(l for l in rep.splitlines() if l.startswith("Flash ")))
+    row(s + "the password, the access key and the file behind the hole are as before", fl(f, "trx/netdrives.pw") == pw and fl(f, "trx/ui.token") == key and fl(f, "after.txt") == "after\n", "")
+    row(s + "no backup stays on the stick", not [k for k in tree(u0) if "flashdrive" in k], "")
+
+
 def main():
-    only = OPT.get("--only", "boot,check,roms,fw,tab3,damaged,moves,ask,take,pin,copy").split(",")
+    only = OPT.get("--only", "boot,check,roms,fw,tab3,damaged,moves,ask,take,pin,copy,compact").split(",")
     shutil.copy(os.path.join(IMG, "hostapp_emu.elf"), os.path.join(W, "hostapp_emu.elf"))
     for m, k in (("TRXVSTAMP", "hostapp"), ("TRXHSTAMP", "host"), ("TRXBSTAMP", "bundle")):
         v = subprocess.check_output([os.path.join(ROOT, "ci", "version.sh"), k]).decode().strip()
@@ -1300,6 +1329,7 @@ def main():
         part("take", lambda: f_take(scr, page))
         part("pin", lambda: f_pin(scr, page, fl0, im))
         part("copy", lambda: f_copy(scr, fl0, im))
+        part("compact", lambda: f_compact(scr, fl0, im))
     bad = [r for r in REP if r.startswith("FAIL")]
     print("emu_host040: %d rows, %d FAIL" % (len(REP), len(bad)))
     if "--keep" not in OPT:

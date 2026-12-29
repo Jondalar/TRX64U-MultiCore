@@ -95,6 +95,13 @@ today 444 (1,817,592 bytes, board 2026-12-18); the largest application the stagi
   `reformat_flash_disk`, the format Gideon's updater offers, and reads the free space back). For #411 a one-off `.txu`: the 0.3.4 host
   bitstream and this application, built on the builder past the pipeline, published as the pre-release `t327-format-flash-bf23c726` of the
   builds repository (Alex's go); it comes into a release with 0.3.5.
+- **D11 A rewrite moves the protected files, too (board find, 2026-12-29).** Alex: "Whether SD or DDR2 ... I cannot run Compact. The error is
+  the same." (translated). Since T358 the file manager refuses the ordinary calls for `netdrives.pw` and `tls.sessions`, since T360 D17 every
+  ordinary change of `ui.token`. Compact read the drive by the ordinary calls, so it stopped at the first password with "the backup could not be
+  written"; nothing had been deleted. `FmFs` (`flashhealth_board.cc`) now takes the host's own way for these files: read, remove, make. The
+  TLS sessions still do not go into the backup. The backup file `flashdrive.bak` holds the password, so it is private to the host as well
+  (`setloc_secret_name`). Proof: `run_flashhealth.sh` s5 with the refusals in the bench's file manager and three controls;
+  `emu_host040.py --only=compact` with the real file manager. Open: Compact on the board.
 - The flash chip is SPI NOR: it tells its ID, its size and its protection bits, nothing about wear. "Health" here is the file system's.
 
 Open, for Alex, one at a time:

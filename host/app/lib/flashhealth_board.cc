@@ -34,6 +34,10 @@ bool flash_rd(void *ctx, uint32_t off, void *buf, uint32_t n)
 
 FileManager *fm() { return FileManager :: getFileManager(); }
 
+// T327 D11: the drive holds files the ordinary calls refuse (passwords, TLS sessions: every access; the access key: every change). A rewrite moves every file, so these go the host's own way.
+FRESULT open_own(const char *p, uint8_t flags, File **f) { return fm()->is_own_path(p) ? fm()->fopen_private(p, flags, f) : fm()->fopen(p, flags, f); }
+FRESULT delete_own(const char *p) { return fm()->is_own_path(p) ? fm()->delete_private(p) : fm()->delete_file(p); }
+
 void full(char *out, int max, const char *vp) { snprintf(out, (size_t)max, FH_ROOT "%s", vp); }
 
 FIL *fil_of(File *f) { return static_cast<FileFAT *>(f)->getFIL(); }   // the flash drive is a FAT volume (fat_geometry accepted it)
@@ -96,14 +100,14 @@ public:
     {
         char t[FAT_PATH_MAX + 8];
         full(t, sizeof(t), p);
-        return fm()->delete_file(t) == FR_OK;
+        return delete_own(t) == FR_OK;
     }
     void *open_read(const char *p)
     {
         char t[FAT_PATH_MAX + 8];
         full(t, sizeof(t), p);
         File *f = NULL;
-        return fm()->fopen(t, FA_READ, &f) == FR_OK ? f : 0;
+        return open_own(t, FA_READ, &f) == FR_OK ? f : 0;
     }
     int read(void *h, void *buf, uint32_t n)
     {
@@ -116,7 +120,7 @@ public:
         full(t, sizeof(t), p);
         *no_run = false;
         File *f = NULL;
-        if (fm()->fopen(t, FA_WRITE | FA_CREATE_NEW, &f) != FR_OK || !f) {    // never over a file that is there (a slot the walk missed stays whole)
+        if (open_own(t, FA_WRITE | FA_CREATE_NEW, &f) != FR_OK || !f) {    // never over a file that is there (a slot the walk missed stays whole)
             return 0;
         }
         g_pdrv = fil_of(f)->obj.fs->pdrv;
@@ -126,7 +130,7 @@ public:
             FRESULT er = f_expand(fil_of(f), reserve, 1);       // one run, or FR_DENIED
             if (er != FR_OK) {
                 fm()->fclose(f);
-                fm()->delete_file(t);
+                delete_own(t);
                 *no_run = er == FR_DENIED;
                 return 0;
             }
@@ -138,7 +142,7 @@ public:
         char t[FAT_PATH_MAX + 8];
         full(t, sizeof(t), p);
         File *f = NULL;
-        return fm()->fopen(t, FA_WRITE | FA_OPEN_EXISTING, &f) == FR_OK ? f : 0;
+        return open_own(t, FA_WRITE | FA_OPEN_EXISTING, &f) == FR_OK ? f : 0;
     }
     bool write(void *h, const void *buf, uint32_t n)
     {

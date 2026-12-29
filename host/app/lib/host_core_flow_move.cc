@@ -300,7 +300,7 @@ void MoveJob::outside()
     snprintf(l, sizeof(l), "Folder: %s", a);
     n = wrap(n, HCT_INK, l);
     if (!same_folder(from, to)) {
-        hp_line(&pg, n++, HCT_MUTED, "Cores, ROMs, saves: renamed, nothing is copied.");
+        hp_line(&pg, n++, HCT_MUTED, "The whole folder cores moves (cores, ROMs, saves).");
     }
     if (set_too) {
         snprintf(l, sizeof(l), "Settings, passwords and keys go there too. The %s must then stay in.", !strncasecmp(to.vol, "SD", 2) ? "card" : "stick");
@@ -308,7 +308,7 @@ void MoveJob::outside()
     }
     if (tidy.files) {
         mb_text(tidy.bytes, x, sizeof(x));
-        snprintf(l, sizeof(l), "%d file%s%s%s%s: patches, reports, updates%s.", tidy.files, tidy.files == 1 ? "" : "s", tidy.bytes ? " (" : "", tidy.bytes ? x : "", tidy.bytes ? ")" : "", tidy.flash ? ", programs" : "");
+        snprintf(l, sizeof(l), "Also %d file%s%s%s%s: patches, reports, updates%s.", tidy.files, tidy.files == 1 ? "" : "s", tidy.bytes ? " (" : "", tidy.bytes ? x : "", tidy.bytes ? ")" : "", tidy.flash ? ", programs" : "");
         n = wrap(n, HCT_MUTED, l);
     }
     if (pl.over) {

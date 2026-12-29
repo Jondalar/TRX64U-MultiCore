@@ -54,6 +54,10 @@ fh_control() {   # name, source file name (in $H), sed expression, the tests tha
   grep -q '^FAIL' "$D/mut_$name.log" || { echo "CONTROL $name: it failed without a red check" >&2; exit 1; }
   echo "control $name: fails as it must ($(grep -c '^FAIL' "$D/mut_$name.log") check(s) red)"
 }
+# D11: a rewrite reads, removes and makes the files the ordinary calls refuse (board find 2026-12-29: Compact failed with a password on the drive)
+fh_control fh_own_read flashhealth_board.cc 's/return open_own(t, FA_READ, /return fm()->fopen(t, FA_READ, /' s5
+fh_control fh_own_remove flashhealth_board.cc 's/return delete_own(t) == FR_OK;/return fm()->delete_file(t) == FR_OK;/' s5
+fh_control fh_own_create flashhealth_board.cc 's/if (open_own(t, FA_WRITE | FA_CREATE_NEW, /if (fm()->fopen(t, FA_WRITE | FA_CREATE_NEW, /' s5
 # S3: today's path (the new copy beside the old one, then the rename) changes the largest free run
 fh_control fh_copy_not_inplace guard.cc 's/    int ip = guard_copy_inplace(src, len, crc, why);/    int ip = -1;/' s3
 # S3: the header goes last, the body is written behind a zeroed header

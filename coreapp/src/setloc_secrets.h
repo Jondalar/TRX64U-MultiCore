@@ -22,7 +22,13 @@ static inline bool setloc_name_of(SetClass cls, const char *p, size_t n)
     }
     return false;
 }
-static inline bool setloc_secret_name(const char *p, size_t n) { return setloc_name_of(SETC_SECRET, p, n); }
+// T327 D11: the backup of a flash drive rewrite holds netdrives.pw as well: while it lies in the root of a card or a stick (or is left there by a power cut) it is private like the file itself.
+#define SETLOC_FLASH_BACKUP "/flashdrive.bak"
+static inline bool setloc_secret_name(const char *p, size_t n)
+{
+    const size_t b = sizeof(SETLOC_FLASH_BACKUP) - 1;
+    return setloc_name_of(SETC_SECRET, p, n) || (n > b && !strncasecmp(p + n - b, SETLOC_FLASH_BACKUP, b));
+}
 // T360 D17: the access key (class GUARD: ui.token, and ui.new while the host makes a new one), readable for everybody (FTP), changed only by the host's own code; the same rule by name, on every volume.
 static inline bool setloc_guard_name(const char *p, size_t n) { return setloc_name_of(SETC_GUARD, p, n); }
 

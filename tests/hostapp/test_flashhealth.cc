@@ -652,6 +652,7 @@ static int stop_progress(void *ctx, int, const char *) { return *(int *)ctx; }
 static void s5_one(FhSink &sink, const char *name, bool stop_mid)
 {
     messy();
+    CHECK(put("/trx/netdrives.pw", 90, 38, false) && put("/trx/ui.token", 43, 39, false));   // T327 D11: files the ordinary calls refuse are rewritten like every other
     Snap before = snap();
     FhHealth h = chk();
     CHECK(h.largest_free < h.free_sum && h.compactable);
