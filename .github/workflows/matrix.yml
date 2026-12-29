@@ -386,8 +386,8 @@ jobs:
             echo "$([ "$REUSED" = true ] && echo "Taken again" || echo "Started"): $(v server_name) (id $(v server_id)), $(v server_type) in $(v location), EUR $(v price_hourly) per started hour (net),"
             echo "created $(date -u -d "@$(v created)" +%H:%M) UTC, its next minute 55: $(date -u -d "@$(v next_mark)" +%H:%M) UTC; runner $(v runner_id) online."
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Delete the server this job made (the job failed)
-        if: ${{ failure() && steps.create.outputs.server_id != '' }}
+      - name: Delete the server this job made (the job failed or was cancelled)
+        if: ${{ (failure() || cancelled()) && steps.create.outputs.server_id != '' }}
         env:
           HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
           RUNNER_ADMIN_TOKEN: ${{ steps.app.outputs.token }}
