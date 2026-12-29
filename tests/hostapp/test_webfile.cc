@@ -348,6 +348,7 @@ int main()
         CHECK(!webfile_up_running() && g_fs->open_handles == 0);
         r = put("path=/SD/late.bin", pattern(10, 1), 256, -1);
         CHECK(r.status == 423 && r.why == "The board starts a core now." && !g_fs->files.count("/SD/late.bin"));
+        CHECK(webfile_precheck("path=/SD/late.bin&size=2147483647", 0, &why) == 413 && webfile_precheck("path=/SD/late.bin&size=3000000000", 0, &why) == 413);     // a request's length stops at 2147483647
         CHECK(webfile_precheck("path=/SD/late.bin&size=10", 0, &why) == 423 && !strcmp(why, "The board starts a core now."));
         webfile_up_stop(0);
         CHECK(put("path=/SD/late.bin", pattern(10, 1), 256, -1).state == HS_READY);

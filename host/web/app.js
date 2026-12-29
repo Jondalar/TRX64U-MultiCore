@@ -567,7 +567,7 @@ async function romDrop(files) {                                     // ROM files
 async function uploads(files) {
   if (S.tab === 'F8') return romDrop(files)
   for (const f of files) {
-    const u = { name: f.name, sent: 0, total: f.size }, target = S.path.replace(/\/$/, '') + '/' + f.name
+    const u = { name: f.name, sent: 0, total: f.size, abort: {} }, target = S.path.replace(/\/$/, '') + '/' + f.name
     S.ups.push(u); render()
     let over = false
     for (;;) {

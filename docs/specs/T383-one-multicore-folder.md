@@ -89,3 +89,22 @@ Not run: the comparison "a 50T package installs as before T351" of `emu_t53_100t
 - **The other 19 cores with SDK 0.10.0 (2026-12-29),** the `.cor` and `.elf` their pipelines delivered, the same script: 0 FAIL each. 14 run (vc20, c128, atari800, cpc, ddt_novic, msx, msx2, zx, zxnext and, waiting for a
   program with the menu open, 5 cartridge cores: gameboy, gba, neogeo, nes, snes); no disk was put in. c64scpu, pet, apple2, lynx and exelvision check their ROMs, so with the zero files they stop on the ROM page: there only the
   folder, the page and the way back are shown, not the PIN, the key or Restart Core.
+
+## Review of the whole host 0.4.0 before the pull request (2026-12-29)
+
+Three reviewers read the diff against `integration` outside the installer and the flash, one looked at the pictures of the move. Nothing found loses cores or settings in the move, and no route skips the key.
+
+Fixed (units added where marked u):
+- the move's question could write one line behind its page (settings in the flash, the registry app, a `host.cfg` in the folder) (u); a move of files only read a plan nobody had filled (u); the question says it when settings in the folder are
+  replaced also when the cores move first; after a copy no second bar starts from 0; "Moved and checked" no longer offers to cancel;
+- a folder that cannot be read no longer costs the registry app in the flash;
+- the page after an update did not open: one line was longer than the 120 characters a page takes (the suite found it; not in 0.4.0-rc1);
+- web: a file of 2 GB or more was cut and stored as whole, now refused (u); Cancel of an upload on F3 did nothing;
+- "Take over settings" crashed for a version of 17 characters or more (u); a patch in a MultiCore folder with a path of 56 characters or more was offered but did not start.
+
+Left for later, none of them loses data on the usual paths:
+- Restart Core after "Boot safe graphics mode" starts with the stored settings again (`coreapp/src/run.cc`; next SDK);
+- FTP can write the key file or the drives' passwords by a name with a trailing dot (`filemanager.cc`; not traced to the end);
+- a name of many non-Latin characters makes a query of more than 255 bytes, which is refused; the ROM page looks at the first 96 files of a ROM folder;
+- `tools/descrec.py` `rom_sums_files` fails for two descriptions that both name `toml_a` (found by TRX64-Ultimate; next SDK);
+- after a cut copy the preselected row does not finish it; the question before Compact does not say what a power cut costs (the manual does, 8.16.7).

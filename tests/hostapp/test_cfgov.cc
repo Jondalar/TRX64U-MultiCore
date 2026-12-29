@@ -253,6 +253,12 @@ static void take_over()
     // the copy: the message line says what happened
     snprintf(f[0].path, sizeof(f[0].path), "/SD/fw/gone.cfw");
     CHECK(hc_cfgov_take(f[0]) && g_took == "/SD/fw/gone.cfw > /Usb0/fw/c64u-1.2.1.ue2" && !strcmp(hc_cfgov().msg, "Settings of Source 3.15 taken over. In use from the next start."));
+    {   // a version that fills the note's 20 characters alone (a build named by git): the name is left out, nothing is copied with a negative length
+        const std::string v = f[0].ver;
+        snprintf(f[0].ver, sizeof(f[0].ver), "3.16-6-ga7c16e895ab");
+        CHECK(hc_cfgov_take(f[0]) && strstr(hc_cfgov().msg, "3.16-6-ga7c1") && strlen(hc_cfgov().msg) < 90);
+        snprintf(f[0].ver, sizeof(f[0].ver), "%s", v.c_str());
+    }
     snprintf(f[0].path, sizeof(f[0].path), "/SD/fw/bad.cfw");
     CHECK(!hc_cfgov_take(f[0]) && !strcmp(hc_cfgov().msg, "The settings could not be written. The old ones stay.") && hc_cfgov().msgtone == HCT_BAD);
     // the one that ran last stands first; a list that holds fewer says that there are more

@@ -539,6 +539,39 @@ static void take_job(void)
         CHECK(j->state == HCJ_ASKING && !strcmp(j->page.title, "Put everything into the folder?") && strstr(j->page.line[1], "Settings, passwords and keys"));
         CHECK(press(j, 14000, KEY_ESCAPE) && vfs.files.count("/Usb0/patches/one.txp") && g_note == "Cancelled. Nothing was moved.");
         delete j;
+        // every line at once (settings of the flash, files, the registry app, a host.cfg in the folder): the page holds them, and nothing is written behind its last line
+        vfs.dirs.insert("/Usb0/MultiCore/trx");
+        vfs.put("/Usb0/MultiCore/trx/host.cfg", std::vector<uint8_t>(20, 1));
+        const bool app = !vfs.files.count("/Flash/trx/registry.u2a");
+        if (app) vfs.put("/Flash/trx/registry.u2a", std::vector<uint8_t>(3000, 1));
+        j = hc_move_job(fe, we, gate, "");
+        g_tnow = 9000;
+        j->step(none);
+        CHECK(!press(j, 11000, KEY_RETURN));
+        j->step(none);
+        {
+            std::string all;
+            for (int i = 0; i < HC_PAGE_LINES; i++) all += std::string(j->page.line[i]) + "|";
+            CHECK(j->state == HCJ_ASKING && strstr(all.c_str(), "already in that folder are replaced") && strstr(all.c_str(), "The board restarts at the end.") && strstr(all.c_str(), "programs"));
+            CHECK(j->page.lcol[0] == HCT_INK && !j->page.input);
+        }
+        CHECK(press(j, 14000, KEY_ESCAPE));
+        delete j;
+        if (app) vfs.files.erase("/Flash/trx/registry.u2a");
+        vfs.files.erase("/Usb0/MultiCore/trx/host.cfg");
+        // only files are outside, the settings are in the folder already: no plan is made, and the question says nothing of settings (it read a plan nobody had filled)
+        setloc_set_pointer(SETM_USB, true, 0x5C5C0101, "/MultiCore");
+        snprintf(setloc_global().root, sizeof(setloc_global().root), "%s", "/Usb0");
+        setloc_set_state(SETS_THERE);
+        j = hc_move_job(fe, we, gate, "");
+        g_tnow = 9000;
+        j->step(none);
+        CHECK(strstr(g_tpick.sub, "Outside it: 1 file."));
+        CHECK(!press(j, 11000, KEY_RETURN));
+        j->step(none);
+        CHECK(j->state == HCJ_ASKING && !strcmp(j->page.title, "Put everything into the folder?") && !strstr(j->page.line[1], "Settings") && !strstr(j->page.line[2], "replaced") && !strstr(j->page.line[3], "replaced"));
+        CHECK(press(j, 14000, KEY_ESCAPE));
+        delete j;
         vfs.files.erase("/Usb0/patches/one.txp");
         vfs.files.erase("/Usb0/patches/mine.doc");
         vfs.dirs.erase("/Usb0/patches");
