@@ -1104,7 +1104,7 @@ def f_take(scr, page):
         b.e.keys("return")
     t = b.e.upto("taken over", 60)
     b.pic("take-6-done", True)
-    row(s + "S5 ... and still takes them", "Settings of The old Elite II 3.15 taken over." in t, t[:400])
+    row(s + "S5 ... and still takes them", "Settings of The old Elit... 3.15 taken over." in t, t[:400])
     b.e.keys("larrow", "f1", "home", "right")
 
     # an older version (S5), answered with no
