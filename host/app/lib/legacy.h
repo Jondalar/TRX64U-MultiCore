@@ -62,6 +62,8 @@ void legacy_fast_clear(void);
 // call; the record is not (the caller clears it with legacy_fast_clear). T297 D15: an own core that ran and came back by an IPROG (Return to host menu) leaves the same marker
 // in DDR2; the core's menu request tells the two apart (directboot_decide).
 bool legacy_fast_failed(void);
+// T383 D9: what legacy_fast_failed found, for the start log: whether the board came up with the start that was asked for by the last power cycle.
+const char *legacy_fast_text(void);
 // A start of a large core on the flash way (menu or direct): arms a one-shot and asks the ESP32 for the power cycle. Does not return when the request went out; false (record cleared) when it did not.
 bool legacy_fast_oneshot(const LegacyPlan &p, const char **why, core_progress_t cb, void *ctx);
 

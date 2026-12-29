@@ -737,10 +737,11 @@ static void mt_report(void)
     }
     printf("%s", b);
     FoFs *fo = hostfs_fo();
+    slog_flush();                                    // it finds the medium that takes the logs
     if (fo) {
-        fo->make_dir(setloc_own_sub("report"));
+        fo->make_dir(hostreport_log_dir());
     }
-    bool ok = hostfs_save(setloc_own_sub("report"), "menutime.txt", b, n);
+    bool ok = hostfs_save(hostreport_log_dir(), "menutime.txt", b, n);
     if (ok) {
         g_mt.reported = true;
         if (bt.stub) {
@@ -4152,6 +4153,33 @@ static void slog_flush(void)
     }
 }
 static void core_record_flush(void) { slog_flush(); }
+// T383 D9: the settings and what became of the last power cycle, after the decision's own lines
+static void slog_facts(void)
+{
+    startrec_event("last start by power cycle: %s", legacy_fast_text());
+    wifi_net_status(&c_wifi);
+    static char t[1024];
+    hc_settings_text(t, sizeof(t));
+    char l[180];
+    int o = 0;
+    for (char *p = t; *p;) {                                 // several settings on a line: the block is small
+        char *e = strchr(p, '\n');
+        if (!e) {
+            break;
+        }
+        *e = 0;
+        const int n = (int)strlen(p);
+        if (o && o + n + 3 >= (int)sizeof(l)) {
+            startrec_event("settings: %s", l);
+            o = 0;
+        }
+        o += snprintf(l + o, sizeof(l) - o, "%s%s", o ? "; " : "", p);
+        p = e + 1;
+    }
+    if (o) {
+        startrec_event("settings: %s", l);
+    }
+}
 static const char *start_origin = "menu (key or network request)";
 static void slog_started(void)
 {
@@ -5100,6 +5128,7 @@ static void fill_snapshot(WebSnapshot *wp)
         }
         w.cfgtext[o] = 0;
     }
+    hc_settings_text(w.settext, sizeof(w.settext));
     w.net = c_net;
     snprintf(w.ip, sizeof(w.ip), "%s", c_ip);
     w.usb = c_usb;
@@ -5203,7 +5232,18 @@ static void web_pump(void)
         }
         web_snapshot();
     }
-    unsigned fp = hc_ui_fingerprint() + (unsigned)c_net * 7919 + (unsigned)hc_picture_hdmi() * 131;
+    static unsigned set_fp;                      // T383 D9: a setting changed: the report over the network shows it (looked at every 2 s)
+    static uint32_t set_t;
+    if (now_ms() - set_t > 2000) {
+        set_t = now_ms();
+        static char t[1024];
+        hc_settings_text(t, sizeof(t));
+        set_fp = 5381;
+        for (const char *p = t; *p; p++) {
+            set_fp = set_fp * 33 + (unsigned char)*p;
+        }
+    }
+    unsigned fp = hc_ui_fingerprint() + (unsigned)c_net * 7919 + (unsigned)hc_picture_hdmi() * 131 + set_fp;
     if (fp != last_fp) {
         last_fp = fp;
         web_snapshot();
@@ -5589,6 +5629,7 @@ static void direct_phase(void)
         menukeys_sample();
         startrec_window_close();
         startrec_decide(in, DB_START);
+        slog_facts();
         direct_restart(re_cor, re_name, re_cfg);                    // it comes back only when the core did not start: the menu follows
         legacy_fast_clear();
         return;
@@ -5641,6 +5682,7 @@ static void direct_phase(void)
     }
     DbReason why = directboot_decide(in);
     startrec_decide(in, why);
+    slog_facts();
     slog_flush();                                                // on the SD card before the core is loaded
     STARTLOG("direct boot: decision %s (cfg %d, boot %s, marker %d, C= %d, fire %d, %u key samples)", why == DB_START ? "START" : directboot_text(why, in.boot),
              in.cfg_loaded, bootcfg_boot_name(in.boot), in.marker, in.key_cbm, in.key_fire, (unsigned)menukeys_samples());

@@ -813,6 +813,7 @@ bool legacy_fast_arm(const LegacyPlan &, int, const char **why, core_progress_t,
 void legacy_fast_clear(void) { }
 bool legacy_restage_app(const char *, LegacyPlan *, const char **, core_progress_t, void *, const char *) { return true; }
 bool legacy_fast_failed(void) { return false; }
+const char *legacy_fast_text(void) { return "none was asked for"; }
 bool legacy_fast_oneshot(const LegacyPlan &, const char **why, core_progress_t, void *) { *why = "render bench"; return false; }
 void legacy_jump(const LegacyPlan *)
 {

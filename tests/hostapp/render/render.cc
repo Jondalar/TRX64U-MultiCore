@@ -3733,6 +3733,16 @@ static void scenarios_t328(const char *out)
         const bool held = q == hc_nav().note;
         hostui_test_key(KEY_LEFT);
         t328("T360 D17", at < n && shown && held && q == "Make a new access key? The old one ends at once. RETURN = yes, <- = no" && strstr(hc_nav().note, "trx_") == 0, "F8 tab 2: Access key shows the key in one piece; RETURN asks, a held RETURN does not answer, <- leaves it");
+        {   // T383 D9: the settings for the logs name neither the key nor the PIN
+            static const HcRowsPlatform both = { hostapi_rest_text, 0, "0.0", "0.0", [](char *k) { memcpy(k, "trx_MadeUpKeyForTheTestsNotARealOne01234", 41); return true; }, 0,
+                                                 [](char *q4) { memcpy(q4, "4711", 5); return true; } };
+            hc_rows_init(&both);
+            static char st[1024];
+            const int sn = hc_settings_text(st, sizeof(st));
+            t328("T383 D9", sn > 0 && !strstr(st, "trx_") && !strstr(st, "4711") && !strstr(st, "http") && strstr(st, "Web PIN: set\n") && strstr(st, "Script access: set\n") && strstr(st, "Core program: ")
+                 && strstr(st, "ESP32 module: "), "the settings for the logs hold the values of F8, of the PIN and the key only that they are set");
+            hc_rows_init(&with_key);
+        }
         static const HcRowsPlatform no_read = { hostapi_rest_text, 0, "0.0", "0.0", 0, [] { return true; } };
         hc_rows_init(&no_read);                                          // the key's file cannot be read now: the row says so, RETURN asks nothing
         const bool said = rows_of("settings").find("settings.webkey|Access key|cannot be read now|") != std::string::npos;

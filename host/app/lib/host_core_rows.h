@@ -185,6 +185,9 @@ const char *hc_set_name(int kind);                // the label of a row (the dec
 const char *hc_set_id(int kind);                  // T299: its declared id ("boot": the row settings.boot)
 // The text of one row: its name, its value and its help (the line under the rows when it is selected). One function for the screen and for the service. with_help: the help of the flash
 // lock asks the chip, so the screen asks for it only for the selected row.
+// T383 D9: the settings of F8 for the logs, "name: value" a line: every row that holds a value, WiFi and the ESP32 module. The web PIN and the access key read "set" or "not set" only, a registry
+// is named without its URL, network drives are counted. Returns the length; only whole lines.
+int hc_settings_text(char *out, int cap);
 void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&help, bool with_help);
 bool hc_set_toggle_state(int kind);
 const char *hc_set_key_name(int kind);            // "settings.boot" ...

@@ -46,6 +46,10 @@ What lies outside the MultiCore folder today, read from the code on 2026-12-28:
   Session's own: names of at most 24 characters (a path in the boot menu holds 95), longer ones are counted and not listed; a medium without a volume serial number is not asked, the pointer cannot name it.
 
 Consequence to know: without the medium the host has no menu, no network settings and no passwords.
+- **D9 (Alex, 2026-12-29, translated): "In 0.4.0 the settings must be in the debug log too." and "The start log must go into the MultiCore folder too from 0.4.0. All logs, yes?"** Checked: `startlog.txt`, `menutime.txt` and
+  the bug reports of host and cores (cores from SDK 0.9.1) go to `report/` of the MultiCore folder. New, from #539 (a report without a start log; its SD slot was listed but had seen no command): the start log falls back to the SD
+  card, then to the first USB medium that takes it. Each start holds the settings of F8, WiFi, the ESP32 module's version, the core started and how, and whether the start asked for by the last power cycle was taken; the report
+  holds the settings. Web PIN, access key and registry URLs are never written.
 
 ## §4 Deliberately out
 

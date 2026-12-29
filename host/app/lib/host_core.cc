@@ -1320,6 +1320,11 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
         }
         // T297 D8: every large core (a stock firmware, ours too) starts by the one-shot record and the power cycle.
         // T297 D16: not an own core whose application comes from the SD card (plan.app_sd): it hands over from here as in 0.3.1, no record, no power cycle.
+        {
+            char ln[200];
+            snprintf(ln, sizeof(ln), "[host] start %s: %s", plan.app_sd ? "from here, no power cycle" : "by a power cycle of the ESP32 module", e.path);
+            hc_record(ln);
+        }
         if (!plan.app_sd) {
             const char *fw = "";
             write_start_file();

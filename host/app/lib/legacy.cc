@@ -686,6 +686,8 @@ void legacy_fast_clear(void)
 // FS_MARK1 = ~"FTST"; nothing else in the host application, its loader or the guard blocks (0xFF60-0xFFFF) addresses 0xFF40-0xFF47. A record that cannot be read
 // counts as no unused one-shot; the console says so.
 #define FSR_MARK_VALUE 0x54535446u
+static const char *g_fast_text = "not looked at";
+const char *legacy_fast_text(void) { return g_fast_text; }
 bool legacy_fast_failed(void)
 {
     volatile uint32_t *m = (volatile uint32_t *)0x0000FF40u;
@@ -698,7 +700,12 @@ bool legacy_fast_failed(void)
     static uint8_t rec[FSR_MAX];
     if (fl && fw_read_faststart(fl, rec, sizeof(rec))) {
         rec_failed = faststart_oneshot_pending(rec, sizeof(rec));
+        FastStart fs;
+        bool used = false;
+        faststart_parse(rec, sizeof(rec), &fs, &used);
+        g_fast_text = rec_failed ? "NOT taken: the request is still in the flash" : bit_failed ? "taken, but it fell back to the host" : used ? "taken by the boot ROM" : "none was asked for";
     } else {
+        g_fast_text = "the request could not be read";
         printf("[host] fast start: the record could not be read (%s)\n", fl ? "flash read failed" : "no flash");
     }
     printf("[host] fast start: record unused %d, marker %d\n", rec_failed, bit_failed);

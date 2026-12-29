@@ -324,7 +324,7 @@ int main()
         g_logtext = "x\n";
         g_files.clear();
         std::string none = build(s, g_logtext);
-        CHECK(has(none, "== Start log") && has(none, "(no startlog.txt on the SD card)"));
+        CHECK(has(none, "== Start log") && has(none, "(no startlog.txt: no medium took the file)"));
         StartLogFs fs = { [](void *, const char *) { return true; },
                        [](void *, const char *p, char *b, int m) { return hostfs_load(p, b, m); },
                        [](void *, const char *d, const char *n, const void *b, int l) { return hostfs_save(d, n, b, l); }, 0 };
@@ -344,6 +344,31 @@ int main()
         char name[40], why[64];
         CHECK(hostreport_write(&s, name, sizeof(name), why, sizeof(why)));
         CHECK(has(g_files["/SD/report/20261030-140510.txt"], "decision: Menu: fire on port 1 was held"));     // the file a tester attaches carries it
+    }
+    // T383 D9 (#539): an SD slot that is listed but takes nothing: the start log goes to the first USB medium that takes it, and the report reads it there; the settings of F8 are in the report
+    {
+        WebSnapshot s = snap();
+        snprintf(s.settext, sizeof(s.settext), "Core program: Flash\nWiFi: Off\nESP32 module: V1.36\n");
+        g_files.clear();
+        g_dir_ok = false;
+        g_usb_ok[0] = false;
+        startrec_init([]() -> uint32_t { return 5; });
+        DirectIn in;
+        memset(&in, 0, sizeof(in));
+        startrec_decide(in, DB_KEY_FIRE);
+        CHECK(hostreport_startlog_store("0.4.0", "2026-12-29"));
+        CHECK(g_files.size() == 1 && g_files.count("/Usb1/report/startlog.txt") == 1 && !strcmp(hostreport_log_dir(), "/Usb1/report"));
+        int tl = 0;
+        const char *mk = hostreport_make(&s, &tl);
+        std::string t = mk ? std::string(mk, tl) : std::string();
+        hostreport_release();
+        CHECK(has(t, "host app 0.4.0") && has(t, "Core program: Flash\n") && has(t, "ESP32 module: V1.36\n"));
+        for (bool &u : g_usb_ok) { u = false; }
+        CHECK(!hostreport_startlog_store("0.4.0", "2026-12-29"));
+        for (bool &u : g_usb_ok) { u = true; }
+        g_dir_ok = true;
+        CHECK(hostreport_startlog_store("0.4.0", "2026-12-29") && !strcmp(hostreport_log_dir(), "/SD/report"));
+        g_files.clear();
     }
     // review fix: log tail and start log both at their maximum - the report plus the HTTP headers fit the web server's output buffer
     {

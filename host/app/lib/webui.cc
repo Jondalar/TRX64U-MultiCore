@@ -67,7 +67,7 @@ static void snap_copy(WebSnapshot *d, const WebSnapshot *s)
     memcpy(&d->app_date, &s->app_date, offsetof(WebSnapshot, size) - offsetof(WebSnapshot, app_date));
     memcpy(d->size, s->size, (size_t)n * sizeof(s->size[0]));
     memcpy(d->hash, s->hash, (size_t)n * sizeof(s->hash[0]));
-    memcpy(&d->cfgtext, &s->cfgtext, sizeof(WebSnapshot) - offsetof(WebSnapshot, cfgtext));
+    memcpy(&d->settext, &s->settext, sizeof(WebSnapshot) - offsetof(WebSnapshot, settext));
 }
 
 void web_publish(const WebSnapshot *s)

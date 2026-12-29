@@ -44,6 +44,7 @@ struct WebSnapshot {
     int boot;                 // T290 D8: boot behaviour BOOT_AUTO / BOOT_LAST / BOOT_MENU
     unsigned size[BOOT_MAX];                // the bundle's size when it was added (0 = unknown)
     char hash[BOOT_MAX][65];                // ... and its SHA-256 as boot.cfg keeps it
+    char settext[1024];                     // T383 D9: the settings of F8, "name: value" a line (hc_settings_text)
     char cfgtext[512];                      // the host settings as the store writes them, without the core= lines
     // T192 D19a: a destructive form (remove) does not run: it opens a question (webnet.cc asks the service); the page shows it with Yes / No while it is open
     char q_id[12], q_text[120];

@@ -618,7 +618,7 @@ static void start_sequence()
         CHECK_S(r.calls, "lap start|legacy_stage|progress 0 50|progress 0 0|lap firmware ready|record_flush|fast_oneshot");
         CHECK(r.jumped && !has(r.calls, "restage") && !has(r.calls, "lock_flash"));
         CHECK_S(line_with("staging:"), "[host] staging: core in flash (checked 4000 ms), 4100 ms in all, largest free flash run 2000 KiB");
-        CHECK(rec.size() == 1 && rec[0] == "staging: core in flash (checked 4000 ms), 4100 ms in all, largest free flash run 2000 KiB");   // M2: the same line, no prefix, in the start log
+        CHECK(rec.size() == 2 && rec[0] == "staging: core in flash (checked 4000 ms), 4100 ms in all, largest free flash run 2000 KiB" && !rec[1].compare(0, 43, "start by a power cycle of the ESP32 module:"));   // M2: the same line, no prefix, in the start log
         r = run_seq(true, false, false, HC_START_MENU);                    // T356 D3: a core that was in the flash copied nothing: its steps after the check have no bar
         CHECK(has(r.calls, "|progress 2 -1|progress 3 -1|progress 4 -1|"));
         rec.clear();

@@ -29,6 +29,29 @@ uint32_t hostreport_fattime(bool *valid)
     return *valid ? get_fattime() : 0;
 }
 
+// T383 D9: the folders a log can lie in, in their order: report/ of the MultiCore folder (without one that is there: of the SD card), of the SD card, of a USB medium. An empty SD slot can be
+// listed as a card (#539), so what counts is that the medium takes the file. False: no more.
+static bool log_dir(int k, char *out, int n)
+{
+    if (k == 0) {
+        return snprintf(out, (size_t)n, "%s", setloc_own_sub("report")) < n;
+    }
+    if (k == 1) {
+        return snprintf(out, (size_t)n, "%s", setloc_sd_sub("report")) < n;
+    }
+    if (k > 5) {
+        return false;
+    }
+    char dr[8], root[SETLOC_VOL_MAX + 2];
+    snprintf(dr, sizeof(dr), "Usb%d", k - 2);
+    if (!setloc_drive_root(dr, root, sizeof(root))) {
+        snprintf(root, sizeof(root), "/%s", dr);
+    }
+    return snprintf(out, (size_t)n, "%s/report", root) < n;
+}
+static char g_logdir[SETLOC_PATH_MAX];              // where this start's log went ("": nowhere yet)
+const char *hostreport_log_dir(void) { return g_logdir[0] ? g_logdir : setloc_own_sub("report"); }
+
 const char *hostreport_make(const WebSnapshot *s, int *len)
 {
     if (g_busy) {
@@ -44,7 +67,9 @@ const char *hostreport_make(const WebSnapshot *s, int *len)
     bool valid;
     uint32_t ft = hostreport_fattime(&valid);
     int tn = hostlog_tail(g_tail, sizeof(g_tail));
-    int sn = hostfs_load(setloc_own_sub("report/startlog.txt"), g_slog, HOST_STARTLOG_MAX);      // T203: the SD card's start log
+    char lp[SETLOC_PATH_MAX + 16];
+    snprintf(lp, sizeof(lp), "%s/" STARTFILE_NAME, hostreport_log_dir());
+    int sn = hostfs_load(lp, g_slog, HOST_STARTLOG_MAX);          // T203: the start log
     g_slog[sn > 0 ? sn : 0] = 0;
     char sdl[832]; /* SD_STATS_TEXT_MAX of sd_card.h: the counters and the streaming block's line */
     sdl[0] = 0;
@@ -156,5 +181,12 @@ bool hostreport_startlog_store(const char *app, const char *built)
     uint32_t ft = hostreport_fattime(&valid);
     char clk[32];
     br_date(clk, sizeof(clk), ft, valid);
-    return startfile_store(&fs, app, built, clk);
+    char d[SETLOC_PATH_MAX];
+    for (int k = 0; log_dir(k, d, sizeof(d)); k++) {
+        if (startfile_store(&fs, app, built, clk, d)) {
+            snprintf(g_logdir, sizeof(g_logdir), "%s", d);
+            return true;
+        }
+    }
+    return false;
 }

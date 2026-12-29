@@ -1797,3 +1797,57 @@ int hc_rows_dump(char *out, int cap)
     }
     return n;
 }
+
+// ---- T383 D9: the settings for the logs -----------------------------------------------------------------------------------------
+static void st_line(char *out, int cap, int &o, const char *name, const char *v)
+{
+    char l[160];
+    int n = snprintf(l, sizeof(l), "%s: %s\n", name, v);
+    if (n > 0 && n < (int)sizeof(l) && o + n < cap) {
+        memcpy(out + o, l, (size_t)n + 1);
+        o += n;
+    }
+}
+
+int hc_settings_text(char *out, int cap)
+{
+    int o = 0, drives = 0;
+    out[0] = 0;
+    for (int t = 0; t < HC_SET_TABS; t++) {
+        int k[HC_SET_KINDS_CAP], n = hc_set_kinds_of_tab(t, k);
+        for (int i = 0; i < n; i++) {
+            const int s = k[i];
+            if (s >= SK_ND0) {
+                drives++;
+                continue;
+            }
+            if (hc_set_is_action(s) || s == SK_CORES || s == SK_SETUP || s == SK_REPORT || s == SK_POWER_CYCLE || s == SK_POWER_OFF || s == SK_ETH || s == SK_WIFI || s == SK_ESP
+                || s == SK_REGADD || s == SK_NDADD) {
+                continue;                                   // a row that opens a page or does something holds no setting
+            }
+            const char *name, *help;
+            char v[64];
+            hc_set_row_text(s, name, v, help, false);
+            if (s == SK_WEBPIN || s == SK_WEBKEY) {         // never the digits or the key
+                char pin[UIC_PIN_LEN + 1], key[UIC_TOKEN_LEN + 1];
+                snprintf(v, sizeof(v), "%s", (s == SK_WEBPIN ? hc_pin_text(pin) : hc_key_text(key)) ? "set" : "not set");
+                memset(pin, 0, sizeof(pin));
+                memset(key, 0, sizeof(key));
+                name = s == SK_WEBPIN ? name : "Script access";     // the report withholds the value of a name that ends in "key"
+            }
+            if (s >= SK_SRC0 && s < SK_SRCEND) {
+                char src[64];
+                snprintf(src, sizeof(src), "%s", name);
+                st_line(out, cap, o, "Registry", src);
+            } else if (name[0]) {
+                st_line(out, cap, o, name, v[0] ? v : "-");
+            }
+        }
+    }
+    char d[8];
+    snprintf(d, sizeof(d), "%d", drives);
+    st_line(out, cap, o, "Network drives", d);
+    st_line(out, cap, o, "WiFi", wifi_state_word(g_st.wifi));
+    st_line(out, cap, o, "ESP32 module", g_st.wifi.module[0] ? g_st.wifi.module : "not read yet");
+    return o;
+}

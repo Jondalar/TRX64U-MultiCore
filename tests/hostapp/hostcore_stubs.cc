@@ -135,6 +135,7 @@ bool legacy_restage_app(const char *, LegacyPlan *p, const char **why, core_prog
     return true;
 }
 bool legacy_fast_failed(void) { return false; }
+const char *legacy_fast_text(void) { return "none was asked for"; }
 bool legacy_fast_oneshot(const LegacyPlan &, const char **why, core_progress_t, void *)
 {
     stub_calls.push_back("fast_oneshot");
