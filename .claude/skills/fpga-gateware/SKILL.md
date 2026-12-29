@@ -1,6 +1,6 @@
 ---
 name: fpga-gateware
-description: Working method for FPGA gateware in TRX64U-MultiCore (C64U / U64 Elite II, XC7A50T, Vivado 2024.1, GitHub CI, the bitstreams on the private builder) - the flat host and the large cores (every core has its own full bitstream, no partition), VHDL/Verilog changes, routing and timing failures, LUT and block-RAM budget, simulation benches, CI runs, releases and board tests over JTAG. Use before changing anything under host/ or cores/, before pushing a run-triggering commit, when a Vivado run or a bench fails, and before handing a build to Alex for the board.
+description: Working method for FPGA gateware in TRX64U-MultiCore (C64U / U64 Elite II, XC7A50T and XC7A100T, Vivado 2024.1, GitHub CI, bitstreams on a rented Hetzner server) - the flat host and the large cores (every core has its own full bitstream, no partition), VHDL/Verilog changes, routing and timing failures, LUT and block-RAM budget, simulation benches, CI runs, releases and board tests over JTAG. Use before changing anything under host/ or cores/, before pushing a run-triggering commit, when a Vivado run or a bench fails, and before handing a build to Alex for the board.
 ---
 
 # FPGA gateware in TRX64U-MultiCore: how we work
@@ -22,9 +22,15 @@ evidence: the code, the Vivado reports, the bench output and the board. Comments
 - Vivado runs with `host/` (host build) or the core's `mono/` folder as working directory: paths in Tcl are relative to it.
 - There is no reference core and no null core. The host shows no picture of its own: its pixel layer runs a dummy raster.
 
+- **Most cores live in repositories of their own** (`trx64-mc/<core>`, since 2026-12-19). There: `cores/<id>/core.toml` (`parts`, `features`,
+  `defs`, `rtl`), the host files in `cores/<id>/host/`, the build in `tools/build_core.{sh,tcl}`; tools and pipeline come from
+  `trx64mc-cli`, shared blocks from `sdk-foundation`. Paths with `mono/` below mean this repository's cores.
+- **No job goes to the private builder** (Alex, 2026-12-27): bitstreams on Hetzner, development builds and tests on GitHub.
+  Where a section below says "on the builder", read it so.
+
 ## 1. Read, compare, plan. Runs only verify
 
-A Vivado run costs 10-30 min on the builder; a wrong guess costs the next one too. Before a push:
+A Vivado run costs 10-30 min of a rented server; a wrong guess costs the next one too. Before a push:
 
 1. List what the change touches: every module, every signal across a module edge, every RAM.
 2. Read each consumer of a changed signal (who samples it, with which valid/ack/enable, in which clock). Write the
@@ -51,6 +57,18 @@ series of experiments.
   miss timing by 1.4-1.6 ns (2026-11-26). Both are gone with the partition (T284).
 - Device facts (prjxray tilegrid of xc7a50t): clock region X1 starts at slice X36; region rows are slice rows 0-49 / 50-99 / 100-149;
   BRAM column 0 between X7|X8, column 1 X47|X48, column 2 X57|X58; DSP column 0 X11|X12, column 1 X53|X54.
+- **"100 % slices" is not "full", and free LUTs are not room.** Vivado spreads a design over every slice while it can: the A1200 shows
+  8150 of 8150 slices at 84.6 % LUT and meets timing. Packing decides (control sets, carry chains, LUT RAM): the same core at about 860 LUT more
+  did not place ("5854 slices needed, 5814 there", run 52014343828). Judge room by the last build that placed and the first that did not, never
+  by the sum of unused LUTs.
+- **Work that is due once a frame does not need parallel arithmetic.** Frame follow as formulas: 1285 LUT, 220 CARRY4; as a small processor
+  (one adder, 32 registers in LUT RAM, a program in a RAMB18): 411 LUT, 33 CARRY4, same results (T370, yosys). First question for every
+  calculation: how many clocks may it take?
+- **Switches that free room** in a core: `features` without `jtag` drops `jtag_dbg` and the debug registers (615 LUT and more in the hierarchy
+  report); in a core repository write `features = "none"`, because an empty value means `jtag`. The WiFi UART (`i_wifi`, 506 LUT) also carries the
+  case buttons, power off and power cycle to the ESP32: it is not a WiFi-only block.
+- The hierarchy report charges shared logic to one instance (two equal IDE channels: 202 and 563 LUT). Compare sums, and check an odd
+  number in the source before calling it waste.
 - Measure before guessing: per-module utilisation from `utilization_hier_synth.rpt`, compared with the last green run.
 - Gate control at the edge (request, enable, valid, ack, toggles, resets), not wide data buses whose consumers already
   qualify them.
@@ -90,6 +108,11 @@ series of experiments.
 - The large-core flows (`cores/*/mono/build_mono.tcl`) retry (phys_opt, second placement) only when WNS < 0, so a +0.009 ns
   result is kept as is (Neo Geo). Read the margin, not only the sign.
 
+- **Repairing one path does not raise the design's WNS when others wait behind it.** c64scpu, T248: the decimal adder became a carry select and
+  its path left the report, yet the 50T build went from 0.178 to 0.007 ns, on Ethernet and the overlay, and the 100T from 0.043 to
+  0.267 ns. Look at the ten worst paths of different blocks first, and set the margin below which a change is dropped before the build.
+- The two parts are two results: the XC7A100T is the same speed grade, so it is not faster, only roomier. Its worst path can be another one.
+
 ### 4a. Deep logic where no clock may be added: patterns
 
 A register stage is not always possible: the c64scpu 65C816 takes a step every 3 clk2x at 20 MHz (63.056 / 20 = 3.15), so a
@@ -114,6 +137,18 @@ fourth clock costs speed (T248). Then shorten the logic.
   operands, all carries and modes), pseudo-random inputs for the rest. Then one Vivado run. T248 §5 has the result of the
   c64scpu case.
 
+### 4b. Shared memory: find out who waits for whom before widening it (T381, A1200)
+
+- Split the stalled clocks by cause in a simulation tuned to the board's own counters, before choosing a remedy. The guess (reads under way,
+  bandwidth) was wrong: 6.1 of 12.9 % were chip bus requests behind a CPU access that **hits** the cache; waiting behind fills was under 1 %.
+- The side that stops the machine takes the lookup in the clock it arrives, even from an access already started. The other side steps back
+  **once** and is then served, so it cannot starve. A stepped-back access must have done nothing yet: no command, no cache write.
+- Let the grant depend on registers, not on the tag compare, or the hit path is in series with the cache address.
+- A FIFO whose write is registered shows `full` one or two clocks late: allow no command right behind another, or keep a reserve. The random test
+  needs a check "write into a full FIFO".
+- A pay-back clock enable (`amiga_ce`, at most 10 %) hides stalls up to its limit and then drops frames and sound: 10 % is the number to stay
+  under, not zero.
+
 ## 5. Host and core interfaces (7-series)
 
 - There is no partition any more (T284): no partition pins, no decoupler, no `contract/`, no partial bitstream.
@@ -124,7 +159,7 @@ fourth clock costs speed (T248). Then shorten the logic.
 
 ## 6. Simulation benches
 
-- Benches run on the builder only (container `trx64-sim-env:4`, `nice -n 15`, every run in `timeout`, only when
+- Benches run on GitHub (`Benches` workflow or `tools/dev.sh`), locally only small ones; the figures below are from the old builder (container `trx64-sim-env:4`, `nice -n 15`, every run in `timeout`, only when
   no CI job runs there (`docker ps`), at most 2). **Nothing heavy on the Mac.** Leave nothing running.
 - Every bench has a control (mutation or `ctl_*`) that MUST fail; a bench that cannot fail proves nothing.
 - `ci/sims.sh` reads the bench's verdict from its output: a control's own lines carry the prefix `ctl| ` or its
@@ -135,6 +170,14 @@ fourth clock costs speed (T248). Then shorten the logic.
   (C264 sound: the averaging was benched, the board was silent).
 - Host-side app tests (`tests/coreapp/run.sh`) apply `sed` mutations as controls; a pattern that no longer matches
   makes the control **vacuous and stops CI** (CI 946, 948). Change the control in the same commit as the code it mutates.
+- **A result memory that powers up as 0 makes "never ran" look like "answered 00"** (SID sockets, T371: both sockets read 00 on the board and
+  nobody could tell why). Preset a pattern the device cannot give, or keep a "written" bit, and show the state of locks and enables with it.
+- A bus bench with a model that always answers does not test the board: the lock, the supply and the chip's start-up time belong in the bench.
+- A rate check begins when the loop has settled (Frame follow: 720p NTSC, 576p PAL), else it measures the settling.
+- A video output that follows a machine changes its line length in small steps from frame to frame (at most 1/8 pixel a line); one jump
+  makes a monitor go black (T370, T380).
+- The random check of a memory with two ports also needs the same address from both ports; separate areas prove no coherence.
+- The pipeline's emulator can be older than the one on the Mac: a key it does not know stops the job (T380, `mode_req`).
 - Benches that can run in parallel never share a build directory: the four `apple2_video*` parts used one GHDL work dir and
   overwrote each other's library (link errors `undefined reference to work__a2_ram__...` and timeouts, nightly 1086).
 - A wave of bench TIMEOUTs while agents also use the builder is load: run two of them alone (`tools/benches.sh <bench> -f`)

@@ -249,6 +249,24 @@ Logs of the model: t370-logs/h32-none.tgz. The Kickstart copy, the scratch and t
 
 **Open:** the Vivado run of both cores at 4504a36 (does the A1200 place, WNS of both; the pixel counter in a DSP48, the program in a RAMB18); the board; an A1200 with a 32-head image under its own scsi.device was read, not run.
 
+## Part A, sixth session (2026-12-28): the glide
+
+**Board, 12-28 (Alex, A1200, Pinball Fantasies from Amiga Vision, Frame follow On, 0.10.0 of 19c3444), translated:** "I do find it stutters slightly, and the picture goes black now and then"; "with it Off there are no dropouts, but more stutter".
+
+**Found in the bench with the module of 19c3444:** a change from 313 to 312 lines moved the length of the HDMI line by 9 pixels in one step; one missing core event in 32 gave a wrong rate, a long frame (a new sync), 6 frames shown twice and 13 left out. The event routine could overwrite the remainder that waits for the commit. That one of these is what the monitor answers with black, and that the game does one of them, is an assumption: the game was not traced.
+
+- D24 The length glides: at most 1/8 pixel a line from one output frame to the next, phase corrections through the same limiter. Rate windows of 16 frames, a new rate must be seen in two; a core frame that differs from the one before by more than 1/64 is not measured.
+- D25 (Claude, open to Alex) Up to 1/32 difference is the same standard and glides; more is another standard, taken after four windows with one long frame.
+
+Built: trx64-mc/amiga, branch `follow-slew`, d8124de and c16bc59, run 52322943529 green. Only the program's ROM and comments changed in `hdmi_timing.v` (404 of 448 words).
+
+| Build | WNS ns | WHS ns |
+|---|---|---|
+| amiga XC7A50T / XC7A100T | 0.418 / 0.397 | 0.022 / 0.050 |
+| amiga1200 XC7A50T / XC7A100T | 0.080 / 0.173 | 0.053 / 0.053 |
+
+Bench: 313 to 312 and back, missing and late events, disturbed frames, the core standing and coming back: line steps of 1 pixel, no long frame, no frame twice or left out at the change of lines; phase within 1/32 frame after about 12 s.
+**Open:** the two rate checks for 720p NTSC and 576p PAL (-21.6 and -25.3 ppm, limit 20, measured while the phase still settled) run again with a longer settling; the board.
 
 **Board, 2026-12-28, Pinball Fantasies on the A1200 core (AmigaVision, PAL, build of 17:15 with the glide, Frame follow On):** no black moments any more, but it still stutters and the music wavers at times (Alex).
 Counters of the core (`/v1/report`, a line every 10 s), in play for 150 s (215.9 s to 366.0 s): 48.16 to 49.96 frames per second instead of 50.08, sound underruns from 2 to 65, the sound FIFO down to 13 of 480
