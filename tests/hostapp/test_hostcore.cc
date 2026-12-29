@@ -660,6 +660,18 @@ static void start_sequence()
             stub_cor_origin = 2;                                           // COR_ORIGIN_BACKUP: a converted stock firmware is no own core either
             r = run_seq(true, false, false, HC_START_DIRECT, 0, false, "/SD/commodore-121.cor");
             CHECK(has(r.calls, "fast_oneshot"));
+            // T297 D17: the setting reaches the staging, and its finding is a line of the start log
+            extern bool stub_core_check;
+            stub_cor_origin = COR_ORIGIN_TRX;
+            stub_core_check = true;
+            lines.clear();
+            r = run_seq(true, false, false, HC_START_MENU);
+            CHECK(has(r.calls, "legacy_stage sd check|"));
+            CHECK_S(line_with("core check:"), "[host] core check: copy right, 0 wrong reads from the medium");
+            stub_core_check = false;
+            lines.clear();
+            r = run_seq(true, false, false, HC_START_MENU);
+            CHECK(!has(r.calls, " check") && line_with("core check:").empty());
             stub_cor_origin = 0;
             stub_in_flash = false;
             stub_app_flash = true;

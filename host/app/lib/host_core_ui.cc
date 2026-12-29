@@ -482,6 +482,16 @@ void hc_ui_settings_change(int kind, int dir)
         hc_ui_note(flash ? "Core program: Flash - later starts are fast starts" : "Core program: SD card - no fast start for large cores", HCT_HOST);
         break;
     }
+    case SK_CORECHECK: {                                 // T297 D17: two values, every key flips
+        bool on = !hs_core_check();
+        if (!hs_core_check_set(on)) {
+            char b[96];
+            hc_ui_note(hc_save_failed_text(b, sizeof(b), "Check the core copy: host.cfg could not be written"), HCT_BAD);
+            break;
+        }
+        hc_ui_note(on ? "Check the core copy: On - every core start takes longer" : "Check the core copy: Off", HCT_HOST);
+        break;
+    }
     case SK_JOYMENU: {                                   // T287 D1: two values, every key flips
         bool on = !hs_joystick_menu();
         if (!hs_joystick_menu_set(on)) {

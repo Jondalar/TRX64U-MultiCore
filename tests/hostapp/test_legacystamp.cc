@@ -88,7 +88,8 @@ int main(int argc, char **argv)
         CHECK(at(stage, "if (have_ident) {") < have);                                                    // the decision is gated by the identity only
         CHECK(at(stage, "direct") == std::string::npos);
         CHECK(at(stage, "p->app_sd = app_sd && ci.from_cor && !cfw_vendor(ci) && !patch;") != std::string::npos);   // T297 D16 (S10): a stock firmware never takes the SD way
-        CHECK(at(stage, "verify && ci.from_cor ? ci.bit_sha : NULL, false") != std::string::npos);      // the SHA-256 only for a file that was never hashed; never a second read
+        CHECK(at(stage, "verify && ci.from_cor ? ci.bit_sha : NULL, check && !ci.from_cor") != std::string::npos);      // the SHA-256 for a file that was never hashed, or with D17's setting; a second read only with it
+        CHECK(at(stage, "if (lr == LH_HAVE && !check) {") != std::string::npos && at(stage, "if (!check) {\n            break;") != std::string::npos);   // D17 off: D14 as it was
         CHECK(at(stage, "sv_read(src, jb)", rd + 1) == std::string::npos);                              // one read of the bitstream
         CHECK(at(stage, "reread") == std::string::npos && at(src, "check_file") == std::string::npos && at(stage, "crc") == std::string::npos);
         // T358 D1: the files and the record are written by cc_copy (corecopy.cc: begin, bitstream, application, record - benched in test_flashhealth.cc); the fast-start record is dropped

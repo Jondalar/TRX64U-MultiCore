@@ -120,11 +120,14 @@ bool hs_move_ask_done(void) { return hostSetupConfig.moveq_done(); }
 
 // T297 D16: [Start] Core program (hostsetup.h hs_app_flash): "SD card" (the default, also a host.cfg without [Start]) or "Flash".
 #define CFG_START_APP 0x01
+#define CFG_START_CHECK 0x02                                  // T297 D17: Check the core copy, "Off" (the default) or "On"
 enum { APP_SD = 0, APP_FLASH };
 static const char *app_items[] = { "SD card", "Flash" };
+static const char *check_items[] = { "Off", "On" };
 
 static struct t_cfg_definition start_config[] = {
     { CFG_START_APP, CFG_TYPE_ENUM, "Core program", "%s", app_items, APP_SD, APP_FLASH, APP_SD },
+    { CFG_START_CHECK, CFG_TYPE_ENUM, "Check the core copy", "%s", check_items, 0, 1, 0 },
     { CFG_TYPE_END,  CFG_TYPE_END,  "",             "",   NULL,      0,      0,         0 }
 };
 
@@ -136,18 +139,22 @@ public:
         cfg->set_effectuated();
     }
     bool flash() { return cfg && cfg->get_value(CFG_START_APP) == APP_FLASH; }
-    bool set(bool flash)
+    bool set(bool flash) { return put(CFG_START_APP, flash ? APP_FLASH : APP_SD); }
+    bool check() { return cfg && cfg->get_value(CFG_START_CHECK) == 1; }
+    bool set_check(bool on) { return put(CFG_START_CHECK, on ? 1 : 0); }
+private:
+    bool put(uint8_t item, int value)
     {
         if (!cfg) {
             return false;
         }
-        int old = cfg->get_value(CFG_START_APP);
-        cfg->set_value(CFG_START_APP, flash ? APP_FLASH : APP_SD);
+        int old = cfg->get_value(item);
+        cfg->set_value(item, value);
         bool ok = hostcfg_save(cfg);
         if (ok) {
             cfg->set_need_flash_write(false);
         } else {
-            cfg->set_value(CFG_START_APP, old);                 // not saved: the start keeps what host.cfg says (the row and the note say it failed)
+            cfg->set_value(item, old);                 // not saved: the start keeps what host.cfg says (the row and the note say it failed)
         }
         return ok;
     }
@@ -158,6 +165,8 @@ InitFunction init_hoststartcfg("Host start setting", [](void *, void *) { hostSt
 
 bool hs_app_flash(void) { return hostStartConfig.flash(); }
 bool hs_app_flash_set(bool flash) { return hostStartConfig.set(flash); }
+bool hs_core_check(void) { return hostStartConfig.check(); }
+bool hs_core_check_set(bool on) { return hostStartConfig.set_check(on); }
 
 // T287 D1, D2: [Input] Joystick in menus (hostsetup.h hs_joystick_menu): "Off" (the default) or "On". `mirror` is the stored value as a plain flag: the key reader asks it at every poll.
 #define CFG_INPUT_JOYMENU 0x01

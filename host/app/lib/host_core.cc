@@ -1237,7 +1237,14 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
         // T297 D14: the stamp alone decides, for every start: a core whose stamp names it and whose two flash files have the stamp's lengths in one run of clusters is used
         // as it is (nothing read from the SD card); anything else is copied once, hashed only when e.verify says it never was (a menu entry was hashed when it was added)
         // T297 D16: [Start] Core program = SD card: an own large core writes only its bitstream and hands over from here
-        if (!legacy_stage(e.path, &plan, &why, h.progress, h.ctx, e.verify, patch ? ppath : NULL, !hs_app_flash())) {
+        const bool staged = legacy_stage(e.path, &plan, &why, h.progress, h.ctx, e.verify, patch ? ppath : NULL, !hs_app_flash(), hs_core_check());
+        if (plan.check[0] && g_plat.log) {                      // T297 D17: what the check found, also when the start ends here
+            char ln[200];
+            snprintf(ln, sizeof(ln), "[host] core check: %s", plan.check);
+            g_plat.log(ln);
+            hc_record(ln);
+        }
+        if (!staged) {
             return why;
         }
         out->staged = true;

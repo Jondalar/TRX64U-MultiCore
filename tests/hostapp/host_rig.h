@@ -604,6 +604,9 @@ std::string g_rig_host_system = "PAL 50 Hz";
 bool g_rig_app_flash;                                    // T297 D16: [Start] Core program, "SD card" (false) as host.cfg's default
 bool hs_app_flash(void) { return g_rig_app_flash; }
 bool hs_app_flash_set(bool flash) { g_rig_app_flash = flash; return true; }
+bool g_rig_core_check;                                   // T297 D17: [Start] Check the core copy, Off
+bool hs_core_check(void) { return g_rig_core_check; }
+bool hs_core_check_set(bool on) { g_rig_core_check = on; return true; }
 bool g_rig_joymenu;                                      // T287 D1: [Input] Joystick in menus, Off (false) as host.cfg's default
 bool hs_joystick_menu(void) { return g_rig_joymenu; }
 bool hs_joystick_menu_set(bool on) { g_rig_joymenu = on; return true; }
@@ -680,7 +683,7 @@ static char g_legacy_patch[256];                  // T271: the patch path the la
 static bool g_legacy_ok;
 struct JumpReached { };
 static int g_jump_calls, g_lock_calls_at_jump;
-bool legacy_stage(const char *path, LegacyPlan *, const char **why, core_progress_t cb, void *ctx, bool verify, const char *patch, bool)
+bool legacy_stage(const char *path, LegacyPlan *, const char **why, core_progress_t cb, void *ctx, bool verify, const char *patch, bool, bool)
 {
     snprintf(g_legacy_path, sizeof(g_legacy_path), "%s", path);
     snprintf(g_stage_path, sizeof(g_stage_path), "%s", path);

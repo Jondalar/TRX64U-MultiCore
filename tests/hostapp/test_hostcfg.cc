@@ -453,7 +453,14 @@ int main()
         CHECK(hs_app_flash());
         write_err = 1;
         CHECK(!hs_app_flash_set(false) && hs_app_flash());              // not saved: not applied either
+        CHECK(!hs_core_check_set(true) && !hs_core_check());            // T297 D17: the same store
         write_err = 0;
+        CHECK(hs_core_check_set(true) && hs_core_check() && has("Check the core copy=On") && hs_app_flash());
+        drop_host_stores(cm);
+        hostcfg_install(&memio);
+        InitFunction::executeAll();
+        CHECK(hs_core_check());
+        CHECK(hs_core_check_set(false) && !hs_core_check());
         drop_host_stores(cm);
         set_file("[Video]\nSystem=PAL 50 Hz\n");                          // an update from 0.3.1: no [Start], the default, no [Start] written
         hostcfg_install(&memio);

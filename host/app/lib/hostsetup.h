@@ -35,6 +35,9 @@ bool hs_item_set(const char *section, const char *item, const char *label);
 bool hs_app_flash(void);
 // Sets it and writes host.cfg; false when the write did not land.
 bool hs_app_flash_set(bool flash);
+// T297 D17: host.cfg [Start] Check the core copy - Off (the default) or On: every start of a large core reads the core from its medium against its SHA-256 and compares the copy in the flash.
+bool hs_core_check(void);
+bool hs_core_check_set(bool on);
 
 // T287 D1, D2: host.cfg [Input] Joystick in menus - Off (the default, also a host.cfg without [Input]) or On. On lets a joystick or paddle in a control port move the host menu
 // and, through the hand-over page and the start file, the menus of the cores. Off keeps every menu keyboard-only (the native matrix, P7 and USB).

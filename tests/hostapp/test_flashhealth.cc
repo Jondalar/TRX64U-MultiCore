@@ -2511,6 +2511,27 @@ static Wear wear_of()
 }
 
 // S1, S2: the wear of a core switch in the three cases, at the real size of the XC7A50T slots (536 and 512 clusters, the largest bitstream 2,192,012 bytes)
+// T297 D17: the comparison of a copy with what was read: right, one flipped bit in either slot, a drive that cannot be read
+static void t297_differs()
+{
+    static uint8_t vol[20000];
+    std::vector<uint8_t> d = pattern(10001, 7);
+    memcpy(vol + 4096, d.data(), d.size());
+    static bool dead;
+    dead = false;
+    FhIo i;
+    memset(&i, 0, sizeof(i));
+    i.rctx = vol;
+    i.rd = [](void *c, uint32_t off, void *b, uint32_t n) { memcpy(b, (uint8_t *)c + off, n); return !dead; };
+    uint32_t f = 99;
+    CHECK(cc_differs(i, 4096, d.data(), (uint32_t)d.size(), &f) == 0 && f == 0);
+    vol[4096 + 10000] ^= 0x10;                                 // the last byte
+    CHECK(cc_differs(i, 4096, d.data(), (uint32_t)d.size(), &f) == 1 && f == 10000);
+    vol[4096 + 5000] ^= 0x01;
+    CHECK(cc_differs(i, 4096, d.data(), (uint32_t)d.size(), &f) == 2 && f == 5000);
+    dead = true;
+    CHECK(cc_differs(i, 4096, d.data(), (uint32_t)d.size(), &f) == d.size() && f == 0);
+}
 static void t358_wear()
 {
     printf("-- T358 S1/S2 wear\n");
@@ -3246,7 +3267,7 @@ int main(int argc, char **argv)
     if (getenv("FH_CHIP_BASE")) g_chip_base = (uint32_t)strtoul(getenv("FH_CHIP_BASE"), 0, 0);                              // a mutant that crashes still shows the checks it failed
     static const struct { const char *name; void (*fn)(); } t[] = {
         { "s1", s1_s2 }, { "s4", s4 }, { "s6", s6 }, { "s5", s5 }, { "s3", s3 }, { "s8", s8 }, { "f1", f1 }, { "f2", f2 }, { "f3", f3 }, { "f4", f4 }, { "f5", f5 },
-        { "f6", f6 }, { "f7", f7 }, { "f8", f8 }, { "f8d", f8_discard }, { "f9", f9_f10_f12 }, { "f13", f13 }, { "f14", f14 }, { "f15", f15 }, { "f16", f16 }, { "f17", f17 }, { "f18b1", f18_torn_dir }, { "f18b3", f18_stale_pending }, { "f18b3r", f18_retire_pending }, { "f18b4", f18_stage_guard }, { "f18b6", f18_late_medium }, { "f18b3d", f18_done_cut }, { "f18b3h", f18_done_highest }, { "f18b3e", f18_eager_stale }, { "f18b6w", f18_torn_wait }, { "q10", q10_core_copy }, { "t358w", t358_wear }, { "t358c", t358_cuts }, { "t358o", t358_oldhost }, { "t358s", t358_slots }, { "t358l", t358_locked }, { "t358g", t358_guards }, { "t358b", t358_blocks }, { "t358h", t358_block_half }, { "t358bl", t358_block_locked }, { "t358bc", t358_cuts_blocks }, { "t358r", t358_cache },
+        { "f6", f6 }, { "f7", f7 }, { "f8", f8 }, { "f8d", f8_discard }, { "f9", f9_f10_f12 }, { "f13", f13 }, { "f14", f14 }, { "f15", f15 }, { "f16", f16 }, { "f17", f17 }, { "f18b1", f18_torn_dir }, { "f18b3", f18_stale_pending }, { "f18b3r", f18_retire_pending }, { "f18b4", f18_stage_guard }, { "f18b6", f18_late_medium }, { "f18b3d", f18_done_cut }, { "f18b3h", f18_done_highest }, { "f18b3e", f18_eager_stale }, { "f18b6w", f18_torn_wait }, { "q10", q10_core_copy }, { "t297d", t297_differs }, { "t358w", t358_wear }, { "t358c", t358_cuts }, { "t358o", t358_oldhost }, { "t358s", t358_slots }, { "t358l", t358_locked }, { "t358g", t358_guards }, { "t358b", t358_blocks }, { "t358h", t358_block_half }, { "t358bl", t358_block_locked }, { "t358bc", t358_cuts_blocks }, { "t358r", t358_cache },
     };
     for (const auto &e : t) {
         bool run = argc < 2;

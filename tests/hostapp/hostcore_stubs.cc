@@ -81,11 +81,15 @@ int stub_cor_origin = 0;                             // T290: the manifest origi
 bool stub_app_flash = true;
 bool hs_app_flash(void) { return stub_app_flash; }
 bool hs_app_flash_set(bool flash) { stub_app_flash = flash; return true; }
-bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify, const char *patch, bool app_sd)
+bool stub_core_check = false;                        // T297 D17: [Start] Check the core copy
+bool hs_core_check(void) { return stub_core_check; }
+bool hs_core_check_set(bool on) { stub_core_check = on; return true; }
+bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify, const char *patch, bool app_sd, bool check)
 {
     stub_patch_seen = patch ? patch : "";
-    stub_calls.push_back(std::string("legacy_stage") + (verify ? " verify" : "") + (patch ? " patch" : "") + (app_sd ? " sd" : ""));
+    stub_calls.push_back(std::string("legacy_stage") + (verify ? " verify" : "") + (patch ? " patch" : "") + (app_sd ? " sd" : "") + (check ? " check" : ""));
     memset(p, 0, sizeof(*p));
+    snprintf(p->check, sizeof(p->check), "%s", check ? "copy right, 0 wrong reads from the medium" : "");
     p->info.from_cor = !cfw_is_name(path);               // as cfw_probe sets it: a .cfw is no .cor; a .cor carries the manifest's origin
     p->info.cor_origin = p->info.from_cor ? stub_cor_origin : 0;
     p->app_sd = app_sd && p->info.from_cor && !cfw_vendor(p->info) && !patch;   // as legacy_stage decides it (D16)
