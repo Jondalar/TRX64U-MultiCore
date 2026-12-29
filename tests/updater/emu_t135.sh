@@ -86,7 +86,7 @@ cp "$W/sd_empty.img" "$W/s1_sd.img"
 run s1_install "$W/flash_vendor.bin" --usb-dir "$(stick all s1_install)" --usb-dir-work "$out/s1_install/usbwork" --sd "$W/s1_sd.img" < <(nav 3 2
   ik_medium -1 @OUT@/01_medium.png; ik_folder; ik_power; ik_cores; ik_go install @OUT@/02_summary.png
   cat <<'EOF'
-expect-c64 "Copying the cores" 300000
+expect-c64 "ing the cores" 300000
 png @OUT@/03_copy.png
 expect-c64 "Writing the flash" 300000
 png @OUT@/04_flash.png

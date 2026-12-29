@@ -96,6 +96,14 @@ A person installs MultiCore over a stock firmware. Read from `update_trx.cc` on 
   Alex: "of course the installer must show the USB stick, with its free space", translated). The pointer: T358 D6, D8.
   A new installation makes the folder `/MultiCore` with `cores` and `trx` in it; when MultiCore is there already in the root of the chosen medium, that layout stays (T358 D12).
 - **D22 Accepted** (Alex, 2026-12-28, after playing it in the emulator, translated: "I have the installer in the emulator, that is really good like this! Logiker will surely make us a 'nicer' logo, but like this it is already really good"). Pages, order and texts stay. The block logo ships until Logiker's (D7) is there; the release does not wait for it.
+- **D23 Moved, not copied, on the same medium** (Alex, 2026-12-29, translated, after an installation of 0.4.0-rc1 from a USB stick that copied every core on that stick: "that is nonsense, isn't it?",
+  "Yes please, it is unbearable otherwise"). When the update file lies on the chosen medium, its cores and applications are renamed into the MultiCore folder: no bytes are copied, no room is needed, nothing is read
+  back. The page asks "Move the cores?" and says so. Another medium: copied, read back and compared as before.
+  - Before the first move the package folder gets `moved-cores.txt` (`<name in the package>|<path from the root>`, written whole as `moved-cores.new` first). The next run of the same file reads it and finds the cores
+    where they are: after Cancel, a power cut, or the stock firmware put back. A core of the list is never moved again (it may belong to an installation in another folder): it stays, or it is copied.
+  - No list, no moves: when it cannot be written, or a rename fails, the file is copied as before. `registry.u2a`, `netdrives.u2a` and the `.source` records stay in the package folder and are copied.
+  - A core's record follows the core at once, not after the last one.
+  - Proof: `emu_t351` `s1_default`, `s9_many` (moved, the list), `s13_again` (the same file again, same folder and SD card), `s1_long`, `s6_copy`, `s4_cancel` (copied to the SD card).
 
 ## §4 Out
 

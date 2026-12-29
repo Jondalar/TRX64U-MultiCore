@@ -102,7 +102,7 @@ Nothing is written, neither to the flash nor to a medium, before you select **In
 | **Where to install?** | Where the backup and the cores go. Each SD card, USB stick or partition with room for the backup is a row with its name, its drive and its free space | The medium that holds the `.ue2` is preselected. With one medium the page is not shown |
 | **Which folder?** | The folder that holds everything of MultiCore: cores, ROMs, saves, settings, patches | `MultiCore`, or the folder that holds a MultiCore already. `New folder ...`: type a name of up to 24 characters (RETURN takes it, F1 goes back). Below that the folders in the root of the medium; the files in the one you choose are not touched. A folder inside a folder cannot be chosen here. Not shown for a medium without a volume serial number, a stick with a GPT partition table for example: it gets the folder `MultiCore`, and the settings go to the board's own drive |
 | **What starts at power-on?** | What starts when you switch the machine on | `Your old firmware`: as before; hold **C=** for the boot menu. `Boot menu`: the boot menu every time. You can change this later (8.2) |
-| **Copy the cores?** | Copy the cores found beside the `.ue2`? The page names them. Not shown when there are none | `Yes, all of them`, `No` |
+| **Copy the cores?** or **Move the cores?** | Take the cores found beside the `.ue2`? The page names them. On another medium they are copied and compared. On the medium of the `.ue2` they are moved into the folder, which is much faster; `moved-cores.txt` beside the `.ue2` says where they are, so the same `.ue2` finds them again. Not shown when there are none | `Yes, all of them`, `No` |
 
 The settings of your old firmware are not touched. They are in the backup.
 

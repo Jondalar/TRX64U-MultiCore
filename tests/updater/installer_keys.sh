@@ -10,7 +10,7 @@ _ik_q() {   # text, downs, picture ("" = none)
 ik_medium()   { _ik_q "Where to install?" "${1:-0}" "${2:-}"; }        # asked only with two media or more
 ik_folder()   { _ik_q "Which folder?" "${1:-0}" "${2:-}"; }          # T383 D8: not asked for a medium without a serial number
 ik_power()    { _ik_q "What starts at power-on?" "${1:-0}" "${2:-}"; }
-ik_cores()    { _ik_q "Copy the cores?" "${1:-0}" "${2:-}"; }       # asked only with files beside the update file
+ik_cores()    { _ik_q "the cores?" "${1:-0}" "${2:-}"; }       # asked only with files beside the update file
 ik_go() {   # word (install, update, restore), picture: the summary, where Cancel is selected
   printf 'expect-c64 "Ready to %s" 300000\nwait 600\n' "$1"
   [ -z "${2:-}" ] || printf 'png %s\n' "$2"
