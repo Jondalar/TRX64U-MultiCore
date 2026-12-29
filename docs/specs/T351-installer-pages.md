@@ -103,7 +103,10 @@ A person installs MultiCore over a stock firmware. Read from `update_trx.cc` on 
     where they are: after Cancel, a power cut, or the stock firmware put back. A core of the list is never moved again (it may belong to an installation in another folder): it stays, or it is copied.
   - No list, no moves: when it cannot be written, or a rename fails, the file is copied as before. `registry.u2a`, `netdrives.u2a` and the `.source` records stay in the package folder and are copied.
   - A core's record follows the core at once, not after the last one.
-  - Proof: `emu_t351` `s1_default`, `s9_many` (moved, the list), `s13_again` (the same file again, same folder and SD card), `s1_long`, `s6_copy`, `s4_cancel` (copied to the SD card).
+  - An older core at the target is put aside (`.old`) until the new one is there. One of the same size is compared, not replaced: after a power cut inside a rename both names can stand for the same clusters.
+    A file that cannot be moved is copied only when there is room for it. An update file that lies in a folder `cores` moves nothing out of it.
+  - Not run: a power cut or Cancel between two moves (read by the review, 2026-12-29).
+  - Proof: `emu_t351` `s1_default`, `s9_many` (moved, the list), `s13_again` (the same file again, same folder and SD card), `s13_edge` (older and equal core at the target, no list possible), `s1_long`, `s6_copy`, `s4_cancel` (copied to the SD card).
 
 ## §4 Out
 

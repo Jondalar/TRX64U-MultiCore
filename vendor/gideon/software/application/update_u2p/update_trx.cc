@@ -3212,6 +3212,8 @@ static void plan_moves(void)
 {
     su.moves = false;
     su.copy_bytes = 0;
+    const size_t l = strlen(bundle_dir);
+    const bool in_cores = l >= 6 && !strcasecmp(bundle_dir + l - 6, "/cores");      // the update file lies among the cores of an installation: they stay there
     for (int i = 0; i < bundle_n; i++) {
         bundle_file &b = bundle[i];
         if (!to_card(b)) {
@@ -3220,7 +3222,7 @@ static void plan_moves(void)
         char to[192], from[192];
         target_path(b, to, sizeof(to));
         snprintf(from, sizeof(from), "%s/%s", src_dir(b), src_name(b));
-        b.how = !strcasecmp(from, to) ? HOW_HERE : !b.at[0] && on_medium(from) ? HOW_MOVE : HOW_COPY;
+        b.how = !strcasecmp(from, to) ? HOW_HERE : !b.at[0] && on_medium(from) && !in_cores ? HOW_MOVE : HOW_COPY;
         su.moves = su.moves || b.how != HOW_COPY;
         su.copy_bytes += b.how == HOW_COPY ? b.size : 0;
     }
@@ -3256,14 +3258,15 @@ static bool write_moved_list(void)
     FileManager *fm = FileManager::getFileManager();
     File *f = NULL;
     uint32_t put = 0;
+    char a[128], b[128];
+    snprintf(a, sizeof(a), "%s/%s", bundle_dir, MOVED_NEW);
+    snprintf(b, sizeof(b), "%s/%s", bundle_dir, MOVED_LIST);
+    fm->rename(a, b);                                        // a cut before left the only list under this name; refused when the other one is there
     if (fm->fopen(bundle_dir, MOVED_NEW, FA_CREATE_ALWAYS | FA_WRITE, &f) != FR_OK) {
         return false;
     }
     const bool ok = f->write(moved_buf, l, &put) == FR_OK && put == (uint32_t)l && f->sync() == FR_OK;
     fm->fclose(f);
-    char a[128], b[128];
-    snprintf(a, sizeof(a), "%s/%s", bundle_dir, MOVED_NEW);
-    snprintf(b, sizeof(b), "%s/%s", bundle_dir, MOVED_LIST);
     if (!ok) {
         fm->delete_file(a);
         return false;
@@ -3272,18 +3275,53 @@ static bool write_moved_list(void)
     return fm->rename(a, b) == FR_OK;
 }
 
-// 1 = moved, -1 = not (the file is where it was). An older file of that name at the target goes first; a folder of that name stays, and the copy that follows fails on it and is named.
+// 1 = moved, -1 = not: both files are where they were, copy_one decides. An older file at the target is put aside until the new one is there. One of the same size is left to copy_one, which compares: after a
+// power cut inside a rename both names can stand for the same clusters, and deleting one of them would free the other's.
 static int move_one(const bundle_file &b)
 {
     FileManager *fm = FileManager::getFileManager();
-    char from[192], to[192];
+    char from[192], to[192], old[200];
     snprintf(from, sizeof(from), "%s/%s", src_dir(b), src_name(b));
     target_path(b, to, sizeof(to));
+    snprintf(old, sizeof(old), "%s.old", to);
     FileInfo inf(INFO_SIZE);
-    if (fm->fstat(to, inf) == FR_OK && ((inf.attrib & AM_DIR) || fm->delete_file(to) != FR_OK)) {
+    const bool there = fm->fstat(to, inf) == FR_OK;
+    if (there) {
+        if ((inf.attrib & AM_DIR) || inf.size == b.size) {
+            return -1;
+        }
+        fm->delete_file(old);
+        if (fm->rename(to, old) != FR_OK) {
+            return -1;
+        }
+    }
+    if (fm->rename(from, to) != FR_OK) {
+        if (there) {
+            fm->rename(old, to);
+        }
         return -1;
     }
-    return fm->rename(from, to) == FR_OK ? 1 : -1;
+    if (there) {
+        fm->delete_file(old);
+    }
+    return 1;
+}
+
+// Nothing leaves the package folder without the list: then the files are copied as from another medium, and the pages and the bar say so.
+static void moves_or_copies(void)
+{
+    if (!su.copy || !su.moves || write_moved_list()) {
+        return;
+    }
+    for (int i = 0; i < bundle_n; i++) {
+        if (to_card(bundle[i]) && bundle[i].how == HOW_MOVE) {
+            bundle[i].how = HOW_COPY;
+            su.copy_bytes += bundle[i].size;
+        }
+    }
+    su.moves = item_moves = false;
+    wk_total += 2ull * su.copy_bytes - su.copy_work;
+    su.copy_work = 2ull * su.copy_bytes;
 }
 
 // "C128, C264, VIC-20, ..., 15 more": the names of the cores beside the update file in two rows
@@ -3760,13 +3798,13 @@ static bool run_setup(Flash *fl, uint32_t installed_axss)
     snprintf(item[IT_BACKUP].value, sizeof(item[IT_BACKUP].value), "%s", TX_CHECKED);
     cancel_point("The backup stays on the medium.");
     if (su.copy) {
+        moves_or_copies();
         it_now = IT_COPY;
         go_step(ST_COPY);
         snprintf(item[IT_COPY].value, sizeof(item[IT_COPY].value), "0 / %d", su.files);
         copy_page();
         work_phase(su.copy_work);
     }
-    const bool may_move = su.copy && su.moves && write_moved_list();       // without the list nothing leaves the package folder: copied as from another medium
     rec_written = rec_there = source_failed = 0;
     for (int i = 0; i < bundle_n && su.copy; i++) {
         if (!to_card(bundle[i])) {                           // the registry app is written to the flash drive below; a source record after the core it belongs to (T512)
@@ -3794,10 +3832,11 @@ static bool run_setup(Flash *fl, uint32_t installed_axss)
         int r = -1;
         if (bundle[i].how == HOW_HERE) {
             r = 0;
-        } else if (ok && bundle[i].how == HOW_MOVE && may_move) {
+        } else if (ok && bundle[i].how == HOW_MOVE) {
             r = move_one(bundle[i]);
         }
-        if (r < 0 && ok) {
+        // a file that could not be moved had no room set aside: without room it fails here, before copy_one opens the target and takes away what lies there
+        if (r < 0 && ok && (bundle[i].how != HOW_MOVE || free_bytes(su.root) >= bundle[i].size)) {
             r = copy_one(src_dir(bundle[i]), src_name(bundle[i]), to, bundle[i].to, bundle[i].size);
         }
         bundle[i].fresh = r > 0;

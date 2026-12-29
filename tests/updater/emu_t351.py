@@ -289,6 +289,28 @@ def s13_again():
     return r.done()
 
 
+def s13_edge():
+    r = Run("s13_edge", "D23: an older core at the target is replaced, an equal one is left alone; when the list cannot be written, nothing leaves the package folder and the cores are copied")
+    base = {UPD: os.path.join(A.pkgs, "rel.ue2")}
+    base.update({n + ".cor": os.path.join(A.src, n + ".cor") for n in ("nes", "pet", "zx")})
+    for tag, more in (("_old", {"MultiCore/cores/nes.cor": b"an older core" * 5000, "MultiCore/cores/pet.cor": os.path.join(A.src, "pet.cor")}), ("_nolist", {"moved-cores.txt/KEEP.TXT": b"a folder\n"})):
+        usb = image("edge" + tag, fill("edge" + tag, dict(base, **more)), "128M", "5C5C0D0%d" % len(more))
+        names = [n for n in base] + ["!MultiCore" if tag == "_old" else "!moved-cores.txt"]
+        r.emu(nav(3, names, UPD) + page("Which folder?", RET) + page("What starts at power-on?", RET) + page("the cores?", RET, "4_cores" + tag) + page("Ready to install", RIGHT + RET) +
+              page("Copying the cores" if tag == "_nolist" else "ing the cores", "", "7_work" + tag) + page("Installed", "", "9_installed" + tag), A.flash, usb=[usb], tag=tag)
+        m = emu_check.Medium(usb)
+        try:
+            c = os.path.join(m.root, "MultiCore/cores")
+            r.ok(all(sha(os.path.join(c, n + ".cor")) == sha(os.path.join(A.src, n + ".cor")) for n in ("nes", "pet", "zx") if os.path.isfile(os.path.join(c, n + ".cor"))) and
+                 all(os.path.isfile(os.path.join(c, n + ".cor")) for n in ("nes", "pet", "zx")), "%s: the three cores of the package are in the folder, byte-equal" % tag[1:])
+            left = sorted(n for n in os.listdir(m.root) if n.endswith(".cor"))
+            r.ok(left == (["pet.cor"] if tag == "_old" else ["nes.cor", "pet.cor", "zx.cor"]), "%s: in the package folder: %s" % (tag[1:], left))
+            r.ok(not [n for n in os.listdir(c) if n.endswith(".old")], "%s: no file put aside is left" % tag[1:])
+        finally:
+            m.close()
+    return r.done()
+
+
 def s2_host():
     r = Run("s2_host", "S2: the host starts on what s1_default left; with C= held it shows its menu")
     host(r, os.path.join(A.w, "f_installed.bin"), os.path.join(A.w, "sd_installed.img"), os.path.join(A.w, "usb_installed.img"), held=True)
@@ -412,7 +434,12 @@ def s6_copy():
             d = open(fa, "rb").read()
             bit, app = (open(A.pkg + n, "rb").read() for n in ("/c64_basic.bit", "/hostapp.app"))
             r.ok(d[:len(bit)] == bit and d[0x220000:0x220000 + len(app)] == app, "Go on: the package is in the flash")
-            r.ok("amiga.cor" not in emu_check.flash_file(d, "trx/menu.cfg"), "the failed core is not in the menu")
+            m = emu_check.Medium(sd)                       # T383: the menu is in the folder
+            try:
+                menu = open(os.path.join(m.root, "MultiCore/trx/menu.cfg")).read()
+                r.ok("/amiga.cor|" not in menu and "/nes.cor|" in menu, "the failed core is not in the menu, the others are")
+            finally:
+                m.close()
     return r.done()
 
 
@@ -616,7 +643,7 @@ def s12(kind):
 
 
 SCENARIOS = {
-    "s1_default": s1_default, "s1_long": s1_long, "s1_other": s1_other, "s2_host": s2_host, "s13_again": s13_again, "s3_other": s3_other, "s3_folder": s3_folder, "s4_cancel": s4_cancel, "s6_noroom": s6_noroom, "s6_unplug": s6_unplug, "s6_copy": s6_copy, "s7_start": s7_start,
+    "s1_default": s1_default, "s1_long": s1_long, "s1_other": s1_other, "s2_host": s2_host, "s13_again": s13_again, "s13_edge": s13_edge, "s3_other": s3_other, "s3_folder": s3_folder, "s4_cancel": s4_cancel, "s6_noroom": s6_noroom, "s6_unplug": s6_unplug, "s6_copy": s6_copy, "s7_start": s7_start,
     "s2_gpt": s2_gpt, "s6_gone": s6_gone, "s6_nomenu": s6_nomenu, "s6_norec": s6_norec, "s7_ours": s7_ours,
     "s7_control": s7_control, "s9_many": s9_many, "s10_update": s10_update, "s10_restore": s10_restore, "s12_usbkey": lambda: s12("usbkey"), "s12_joy": lambda: s12("joy"),
 }
