@@ -4333,7 +4333,7 @@ static void nolock_scenario(const char *out)
     CHECK(!strstr(se, "Protect Flash"));
     hostui_test_key('3');                                                                       // T328, T327 S7: the flash tab without Protect
     hostui_test_settings(se, sizeof(se));
-    CHECK(!strcmp(se, "sel=0|Application slot=512 clusters (2048 KiB)|Backup while compacting=DDR2|MultiCore folder=no cores yet|Free lost clusters=|Compact=|Delete the core copy=|Format flash drive=|")
+    CHECK(!strcmp(se, "sel=0|Application slot=512 clusters (2048 KiB)|Check the core copy=Off|Backup while compacting=DDR2|MultiCore folder=no cores yet|Free lost clusters=|Compact=|Delete the core copy=|Format flash drive=|")
           || (printf("flash tab: %s\n", se), false));
     hostui_test_key('1');
     snprintf(p, sizeof(p), "%s/t152_nolock_settings.png", out); png(p, 2);
