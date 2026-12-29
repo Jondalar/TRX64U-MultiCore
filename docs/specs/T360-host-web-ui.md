@@ -465,3 +465,5 @@ this SDK. The pause for wrong access keys (D17) stays. Proof: `uicore` (`t_pin`)
 
 D21 proofs (2026-12-29): `emu_host040.py --only=pin` at 480p60 and 720p60 PASS (row, entry, two digits refused, stored, twelve wrong PINs refused without a pause, the right one gives the key); UX review PASS, its one wording
 finding (how browsers are logged out) built in after that run. Not checked: 1080p, the states "cannot be read now" and "not stored" on a picture, a core's page with a PIN. Open: the board.
+
+**Board (Alex, 2026-12-29, build d60dcb1a): PASS.** D21 (Web PIN: first visit, change in F8, a private window) and the drag of rows in F7.

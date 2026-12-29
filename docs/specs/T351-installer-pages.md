@@ -531,3 +531,5 @@ Decisions of the session while building D18 and D19, not Alex's:
 |                                        |
 |========================================|
 ```
+
+**Board (Alex, 2026-12-29, build d60dcb1a): PASS.** S13, a real installation over the Commodore firmware on the XC7A50T.

@@ -49,3 +49,5 @@ CLR/HOME in the other lists: the ticket names the boot menu only.
 - 2026-12-27, second half: the end page is whole at 480p and 720p, on the board and on the page (S6), the page's buttons scroll it. Tab 1 has 12 rows at every mode, each label inside its box
   (`tests/hostapp/render`: row pitch 20 px at 480p, 23 px at 1080p).
 - 2026-12-28 (D5): intent `entry.check_all` on `R` (the C64 keyboard's SHIFT R), `CheckAllJob` takes the entries that are not `ES_OK` when it begins, the row and `set.checkall` are gone. A row that was never on the screen gets its state first (stat and header), and every checked row its new state at the end: the emulator walk had shown them checked again each time.
+
+**Board (Alex, 2026-12-29, build d60dcb1a): PASS.** D5, SHIFT R checks only what is not green, also stopped on the way.

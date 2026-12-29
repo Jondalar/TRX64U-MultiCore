@@ -315,7 +315,7 @@ The TODO.md table is an overview only; the row detail lives here (convention at 
 
 T53: UE2 build (XC7A100T) as a second CI bitstream
 
-Milestone M2, status 📝 (building since 2026-12-25; lifted 2026-11-20; was ✖, dropped). Open (one line, as in the TODO table): Built for 0.4.0 (D6): pipeline, release, installer, registry; open: first run, board, the cores; 4 questions (8.8)
+Milestone M2, status 📝 (building since 2026-12-25; lifted 2026-11-20; was ✖, dropped). Open (one line, as in the TODO table): 0.4.0-rc1 out for testers (#511); open: their results, 4 low findings, cable zip in the release
 
 Decisions: [ADR-0015 No 100T and no public release; T53 dropped](../adr/0015-no-100t-no-public-release.md); [ADR-0004 M1 release candidate for TREX-internal testers](../adr/0004-m1-release-candidate-internal-testers.md).
 
@@ -327,3 +327,10 @@ Moved from the TODO.md row on 2026-10-07, wording unchanged. Dated entries, newe
 - **Till's UE2, 2026-10-05:** the board is an XC7A50T (IDCODE 0x0362C093), not a 100T; our 50T c64_basic main-latest + app ran from SRAM (REST up, board C64U). Classic keyboard on P7: 64/64 matrix keys, I2C 0 NACKs (REST probe, 30 ms). HDMI on Till's Eyoyo 4:3 monitor: whole picture green (Gideon's firmware also unsatisfying there); suspect the fixed HDMI 1080p50 output vs Gideon's EDID/DDC choice (configure_hdmi_output), not checked. Gideon's update.ue2 run on our SRAM core flashed nothing (the T44 gate blocks below 0x400000, as designed); flash backup (one read, not verified by a second) ~/trx64-till/backup-2026-10-05-till-ue2-50t/flash1.bin sha256 331249f8.
 - **Done 2026-10-04 on t53-ue2 (on top of t31-ci):** dispatched run 362 built the 100T bitstream green: WNS +0.133 ns, 26,574 LUTs (41.9 % of 63,400), 60 BRAM, bitstream 3.16 MB; board test at Mike's/Till's still open Found 2026-10-04: the T44 flash gate protects only below 0x400000, but the 100T app slot runs 0x3C0000-0x580000 (our app ends near 0x545000): the gate must cover the 100T layout; boot ROM app size limit on the 100T is 0x1C0000. Alex 2026-10-04 (late): no 100T package build for the session at Till's on 2026-10-05.
 - **Dropped (Alex, 2026-10-04): there will be no 100T.**
+
+**Pre-release 0.4.0-rc1 (2026-12-29, Alex: "build the pre-release, and write something in 511. No announcement please", translated).** Host build da63bdac (source: the tag), installer for both FPGAs, 24 test builds of cores for the
+XC7A100T, `trx64mc-0.4.0-rc1-cable.zip`. `trx_pkg_check.py` PASS, `emu_t53_100t.sh` PASS on 2026-12-28 with the installer before the last change of its folder list; not run on a real 100T with this installer.
+- **`board_cable.sh restore` did not work from the first test package:** `trx_pkg.py`, which it reads the IDCODE with, was not beside it (`ModuleNotFoundError`). The cable archive holds both; dry runs of backup and restore pass from
+  a folder of their own. Open: the archive as a file of the 0.4.0 release.
+- **Review of the installer's writes (2026-12-29, reading only): nothing that bricks a board or takes the other FPGA's image.** Open, low: a `TRXBK .BIN` that did not read back stays on the medium (`backup_to`); an older `.cor`
+  of the same version is lost when writing it again fails (`segs_to`); a medium without a serial number is preselected with a folder the pointer does not name (`plan_setup`, `write_boot_cfg`); one text on cancel can be wrong.

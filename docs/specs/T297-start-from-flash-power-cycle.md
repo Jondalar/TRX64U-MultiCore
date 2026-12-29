@@ -438,3 +438,5 @@ Built on branch `t297-simple` (`host/app/lib/legacy.cc`, `legacyhave.cc/.h`, `ho
   a failed write keeps the value, an old file without the section); the start log line "a fast start failed at this boot" only without the core's menu request
   (`hostui.cc`); manual 8.2.7 (the REST fields); stale comments in `legacy.h`, `legacy.cc`, `directboot.h`, `host_core.cc`. Fast tier again: 14 units ran, PASS.
   Left as it is: `tests/hostapp/emu/parity.walk` (a manual tool, not in CI) walks the settings rows by position; its F8 steps are one row off since D16.
+
+**Board (Alex, 2026-12-29, build d60dcb1a): PASS.** D17, `Check the core copy` On and Off; the start log says `copy right, 0 wrong reads from the medium`.
