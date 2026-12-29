@@ -636,8 +636,10 @@ def until_end(b, delete, pics=""):
         b.pic(pics + "-bar", True)
         b.bars = []                                                      # T383 D10: what the bar showed until the end page
         t0 = time.time()
-        while time.time() - t0 < 60 and (b.e.modal().get("bar") if b.e.modal().get("bar") is not None else -1) >= 0:
-            m = b.e.modal()
+        while time.time() - t0 < 60:
+            m = b.e.modal()                                              # one look: the bar goes away between two of them (after a copy the steps have none)
+            if m.get("bar") is None or m["bar"] < 0:
+                break
             b.bars.append((m.get("bar"), json.dumps(m)))
     t = b.e.upto(["Keep the old copy", "Settings:", "Nothing was moved"], 900)
     if "Keep the old copy" in t:
