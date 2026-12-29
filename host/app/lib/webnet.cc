@@ -166,7 +166,7 @@ static int guard(const HttpReq &q)
         return 0;
     }
     const bool need = needs_token(q);
-    if ((need || q.ws_upgrade) && uic_cross_site(q.origin, q.host, q.fetch_site)) {
+    if ((need || q.ws_upgrade || strcmp(q.method, "GET")) && uic_cross_site(q.origin, q.host, q.fetch_site)) {
         return 403;
     }
     if (!need) {

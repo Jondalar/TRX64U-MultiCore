@@ -238,7 +238,7 @@ class H(BaseHTTPRequestHandler):
             GONE[:] = [0, 0]
             return self.send(200, PAGE, "text/html; charset=utf-8", {"Content-Security-Policy": CSP})
         if u.path == "/v1/ui/hello":
-            return self.send(200, {"ui": 2, "app": "host" if GONE[1] and time.time() > GONE[1] else "core", "version": "0.0.1", "name": "Made-up Machine", "page": True, "key": not NOKEY})
+            return self.send(200, {"ui": 2, "app": "host" if GONE[1] and time.time() > GONE[1] else "core", "version": "0.0.1", "name": "Made-up Machine", "page": True, "pin": not NOKEY, "key": not NOKEY})
         if u.path == "/v1/ui/ws":
             return self.ws() if parse_qs(u.query).get("t") == [TOKEN] else self.send(401, {})
         if self.headers.get("X-Trx-Token") != TOKEN:
@@ -268,6 +268,8 @@ class H(BaseHTTPRequestHandler):
         if self.gone():
             return
         b = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        if self.path == "/v1/ui/pin":                              # T360 D21
+            return self.send(200, {"key": TOKEN}) if b.get("pin") == "1234" else self.send(403, {"error": "That is not the PIN of this board."})
         if self.headers.get("X-Trx-Token") != TOKEN:
             return self.send(401, {"error": 401})
         with lock:

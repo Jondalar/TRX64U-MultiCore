@@ -1,6 +1,6 @@
 // The view of a running core's web page (T377). It names no core and keeps nothing it treats as true: every tab, row, value, dialog and the place of the cursor is the state the core's UI service
 // publishes from the core's description (coreapp/src/uiapp.cc), and every click is an intent of the board's own menu. So board and page always show the same (T360 D13).
-import { net, on, useHere, call, get, useKey, keyView, probe, starting, expectChange, openWs } from './client.js'
+import { net, on, useHere, call, get, signIn, keyView, probe, starting, expectChange, openWs } from './client.js'
 
 const $ = s => document.querySelector(s)
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -201,7 +201,7 @@ on('hello', () => draw())
 on('taken', () => draw(true))
 on('auth', () => { net.snap = null; draw(true) })
 on('key', () => draw(true))
-document.addEventListener('submit', e => { if (e.target.id === 'keyform') { e.preventDefault(); useKey($('#keytext').value) } })
+document.addEventListener('submit', e => { if (e.target.id === 'keyform') { e.preventDefault(); signIn(e.target) } })
 on('snap', () => draw())
 on('toast', m => toast(m.text))
 document.addEventListener('visibilitychange', () => { if (!document.hidden) probe() })

@@ -20,6 +20,7 @@ REG = json.load(open(os.path.join(ROOT, "docs/host-web-ui/prototype/data/registr
 CORES = {c["name"]: c for c in REG["cores"]}
 TOKEN = "trx_MadeUpKeyForTheTestsNotARealOne01234"              # the access key of the made-up board; MOCK_NOKEY=1: a board without one
 NOKEY = bool(os.environ.get("MOCK_NOKEY"))
+PIN = ["" if NOKEY else "1234"]                                   # T360 D21: the PIN of the web page; MOCK_NOKEY=1: the first visit sets it
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 lock = threading.RLock()
 st = {"rev": 7, "boot": "menu", "def": "amiga1200.cor", "entries": [
@@ -57,7 +58,7 @@ REGS0 = [{"name": "trx64-mc/registry", "url": "https://github.com/trx64-mc/regis
         {"name": "bob/retro-registry", "url": "https://github.com/bob/retro-registry", "official": False, "read": True, "why": ""}]
 REGS = [dict(g) for g in REGS0]
 SETI = {"settings.boot": (3, "Boot behaviour", "Menu"), "settings.hdmi": (3, "Picture", "Auto"), "settings.report": (5, "Bug report", ""), "settings.power_cycle": (5, "Power cycle", ""),
-        "settings.eth": (5, "Ethernet", ""), "settings.ftp": (1, "FTP service", ""), "settings.webkey": (5, "Access key", TOKEN), "settings.appslot": (4, "Application slot", "1.8 MB"),
+        "settings.eth": (5, "Ethernet", ""), "settings.ftp": (1, "FTP service", ""), "settings.webkey": (5, "Access key", TOKEN), "settings.webpin": (5, "Web PIN", "1234"), "settings.appslot": (4, "Application slot", "1.8 MB"),
         "settings.format": (5, "Format flash drive", ""), "settings.showtest": (1, "Show test entries", ""), "settings.regadd": (5, "Add registry by URL", ""), "settings.ndadd": (5, "Add network drive", "")}
 st["showtest"] = False
 
@@ -65,7 +66,7 @@ st["showtest"] = False
 def set_rows(t):
     if t == 3:
         return ["settings.showtest"] + ["settings.source#%d" % i for i in range(len(REGS))] + ["settings.regadd"]
-    return [["settings.boot", "settings.hdmi", "settings.report", "settings.power_cycle"], ["settings.eth", "settings.ftp", "settings.webkey"], ["settings.appslot", "settings.format"], None, ["settings.ndadd"]][t]
+    return [["settings.boot", "settings.hdmi", "settings.report", "settings.power_cycle"], ["settings.eth", "settings.ftp", "settings.webpin", "settings.webkey"], ["settings.appslot", "settings.format"], None, ["settings.ndadd"]][t]
 
 
 def set_div(t):
@@ -655,7 +656,7 @@ class H(BaseHTTPRequestHandler):
         q = parse_qs(u.query)
         p = u.path
         if p == "/v1/ui/hello":
-            return self.send(200, {"ui": 1, "ui_min": 1, "app": "host", "key": not NOKEY, "version": "0.3.8"})
+            return self.send(200, {"ui": 1, "ui_min": 1, "app": "host", "pin": bool(PIN[0]), "key": not NOKEY or bool(PIN[0]), "version": "0.3.8"})
         if p == "/v1/ui/ws":
             if q.get("t") != [TOKEN]:
                 return self.send(401, {"error": 401})
@@ -713,6 +714,14 @@ class H(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         n = int(self.headers.get("Content-Length") or 0)
         body = json.loads(self.rfile.read(n) or b"{}") if n else {}
+        if u.path == "/v1/ui/pin":                                # T360 D21
+            if "new" in body:
+                if PIN[0]:
+                    return self.send(409, {"error": "This board has a PIN already."})
+                PIN[0] = body["new"]
+            elif body.get("pin") != PIN[0]:
+                return self.send(403, {"error": "That is not the PIN of this board."})
+            return self.send(200, {"key": TOKEN})
         if not self.authed():
             return
         if u.path == "/v1/ui/intent":

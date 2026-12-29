@@ -1062,12 +1062,13 @@ void hc_wifi_texts(HcWifiTexts *t)
 // ---- the settings page ----------------------------------------------------------------------------------------------------------------------------
 bool hc_key_text(char *key) { return g_pl.key_text && g_pl.key_text(key); }
 bool hc_key_unread(void) { return g_pl.key_unread && g_pl.key_unread(); }
+bool hc_pin_text(char *pin) { return g_pl.pin_text && g_pl.pin_text(pin); }
 
 // the declared id of a row (hostdecl.cc ITEMS: "settings.<id>")
 const char *hc_set_id(int kind)
 {
     static const char *const id[] = { "boot", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol", "setup", "coreapp", "power_cycle", "power_off", "joymenu", "format", "eth",
-                                      "appslot", "fhbackup", "freelost", "compact", "delcopy", "showtest", "regadd", "ntp", "webkey", "mcfolder", "source", "source", "source", "source", "source", "source", "source", "source",
+                                      "appslot", "fhbackup", "freelost", "compact", "delcopy", "showtest", "regadd", "ntp", "webkey", "mcfolder", "webpin", "source", "source", "source", "source", "source", "source", "source", "source",
                                       "ndadd", "drive", "drive", "drive", "drive", "drive", "drive", "drive", "drive" };
     static_assert(sizeof(id) / sizeof(id[0]) == SK_COUNT && SK_SRCEND - SK_SRC0 == HC_REG_SRC_MAX && SK_COUNT - SK_ND0 == HC_ND_MAX, "one id per kind; a row per source and per drive");
     return kind >= 0 && kind < SK_COUNT ? id[kind] : "";
@@ -1101,6 +1102,7 @@ int hc_set_kinds_of_tab(int tab, int *k)
         k[n++] = SK_FTP;
         k[n++] = SK_NTP;                         // T331 P5 (#436)
         k[n++] = SK_ESP;
+        k[n++] = SK_WEBPIN;                      // T360 D21: the PIN of the web page
         k[n++] = SK_WEBKEY;                      // T360 D17: the access key of the board; RETURN makes a new one, after a question
         break;
     case 2:                                      // T327 D4: "Flash Health & Maintenance": the options, then the actions after the divider (T328 D11)
@@ -1269,6 +1271,16 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         help = ntp_state_now() ? "On: the clock is set from the time servers when a network is up. LEFT/RIGHT: off. Stored in host.cfg."
                                : "Off: no time servers; the clock is set once when a download needs it. LEFT/RIGHT: on. Stored in host.cfg.";
         break;
+    case SK_WEBPIN: {                                                    // T360 D21
+        name = hc_set_name(SK_WEBPIN);
+        char pin[UIC_PIN_LEN + 1], key[UIC_TOKEN_LEN + 1];
+        const bool have = hc_pin_text(pin), unread = !have && !hc_key_text(key) && hc_key_unread();
+        snprintf(v, sizeof(v), "%s", have ? pin : unread ? "cannot be read now" : "not set");
+        help = have ? "The web page asks for these four digits once in each browser. RETURN changes them; browsers that are in stay in."
+                    : unread ? "The file with the PIN cannot be read now: is the card or stick with the settings in?"
+                             : "The first visit of the web page sets the four digits, or RETURN does it here.";
+        break;
+    }
     case SK_WEBKEY: {                                                    // T360 D17: the key in full, as it stands in the file
         static char key_help[240];
         name = hc_set_name(SK_WEBKEY);
@@ -1278,9 +1290,9 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         if (with_help) {
             const SetPath p(SETF_API_TOKEN);
             const bool there = strncmp(p.path, SETLOC_NOWHERE, 2) != 0;
-            snprintf(key_help, sizeof(key_help), "%s%s%s", have ? "The web page and your scripts need this key. RETURN makes a new one; the old one ends at once."
+            snprintf(key_help, sizeof(key_help), "%s%s%s", have ? "Your scripts need this key; the web page asks for the PIN. RETURN makes a new one; the old one ends at once."
                                                              : unread ? "The key's file cannot be read now, so no new key is made: is the card or stick with the settings in?"
-                                                                      : "The web page and scripts need a key. RETURN makes one; it stays until you make a new one here.",
+                                                                      : "Scripts need a key. RETURN makes one; it stays until you make a new one here.",
                      unread ? "" : " FTP: ", unread ? "" : there ? p.path : "the card or stick with the settings is not there");
             help = key_help;
         }
@@ -1413,7 +1425,7 @@ const char *hc_set_key_name(int kind)
 {
     static const char *const n[] = { "settings.boot", "settings.hdmi", "settings.protect", "settings.wifi", "settings.ftp",
                                      "settings.esp", "settings.cores", "settings.report", "settings.av", "settings.avcol", "settings.setup", "settings.coreapp", "settings.power_cycle", "settings.power_off", "settings.joymenu", "settings.format", "settings.eth",
-                                     "settings.appslot", "settings.fhbackup", "settings.freelost", "settings.compact", "settings.delcopy", "settings.showtest", "settings.regadd", "settings.ntp", "settings.webkey", "settings.mcfolder",
+                                     "settings.appslot", "settings.fhbackup", "settings.freelost", "settings.compact", "settings.delcopy", "settings.showtest", "settings.regadd", "settings.ntp", "settings.webkey", "settings.mcfolder", "settings.webpin",
                                      "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source",
                                      "settings.ndadd", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive" };
     return kind >= 0 && kind < SK_COUNT ? n[kind] : "";

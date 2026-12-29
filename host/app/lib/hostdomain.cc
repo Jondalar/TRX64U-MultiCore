@@ -2265,6 +2265,12 @@ bool hostapi_key_text(char out[UIC_TOKEN_LEN + 1])
     out[0] = 0;
     return g_up && uic_key_text(&g_svc, out);
 }
+bool hostapi_pin_set(const char *pin) { return g_up && uic_pin_set(&g_svc, pin); }
+bool hostapi_pin_text(char out[UIC_PIN_LEN + 1])
+{
+    out[0] = 0;
+    return g_up && uic_pin_text(&g_svc, out);
+}
 bool hostapi_key_unread() { return g_up && uic_key_unread(&g_svc); }
 
 void hostapi_hold(const char *kind)

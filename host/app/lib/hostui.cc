@@ -2067,7 +2067,7 @@ static void net_note(const char *s, int tone)
     hostapi_note(nv.nnote, tone == HCT_BAD);
 }
 
-static const HcRowsPlatform rows_plat = { hostapi_rest_text, net_note, APP_VERSION_STRING, APP_HOST_VERSION_STRING, hostapi_key_text, hostapi_key_unread };
+static const HcRowsPlatform rows_plat = { hostapi_rest_text, net_note, APP_VERSION_STRING, APP_HOST_VERSION_STRING, hostapi_key_text, hostapi_key_unread, hostapi_pin_text };
 
 static void update_net(void)                                // the data boxes of tab 2
 {
@@ -6326,6 +6326,7 @@ void hostui_run(void)
     hostapi_set_job_tick(web_job_tick);
     hc_ui_set_web_name(hostapi_name_commit);
     hc_ui_set_key(web_key_new);
+    hc_ui_set_pin(hostapi_pin_set);
     hostapi_set_web_model(&web_model);
     hostapi_init(hc_model(), hostapi_board_platform());      // T192 D21: the service of the host; its routes are served once the network is up (web_pump)
     webnet_set_service(hostapi_service());

@@ -1,4 +1,4 @@
-// The page's client of the board, the host's and a core's alike (T360 C, T377; APP is written in by build.py: 'host' or 'core'): hello, the board's access key (given once, kept in the browser: T360 D17), requests, uploads with progress and the WebSocket
+// The page's client of the board, the host's and a core's alike (T360 C, T377; APP is written in by build.py: 'host' or 'core'): hello, the way in with the board's PIN (T360 D21), requests, uploads with progress and the WebSocket
 // of the UI service with its reconnect. No DOM here but the text of the page that asks for the key, which both views show; app.js and core.js are the views. States of `net.conn`: connecting, online, offline (nothing answers), away (a core runs: the host
 // is not there, hello is answered by the core's own application or not at all after a start was ordered).
 const KEY = 'trx64-web-token'
@@ -10,7 +10,7 @@ const store = {
 const subs = {}
 export const on = (t, f) => (subs[t] ??= []).push(f)
 const emit = (t, d) => (subs[t] || []).forEach(f => f(d))
-export const net = { taken: false, conn: 'connecting', token: store.get(KEY), hello: null, starting: '', snap: null, typed: '', keyErr: '', checking: false }
+export const net = { taken: false, conn: 'connecting', token: store.get(KEY), hello: null, starting: '', snap: null, keyErr: '', checking: false }
 window.__snap = () => net.snap                                       // the proof script (tests/hostweb) reads the board's state from the page's own WebSocket, not from a request of its own
 
 function setConn(c) {
@@ -55,7 +55,7 @@ export async function call(method, path, body) {
     }
   }
   if (net.conn !== 'online') setConn('online')
-  if (r.status === 401) { forget(); throw { status: 401, why: 'The access key is needed.' } }
+  if (r.status === 401) { forget(); throw { status: 401, why: 'The PIN is needed again.' } }
   let j = {}
   try { j = t ? JSON.parse(t) : {} } catch (e) { j = { why: t.slice(0, 200) } }
   if (!r.ok) throw { status: r.status, ...j, why: plain(j.why || j.reason || j.error || (r.status === 503 ? 'The board is busy; try again in a moment.' : 'Error ' + r.status)) }
@@ -121,7 +121,7 @@ export async function upload(path, file, progress, abort, overwrite) {
 
 export const hasToken = () => !!net.token
 function forget() {                                                 // the board no longer takes the key this browser kept
-  if (net.token) { net.keyErr = KEY_OLD; net.typed = '' }
+  if (net.token) net.keyErr = KEY_OLD
   net.token = ''; store.del(KEY); closeWs(); emit('auth')
 }
 
@@ -166,35 +166,44 @@ function otherPage(h) {
 }
 export const starting = name => { net.starting = 'sent'; net.startName = name; probeSoon(2000) }
 
-// The access key (T360 D17): the board shows it in the host menu, F8, tab Network. It is given here once and kept in this browser; it is tried with a read before it is kept.
-// Two forms: trx_ and 36 letters and digits (D18), or the 32 hex digits of a key of before. Only blanks and line ends around it are taken off.
-const KEY_AT = 'in the host menu, F8, tab Network, row Access key'
-const KEY_OLD = `This browser's key is not valid any more. The new one is ${KEY_AT}.`
-export async function useKey(text) {
+// The way in (T360 D21): a person types the PIN of the board, four digits, once in each browser; the board gives the access key for it, which this browser keeps and every request carries. The first
+// visit sets the PIN. The key itself (F8, tab Network, row Access key; for scripts) is taken in the same field: trx_ and 36 letters and digits, or 32 hex digits.
+const KEY_OLD = 'The board has a new access key. Enter the PIN again.'
+const PIN_AT = 'The PIN is in the host menu, F8, tab Network, row Web PIN.'
+async function ask1(path, opt) {
+  const [r, t] = await queued(async () => { const x = await fetch(path, { cache: 'no-store', ...opt }); return [x, await x.text()] })
+  let j = {}
+  try { j = JSON.parse(t) } catch (e) {}
+  return [r.status, j]
+}
+export async function signIn(form) {
   if (net.checking) return
-  const k = String(text).trim()
-  net.typed = text
-  net.keyErr = /^(trx_[A-Za-z0-9]{36}|[0-9a-f]{32})$/.test(k) ? '' : 'This is not an access key. It starts with trx_.'
+  const f = n => (form.elements[n]?.value || '').trim(), first = !!form.elements.pin2, k = f('pin')
+  const isKey = /^(trx_[A-Za-z0-9]{36}|[0-9a-f]{32})$/.test(k)
+  net.keyErr = isKey ? '' : !/^[0-9]{4}$/.test(k) ? 'The PIN is four digits.' : first && f('pin2') !== k ? 'The two PINs are not the same.' : ''
   if (!net.keyErr) {
     net.checking = true
     emit('key')
     try {
-      const [r, t] = await queued(async () => { const x = await fetch('/v1/ui/state', { cache: 'no-store', headers: { 'X-Trx-Token': k } }); return [x, await x.text()] })
-      if (r.ok) { net.token = k; net.typed = ''; store.set(KEY, k) }
-      else if (r.status === 401) net.keyErr = `This is not the key of this board. Compare it with the key ${KEY_AT}.`
-      else if (r.status === 429) net.keyErr = 'Too many wrong keys. Wait 30 seconds, then try again.'
-      else { let j = {}; try { j = JSON.parse(t) } catch (e) {} net.keyErr = j.why || j.msg || 'The board is busy; try again in a moment.' }
+      const [st, j] = await (isKey ? ask1('/v1/ui/state', { headers: { 'X-Trx-Token': k } })
+        : ask1('/v1/ui/pin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(first ? { new: k } : { pin: k }) }))
+      if (st === 200) { net.token = isKey ? k : j.key; store.set(KEY, net.token) }
+      else net.keyErr = st === 401 ? 'This is not the access key of this board.' : st === 403 && !isKey ? `This is not the PIN of this board. ${PIN_AT}` : j.why || j.error || j.msg || 'The board is busy; try again in a moment.'
+      if (st === 409) net.hello = await hello() || net.hello                     // another browser set the PIN meanwhile, or it is gone: the other form
     } catch (e) { net.keyErr = `The ${APP} does not answer.` }
     net.checking = false
   }
   emit('key')
   if (net.token) { openWs(); emit('auth') }
 }
-// What a page without a key shows: where the key is and the field for it, or where to make one.
-export function keyView(esc, btn) {
-  if (net.hello?.key_unread) return '<h2>The board cannot read its access key now.</h2><p>Is the card or stick with the settings in? This page goes on by itself when the key can be read.</p>'
-  if (net.hello?.key === false) return `<h2>This board has no access key yet.</h2><p>Make one at the board: ${APP === 'host' ? '' : 'go back to the host menu, then '}F8, tab Network, row Access key, RETURN. Then enter it here.${APP === 'host' ? '' : ' A host older than 0.4.0 has no such row: update the host first.'}</p><p>${btn('retry', 'I have made one', '', 'primary')}</p>`
-  return `<h2>Access key</h2><p>Paste the key of this board. It is ${KEY_AT}, and in the file ui.token beside the settings (FTP). This browser keeps it.</p>${net.keyErr ? `<p class="warn" role="alert">${esc(net.keyErr)}</p>` : ''}<form id="keyform" class="keyform"><input id="keytext" aria-label="Access key" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(net.typed)}"><button class="primary" ${net.checking ? 'disabled' : ''}>${net.checking ? 'Checking…' : 'Open'}</button></form>`
+// What a page without a key shows: the field for the PIN, or the two fields that set the first one.
+export function keyView(esc) {
+  const h = net.hello
+  if (!h) return '<h2>Loading…</h2>'
+  if (h.key_unread) return '<h2>The board cannot read its PIN now.</h2><p>Is the card or stick with the settings in? This page goes on by itself when it can be read.</p>'
+  if (!h.pin && APP !== 'host') return '<h2>This board has no PIN yet.</h2><p>Go back to the host menu and open this page there: the first visit sets the PIN. A host older than 0.4.0 has none: update the host first.</p>'
+  const field = (n, l) => `<label>${l}<input name="${n}" type="${n === 'pin' && h.pin ? 'password' : 'text'}" inputmode="numeric" autocomplete="off" autocapitalize="off" spellcheck="false" ${net.checking ? 'disabled' : ''}></label>`
+  return `<h2>${h.pin ? 'Enter the PIN' : 'Choose a PIN'}</h2><p>${h.pin ? `Four digits. This browser asks only once. ${PIN_AT}` : 'Four digits for this web page. You can change them later: F8, tab Network, row Web PIN.'}</p>${net.keyErr ? `<p class="warn" role="alert">${esc(net.keyErr)}</p>` : ''}<form id="keyform" class="keyform">${h.pin ? field('pin', 'PIN') : field('pin', 'New PIN') + field('pin2', 'Again')}<button class="primary" ${net.checking ? 'disabled' : ''}>${net.checking ? 'Checking…' : h.pin ? 'Open' : 'Save and open'}</button></form>`
 }
 
 // ---- the socket of the UI service, with reconnect ---------------------------------------------------------------------

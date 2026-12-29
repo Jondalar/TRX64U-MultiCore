@@ -3687,7 +3687,7 @@ static void scenarios_t328(const char *out)
     // S4, S5, S8, S9, S10: the tabs
     {
         hostui_test_key(KEY_F8);
-        static const int want_n[HC_SET_TABS] = { 11, 6, 8, 3, 1 };   // T331 P5: tab 2 has the NTP row, T360 D17 the row Access key, T358 MultiCore folder
+        static const int want_n[HC_SET_TABS] = { 11, 7, 8, 3, 1 };   // T331 P5: tab 2 has the NTP row, T360 D17 the row Access key, T358 MultiCore folder
         bool strip = true, rows = true, sel = true, nogap = true, info = true;
         for (int tab = 1; tab <= HC_SET_TABS; tab++) {
             hostui_test_key('0' + tab);
@@ -4434,9 +4434,9 @@ static void modes_pages(const char *out)
             page(tn);
             int x1, y1, x2, y2, px1, py1, px2, py2, nrows = 0, last_y2 = 0, first_y1 = 0, second_y1 = 0;
 #if HOSTAPP_FLASH_LOCK
-            const int want_rows[HC_SET_TABS] = { 11, 6, 8, 3, 1 };   // T331 P5: tab 2 has the NTP row, T360 D17 the row Access key, T358 MultiCore folder
+            const int want_rows[HC_SET_TABS] = { 11, 7, 8, 3, 1 };   // T331 P5: tab 2 has the NTP row, T360 D17 the row Access key, T358 MultiCore folder
 #else
-            const int want_rows[HC_SET_TABS] = { 11, 6, 7, 3, 1 };
+            const int want_rows[HC_SET_TABS] = { 11, 7, 7, 3, 1 };
 #endif
             MCHECK(hostui_test_set_geo(-3, &px1, &py1, &px2, &py2));
             if (tab == 1) {                                               // the Boot behaviour note is up: it stands in place of the info text, not over it

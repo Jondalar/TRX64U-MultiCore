@@ -21,16 +21,18 @@ start.
 16.2.1 With an address, the host serves its web page on port 80. Open `http://<address>/` in a browser. The page is part of the host application (it needs no file and no internet) and
 works on a phone, a tablet and a PC. A browser without JavaScript gets a short text that names the JSON route and the FTP port instead.
 
-16.2.2 The first visit asks for the **access key** of the board. The key stands on the board: F8, tab 2 (Network), row `Access key`, and in a file that FTP reads (16.2.2b): copy it from there and paste it once; the browser keeps it.
-It starts with `trx_`; upper and lower case are different letters. A text that cannot be a key gets `This is not an access key. It starts with trx_.`
-A wrong key gets `This is not the key of this board`. A board that has no key yet says so on the page: make one at the board, F8, tab 2, row `Access key`, RETURN, and RETURN again on the question. Nothing in the network can make a key
-or raise a question at the board. The key goes over plain HTTP in your own network: use the board only where you trust the network (1.4).
+16.2.2 The first visit asks you to choose a **PIN**: four digits, typed twice. Until then anybody in your network can choose it. Every other browser asks for the PIN once and keeps the access. A wrong PIN gets
+`This is not the PIN of this board`. The PIN stands on the board: F8, tab 2 (Network), row `Web PIN`; RETURN there sets a new one (8.13.6), also when you forgot the old one. Browsers that are in stay in. The PIN goes over plain HTTP in
+your own network: use the board only where you trust the network (1.4).
 
-16.2.2b One key opens the host and every core. It stays until you make a new one with that row: no restart, no update and no start of a core changes it. A new key ends the old one at once: open pages lose their connection, and every
-browser and script needs the new key. The key lies as `ui.token` beside the other settings (`Flash:/trx/ui.token`, or `trx/ui.token` in the MultiCore folder of the card or stick that holds the settings), and FTP reads it there:
+16.2.2a Scripts use the **access key** instead: F8, tab 2, row `Access key`, or the file `ui.token`. It starts with `trx_`; upper and lower case are different letters. Send it as `Authorization: Bearer <key>` or `X-Trx-Token: <key>`. The
+first PIN makes a key when the board has none; else RETURN on the row makes one.
+
+16.2.2b One key opens the host and every core. It stays until you make a new one with that row: no restart, no update and no start of a core changes it. A new key ends the old one at once: open pages lose their connection, every
+browser asks for the PIN again and every script needs the new key. The key lies as the first line of `ui.token`, the PIN (`pin=1234`) as the second, beside the other settings (`Flash:/trx/ui.token`, or `trx/ui.token` in the MultiCore folder of the card or stick that holds the settings), and FTP reads it there:
 whoever reaches the FTP server of the board can read the key. The web page can read the file, too; no service of the board writes, renames or deletes it. If the key cannot be stored (the card or stick with the settings is out),
 the board says so and the old key stays: the new key is whole on the medium before the old one goes. When that card or stick is out for a moment, nobody is logged out. When it is out while the board starts, the board cannot know the key:
-the page says `The board cannot read its access key now`, scripts get `503`, F8 makes no new key, and all goes on when the medium is back; the browser keeps its key. If the file is exchanged or deleted on a PC, open pages lose
+the page says `The board cannot read its PIN now`, scripts get `503`, F8 makes no new key, and all goes on when the medium is back; the browser keeps its key. If the file is exchanged or deleted on a PC, open pages lose
 their connection as well. Ten different wrong keys from one device make the board refuse that device for 30 seconds; a wrong key sent again is not counted. A core built with an SDK older than 0.9.0 keeps a token and a question of its
 own until it is built anew. A core built with the SDK of host 0.4.0 under an older host has no way to make a key: update the host first. A core built with the
 SDK 0.9.0 does not know the form with `trx_`: until it is built anew its page has no key, it still has the earlier question at the board, and it hides the file from FTP. If the settings are on a card, answer that question with no:

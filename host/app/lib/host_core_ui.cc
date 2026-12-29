@@ -60,6 +60,17 @@ static uint32_t g_ask_t;                      // when the question opened (hc_no
 static uint32_t g_ask_ret;                    // the last board RETURN while it is open (the one that opened it first)
 static bool (*g_key_new)(void);                       // T360 D17: makes a new access key (hostui.cc sets it); null: no service
 void hc_ui_set_key(bool (*make)(void)) { g_key_new = make; }
+static bool (*g_pin_set)(const char *pin);
+void hc_ui_set_pin(bool (*store)(const char *pin)) { g_pin_set = store; }
+static void pin_typed(void *, const char *text)          // the notes name no PIN: a note goes into the snapshot and the start log
+{
+    if (!uic_pin_valid(text)) {
+        hc_ui_note("A PIN is four digits. Nothing was changed.", HCT_WARN);
+        return;
+    }
+    const bool ok = g_pin_set && g_pin_set(text);
+    hc_ui_note(ok ? "Web PIN stored." : "PIN not stored (is the card or stick out?). Nothing was changed.", ok ? HCT_OK : HCT_BAD);
+}
 static int (*g_web_name)(int kind, const char *path, const char *name, const char **why);
 static int g_web_name_kind;
 static char g_web_name_path[220];
@@ -541,6 +552,21 @@ void hc_ui_settings_change(int kind, int dir)
             hc_wiz_open(HCW_PICK);                          // T294 D6, T299 D8: F8 > Setup opens the pick list at any time; the first-start mark is not touched
         }
         break;
+    case SK_WEBPIN:
+        if (dir > 0) {                                  // T360 D21
+            char key[UIC_TOKEN_LEN + 1];
+            if (!hc_key_text(key) && hc_key_unread()) {
+                hc_ui_note("The PIN cannot be changed now. Put the card or stick with the settings in, then try again.", HCT_WARN);
+                break;
+            }
+            if (!g_env.wifi || !g_env.job) {
+                hc_ui_note("There is no entry field on this screen.", HCT_BAD);
+                break;
+            }
+            hc_note_clear();
+            g_env.job(g_env.ctx, hc_text_entry_job(*g_env.wifi, "Web PIN", "Four digits. The web page asks for them once in each browser.", "", UIC_PIN_LEN, KEY_RETURN, pin_typed, 0));
+        }
+        break;
     case SK_WEBKEY:
         if (dir > 0) {                                  // T360 D17: RETURN asks first; nothing runs before the answer
             char old[UIC_TOKEN_LEN + 1];
@@ -721,7 +747,7 @@ void power_answer(int act)
     }
     if (q == 8) {                                       // T360 D17: the note names no key: a note goes into the snapshot and the start log
         const bool ok = g_key_new && g_key_new();
-        hc_ui_note(ok ? "New access key made. Every web page and script needs it now." : "Key not stored (is the card or stick out?). Nothing was changed.", ok ? HCT_OK : HCT_BAD);
+        hc_ui_note(ok ? "New access key made. Scripts need it now; browsers ask for the PIN again." : "Key not stored (is the card or stick out?). Nothing was changed.", ok ? HCT_OK : HCT_BAD);
         return;
     }
     if (q == 4 || q == 5 || q == 6 || q == 7) {         // T327 D4: Compact, Delete the core copy; T328 D16: remove a registry; T352: remove a network drive

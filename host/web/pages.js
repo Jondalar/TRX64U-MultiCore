@@ -116,6 +116,7 @@ export function sysView(h) {
   const line = it => {
     const v = esc(it.value), t = esc(it.title)
     if (direct[it.id]) return row(t, btn(direct[it.id], it.id === 'settings.report' ? 'Download' : t, '', 'start' + (it.id === 'settings.report' ? '' : ' warn')))
+    if (it.id === 'settings.webpin') return row(t, `<span class="tools"><span class="akey">${v || '—'}</span>${btn('setgo', 'Change', it.id, 'start', !it.enabled)}</span>`)      // T360 D21: typed in the board's entry field, here or there
     if (it.id === 'settings.webkey') return row(t, `<span class="tools"><span class="akey">${v || '—'}</span>${btn('setgo', 'New key', it.id, 'start', !it.enabled)}</span>`)      // T360 D17: the board asks, here and there
     if (it.kind === 0) return row(t, `<span>${v || '—'}</span>`)
     if (it.kind === 1) return row(t, btn('setgo', it.on ? 'On' : 'Off', it.id, 'start', !it.enabled))

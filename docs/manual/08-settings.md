@@ -50,7 +50,8 @@ An option changes in its row. Only the rows `Ethernet`, `WiFi`, `Picture`, `Setu
 | 2 | `FTP service` | the state of the FTP line of the data box (`on, port 21, no password`, `waiting for the network`, `off`); every change key toggles it. The note reads `FTP service on` or `FTP service off` | on | 8.13, 16.1 |
 | 2 | `NTP` | `on`, `off`; **LEFT** and **RIGHT** toggle it. On: the host sets its clock from the time servers when a network is up. Off: no time servers; the host sets the clock once when a download needs it (6.7.2). The note reads `NTP on` or `NTP off` | on | 6.7.2 |
 | 2 | `Inspect .cfw/.ue2 for ESP32` | `open` | none | 8.6 |
-| 2 | `Access key` | the key of the web page and of scripts, `none`, or `cannot be read now`; RETURN makes a new one and asks first | none | 8.13.5, 16.2.2 |
+| 2 | `Web PIN` | the four digits the web page asks for, `not set`, or `cannot be read now`; RETURN opens the entry field for new ones | not set | 8.13.6, 16.2.2 |
+| 2 | `Access key` | the key of scripts, `none`, or `cannot be read now`; RETURN makes a new one and asks first | none | 8.13.5, 16.2.2 |
 | 3 | `Application slot` | `<n> clusters (<n x 4> KiB)`; LEFT and RIGHT step by 64 clusters, from 256 to 1024 | 512 clusters | 8.16.5 |
 | 3 | `Protect Flash from updates` | `on`, `off`. The row exists only in a build with the flash lock | `off` | 8.5 |
 | 3 | `Backup while compacting` | `DDR2` or the name of the medium (`SD card`, `USB stick`); every change key toggles it | `DDR2` | 8.16.5 |
@@ -363,14 +364,16 @@ start does not read or write `Wizard` in `host.cfg` (3.2.4).
 
 *Figure 8-1a. F8 System, tab 2 `Network`, with the link up. The WiFi box shows a module without a link.*
 
-8.13.2 The rows under the boxes set the network: `Ethernet` opens the Ethernet page (8.14), `WiFi` the WiFi page (8.10), `FTP service` switches FTP, `NTP` switches the time servers and `Inspect .cfw/.ue2 for ESP32` looks into a firmware file (8.6). `Access key` shows the key and makes a new one (8.13.5).
+8.13.2 The rows under the boxes set the network: `Ethernet` opens the Ethernet page (8.14), `WiFi` the WiFi page (8.10), `FTP service` switches FTP, `NTP` switches the time servers and `Inspect .cfw/.ue2 for ESP32` looks into a firmware file (8.6). `Web PIN` shows and changes the PIN of the web page (8.13.6). `Access key` shows the key and makes a new one (8.13.5).
 
 8.13.3 The address shows on this tab and in the header chip.
 
 8.13.4 The tab has no line for the media. The File Browser lists them (5.1.3). FTP gives access to the same media (16.1).
 
-8.13.5 `Access key` is the one key that the web page of the host, the web page of every core and your scripts need (16.2.2). The row shows it in full: `trx_` and 36 letters and digits, or 32 digits and letters `a` to `f` when it was made by an earlier version. RETURN asks
+8.13.5 `Access key` is the one key that your scripts need, at the host and at every core (16.2.2a); a browser gets it for the PIN. The row shows it in full: `trx_` and 36 letters and digits, or 32 digits and letters `a` to `f` when it was made by an earlier version. RETURN asks
 `Make a new access key? The old one ends at once. RETURN = yes, <- = no`; on a board without a key it asks `Make an access key?`. The key changes in no other way. The help text names the file in which FTP reads it. `cannot be read now`: the card or stick with the settings is out or does not answer; RETURN makes no new key then.
+
+8.13.6 `Web PIN` holds the four digits that the web page asks for once in each browser (16.2.2). RETURN opens the entry field; RETURN there stores the new digits. Browsers that are in stay in; to log them all out, make a new access key.
 
 > **WARNING** FTP, the web page and the JSON status ask for no password. Use them in a network that you trust only.
 

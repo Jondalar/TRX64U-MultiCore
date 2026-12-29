@@ -78,6 +78,7 @@ void hc_ui_web_config_none(const char *path);               // T360: the web sta
 // takes what was typed (0 done, else a status and a sentence for the entry's message line); the entry stays open on a refusal.
 void hc_ui_set_web_name(int (*commit)(int kind, const char *path, const char *name, const char **why));
 void hc_ui_web_name(int kind, const char *path);
+void hc_ui_set_pin(bool (*store)(const char *pin));      // T360 D21: what F8 > Web PIN calls with four digits; false: not stored, the old PIN stays
 void hc_ui_set_key(bool (*make)(void));                  // T360 D17: what F8 > Access key calls after its question: makes and stores a new key; false: not stored, the old one stays
 void hc_ui_web_add_progress(void (*cb)(uint32_t done, uint32_t total, void *ctx), void *ctx);   // T360: the hash of the added core in slices
 bool hc_ui_web_add(const char *path, char *msg, int cap);   // T360: the page adds the file at `path` to the boot menu as F3's A does; false with the sentence in msg

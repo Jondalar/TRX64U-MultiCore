@@ -1,6 +1,6 @@
 // The view of the host's web page (T360 C). What the board knows comes from client.js: /v1/web/* for lists, intents of the UI service for every change. The page keeps no
 // copy of the menu that it treats as the truth: after every change and every revision the board announces it reads the list again.
-import { net, on, useHere, call, get, op, answer, upload, useKey, keyView, probe, starting, openWs, queued } from './client.js'
+import { net, on, useHere, call, get, op, answer, upload, signIn, keyView, probe, starting, openWs, queued } from './client.js'
 import * as P from './pages.js'
 
 const $ = s => document.querySelector(s)
@@ -698,7 +698,7 @@ on('hello', () => render())
 on('taken', () => { if (dialog.open) dialog.close(); boardDialog(); render(); if (!net.taken) refresh() })        // T360 D14: another device took the page (the view says so) or this one took it back
 on('auth', () => { S.menu = S.vols = S.list = null; if (net.token) refresh(); boardDialog(); render() })      // a new access key: a question that was open here goes with it
 on('key', () => render())
-document.addEventListener('submit', e => { if (e.target.id === 'keyform') { e.preventDefault(); useKey($('#keytext').value) } })
+document.addEventListener('submit', e => { if (e.target.id === 'keyform') { e.preventDefault(); signIn(e.target) } })
 on('snap', m => { followNote(m); syncBoard(); if (m.rev !== lastRev) { lastRev = m.rev; if (waitFor && waitFor.menu === null) { waitFor = null; refresh() } else if (!dialog.open && (S.tabChanged || !S.menu)) later(); S.tabChanged = false }; boardDialog(); render(); poll() })
 on('toast', m => setTimeout(() => net.snap?.dialog || toast(m.text), 300))               // the state that belongs to the note follows it by a moment: a note that a dialog or a panel then shows is not repeated, nor the board's words for its own keys ("DEL again deletes ...") while the question is up
 on('closed', () => later())

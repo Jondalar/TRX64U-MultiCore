@@ -140,6 +140,36 @@ static std::string new_key()                    // as F8, tab Network does it: t
 }
 static bool has(const std::string &s, const char *x) { return s.find(x) != std::string::npos; }
 
+static void t_pin()                             // T360 D21
+{
+    printf("the PIN of the web page\n");
+    int st = 0;
+    fresh();
+    ui_pass(); ui_pass();
+    CHECK(has(http("GET", "/v1/ui/hello", 0, &st), "\"pin\":false,\"key\":false"));
+    http("POST", "/v1/ui/pin", "{\"pin\":\"1234\"}", &st); CHECK(st == 409);           // none yet
+    for (const char *b : { "{\"new\":\"123\"}", "{\"new\":\"12345\"}", "{\"new\":\"12a4\"}", "{}", "" }) { http("POST", "/v1/ui/pin", b, &st); CHECK(st == 400); }
+    std::string r = http("POST", "/v1/ui/pin", "{\"new\":\"0420\"}", &st);               // the first visit: a PIN, and a key with it
+    char k[UIC_TOKEN_LEN + 1], p[UIC_PIN_LEN + 1];
+    CHECK(st == 200 && uic_key_text(&S, k) && has(r, k) && uic_pin_text(&S, p) && !strcmp(p, "0420"));
+    CHECK(E.file == std::string(k) + "\npin=0420\n" && uic_token_ok(&S, k));
+    CHECK(has(http("GET", "/v1/ui/hello", 0, &st), "\"pin\":true,\"key\":true") && !has(http("GET", "/v1/ui/hello", 0, &st), "0420"));
+    http("POST", "/v1/ui/pin", "{\"new\":\"1111\"}", &st); CHECK(st == 409);           // never over one that is there
+    for (int i = 0; i < 40; i++) { http("POST", "/v1/ui/pin", "{\"pin\":\"9999\"}", &st); CHECK(st == 403); }
+    r = http("POST", "/v1/ui/pin", "{\"pin\":\"0420\"}", &st); CHECK(st == 200 && has(r, k));                  // no pause after wrong ones
+    http("GET", "/v1/ui/pin", 0, &st); CHECK(st == 405);
+    const uint32_t gen = S.key_gen;
+    E.ui = true; CHECK(uic_pin_set(&S, "7777") && !uic_pin_set(&S, "77")); E.ui = false;           // at the board: the key and the open pages stay
+    CHECK(S.key_gen == gen && uic_token_ok(&S, k) && E.file == std::string(k) + "\npin=7777\n");
+    const std::string k2 = new_key();                                                            // a new key: the PIN stays
+    CHECK(k2.size() == UIC_TOKEN_LEN && k2 != k && E.file == k2 + "\npin=7777\n");
+    fresh(true);                                                                                 // the next start reads both
+    CHECK(uic_pin_text(&S, p) && !strcmp(p, "7777") && uic_token_ok(&S, k2.c_str()));
+    fresh(); E.have_file = true; E.file = "0123456789abcdef0123456789abcdef\n"; ui_pass(); E.t += 3000; ui_pass();     // a key of before without a PIN: the first visit sets one, the key stays
+    r = http("POST", "/v1/ui/pin", "{\"new\":\"1234\"}", &st);
+    CHECK(st == 200 && has(r, "0123456789abcdef0123456789abcdef") && E.file == "0123456789abcdef0123456789abcdef\npin=1234\n");
+}
+
 // ---- tests -------------------------------------------------------------------------------------------------------------------------------
 static void t_json()
 {
@@ -229,10 +259,10 @@ static void t_token()
     // S2: the public routes are exactly these; the table walk with no token
     const char *routes[][2] = { { "GET", "/" }, { "GET", "/v1/ui/hello" }, { "GET", "/v1/info" }, { "GET", "/v1/ops" }, { "POST", "/v1/ops/x" },
         { "GET", "/v1/state" }, { "GET", "/v1/state/x" }, { "GET", "/v1/events" }, { "GET", "/v1/ui/state" }, { "POST", "/v1/ui/intent" }, { "GET", "/v1/ws" }, { "GET", "/v1/ui/ws" },
-        { "GET", "/v1/report" }, { "PUT", "/v1/machine:reset" }, { "GET", "/v1/boot" }, { "POST", "/v1/ui/grant" }, { "POST", "/v1/ui/hello" }, { "GET", "/index.html" } };
+        { "GET", "/v1/report" }, { "PUT", "/v1/machine:reset" }, { "GET", "/v1/boot" }, { "POST", "/v1/ui/grant" }, { "POST", "/v1/ui/hello" }, { "POST", "/v1/ui/pin" }, { "GET", "/v1/ui/pin" }, { "GET", "/index.html" } };
     int pub = 0;
     for (auto &r : routes) { bool open = uic_gate(&S, r[0], r[1], 0, 0, 0) == 0; pub += open; CHECK(open == uic_route_public(r[0], r[1])); }
-    CHECK(pub == 2);
+    CHECK(pub == 3);
     // S3: the token is in no snapshot, event, ack or job text
     ui_pass();
     D.items.push_back("x");
@@ -625,6 +655,7 @@ int main()
     t_json();
     t_ids();
     t_token();
+    t_pin();
     t_dispatch();
     t_events();
     t_jobs();

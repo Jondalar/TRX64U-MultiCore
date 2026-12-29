@@ -420,7 +420,7 @@ static int gate_of(const HttpReq &q)
     if (!uic_host_ok(q.host)) {
         return GATE_NAME;
     }
-    if ((q.ws_upgrade || !uic_route_public(q.method, q.path)) && uic_cross_site(q.origin, q.host, q.fetch_site)) {
+    if ((q.ws_upgrade || strcmp(q.method, "GET") || !uic_route_public(q.method, q.path)) && uic_cross_site(q.origin, q.host, q.fetch_site)) {
         return GATE_SITE;
     }
     if (s_hooks.password && !ui_path(q.path)) {

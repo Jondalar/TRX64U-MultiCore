@@ -29,6 +29,7 @@
 #define UIC_KEY_ADDRS 8                   // so many addresses are remembered
 #define UIC_KEY_UNREAD_WHY "The board cannot read its access key now. Is the card or stick with the settings in? Try again in a moment."
 #define UIC_TOKEN_LEN 40                  // the access key (T360 D18): "trx_" and 36 of A-Z a-z 0-9. A key of before, 32 lower case hex digits, stays valid until a new one is made (uic_key_len)
+#define UIC_PIN_LEN 4                     // T360 D21: the PIN of the web page
 
 // ---- what the target supplies ---------------------------------------------------------------------------------------------------------
 struct UicPort {
@@ -208,6 +209,10 @@ struct UicService {
     // the access key
     char tok[UIC_TOKEN_LEN + 1];
     bool tok_have;
+    char pin[UIC_PIN_LEN + 1];            // T360 D21: the PIN of the web page, "" when there is none; the second line of the key's file
+    int pin_state;                        // a first PIN from the page (uic_http /v1/ui/pin): 0 none, 1 waits for the UI task, 2 answered, 3 being stored, 4 being stored and nobody waits
+    char pin_new[UIC_PIN_LEN + 1];
+    bool pin_ok;
     bool tok_known;                       // the last look could say whether there is a key; false: none in memory and the file not read yet or not readable now (its medium is out or slow)
     volatile uint32_t key_gen;            // grows when a key ends: a new one took its place, or its file is gone
     uint32_t tok_polled, key_n;           // key_n: counts the keys made in this run
@@ -261,13 +266,18 @@ void uic_hold(UicService *s);
 bool uic_key_new(UicService *s);
 int uic_key_len(const char *b, int n);           // the length of the key at the start of a file's text (either form, then a blank, a line end or the end); 0: none
 bool uic_key_text(UicService *s, char out[UIC_TOKEN_LEN + 1]);
+// T360 D21: the PIN of the web page, four digits. The page changes it for the access key (POST /v1/ui/pin), so a person types the PIN and a script sends the key. uic_pin_set: UI task; stores a
+// new PIN beside the key and makes a key when there is none; sessions that are open stay open. False: not four digits, or not stored (the old PIN stays). uic_pin_text: false when there is none.
+bool uic_pin_valid(const char *pin);
+bool uic_pin_set(UicService *s, const char *pin);
+bool uic_pin_text(UicService *s, char out[UIC_PIN_LEN + 1]);
 bool uic_key_unread(UicService *s);              // no key in memory, and the file could not be read: whether the board has one is not known now (uic_gate: 503; uic_key_new refuses). Any task
 // UI task: while true the service does not read the key's file (a flow that writes the flash must not have a file read in the middle of it); the poll goes on afterwards.
 // With file_poll no new read is asked for, but one the look just before asked for can still run.
 void uic_quiet(UicService *s, bool on);
 void uic_release(UicService *s);
 // The key's gate for every request of a transport: 0 to go on, 401 no valid key, 503 the board cannot read its key now (uic_key_unread), 429 this address sent UIC_KEY_TRIES different wrong keys in a row and waits (no key is looked at meanwhile).
-// `query_tok`, `bearer`, `xtrx` are what the request carried (null when absent), `from` the client's address as text; the transport strips `t=` from its query. Public: GET /, GET /v1/ui/hello.
+// `query_tok`, `bearer`, `xtrx` are what the request carried (null when absent), `from` the client's address as text; the transport strips `t=` from its query. Public: GET /, GET /v1/ui/hello, POST /v1/ui/pin.
 int uic_gate(UicService *s, const char *method, const char *path, const char *query_tok, const char *bearer, const char *xtrx, const char *from = "");
 bool uic_route_public(const char *method, const char *path);
 // What a browser says about a request (T360 A; one rule for the host and every core). Each takes a header as text, "" when the request had none.
@@ -277,7 +287,7 @@ bool uic_cross_site(const char *origin, const char *host, const char *fetch_site
 bool uic_host_ok(const char *host);
 // T268 B8: true when `t` is the access key (the same comparison as uic_gate's, without its pause), false for anything else, before a key exists and in a build without one.
 bool uic_token_ok(UicService *s, const char *t);
-// The /v1/ui/hello, /v1/ui/state and /v1/ui/intent routes. Returns the body length (status in *status), or -1 when `out` is too small,
+// The /v1/ui/hello, /v1/ui/pin, /v1/ui/state and /v1/ui/intent routes. Returns the body length (status in *status), or -1 when `out` is too small,
 // or -2 when the path is none of these (the transport goes on). `v1` is the transport's own handler for /v1/ui/state?v=1; here only v2.
 int uic_http(UicService *s, const char *method, const char *path, const char *body, int body_n, char *out, int cap, int *status);
 // The cached snapshot, fresh for the current rev (asks the UI task and waits at most 3 s). The length, -1 on a timeout or when cap is too small.

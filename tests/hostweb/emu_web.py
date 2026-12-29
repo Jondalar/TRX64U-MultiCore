@@ -1020,24 +1020,28 @@ def main():
         # ---- T360 D17: a board without a key says where to make one; the key made at the board is typed in two browsers ----
         CONN = "document.querySelector('#conn')?.textContent"
         pw.open("A", 1440, "")
-        none = until(lambda: "no access key yet" in pw.text("A"), 20)
-        row("a board without a key: the page says where to make one", bool(none), pw.text("A")[:200].replace("\n", " | "))
+        none = until(lambda: "Choose a PIN" in pw.text("A"), 20)
+        row("a board without a PIN: the page asks to choose one", bool(none), pw.text("A")[:200].replace("\n", " | "))
         e.make_key("access-key")
         row("the key made at the board opens the board", e.access(), "hello %s (access-key-question.png, access-key.png)" % e.js("GET", "/v1/ui/hello")[1].get("key"))
         key, toks = e.tok, {}
         for pg in ("A", "B"):
             pw.open(pg, 1440, "")
-            until(lambda: pw.eval(pg, "!!document.querySelector('#keytext')"), 20)
+            until(lambda: pw.eval(pg, "!!document.querySelector('#keyform')"), 20)
             if pg == "A":
-                pw.fill(pg, "#keytext", "trx_" + "2" * 36)
+                pw.fill(pg, "#keyform input", "trx_" + "2" * 36)
                 pw.press(pg, "Enter")
-                wrong = until(lambda: "not the key of this board" in pw.text(pg), 20)
+                wrong = until(lambda: "not the access key of this board" in pw.text(pg), 20)
                 row("a wrong key gets a clear message", bool(wrong), pw.text(pg)[:240].replace("\n", " | "))
-            pw.fill(pg, "#keytext", " ".join(key[i:i + 4] for i in range(0, 32, 4)))      # as the board shows it
+            if pg == "A":                                            # T360 D21: the first visit chooses the PIN, the second browser types it
+                pw.fill(pg, "#keyform input[name=pin]", "0420")
+                pw.fill(pg, "#keyform input[name=pin2]", "0420")
+            else:
+                pw.fill(pg, "#keyform input", "0420")
             pw.press(pg, "Enter")
             ok = until(lambda: pw.eval(pg, CONN) == "Connected", 40)
             toks[pg] = pw.eval(pg, "localStorage.getItem('trx64-web-token')")
-            row("browser %s: the key typed once, the browser keeps it" % pg, bool(ok) and toks[pg] == key, "connected: %s" % bool(ok))
+            row("browser %s: the PIN typed once, the browser keeps it" % pg, bool(ok) and toks[pg] == key, "connected: %s" % bool(ok))
         pw.log()                                                     # the wrong key's refusal is an error of the browser's console: by design
         e.tok = toks["A"]
         pw.close("B")
@@ -1149,7 +1153,7 @@ def main():
         pw.open("A", 1440, "")
         time.sleep(3)
         e.access()
-        pw.fill("A", "#keytext", e.tok)
+        pw.fill("A", "#keyform input", "0420")
         pw.press("A", "Enter")
         until(lambda: pw.eval("A", CONN) == "Connected", 40)
         P.pages = ["A"]

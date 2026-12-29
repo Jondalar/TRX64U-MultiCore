@@ -456,3 +456,10 @@ scrolls at its edges, Escape puts it back. A mouse takes the row anywhere, a fin
 **D20 (Alex, 2026-12-28, translated): "the status of the cores in F7 is not right either" and "I would like it to be cached".** The board read only the rows on its own screen (T223 D2) and
 every move made all states unknown, so the page showed `?`. Now a move takes the state, version and icon of both rows along; while a page is connected the board also reads the rows out of view,
 and the page gets them with the list's revision. The rows go into the row cache file (T229, the first 32 entries), so the next start shows them at once and checks each with one stat.
+
+**D21 (Alex, 2026-12-29, translated): "PAT for the API, 4 digit PIN for the web UI. Best the USER sets the pin at the first login and it can be changed in F8." and, to a pause after wrong tries: "No. No waiting time. Nobody
+wants to hack this."** `POST /v1/ui/pin` (public, never from another site): `{"pin":"1234"}` is changed for the access key, `{"new":"1234"}` sets the first PIN and makes a key when there is none, never over a PIN that is there. The
+PIN is the second line of `ui.token` (`pin=1234`), so the safe exchange, the move to the MultiCore folder and the write guard hold for it too; a script that reads the file takes the first line. `hello` says `pin` true or false. F8, tab
+Network has the row `Web PIN` (entry field, digits shown). A new PIN lets open browsers in; a new key keeps the PIN and logs them out. A core checks the PIN of the same file and cannot set one; its page asks for it once it is built with
+this SDK. The pause for wrong access keys (D17) stays. Proof: `uicore` (`t_pin`), the page in Safari against the made-up board; open: emulator, board.
+

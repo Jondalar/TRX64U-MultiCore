@@ -36,6 +36,7 @@ struct HcRowsPlatform {
     const char *host_version;       // T221: the host gateware SemVer (the "host" chip); a test build ends in -dev+<sha8>
     bool (*key_text)(char *key);    // T360 D17: the access key of the board (the service's hostapi_key_text); null: no service
     bool (*key_unread)(void);       // ... whether there is one is not known now: its file cannot be read (hostapi_key_unread); null: known
+    bool (*pin_text)(char *pin);    // T360 D21: the PIN of the web page (hostapi_pin_text); null: no service
 };
 void hc_rows_init(const HcRowsPlatform *p);
 const char *hc_item_title(const char *page, const char *id);     // the declaration's label of a fixed row
@@ -167,7 +168,7 @@ void hc_wifi_op_poll(void);                       // the action that was under w
 
 // ---- the settings page ---------------------------------------------------------------------------------------------------------------------------
 enum { SK_BOOT, SK_HDMI, SK_PROTECT, SK_WIFI, SK_FTP, SK_ESP, SK_CORES, SK_REPORT, SK_AV, SK_AVCOL, SK_SETUP, SK_COREAPP, SK_POWER_CYCLE, SK_POWER_OFF, SK_JOYMENU, SK_FORMAT, SK_ETH,
-       SK_APPSLOT, SK_FHBACKUP, SK_FREELOST, SK_COMPACT, SK_DELCOPY, SK_SHOWTEST, SK_REGADD, SK_NTP, SK_WEBKEY, SK_MCFOLDER, SK_SRC0, SK_SRCEND = SK_SRC0 + 8, SK_NDADD = SK_SRCEND, SK_ND0, SK_COUNT = SK_ND0 + 8 };   // T352 (tab 5: SK_NDADD adds a network drive, SK_ND0 + i is drive i, HC_ND_MAX of them)
+       SK_APPSLOT, SK_FHBACKUP, SK_FREELOST, SK_COMPACT, SK_DELCOPY, SK_SHOWTEST, SK_REGADD, SK_NTP, SK_WEBKEY, SK_MCFOLDER, SK_WEBPIN, SK_SRC0, SK_SRCEND = SK_SRC0 + 8, SK_NDADD = SK_SRCEND, SK_ND0, SK_COUNT = SK_ND0 + 8 };   // T352 (tab 5: SK_NDADD adds a network drive, SK_ND0 + i is drive i, HC_ND_MAX of them)
 //   // SK_NTP: T331 P5 (#436, tab 2, after the FTP service); T327 D4, D6, D7 (tab 3); T328 D14 (tab 4: SK_SRC0 + i is source i, HC_REG_SRC_MAX of them)   // SK_JOYMENU: T287 D1 (its place on the page is hc_set_kinds, its slot here the last, as the id arrays go by this order); SK_COREAPP: T297 D16; SK_POWER_CYCLE / SK_POWER_OFF: T305 D1, the last two rows of the page; SK_FORMAT: T327 D10   // SK_BOOT (T290 D8) is the one row that replaced Direct boot, Autostart from the menu and its delay; the order on the page is hc_set_kinds
 #define HC_SET_KINDS_CAP SK_COUNT                    // the room a list of setting kinds needs: every kind there is (a tab holds some of them)
 #define HC_SET_TAB_ROWS_MAX 12                                // T328: the most rows of any F8 tab (tab 1 Host menu), what the screen lays out
@@ -193,6 +194,7 @@ int hc_wifi_row_of(const char *key);
 const char *hc_wifi_field_name(int row);
 bool hc_key_text(char *key);                      // T360 D17: the board's access key (UIC_TOKEN_LEN + 1 bytes), false when there is none; never for a log or a report
 bool hc_key_unread(void);                         // ... none in memory and its file cannot be read now: whether there is one is not known
+bool hc_pin_text(char *pin);                      // T360 D21: the PIN of the web page (UIC_PIN_LEN + 1 bytes), false when there is none; never for a log or a report
 void hc_set_report_name(const char *name);        // the file the last bug report wrote, shown on the row
 
 // ---- the header chips ----------------------------------------------------------------------------------------------------------------------------

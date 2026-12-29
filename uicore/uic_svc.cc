@@ -393,6 +393,31 @@ int uic_key_len(const char *b, int n)
     return len;
 }
 
+bool uic_pin_valid(const char *p)
+{
+    int n = 0;
+    while (p[n] >= '0' && p[n] <= '9') n++;
+    return n == UIC_PIN_LEN && !p[n];
+}
+
+// The second line of the key's file, "pin=1234" (D21); "" when there is none.
+static void pin_of_file(const char *b, int n, int at, char out[UIC_PIN_LEN + 1])
+{
+    memset(out, 0, UIC_PIN_LEN + 1);
+    while (at < n && (b[at] == ' ' || b[at] == '\t' || b[at] == '\r' || b[at] == '\n')) at++;
+    if (n - at < 4 + UIC_PIN_LEN || memcmp(b + at, "pin=", 4)) return;
+    memcpy(out, b + at + 4, UIC_PIN_LEN);
+    const int e = at + 4 + UIC_PIN_LEN;
+    if (!uic_pin_valid(out) || (e < n && b[e] >= '0' && b[e] <= '9')) memset(out, 0, UIC_PIN_LEN + 1);
+}
+
+static bool key_store(UicService *s, const char *key, const char *pin)
+{
+    char b[UIC_TOKEN_LEN + UIC_PIN_LEN + 8];
+    const int n = snprintf(b, sizeof(b), pin[0] ? "%s\npin=%s\n" : "%s\n", key, pin);
+    return s->port.file_save(s->port.user, b, n);
+}
+
 static void token_poll(UicService *s, uint32_t t)
 {
     if (s->quiet) return;
@@ -407,11 +432,13 @@ static void token_poll(UicService *s, uint32_t t)
         if (s->tok_have && (memcmp(s->tok, b, len) || s->tok[len])) s->key_gen = s->key_gen + 1;       // another key took its place, by another way than uic_key_new
         memset(s->tok, 0, sizeof(s->tok));
         memcpy(s->tok, b, len);
+        pin_of_file(b, n, len, s->pin);
         s->tok_have = true;
         s->tok_miss = 0;
     } else if (n != UIC_FILE_BAD && ++s->tok_miss >= 2) {
         if (s->tok_have) s->key_gen = s->key_gen + 1;
         memset(s->tok, 0, sizeof(s->tok));
+        memset(s->pin, 0, sizeof(s->pin));
         s->tok_have = false;
     }
     s->tok_known = s->tok_have || n != UIC_FILE_BAD;
@@ -420,7 +447,7 @@ static void token_poll(UicService *s, uint32_t t)
 
 // A new key: entropy, the key before it, the clock and a counter through SHA-256, as many bytes as needed: "trx_" and 36 letters and digits
 // (T360 D18), the form of an ordinary access token.
-bool uic_key_new(UicService *s)
+static bool key_make(UicService *s, const char pin[UIC_PIN_LEN + 1])
 {
     if (!on_ui(s)) { s->violations++; return false; }
     if (!s->port.file_save || uic_key_unread(s)) return false;
@@ -429,7 +456,7 @@ bool uic_key_new(UicService *s)
     if (m < 0) m = 0;
     m += snprintf((char *)mat + m, sizeof(mat) - m, "|%u|%u|%u|%s|", (unsigned)now(s), (unsigned)++s->key_n, (unsigned)s->rev, s->tok);
     static const char X[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-    char key[UIC_TOKEN_LEN + 2] = "trx_";
+    char key[UIC_TOKEN_LEN + 1] = "trx_";
     int k = 4;
     for (uint8_t round = 0; k < UIC_TOKEN_LEN; round++) {
         mat[m] = round;
@@ -437,10 +464,10 @@ bool uic_key_new(UicService *s)
         uic_sha256(mat, (size_t)m + 1, h);
         for (int i = 0; i < 32 && k < UIC_TOKEN_LEN; i++) if (h[i] < 248) key[k++] = X[h[i] % 62];      // 248 = 4 * 62: every character is as likely
     }
-    key[UIC_TOKEN_LEN] = '\n';
-    key[UIC_TOKEN_LEN + 1] = 0;
-    if (!s->port.file_save(s->port.user, key, UIC_TOKEN_LEN + 1)) return false;
+    key[UIC_TOKEN_LEN] = 0;
+    if (!key_store(s, key, pin)) return false;
     uic_lock(s);
+    memcpy(s->pin, pin, sizeof(s->pin));
     memcpy(s->tok, key, UIC_TOKEN_LEN);
     s->tok[UIC_TOKEN_LEN] = 0;
     if (s->tok_have) s->key_gen = s->key_gen + 1;
@@ -449,6 +476,50 @@ bool uic_key_new(UicService *s)
     uic_unlock(s);
     uic_note(s);
     return true;
+}
+
+bool uic_key_new(UicService *s)
+{
+    char pin[UIC_PIN_LEN + 1];
+    memcpy(pin, s->pin, sizeof(pin));                   // the PIN stays
+    return key_make(s, pin);
+}
+
+bool uic_pin_set(UicService *s, const char *text)
+{
+    if (!on_ui(s)) { s->violations++; return false; }
+    if (!uic_pin_valid(text)) return false;
+    char pin[UIC_PIN_LEN + 1];
+    memcpy(pin, text, sizeof(pin));
+    if (!s->tok_have) return key_make(s, pin);
+    if (!s->port.file_save || !key_store(s, s->tok, pin)) return false;
+    uic_lock(s);
+    memcpy(s->pin, pin, sizeof(s->pin));
+    uic_unlock(s);
+    uic_note(s);
+    return true;
+}
+
+bool uic_pin_text(UicService *s, char out[UIC_PIN_LEN + 1])
+{
+    memcpy(out, s->pin, UIC_PIN_LEN + 1);
+    return out[0] != 0;
+}
+
+// The first PIN, typed on the page: stored here, on the UI task. Never over one that is there.
+static void pin_service(UicService *s)
+{
+    if (s->quiet) return;
+    uic_lock(s);
+    const bool take = s->pin_state == 1;
+    if (take) s->pin_state = 3;
+    uic_unlock(s);
+    if (!take) return;
+    const bool ok = !s->pin[0] && uic_pin_set(s, s->pin_new);
+    uic_lock(s);
+    s->pin_ok = ok;
+    s->pin_state = s->pin_state == 4 ? 0 : 2;
+    uic_unlock(s);
 }
 
 bool uic_key_text(UicService *s, char out[UIC_TOKEN_LEN + 1])
@@ -699,6 +770,7 @@ int uic_service(UicService *s)
         uic_unlock(s);
     }
     token_poll(s, t);
+    pin_service(s);
     bool want = s->req_gen != s->done_gen;
     if (want || (s->nclients > 0 && (!s->snap_valid || s->snap_rev != s->rev || (int32_t)(t - s->snap_at) >= 500))) {
         uint32_t gen = s->req_gen;

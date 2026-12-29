@@ -15,7 +15,7 @@ static void sleep_ms(UicService *s, int ms)
 // ---- the access key's gate (T192.1 D-G, S2; T360 D17) -------------------------------------------------------------------------------------------------------
 bool uic_route_public(const char *method, const char *path)
 {
-    return !strcmp(method, "GET") && (!strcmp(path, "/") || !strcmp(path, "/v1/ui/hello"));
+    return (!strcmp(method, "GET") && (!strcmp(path, "/") || !strcmp(path, "/v1/ui/hello"))) || (!strcmp(method, "POST") && !strcmp(path, "/v1/ui/pin"));
 }
 
 // The browser's own words: Origin names the page that sent the request, Host the address it was sent to. A request made by a page of another origin (a cross-site form, a fetch,
@@ -291,6 +291,59 @@ static int err_body(char *out, int cap, int *status, int st, const char *msg)
     return w.length();
 }
 
+// T360 D21: {"pin":"1234"} is changed for the access key; {"new":"1234"} sets the first PIN (a later one is set at the board or in F8). No pause after a wrong one (Alex).
+static int pin_http(UicService *s, const char *body, int body_n, char *out, int cap, int *status)
+{
+    char given[UIC_PIN_LEN + 2] = "", fresh[UIC_PIN_LEN + 2] = "";
+    const bool ask = uic_json_get(body, body_n, "pin", given, sizeof(given)) == 1;
+    const bool set = !ask && uic_json_get(body, body_n, "new", fresh, sizeof(fresh)) == 1;
+    if (!s->port.file_load) return err_body(out, cap, status, 404, "this build has no access key");
+    if (uic_key_unread(s)) return err_body(out, cap, status, 503, UIC_KEY_UNREAD_WHY);
+    if (!uic_pin_valid(ask ? given : fresh)) return err_body(out, cap, status, 400, "The PIN is four digits.");
+    char pin[UIC_PIN_LEN + 1], key[UIC_TOKEN_LEN + 1];
+    uic_lock(s);
+    memcpy(pin, s->pin, sizeof(pin));
+    uic_unlock(s);
+    if (ask && !pin[0]) return err_body(out, cap, status, 409, "This board has no PIN yet.");
+    if (ask && strcmp(pin, given)) return err_body(out, cap, status, 403, "That is not the PIN of this board.");
+    if (set) {
+        if (!s->port.file_save) return err_body(out, cap, status, 409, "The first PIN is set in the host: go back to the host menu.");
+        if (pin[0]) return err_body(out, cap, status, 409, "This board has a PIN already.");
+        uic_lock(s);
+        const bool mine = s->pin_state == 0;
+        if (mine) {
+            memcpy(s->pin_new, fresh, sizeof(s->pin_new));
+            s->pin_state = 1;
+        }
+        uic_unlock(s);
+        bool done = false, ok = false;
+        for (int waited = 0; mine && !done; waited += 5) {
+            uic_lock(s);
+            done = s->pin_state == 2;
+            if (done) {
+                ok = s->pin_ok;
+                s->pin_state = 0;
+            } else if (waited >= 5000) {
+                s->pin_state = s->pin_state == 1 ? 0 : 4;       // not taken yet: withdrawn; being stored: the UI task frees it
+            }
+            uic_unlock(s);
+            if (done || waited >= 5000) break;
+            sleep_ms(s, 5);
+        }
+        if (!done) return err_body(out, cap, status, 503, "The board is busy; try again in a moment.");
+        if (!ok) return err_body(out, cap, status, 409, "The PIN was not stored. Is the card or stick with the settings in?");
+    }
+    uic_lock(s);
+    memcpy(key, s->tok, sizeof(key));
+    uic_unlock(s);
+    UicW w(out, cap);
+    w.open('{');
+    w.ks("key", key);
+    w.close('}');
+    *status = 200;
+    return w.length();
+}
+
 int uic_http(UicService *s, const char *method, const char *path, const char *body, int body_n, char *out, int cap, int *status)
 {
     const bool get = !strcmp(method, "GET"), post = !strcmp(method, "POST");
@@ -305,14 +358,15 @@ int uic_http(UicService *s, const char *method, const char *path, const char *bo
         if (s->dom->name()[0]) w.ks("name", s->dom->name());
         if (s->dom->page()) w.kb("page", true);
         uic_lock(s);
-        bool have = s->tok_have;
+        bool have = s->tok_have, pin = s->pin[0] != 0;
         uic_unlock(s);
         if (s->port.file_load && uic_key_unread(s)) w.kb("key_unread", true);       // nobody knows now
-        else if (s->port.file_load) w.kb("key", have);             // whether the board has an access key, never the key: the page says where to make one
+        else if (s->port.file_load) w.kb("pin", pin), w.kb("key", have);             // whether the board has an access key, never the key: the page says where to make one
         w.close('}');
         *status = 200;
         return w.length();
     }
+    if (!strcmp(path, "/v1/ui/pin")) return post ? pin_http(s, body, body_n, out, cap, status) : err_body(out, cap, status, 405, "POST only");
     if (!strcmp(path, "/v1/ui/state")) {
         if (!get) return err_body(out, cap, status, 405, "GET only");
         int n = uic_snapshot(s, out, cap, 0);
