@@ -81,3 +81,5 @@ Nothing yet. Files of others in `/Flash` are not touched.
 | S7 | `s3_other`, `s3_folder` |
 
 Not run: the comparison "a 50T package installs as before T351" of `emu_t53_100t.sh` needs `old50.cfw`, a package built from the code before T351, which no script makes and which is not kept.
+- **D10 (2026-12-29).** `test_mcmove` 28,819 checks, 0 failed, its ten controls noticed; `emu_host040.py --only=moves`, 480p60 and 720p60: 26 rows each, 0 FAIL (the bar only goes up, 51 to 94 % seen on a small stick).
+  The move itself on Alex's board (2026-12-29, build d60dcb1a, before the bar): 30 menu entries, settings, patches, reports and updates in `/SD/MultiCore`, `settings.ptr` names it.

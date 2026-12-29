@@ -632,8 +632,13 @@ def move(b, picks, words="Move"):
 def until_end(b, delete, pics=""):
     b.e.key("return", 0)
     if pics:
-        b.e.upto("Copying and reading", 30)
+        b.e.upto(["Copying and reading", "Adapting the cores", "Moving the settings", "Moving patches"], 30)
         b.pic(pics + "-bar", True)
+        b.bars = []                                                      # T383 D10: what the bar showed until the end page
+        t0 = time.time()
+        while time.time() - t0 < 60 and (b.e.modal().get("bar") if b.e.modal().get("bar") is not None else -1) >= 0:
+            m = b.e.modal()
+            b.bars.append((m.get("bar"), json.dumps(m)))
     t = b.e.upto(["Keep the old copy", "Settings:", "Nothing was moved"], 900)
     if "Keep the old copy" in t:
         if pics:
@@ -774,6 +779,8 @@ def f_moves(scr, page, fl0, im):
     q = move(b, (0,))
     b.pic("mc-rename-question")
     t = until_end(b, False, "mc-rename")
+    seen = [k for k, _ in b.bars if k is not None and k >= 0]
+    row(s + "T383 D10 a move on the same medium shows a bar that only goes up", len(set(seen)) >= 2 and seen == sorted(seen) and not any("Working" in x for _, x in b.bars), "bars %s" % sorted(set(seen)))
     b.end()
     a = cores_of(o["u0"], "/MultiCore/cores/")
     row(s + "S13 renamed into /MultiCore, no file changed; T383: only the registry app came in from the flash", set(a) - set(before) <= {"apps/", "apps/registry.u2a"} and "apps/registry.u2a" in a and not set(before) - set(a) and
