@@ -1,6 +1,6 @@
 # T379 — A patch (.txp) in the registry: install and update prkl with F5
 
-**Status:** IN PROGRESS (2026-12-28, #531, for 0.4.0; built, open: the author's look, the registry's pull request, a board pass). Alex, 2026-12-28, translated: "Candidates without the 0.4.0 label ... all into 0.4.0". The author (jusii) agreed in principle on 2026-12-27.
+**Status:** IN PROGRESS (2026-12-28, #531, for 0.4.0; built, listed by its author and passed on the board 2026-12-29; open: the release). Alex, 2026-12-28, translated: "Candidates without the 0.4.0 label ... all into 0.4.0". The author (jusii) agreed in principle on 2026-12-27.
 **Repo:** trx64-mc/registry (entry, workflow, index), TRX64U-MultiCore (registry app, F5).
 **Depends on:** T374 (the makers' firmware in F5), T271 (`.txp`).
 
@@ -59,5 +59,6 @@
 
 ## Open (Alex)
 
-- The registry's pull request is merged (#134, 3035b01, 2026-12-28), no patch listed yet; the author has the guide and the workflow (#531). Open: his setup and first entry, a board pass with a host that has D9.
+- The registry's pull request is merged (#134, 3035b01, 2026-12-28), and `prkl` 1.2.1s2p25 is listed for both FPGA parts by its author (#149, 2026-12-29).
+- **Board pass, 2026-12-29 (Alex, host 0.4.0-rc1), translated:** "prkl works! I installed the patch, can choose it at the config", and it starts. #531 closed. `prkl-next` follows as `experimental`, `test` with its next version.
 - The version column at 480p: wider for every row, at the cost of the registry's name, or as it is with the version in the help line.
