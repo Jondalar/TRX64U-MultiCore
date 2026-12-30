@@ -154,20 +154,24 @@ the registers read back right, RESET is low when locked and high when open. Ever
 pattern. So neither the chip, its supply nor the waits are the cause; the fault is on the way from the data pins to the application. Cause: §9. The board has the released 0.6.0 again.
 `F8` > `Bug report` worked in this build (local repair), which confirms #563.
 
-## 9. The cause of #543 and the repair (2026-12-30, PROPOSED)
+## 9. The cause of #543 and the repair (2026-12-30)
+
+**Architecture:** PASS (2026-12-30, short form), 3 notes answered below.
 
 **Cause:** the memory for the bytes read (`res_m` in `cores/common/sid_sockets/sid_sockets.v`) is missing in the built bitstream, so the application always reads 00. The Verilog is right and passes
-its simulation. Vivado's mapping report lists `res_m_reg` with two RAM32M (log of `bit-c264-3f20febbb3388f67`, line 3081); the final cell list has 45 RAM32M, three more than the build before the
-sockets (42), where five were due. The decoded bitstream agrees: the eight SLOT_DATA pads reach only the machine's read register, no memory. Same count in all five builds with sockets, 50T and 100T.
+its simulation. Vivado's mapping report lists `res_m_reg` (log of `bit-c264-3f20febbb3388f67`, lines 3081, 3218); the final cell list (3576-3577) has 45 RAM32M and 25 RAM32X1D where the report's memories give
+46 and 27: exactly `res_m` is missing. The decoded bitstream agrees: the eight SLOT_DATA pads reach only the machine's read register, no memory. Same count in all five builds with sockets, 50T and 100T.
 Why Vivado removes it is not known.
 
-**Repair:** build `res_m` from flip-flops and protect it from removal, started with a value that is not 00; the build stops when its cells or those of `seq_m` are missing after synthesis.
-Look at the synthesis result first, then place and route.
+**Repair:** `res_m` from flip-flops, protected from removal, all 16 places started with A5: one value everywhere can never look like a 6581 to the detection, which would bring 12 V. After
+`synth_design` in `build_mono.tcl` the build stops unless the 128 `res_m_reg` cells exist, all eight `SLOT_DATA` pins are in the fan-in of their data inputs, their clock enables are no constant and their
+outputs reach the register read of `c264_regs.v`; for `seq_m` it is enough that the cells exist. Synthesis alone first, then place and route. The 100T is built from the same script. The repair has its own
+branch from `main` of trx64-mc/c264; the probe branch (never merged) takes it in for F2. sdk-foundation has no copy of this block.
 
 | # | Scenario | Proof |
 |---|---|---|
-| F1 | The memory is in the bitstream and the data pins reach it | the check after synthesis, 50T and 100T |
-| F2 | The probe app of §8 finds the SIDKick pico in socket 1 | the board, read over the network |
+| F1 | The memory is in the bitstream and the data pins reach it | the check after synthesis, 50T and 100T; the bench `cores/common/sid_sockets/sim/run.sh` |
+| F2 | The probe app of §8 finds the SIDKick pico in socket 1 | the board, read over the network: `53 4B 10 09 03 0F` |
 | F3 | The socket rows come back and a tune plays through the SIDKick | the board, with Alex |
 
 Open: a second fault may hide behind this one; no byte of a chip has been read by this core yet.
