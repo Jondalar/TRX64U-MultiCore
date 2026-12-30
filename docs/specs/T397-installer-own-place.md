@@ -1,6 +1,6 @@
 # T397 — The first installer is changed in one repository: this one
 
-**Status:** PROPOSED (2026-12-30).
+**Status:** BUILT (2026-12-31) on the branch `fleet-installer` here and in the foundation, not merged; D4 gives the order.
 **Repo:** TRX64U-MultiCore (`tools/foundation_sync.py`, `PROVENANCE.md`); trx64-mc/sdk-foundation (the installer's folder is deleted).
 **Number:** T397.
 **Origin:** issue #549.
@@ -75,3 +75,11 @@ Who uses the folder (searched on 2026-12-30 in both trees; `integration` at `ae6
 
 ## §5 Decisions taken while building
 
+None beyond §3. Proven on 2026-12-31 (MultiCore at D1's commit, the foundation at `5db635c0f`):
+
+- S1: with a changed line in `trxtexts.h`, `--check ade40d379` says `3577 files the same, 0 to change`; the change was taken back.
+- S2: `--check 5db635c0f` names `FOUNDATION` alone (`1 to change`). Run with `--check`: the record moves with the next sync (D3).
+- S3: `git grep update_u2p` in the foundation finds text only (`PROVENANCE.md`, comments in `fm_setio.cc` and `ourfw.h`, the generated
+  `VENDOR.md` copies); `ci/lane.sh sdk unit`, `build`, `test`, `package` green in the build image (`CODE_HASH=raw`: the image's grammars
+  are not readable for a user other than root; it changes cache keys only).
+- S4: `ci/lint.sh host` green, `installer_pages` and `hostcfg` green; both installer folders have no diff.
