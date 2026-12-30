@@ -124,7 +124,8 @@ Nothing. Anything not built is decided with Alex before the work and written her
 
 ## §5 Decisions taken while building
 
-(empty)
+- **The entry of D15 (decided while building, for Alex to see).** `apps_page = true`, a top-level key of `app.toml`. `u2a_pack.py` takes it out of the menu record and writes `{"apps_page":true}` into the manifest of the `.u2a`, the one part of the file a base of 0.4.0 does not look into; a new header flag or record key would make it refuse the file. The list `apps` has `apps_page` (true or false) in every item, `AppEntry.apps_page` holds it. The packer refuses the key in a library and beside `--manifest`.
+  Checked: files with and without the entry load with the loader and the index of tag `v0.4.0` and of this change (scratch harness, not committed).
 
 ## §6 Question for Alex
 
