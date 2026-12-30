@@ -1,6 +1,6 @@
 # T391 — The small faults of 0.4.1 in the host menu, F5 and the installer are gone
 
-**Status:** BUILDING (2026-12-30): D1 and D5-D9 built (§5); open: D4, the question of D3, the emulator and board scenarios.
+**Status:** BUILDING (2026-12-30): D1 and D4-D9 built (§5); open: the question of D3, S6, the emulator and board scenarios.
 **Repo:** three places.
 - trx64-mc/sdk-foundation, copied here with the next sync: `coreapp/`, `app/`, `host/app/lib/` (D1, the board's part of D5) and the installer in `vendor/gideon/software/` (D8, D9).
 - TRX64U-MultiCore: `apps/registry/` (D6, D7), the web page `host/web/` (D5), the tests, the lint check, the manual, and the installer's change as a patch file in `tools/patches/gideon-app/`.
@@ -119,6 +119,9 @@ The board's part is made in sdk-foundation, the page here.
 - D5: the page's package `webui_pkg.inc` lies in `host/app/lib/`, a synced directory: built here, committed in sdk-foundation, synced back.
 - Units run on the Mac (2026-12-30): test_hostvideo 105/0 (S1); test_regclient 546/0 (S7 row, S8, S9); test_hostops 213/0 (S7 operation); check_board_printf ok (S9); pages_dump 0 FAIL (S10, not the installer run); render bench 4294/0.
 - Not run: `tests/hostweb/check_f5.js` in a browser (S7 page); every emulator and board scenario (S2-S6, S10, S11).
+
+- D4 built (2026-12-30) in trx64-mc/gameboy, branch `fleet-gba` (`b04c298`), not pushed; it goes out with the core's next SDK. For Alex to see: the row needs a `put_op`, so the base hands the BIOS to the core (`gba.put_bios`) and the core no longer
+  reads the file itself. **Changed behaviour:** without the BIOS the core waits on the screen `ROM files` at its start; before, the menu opened and a cartridge was refused. Lint and the app build are green; S6 needs the new `.cor`.
 
 ## §6 Questions for Alex
 None. All points are repairs.
