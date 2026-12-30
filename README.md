@@ -2,10 +2,20 @@
 
 TRX64U MultiCore is a firmware for the C64 Ultimate (C64U). It runs different FPGA cores.
 
+## [Download: trx64.org/mc/download.html](https://trx64.org/mc/download.html)
+
+Pick your FPGA, the installer and the cores, and get one ZIP. The [guide](https://trx64.org/mc/install.html) shows every step.
+
 > **DISCLAIMER.** This is a hobby project. You install it at your own risk. We give no support. We accept no
 > liability for bricked boards or for any other damage.
 
-![The boot menu of the host](docs/manual/img/first-start-boot-menu.png)
+![The boot menu of the host](docs/manual/img/host-boot-menu.png)
+
+*The boot menu on the screen of the board.*
+
+![The boot menu in a browser](docs/manual/img/web-boot-menu.png)
+
+*The same board in a browser on a PC, a tablet or a phone.*
 
 ## 1. Description
 
@@ -13,8 +23,6 @@ The release contains the host firmware; the cores come from the download page or
 
 A core is a complete machine in the FPGA, a whole bitstream of its own. The host starts it from a `.cor` file on a USB stick or an SD
 card. A `.cor` of 0.3.x that holds a partial bitstream is refused: install its large version.
-
-**[Download: trx64.org/mc/download.html](https://trx64.org/mc/download.html)** - pick your FPGA, the installer and the cores, and get one ZIP.
 
 The cores of this project: C64 (`trx64u`, `trx64uk` with the VIC-II Kawari), VIC-20, Commodore PET, Commodore 16/Plus/4,
 Commodore 128, C64 with SuperCPU, Amiga 500, Amiga 1200, NES, Super Nintendo, Neo Geo, ZX Spectrum 48K/128K,
@@ -62,8 +70,10 @@ the XC7A100T. It accepts only the W25Q128 flash chip. On any other FPGA or flash
 
 ## 3. Installation
 
-Build your ZIP on the [download page](https://trx64.org/mc/download.html): your FPGA, the installer, the cores you want. The installer without cores is also in the
-[release](https://github.com/Jondalar/TRX64U-MultiCore/releases/latest) (`TRX64-MC-<version>-50T.zip`, `-100T.zip`); F5 then installs the cores over the network.
+Build your ZIP on the [download page](https://trx64.org/mc/download.html): your FPGA, the installer, the cores you want. You can also take the
+installer alone and install the cores later with F5 over the network.
+
+![A page of the installer](docs/manual/img/installer-folder.png)
 
 1. Unzip everything into one folder on a USB stick. Use the `.ue2` installer if the board
    has the Commodore firmware 1.1.0. Use the `.cfw` installer if the file browser of the board takes a `.cfw`.
