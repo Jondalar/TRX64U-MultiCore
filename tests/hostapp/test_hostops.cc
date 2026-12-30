@@ -1416,7 +1416,7 @@ int main(int argc, char **argv)
     if (argc < 3) return 2;
     snprintf(g_root, sizeof(g_root), "%s", argv[2]);
     g_bodies = fopen((std::string(argv[1]) + "/bodies.txt").c_str(), "wb");
-    static const WebFs fs = { hostfs_media, slow_page, hostfs_why, hostapi_web_read, 0, 0 };
+    static const WebFs fs = { hostfs_media, slow_page, hostfs_why, 0, 0 };
     webapi_set_fs(&fs);
     static const WebFileEnv fenv = { hostfs_fo(), no_private, nop, nop, 0, 0 };
     webfile_set_env(&fenv);
