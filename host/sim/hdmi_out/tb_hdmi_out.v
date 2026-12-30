@@ -337,7 +337,8 @@ module tb;
                 end else pre_q = 1'b0;
                 if (cd[2] && s1 == C00 && s2 == C00) begin
                     if (cvs_known && cvs != VPOL && cd[1] == VPOL) begin
-                        lat = o_pre - 4 - VFP * HTOT; lat_set = 1'b1;
+                        // the edge itself can lie in the line's data island: then the island's start gives the pixel; the first frame has no islands, the edge is in the open
+                        lat = ((o_pre > 0 && o - o_pre < HTOT) ? o_pre - 4 : o - HFP) - VFP * HTOT; lat_set = 1'b1;
                     end
                     cvs = cd[1]; cvs_known = 1'b1;
                 end
