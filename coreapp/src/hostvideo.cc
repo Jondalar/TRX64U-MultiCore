@@ -152,6 +152,15 @@ static bool apply(int sys, int hdmi)
         printf("[video] row %d refused by the gateware, the mode stays\n", row);
         return false;
     }
+    int gap = io->gap_ms ? io->gap_ms() : 0;               // T395 D1: every request starts the change again, so the output stays off until the last one
+    t0 = io->ms();
+    while ((uint32_t)(io->ms() - t0) < (uint32_t)gap) {
+        io->pause_ms(HV_GAP_STEP_MS);
+        io->gw_write(row);
+    }
+    if (gap) {
+        io->gw_status(&b);
+    }
     t0 = io->ms();
     while (!((b.flags & HV_GW_RUNNING) && (b.flags & HV_GW_PIXLOCK) && (b.flags & HV_GW_GTREADY) && b.mode == row)) {
         if ((uint32_t)(io->ms() - t0) > HV_SETTLE_MS) {

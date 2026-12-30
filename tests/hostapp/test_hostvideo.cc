@@ -40,8 +40,11 @@ static bool f_edid(uint8_t *b, int max, int *len)
     return true;
 }
 static bool f_present(void) { return g_gw; }
+static int g_gap, g_max_step;             // T395: the pause asked for, the longest time between two requests of one change
+static int f_gap(void) { g_max_step = 0; return g_gap; }
 static void f_write(int row)
 {
+    if ((int)(g_t - g_req_at) > g_max_step) g_max_step = (int)(g_t - g_req_at);
     g_writes++;
     g_last_row = row;
     g_wr++;
@@ -73,6 +76,7 @@ static void f_pause(int ms) { g_t += ms; }
 static int g_av_mode = -1, g_av_std = -1, g_av_col = -1, g_av_writes = 0;
 static void f_av(int mode, int std, int col) { g_av_mode = mode; g_av_std = std; g_av_col = col; g_av_writes++; }
 static const HostVideoIo io = { f_hpd, f_edid, f_present, f_write, f_status, f_legacy, f_enable, f_ms, f_pause, f_av };
+static const HostVideoIo io_gap = { f_hpd, f_edid, f_present, f_write, f_status, f_legacy, f_enable, f_ms, f_pause, f_av, f_gap };
 const HostVideoIo *hostvideo_board_io(void) { return &io; }
 
 // ---- EDID builders (the same shapes as tests/coreapp/test_edid.cc) --------------------------------------------------------------
@@ -506,6 +510,26 @@ int main()
         hv_start(true, &s, &h);
         CHECK(s == VID_SYS_PAL50 && g_av_std == 1);                       // a 50 Hz host: 50 Hz
         CHECK(hv_user_set(VID_HDMI_720P, 0, 0) && g_av_std == 1);
+    }
+    // T395: a mode change with a pause asks for the row again until the time is over; a refused row is reported at once; the 8 seconds start when the picture is up
+    for (int i = 0; i < HV_GAP_COUNT; i++) {
+        int s, h;
+        world(); g_gw = true; tv50();
+        video_current = 0; g_wr = g_pr = 0; g_t += 100000;
+        g_gap = HV_GAPS[i].ms;
+        hv_init(&io_gap);
+        hv_start(true, &s, &h);
+        int w = g_writes;
+        uint32_t t = g_t;
+        CHECK(hv_user_set(VID_HDMI_720P, 0, 0) && g_last_row == video_mode_index(VID_HDMI_720P, VID_SYS_PAL50));
+        CHECK((int)(g_req_at - t) >= g_gap && (int)(g_req_at - t) <= g_gap + 2 * HV_GAP_STEP_MS);      // the last request: the output comes up after it
+        CHECK(g_writes - w >= 1 + g_gap / HV_GAP_STEP_MS && (g_gap || g_writes - w == 1));
+        CHECK(g_max_step <= 56 || !g_gap);                                                             // never later than the gap of one request
+        CHECK(hv_state()->deadline - g_t > HV_CONFIRM_MS - 100);
+        g_refuse = 1u << video_mode_index(VID_HDMI_480_576, VID_SYS_PAL50);
+        t = g_t;
+        CHECK(!hv_user_set(VID_HDMI_480_576, 0, 0) && g_t - t < 100);
+        g_refuse = 0;
     }
     printf("hostvideo: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;

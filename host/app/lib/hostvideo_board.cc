@@ -10,6 +10,7 @@
 
 #define CFG_HOST_VIDEO_MODE   0x01
 #define CFG_HOST_VIDEO_SYSTEM 0x02
+#define CFG_HOST_VIDEO_GAP    0x03
 
 // Index 0 is "from the screen"; index 1 + VID_HDMI_* the resolutions (the labels are what the file shows).
 static const char *mode_items[] = { "From the screen", "576p / 480p", "1280 x 720", "1920 x 1080", "800 x 600", "1024 x 768", "1280 x 1024" };
@@ -17,9 +18,12 @@ static const char *mode_items[] = { "From the screen", "576p / 480p", "1280 x 72
 // (hostshare.h), so the setup wizard can store PAL 60 Hz here.
 static const char *sys_items[] = { "PAL 50 Hz", "NTSC 60 Hz", "PAL 60 Hz", "NTSC 50 Hz" };
 
+static const char *gap_items[HV_GAP_COUNT] = { HV_GAPS[0].name, HV_GAPS[1].name, HV_GAPS[2].name, HV_GAPS[3].name, HV_GAPS[4].name, HV_GAPS[5].name };   // T395
+
 static struct t_cfg_definition video_config[] = {
     { CFG_HOST_VIDEO_MODE,   CFG_TYPE_ENUM, "Mode",   "%s", mode_items, 0, 6, 0 },
     { CFG_HOST_VIDEO_SYSTEM, CFG_TYPE_ENUM, "System", "%s", sys_items,  0, 3, 0 },
+    { CFG_HOST_VIDEO_GAP,    CFG_TYPE_ENUM, "Sync pause", "%s", gap_items, 0, HV_GAP_COUNT - 1, HV_GAP_DEFAULT },
     { CFG_TYPE_END,          CFG_TYPE_END,  "",       "",   NULL,       0, 0, 0 }
 };
 
@@ -36,6 +40,26 @@ public:
             *hdmi = cfg->get_value(CFG_HOST_VIDEO_MODE) - 1;
             *sys = cfg->get_value(CFG_HOST_VIDEO_SYSTEM);
         }
+    }
+    int gap()
+    {
+        int i = cfg ? cfg->get_value(CFG_HOST_VIDEO_GAP) : HV_GAP_DEFAULT;
+        return i >= 0 && i < HV_GAP_COUNT ? i : HV_GAP_DEFAULT;
+    }
+    bool gap_set(int i)
+    {
+        if (!cfg || i < 0 || i >= HV_GAP_COUNT) {
+            return false;
+        }
+        int old = cfg->get_value(CFG_HOST_VIDEO_GAP);
+        cfg->set_value(CFG_HOST_VIDEO_GAP, i);
+        bool ok = hostcfg_save(cfg);
+        if (ok) {
+            cfg->set_need_flash_write(false);
+        } else {
+            cfg->set_value(CFG_HOST_VIDEO_GAP, old);
+        }
+        return ok;
     }
     void store(int hdmi, int sys)
     {
@@ -56,6 +80,9 @@ InitFunction init_hostvideocfg("Host picture setting", [](void *, void *) { host
 
 void hv_saved_load(int *hdmi, int *sys) { hostVideoConfig.load(hdmi, sys); }
 void hv_saved_store(int hdmi, int sys) { hostVideoConfig.store(hdmi, sys); }
+
+int hv_gap(void) { return hostVideoConfig.gap(); }
+bool hv_gap_set(int i) { return hostVideoConfig.gap_set(i); }
 
 #define GW(off) (*(volatile uint8_t *)(VID_IO_BASE + (off)))
 
@@ -81,6 +108,8 @@ static void b_enable(void) { U64_HDMI_ENABLE = 1; }
 static uint32_t b_ms(void) { return xTaskGetTickCount() * portTICK_PERIOD_MS; }
 static void b_pause(int ms) { TickType_t t = pdMS_TO_TICKS(ms); vTaskDelay(t ? t : 1); }
 
-static const HostVideoIo board_io = { b_hpd, video_read_edid, b_gw_present, b_gw_write, b_gw_status, video_apply, b_enable, b_ms, b_pause, b_gw_av_write };
+static int b_gap_ms(void) { return HV_GAPS[hv_gap()].ms; }
+
+static const HostVideoIo board_io = { b_hpd, video_read_edid, b_gw_present, b_gw_write, b_gw_status, video_apply, b_enable, b_ms, b_pause, b_gw_av_write, b_gap_ms };
 
 const HostVideoIo *hostvideo_board_io(void) { return &board_io; }

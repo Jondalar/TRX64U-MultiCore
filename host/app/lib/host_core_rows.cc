@@ -1068,7 +1068,7 @@ bool hc_pin_text(char *pin) { return g_pl.pin_text && g_pl.pin_text(pin); }
 const char *hc_set_id(int kind)
 {
     static const char *const id[] = { "boot", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol", "setup", "coreapp", "power_cycle", "power_off", "joymenu", "format", "eth",
-                                      "appslot", "fhbackup", "freelost", "compact", "delcopy", "showtest", "regadd", "ntp", "webkey", "mcfolder", "webpin", "corecheck", "source", "source", "source", "source", "source", "source", "source", "source",
+                                      "appslot", "fhbackup", "freelost", "compact", "delcopy", "showtest", "regadd", "ntp", "webkey", "mcfolder", "webpin", "corecheck", "hdmigap", "source", "source", "source", "source", "source", "source", "source", "source",
                                       "ndadd", "drive", "drive", "drive", "drive", "drive", "drive", "drive", "drive" };
     static_assert(sizeof(id) / sizeof(id[0]) == SK_COUNT && SK_SRCEND - SK_SRC0 == HC_REG_SRC_MAX && SK_COUNT - SK_ND0 == HC_ND_MAX, "one id per kind; a row per source and per drive");
     return kind >= 0 && kind < SK_COUNT ? id[kind] : "";
@@ -1087,6 +1087,7 @@ int hc_set_kinds_of_tab(int tab, int *k)
         k[n++] = SK_BOOT;
         k[n++] = SK_COREAPP;                     // T297 D16: how a large core starts, beside how the board starts
         k[n++] = SK_HDMI;
+        k[n++] = SK_HDMIGAP;                     // T395
         k[n++] = SK_AV;
         k[n++] = SK_AVCOL;
         k[n++] = SK_JOYMENU;                     // T287 D1: whether a joystick moves the menus
@@ -1242,6 +1243,11 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         name = hc_set_name(SK_AVCOL);
         snprintf(v, sizeof(v), "%s", cfg.vid_avcol == 2 ? "PAL" : cfg.vid_avcol == 1 ? "NTSC" : "Auto");
         help = "Colour system of the analogue picture: Auto is PAL at 50 Hz and NTSC at 60 Hz. A TV that shows PAL in black and white needs NTSC. Saved at once.";
+        break;
+    case SK_HDMIGAP:
+        name = hc_set_name(SK_HDMIGAP);
+        snprintf(v, sizeof(v), "%s", HV_GAPS[hv_gap()].name);
+        help = "How long the HDMI output stays off when the picture mode changes. A longer pause helps a screen or capture device that keeps a black picture until the cable is replugged.";
         break;
     case SK_JOYMENU:
         name = hc_set_name(SK_JOYMENU);
@@ -1431,7 +1437,7 @@ const char *hc_set_key_name(int kind)
 {
     static const char *const n[] = { "settings.boot", "settings.hdmi", "settings.protect", "settings.wifi", "settings.ftp",
                                      "settings.esp", "settings.cores", "settings.report", "settings.av", "settings.avcol", "settings.setup", "settings.coreapp", "settings.power_cycle", "settings.power_off", "settings.joymenu", "settings.format", "settings.eth",
-                                     "settings.appslot", "settings.fhbackup", "settings.freelost", "settings.compact", "settings.delcopy", "settings.showtest", "settings.regadd", "settings.ntp", "settings.webkey", "settings.mcfolder", "settings.webpin", "settings.corecheck",
+                                     "settings.appslot", "settings.fhbackup", "settings.freelost", "settings.compact", "settings.delcopy", "settings.showtest", "settings.regadd", "settings.ntp", "settings.webkey", "settings.mcfolder", "settings.webpin", "settings.corecheck", "settings.hdmigap",
                                      "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source",
                                      "settings.ndadd", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive" };
     return kind >= 0 && kind < SK_COUNT ? n[kind] : "";

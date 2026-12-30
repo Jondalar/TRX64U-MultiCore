@@ -608,6 +608,9 @@ bool g_rig_core_check;                                   // T297 D17: [Start] Ch
 bool hs_core_check(void) { return g_rig_core_check; }
 bool hs_core_check_set(bool on) { g_rig_core_check = on; return true; }
 bool g_rig_joymenu;                                      // T287 D1: [Input] Joystick in menus, Off (false) as host.cfg's default
+int g_rig_gap = HV_GAP_DEFAULT;                          // T395
+int hv_gap(void) { return g_rig_gap; }
+bool hv_gap_set(int i) { g_rig_gap = i; return true; }
 bool hs_joystick_menu(void) { return g_rig_joymenu; }
 bool hs_joystick_menu_set(bool on) { g_rig_joymenu = on; return true; }
 int g_rig_setup_occ = 1;                                 // T299: the occasion --first-start names (1 new, 2 update: tour.h TO_*)

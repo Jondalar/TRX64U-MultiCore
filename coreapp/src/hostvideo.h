@@ -22,6 +22,7 @@
 #define HV_POLL_MS    500           // D11b: the cadence of the hot-plug and EDID look
 #define HV_CONFIRM_MS 8000          // Q7
 #define HV_SETTLE_MS  2000          // how long a request may take until the transmitter and the screen's clock are up
+#define HV_GAP_STEP_MS 30          // T395 D1: the pause of a mode change is held by asking for the row again this often (later than the 14 ms of the synthesizer's writes, before the 56 ms the gap lasts)
 #define HV_ACK_MS     500           // how long the request register may take to answer at all
 
 // ---- the rows a screen offers (pure, inline) ------------------------------------------------------------------------------------
@@ -71,6 +72,14 @@ inline int hv_step(uint16_t mask, int sys, int cur, int dir)
 }
 
 // ---- the hooks -------------------------------------------------------------------------------------------------------------------
+// T395: how long the output stays off when the picture mode changes. The names are what host.cfg [Video] "Sync pause" holds.
+struct HvGap { const char *name; int ms; };
+static const HvGap HV_GAPS[] = { { "Short", 0 }, { "0.3 s", 300 }, { "0.6 s", 600 }, { "1 s", 1000 }, { "2 s", 2000 }, { "5 s", 5000 } };   // 5 s: test build only (S1 step 0)
+#define HV_GAP_COUNT   ((int)(sizeof(HV_GAPS) / sizeof(HV_GAPS[0])))
+#define HV_GAP_DEFAULT 2
+int  hv_gap(void);                                          // the stored choice, an index of HV_GAPS (hostvideo_board.cc)
+bool hv_gap_set(int i);                                     // stores it; false: host.cfg could not be written, the choice stays
+
 struct HvGwStatus {
     uint8_t flags;       // 0x4F06: bit 7 last request refused, 4 C64-type core, 3 row is locked, 2 running, 1 pixel clock locked, 0 transmitter ready
     uint8_t mode;        // 0x4F07: the mode hdmi_timing runs
@@ -93,6 +102,7 @@ struct HostVideoIo {
     uint32_t (*ms)(void);
     void     (*pause_ms)(int ms);
     void     (*gw_av_write)(int mode, int std, int col);    // T265 P4: 0x4F0A, the A/V port: mode 0 off / 1 RGB / 2 S-Video, std 0 follow the core / 1 50 Hz / 2 60 Hz, col (T259 D32) 0 Auto / 1 NTSC / 2 PAL (a host older than version 2 has none: no write); null in an older rig
+    int      (*gap_ms)(void);                               // T395: how long the output stays off at a mode change; null = as short as the gateware makes it
 };
 
 // The stored default (host.cfg [Video]); the board and the benches bring it. hdmi -1: from the screen. sys: VID_SYS_*.

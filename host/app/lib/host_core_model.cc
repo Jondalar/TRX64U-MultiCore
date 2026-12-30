@@ -518,6 +518,23 @@ public:
             touched();
             return 0;
         }
+        if (kind == SK_HDMIGAP) {                         // T395: by name
+            int i = 0;
+            while (i < HV_GAP_COUNT && strcasecmp(value, HV_GAPS[i].name)) {
+                i++;
+            }
+            if (i == HV_GAP_COUNT) {
+                snprintf(why, n, "short, 0.3 s, 0.6 s, 1 s or 2 s");
+                return 1;
+            }
+            if (!hv_gap_set(i)) {
+                char b[96];
+                snprintf(why, n, "%s", hc_save_failed_text(b, sizeof(b), "host.cfg could not be written"));
+                return 1;
+            }
+            touched();
+            return 0;
+        }
         if (kind == SK_JOYMENU) {                         // T287 D1: Off or On by name
             int m = !strcasecmp(value, "off") || !strcmp(value, "0") ? 0 : !strcasecmp(value, "on") || !strcmp(value, "1") ? 1 : -1;
             if (m < 0) {

@@ -71,6 +71,9 @@ int stub_stage_cb_abort = 0;                         // 1: the progress callback
 struct StubJump { };
 
 bool stub_joymenu;                                   // T287: host.cfg [Input] Joystick in menus as hs_joystick_menu reads it (Off, its default)
+static int stub_gap = HV_GAP_DEFAULT;                 // T395
+int hv_gap(void) { return stub_gap; }
+bool hv_gap_set(int i) { stub_gap = i; return true; }
 bool hs_joystick_menu(void) { return stub_joymenu; }
 bool hs_joystick_menu_set(bool on) { stub_joymenu = on; return true; }
 

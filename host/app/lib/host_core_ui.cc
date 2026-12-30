@@ -492,6 +492,17 @@ void hc_ui_settings_change(int kind, int dir)
         hc_ui_note(on ? "Check the core copy: On - every core start takes longer" : "Check the core copy: Off", HCT_HOST);
         break;
     }
+    case SK_HDMIGAP: {                                   // T395: RIGHT / RETURN forward, LEFT back
+        const int i = (hv_gap() + (dir < 0 ? HV_GAP_COUNT - 1 : 1)) % HV_GAP_COUNT;
+        char b[96];
+        if (!hv_gap_set(i)) {
+            hc_ui_note(hc_save_failed_text(b, sizeof(b), "Sync pause: host.cfg could not be written"), HCT_BAD);
+            break;
+        }
+        snprintf(b, sizeof(b), "Sync pause: %s - used at the next change of the picture", HV_GAPS[i].name);
+        hc_ui_note(b, HCT_HOST);
+        break;
+    }
     case SK_JOYMENU: {                                   // T287 D1: two values, every key flips
         bool on = !hs_joystick_menu();
         if (!hs_joystick_menu_set(on)) {
