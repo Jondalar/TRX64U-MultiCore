@@ -1,6 +1,6 @@
 # T387 — The ZX Spectrum Next boots from a normal folder, seen as its FAT32 SD card, and what it saves goes back into the folder without harm
 
-**Status:** PROPOSED (2026-12-30). Built on the branch `zxnext-folder-card` of trx64-mc/sinclair; board test S12 passed with NextZXOS 2.09 on 2026-12-30 (50T), not released; open: a card of another distribution needs a core restart (§5).
+**Status:** PROPOSED (2026-12-30). Built on the branch `zxnext-folder-card` of trx64-mc/sinclair; board test S12 passed with NextZXOS 2.09 on 2026-12-30 (50T), not released; open: a card of another distribution needs a core restart (§5); the fix is planned in §6.
 **Repo:** trx64-mc/sinclair, `cores/zxnext/app` only (library `fatcard`, menu rows). No change in the host, the SDK or the gateware.
 **Number:** T387 (registry: the table in `TODO.md`).
 **Origin:** GitHub #275; Alex approved building it at once as work isolated in the core.
@@ -169,6 +169,92 @@ Proposed; each needs Alex's yes.
 - **Board test 2026-12-30 (S12; 50T, a folder on the SD card, 1 GB card):** NextZXOS 2.09 (295 entries) boots from the folder. From NextBASIC (`cores/zxnext/app/tests/board/t387_card.py`): SAVE of 8,192 bytes, MOVE, ERASE, `.mkdir`,
   `.cp` of 300,001 bytes into the new folder, SAVE of 16 bytes: all in the folder within a minute of the mount; the renamed file, the copy and the three untouched files compared by SHA-256: equal. The firmware's own save (`config.ini`) came back too.
 - **Found on the board:** every folder was refused with "An earlier save ... cannot be finished". The board's `printf` has no `%.*s`; two paths were put together with it. Repaired (4ffe692); the Mac tests use the normal `printf` and could not see it.
-- **Open, found on the board:** after a mount of another distribution (2.10 after 2.09) the Next says `Version mismatch`: the reset did not load the ROMs of the new card (a mark written into the ROM in the DDR2 was still there after it). After a restart of the core
+- **Open, found on the board (cause and fix: §6):** after a mount of another distribution (2.10 after 2.09) the Next says `Version mismatch`: the reset did not load the ROMs of the new card (a mark written into the ROM in the DDR2 was still there after it). After a restart of the core
   2.10 (894 entries) boots. By the code: `zxnext.vhd` enables its boot ROM at a reset only in config mode, which the firmware leaves; our reset does not set it again. `Mount SD image and reset` uses the same reset (not tried).
 - Not tested on the board: SMB, NFS, USB, the 100T, a power cut during a save.
+
+## §6 A card with another NextZXOS version: `Version mismatch` after the mount
+
+**Status:** PROPOSED (2026-12-30), architect PASS with four corrections (taken in). Read from the code; nothing built, nothing run. One question for Alex at the end.
+Line numbers: `rtl/zxnext.vhd`, `trx/*.v` and `app/lib/*` of `cores/zxnext`; "top" and "firmware" are the public Next sources (`zxnext_top_issue5.vhd`, `src/firmware/app/src/boot.c` of tbblue).
+
+### Cause
+
+1. The ROMs of the Next are files on its card. At a real start the boot ROM loads `TBBLUE.FW` from the card, and this firmware copies the ROMs into the memory (`boot.c`, `load_roms`). In our core that memory is the DDR2.
+2. The boot ROM is seen by the CPU only while `bootrom_en` is 1 (`zxnext.vhd:1856`). A reset sets it to 1 only when `nr_03_config_mode` is 1 (`:5109`).
+3. Both are 1 only as start values of the bitstream (`:1101`, `:1102`). No reset sets `nr_03_config_mode`. The one other way to 1 is a write of 7 to NextReg 3 (`:5147`).
+4. The firmware ends with a write of the machine type to NextReg 3. That clears config mode (`:5149`). Then it writes 1 to NextReg 2, a soft reset, and the ROMs in memory start.
+5. Our Reset sets the reset bit of `CTRL`, waits and clears it (`zxn_init`, `zxn_release`). In `zxn_core.v` that becomes `i_RESET`, the same input the soft reset of NextReg 2 uses. It empties the caches, not the DDR2.
+   So the CPU starts in the ROMs of the old card, and these find the system files of the new card: `Version mismatch`.
+6. A real Next has two resets. F4 is the soft reset: it is what our Reset does today. F1 is the hard reset: the top starts `flashboot` (top `:1095`), the FPGA loads its core again, and all start values are back.
+   Our wrapper gives `o_RESET_HARD` the same short reset as `o_RESET_SOFT` (`zxn_core.v`, `rsoft_q`).
+
+All three ways are hit: `Mount folder as SD card and reset`, `Mount SD image and reset`, and `Reset` after `Mount SD image`. All call `boot_cold_reset`.
+When the machine started without a card and the image comes later, it works: the firmware never ran, so config mode is still 1.
+
+**Why the trial with a small program (NextReg 3 = 7, NextReg 2 = 1) can fail.** Two traps are in the code. Which one it was is not known, because the place of the program is not recorded.
+- *DivMMC.* A reset makes address 0 an entry point of the DivMMC (`nr_b8` = 83, valid, delayed). With DivMMC on, only the first byte comes from the Spectrum ROM. From address 1 on the CPU reads the DivMMC ROM at `0x10000`.
+- *Config mode moves the ROM.* After NextReg 3 = 7, addresses 0 to 3FFF show the bank in NextReg 4 (`:3044`), and no reset clears NextReg 4. For a +3 type machine the firmware leaves 3 there (four ROM banks, the last is 3).
+  Without DivMMC the second instruction is then read from another bank and never runs.
+
+### Can the application do it alone? Yes
+
+- **A, a start program in the memory.** The application can write the whole 2 MB while the machine is held (`ddr_write`, as for the SD sector), and the reset empties the caches. It puts a jump at address 0 and a short program into RAM, where neither trap reaches it.
+  The program sets config mode and resets; the boot ROM then loads everything from the new card.
+- **B, `Restart Core`.** It writes what is pending, notes the media in `restart.cfg`, loads the bitstream and the application again through the host and mounts the media again. This is exactly F1 of a real Next, and it works today.
+  It needs a host that knows the request (0.4.0). The screen goes away and the core starts anew; the seconds are not measured.
+- Only clearing the memory does not help: the boot ROM stays off, and the CPU would run zeros.
+
+### The gateware way
+
+- `zxn_core.v`: a flop that is set by `rst_r` and stays set until `rcount` is 0. `rst_r` itself is not enough: the machine has no clock enables while it is on.
+- `zxnext.vhd`, as edits in `tools/zxnext_gen.py` (`rtl/` is never edited): a new input; with it a reset sets `nr_03_config_mode`, `bootrom_en` and `nr_02_reset_type` = `100`.
+  The registers a reset leaves alone need it too: the port enables 82 to 85, 8C, 80, 8F.
+- About 20 lines, then `gen/` made anew and **a new bitstream for the 50T and the 100T**.
+- Risk: small in logic, but a new place and route with a new timing result, and a board test on both FPGAs.
+- Gain over A: the Next also reads "last reset: hard" in NextReg 2.
+
+### Scenarios
+
+| # | Scenario | Proof |
+|---|---|---|
+| S32 | Given a Next that runs from card A, when a folder with another NextZXOS version is mounted by `Mount folder as SD card and reset`, then it boots B without `Version mismatch` | board: 2.09, then 2.10, then 2.09 |
+| S33 | The same with `Mount SD image and reset`, and with `Mount SD image` followed by `Reset` | board |
+| S34 | Given any `Reset`, then the memory is cleared and the start program is in place after the hold and before the release, and no sector is served before the release | `test_zxnext`: order of the writes and the bytes |
+| S35 | Given a first start, and a card that comes later, then both start as today | `test_zxnext`; board: one normal start |
+| S36 | Given DivMMC off in `config.ini` of card A, when B is mounted, then B boots | board, once |
+| S37 | Given the same card and a file saved just before, when `Reset` is chosen, then the file is there, and `autoexec.bas` runs as after a start of the core | board |
+
+### Decision (proposed)
+
+**D17 The application starts the Next as F1 does (way A).** In `zxn_init`, after the hold:
+1. Clear the 2 MB of the machine. This is needed, not only tidy: after a soft reset NextZXOS trusts two stored bytes when they fit together (`enNextZX.rom` 2.10, 0xAA46); zeros do not, and it then starts as at power-on, `autoexec` included. That these bytes lie in the cleared memory is inferred; S37 is the proof.
+2. Write `C3 00 80` (`JP 8000`) at `0x00000`, `0x04000`, `0x08000`, `0x0C000` (Spectrum ROMs), `0x10000` (DivMMC ROM), `0x18000` and `0x1C000` (Alt ROMs). Whichever is mapped at address 0, the same three bytes are read; the exception is an expansion bus switched on by software, there `Restart Core` helps.
+3. Write the program at `0x48000`, which is `8000` for the CPU after a reset:
+
+```
+DI
+NEXTREG 8C,00   NEXTREG 8F,00    ; Alt ROM, mapping: as at power-on
+NEXTREG 85,FF                    ; the next reset sets the port enables 82 to 85 to ones by itself
+NEXTREG 03,07                                                  ; config mode
+NEXTREG 02,01                                                  ; reset: now the boot ROM is on
+JR $
+```
+
+- About 30 lines in `zxnext.cc`. No change in the host, the SDK or the bitstream.
+- At a first start the boot ROM is on anyway, and the program is never read.
+- Every `Reset` does this, not only the one after a mount. So no way is forgotten, and `Reset` is F1 of a real Next. It costs the firmware's start screen each time.
+- Difference to a real F1: NextReg 2 says "soft" to NextZXOS, because only the bitstream's start value gives "hard" (`:1736`). With the memory cleared, NextZXOS 2.10 goes the same way as after "hard" (step 1); 2.09 was not read, S37 shows it.
+  Banks 5 and 7 (block RAM), NextReg 04, 11, 7F, parts of 05 to 0A and the machine type in 03 also stay; nothing was found there that stops the boot.
+- If the board shows that NextZXOS needs "hard", the mounts and `Reset` call `Restart Core` (way B) until the next bitstream has the gateware way.
+
+### Out
+
+- The gateware way, now. It can go in when the core gets a new bitstream for another reason.
+- A row for the soft reset (F4). Today's `Reset` is that one; nobody asked for both.
+
+### Question for the owner
+
+What should `Reset` in F1 do when the card was not changed?
+**1** = always start from the card, as F1 of a real Next (proposed: one behaviour; it adds the time of the firmware start, not measured, and clears all memory of the Next each time; `Board issue` then works at `Reset`, which it does not today).
+**2** = as today, quick, with the ROMs in memory; only a changed card starts from the card (more code: every way of mounting has to note the change).
