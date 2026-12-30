@@ -467,3 +467,6 @@ D21 proofs (2026-12-29): `emu_host040.py --only=pin` at 480p60 and 720p60 PASS (
 finding (how browsers are logged out) built in after that run. Not checked: 1080p, the states "cannot be read now" and "not stored" on a picture, a core's page with a PIN. Open: the board.
 
 **Board (Alex, 2026-12-29, build d60dcb1a): PASS.** D21 (Web PIN: first visit, change in F8, a private window) and the drag of rows in F7.
+
+**Finding (2026-12-30, emulator, host stamped 0.4.0, the real registry with host 0.3.10): open.** F5 of the page shows the older host 0.3.10 as `Host update` with the button **Install**; the board's own F5 says on the same
+row `not newer than the host that runs`. The page must take the board's word for the host row. Pictures for the manual, the wiki and the website: `tests/hostweb/release_pics.py`.

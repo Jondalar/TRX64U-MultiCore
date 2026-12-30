@@ -24,9 +24,9 @@ from the power-on until the menu shows (4.7.3).
 
 3.2.3 The header shows the address of the board (`LAN <address>` or `WiFi <address>`, the cable first; `no network` without an address), whether a USB stick (`USB`) and an SD card (`SD`) are present, the version of the host bitstream (`host <version>`, a test build adds its key) and the version of the host application (`app`, for example `0.2.0+1a2b3c4d`; a test build shows `<branch>@<commit>`) (4.1.5).
 
-![The boot menu: three entries, the first has the tag auto](img/first-start-boot-menu.png)
+![The boot menu: the first entry has the tag auto](img/host-boot-menu.png)
 
-*Figure 3-1. F1 Boot menu with three entries. The first has the tag `auto`: the boot behaviour `Auto` starts it at power-on. The header chips (here from the emulator and a development build: `app 0.3.4-dev+9f4900b0`, `host 0.3.4-dev+9f4900b0`, `LAN 10.0.2.15`) are explained in 3.2.3.*
+*Figure 3-1. F1 Boot menu, here with twenty cores. The first has the tag `auto`: the boot behaviour `Auto` starts it at power-on. The header chips (here from the emulator: `app 0.4.0`, `host 0.4.0`, `LAN 10.0.2.15`) are explained in 3.2.3.*
 
 3.2.4 The setup wizard opens over the menu by itself only after a new installation. The start that makes `/Flash/trx/host.cfg` (the host makes it at
 its first start) writes `Wizard=new` into its section `[Setup]`. An update of an installed host keeps that file, and a `host.cfg` without `[Setup]` counts
@@ -127,7 +127,7 @@ does not know is left out, the step runs without it and the console names the li
 entries.
 
 3.3.3 The host refuses a partial core of 0.3.x: this host starts large cores only. The note line says why (5.4.5).
-The file cannot be added. Use the `.cor` files of the release that you installed.
+The file cannot be added. Install the core again with F5 Download.
 
 3.3.4 To get a core from the registry in place of a medium, press **F5** and use the page Download (chapter 6). An installed core is in the boot menu at once.
 

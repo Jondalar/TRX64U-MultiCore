@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# From 0.4.0 on this downloads and checks the tag's pre-release; tools/release_files.py makes the files of the release from it (the host and the diag core only,
+# T53). --publish takes the pre-release as it is, every core included, so it is for a release candidate only.
+#
 # One multi-core release, taken over from a finished CI pre-release of the builds repository into a GitHub release of this repository (T94 P5; T239.1 S12, D47).
 #
 #   tools/release_mc.sh <pre-release tag> [options]
@@ -118,7 +121,10 @@ TITLE="${TITLE:-TRX64 MultiCore $REL}"
 echo ">>> would publish $TAG in $MC_SRC_REPO from $PKG:"
 printf '    %s\n' $files
 if [ "$PUBLISH" != 1 ]; then
-    echo "    publish it with: tools/release_mc.sh $VER ${TAG:+--tag $TAG }${NOTES:+--notes $NOTES }--publish${TITLE:+ (and --title as given)}"
+    case "$TAG" in
+        *-rc*) echo "    publish it with: tools/release_mc.sh $VER --tag $TAG ${NOTES:+--notes $NOTES }--publish${TITLE:+ (and --title as given)}";;
+        *) echo "    next: tools/release_files.py $PKG <out> --package <the pipeline's artifact package>, then gh release create with the files of <out>";;
+    esac
 fi
 # D28: the release is made for a tag that only Alex creates; --verify-tag makes gh refuse to make one. The tag has to be the commit of the pre-release.
 TAGSHA="$(gh api "repos/$MC_SRC_REPO/commits/$TAG" --jq .sha 2>/dev/null || true)"
@@ -126,6 +132,7 @@ TAGSHA="$(gh api "repos/$MC_SRC_REPO/commits/$TAG" --jq .sha 2>/dev/null || true
 [ "$TAGSHA" = "$COMMIT" ] || die "tag $TAG is $TAGSHA, the pre-release was built from $COMMIT: release stopped"
 echo "    tag $TAG names $COMMIT"
 [ "$PUBLISH" = 1 ] || exit 0
+case "$TAG" in *-rc*) ;; *) die "--publish is for a release candidate: tools/release_files.py makes the files of a release (T53)";; esac
 
 echo ">>> release $TAG in $MC_SRC_REPO"
 NOTES="${NOTES:-$PKG/INSTALL.md}"

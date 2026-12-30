@@ -2,36 +2,37 @@
 
 ## 2.1 What is in the release
 
-2.1.1 A release of the multi-core firmware contains these files. `<version>` is the version of the release (for example `0.2.0`).
+2.1.1 **Get your files on [trx64.org/mc/download.html](https://trx64.org/mc/download.html).** Choose your FPGA, the installer and the cores: the page packs them into one ZIP.
+The release on GitHub holds the host without cores. `<version>` is the version of the release (for example `0.4.0`).
 
 | File | What it is |
 |---|---|
-| `trx64host_update_<version>.ue2` | The installer. Use it on a board that runs the Commodore firmware 1.1.0 |
-| `trx64host_update_<version>.cfw` | The same installer, with a pre-header. For a board whose file browser takes a `.cfw` |
+| `TRX64-MC-Install-<version>.ue2` | The installer, one file for both FPGAs. Use it on a board that runs the Commodore firmware 1.1.0 |
+| `TRX64-MC-Install-<version>.cfw` | The same installer, with a pre-header. For a board whose file browser takes a `.cfw` |
 | `trx64host_update_<version>_50T.txu`, `trx64host_update_<version>_100T.txu` | The update of a host that runs already (2.1.4), one file per FPGA |
-| `<core>.cor` | One file per core, for the XC7A50T |
-| `<core>_100T.cor` | The same core for the XC7A100T. Not every core has one |
-| `unzip.u2a` | The application that unpacks a `.zip` (File Browser **Z**, core menus). The installer copies them to `apps` in the cores folder (2.4.6) |
+| `unzip.u2a`, `registry.u2a`, `netdrives.u2a`, `trex_crt.u2a` | Applications: unpack a `.zip` (File Browser **Z**, core menus), F5 Download, network drives, cartridges in `trx64u`. The installer copies them to `apps` in the cores folder (2.4.6) |
+| `hostrecovery.bin` | The host application for the recovery (14.5) |
+| `TRX64-MC-<version>-cable.zip` | The script for the USB-Blaster (14.6) |
 | `SHA256SUMS` | The checksums of the files above |
 | `INSTALL.md` | The guide that belongs to this release |
 | `ROMS.txt` | What each core needs in its own folder and where the files can legally come from (chapter 12) |
 
-2.1.1a The release also has two archives. Download the one for the FPGA of your board:
+2.1.1a The release also has two archives with the installer, for an installation without cores. Take the one for the FPGA of your board:
 
 | The FPGA of the board | Archive |
 |---|---|
-| XC7A50T (the C64 Ultimate) | `trx64mc-<version>-50T.zip` |
-| XC7A100T (a C64C Ultimate can have it) | `trx64mc-<version>-100T.zip` |
+| XC7A50T (the C64 Ultimate) | `TRX64-MC-<version>-50T.zip` |
+| XC7A100T (a C64C Ultimate can have it) | `TRX64-MC-<version>-100T.zip` |
 
-An archive holds the installer, the `.txu` and the cores of one FPGA only. Every core has the name `<core>.cor` in it, as on the card. An archive never holds a core folder.
+An archive holds the installer, the applications, `hostrecovery.bin`, `INSTALL.md` and the Port Diagnostics core (11.18) of its FPGA with its tests (`SD.zip`). Install the other cores with **F5** Download (chapter 6).
 
-2.1.1b How to find the FPGA of your board: if the host runs already, press **F8**. The box **Board** shows it. If not, start the installer from either archive and read the line
-under the logo: `Installer <version> (50T)` is an XC7A50T, `(100T)` an XC7A100T. Press RUN/STOP at the first question: nothing is written. Then take the archive of that FPGA.
+2.1.1b How to find the FPGA of your board: if the host runs already, press **F8**. The box **Board** shows it. If not, choose
+the XC7A50T. The installer does not name the FPGA during a new installation, but it picks the right host by itself, and the page about the cores says when files are for the other FPGA (2.1.1c).
 
 2.1.1c The wrong archive does no harm. The installer holds the host for both FPGAs and writes the one that fits the board. It does not copy a core that is for the other
-FPGA, and says so (2.4.13). Get the right cores with **F5** Download (chapter 6) or from the other archive.
+FPGA, and says so (2.4.13). Get the right cores with **F5** Download (chapter 6) or from the download page.
 
-2.1.1d For the XC7A100T there are fewer cores for now. There is no `trx64u` core for it yet: the Commodore firmware, which the installer keeps as a core, is the C64 there.
+2.1.1d For the XC7A100T there are fewer cores for now. There is no `trx64u` core for it yet: the `trx64uk` core (F5) and the Commodore firmware, which the installer keeps as a core, are the C64 there.
 
 2.1.2 The installer writes two things to the flash. Nothing else in the flash changes.
 
@@ -51,7 +52,7 @@ file for the other FPGA.
 |---|---|---|
 | 1 | Put the `.ue2`, the `.cor` files and a medium with free space together (2.3) | The medium is ready |
 | 2 | Open the file browser of the firmware that runs on the board. Select the `.ue2`. Pick **Run Update** | The installer starts |
-| 3 | Answer the questions: medium, settings, power on, cores (2.4.3). RETURN on every page is a safe choice | The summary shows what will be done |
+| 3 | Answer the questions: medium, folder, power on, cores (2.4.3). RETURN on every page is a safe choice | The summary shows what will be done |
 | 4 | Read the summary, select **Install** with the cursor key, press RETURN (2.4.4) | The installer saves the old firmware, copies the cores and writes the flash |
 | 5 | Wait for `Installed` | The board restarts by itself |
 | 6 | Wait for the start. Does the board not restart, switch it off and on | The old firmware starts, or the boot menu if you chose it (2.6) |
@@ -64,11 +65,11 @@ bundle, the `.cor` of the old firmware and the files that you copy. The installe
 
 2.3.2 Have the update file of your present firmware (Commodore or Gideon) on the medium too. You need it only if the write of the flash fails (2.5.2).
 
-2.3.2a Copy the `.ue2` to the medium. Copy the `.cor` files of the release into the **same folder** as the `.ue2`.
+2.3.2a Unzip the ZIP of the download page to the medium. The `.ue2` and the `.cor` files must lie in the **same folder**.
 
 2.3.3 The installer searches the media for the `.ue2` or `.cfw` of this very package (the root of each medium and up to three folder levels). It copies every `.cor`, `.cfw`
-and `.u2a` that lies in the same folder to the chosen medium (up to 256 files in all): `.cor` and `.cfw` to the cores folder, `.u2a` to `apps` in it, and a `<name>.source` record that lies beside the `.cor` it copied to the folder of that core (2.4.6). `registry.u2a` and `netdrives.u2a` go to `apps` too, also when you copy no cores; `netdrives.u2a` goes to the board's own drive as well, for cores built with an SDK before 0.9.1. It does not copy a file whose name starts
-with `trx64host_update`, `trx64_update` or `trxbk`, and not the installer itself.
+and `.u2a` that lies in the same folder to the chosen medium (up to 256 files in all): `.cor` and `.cfw` to the cores folder, `.u2a` to `apps` in it, and a `<name>.source` record that lies beside the `.cor` it copied to the folder of that core (2.4.6). `registry.u2a` and `netdrives.u2a` go to `apps` too, also when you copy no cores; `netdrives.u2a` goes to the board's own drive as well, for cores built with an SDK before 0.9.1. It does not copy the installer itself, whatever its name is, and no file whose name starts
+with `trx64host_update`, `trx64_update` or `trxbk`. Do not put the `.cfw` installer of another version into the folder: it would be copied as a firmware.
 
 ## 2.4 Install the host
 
@@ -80,7 +81,7 @@ with `trx64host_update`, `trx64_update` or `trxbk`, and not the installer itself
 **Run Update**.
 
 2.4.2 The installer shows one page after the other. The logo, the bar with the version (`MultiCore <version>`), the heading with the step (`Step 1 / 9`) and one progress bar for the whole installation stay on the screen.
-A step that does not apply to your board is not shown and not counted. The pages with a choice show the FPGA of the board (`XC7A50T` or `XC7A100T`) at the lower right.
+A step that does not apply to your board is not shown and not counted. A page with a choice and without `F1 back`, the update of a MultiCore for example, shows the FPGA of the board (`XC7A50T` or `XC7A100T`) at the lower right.
 
 | Key | Effect |
 |---|---|
@@ -109,6 +110,14 @@ The settings of your old firmware are not touched. They are in the backup.
 If no medium has room, the page says how much is needed and how much is free: insert another medium and select **Try again**. If the old firmware cannot be packed as a core, or if the folder of the `.ue2`
 cannot be read to its end, holds more than 256 files or holds files whose names have more than 63 letters, the installer says so and asks whether to go on.
 
+![Which folder?](img/installer-folder.png)
+
+*Figure 2-1a. The folder that holds everything of MultiCore.*
+
+![What starts at power-on?](img/installer-power.png)
+
+*Figure 2-1b. What starts when you switch the machine on.*
+
 2.4.4 The summary **Ready to install** shows the medium, the folder, what starts at power-on, the cores and the backup. **Cancel** is selected. To install, press cursor right (**Install**) and RETURN. **F1** goes back to the questions.
 Leave the medium in its place. If it is gone when the work starts, or another one is in its place, the page `The medium that you chose is gone,` comes and nothing is written: put it in and run the file again.
 
@@ -116,7 +125,7 @@ Leave the medium in its place. If it is gone when the work starts, or another on
 
 *Figure 2-2. The summary. Installing possibly ends the warranty of your device.*
 
-2.4.5 The installer makes the folder `/MultiCore` on the medium with `cores` and, if you chose it for the settings, `trx`. If a folder `/cores` is already in the root of the medium and no `/MultiCore`, the installation stays in the root.
+2.4.5 The installer makes the folder you chose (`/MultiCore` as a rule) on the medium, with `cores` and `trx` in it. If a folder `/cores` is already in the root of the medium and no `/MultiCore`, the installation stays in the root.
 
 2.4.6 It writes into the cores folder (`<medium>/MultiCore/cores/`), before it writes the flash:
 
@@ -125,7 +134,7 @@ Leave the medium in its place. If it is gone when the work starts, or another on
 | `TRXBK_<date>_nnn.BIN` | The raw backup: bitstream, application and the configuration pages of the flash |
 | `TRXBK_<date>_nnn.CFW` | An installable package of the previous state: bitstream, application and the configuration pages (14.3) |
 | `<vendor>-<version>.cor` | The previous firmware as a large `.cor` (for example `commodore-110.cor`). The boot menu shows it with the badge `backup` |
-| The `.cor` and `.cfw` files from the folder of the `.ue2` | The cores of the release (2.3.3). A file that exists with the same content is skipped |
+| The `.cor` and `.cfw` files from the folder of the `.ue2` | The cores you chose (2.3.3). A file that exists with the same content is skipped |
 | `<name>/`, with `roms/`, `saves/` and `configs/` | The core folder (2.7.1) of every `.cor` the installer copied, and of the backup `.cor`. A folder that exists stays as it is. A `.cfw` file gets none |
 | `<name>/<name>.source` | The record of a core of the registry (6.5.12), copied from the folder of the `.ue2`, for every `.cor` the installer copied that has one beside it. A record that exists stays when the `.cor` on the card was the same file already; when the installer replaces the `.cor`, it replaces the record too. F5 then lists the core as installed from the registry and offers its updates |
 | `apps/*.u2a` | The applications from the folder of the `.ue2` (`unzip.u2a`). They are not menu entries |
@@ -162,7 +171,7 @@ The screen shows `PASS` or the number of the step that failed. A short text repo
 
 2.4.13 A package holds a bitstream for the XC7A50T, for the XC7A100T, or for both. The installer writes the one for the FPGA that runs. If the package has none for it, the page says `This file is for another board.` and nothing is written. A `.cor` in the folder of the update file that is for the other FPGA is not copied. When one of them has no file for your FPGA beside it, the page **Copy the cores?** says `Not copied, for another FPGA:` and their number.
 
-All files of a release may lie in one folder as they are on the release page. On a board with the XC7A100T `<core>_100T.cor` goes to the card as `<core>.cor`, and the file for the XC7A50T is not copied. In the same way `<core>_50T.cor` goes to the card as `<core>.cor` on a board with the XC7A50T. If two files for your FPGA would get the same name, the one with the FPGA in its name is taken.
+Cores for both FPGAs may lie in one folder. On a board with the XC7A100T `<core>_100T.cor` goes to the card as `<core>.cor`, and the file for the XC7A50T is not copied. In the same way `<core>_50T.cor` goes to the card as `<core>.cor` on a board with the XC7A50T. If two files for your FPGA would get the same name, the one with the FPGA in its name is taken.
 
 ## 2.5 The write
 
@@ -201,7 +210,7 @@ one serial number). The update itself is complete; only the update tour is lost.
 2.6.1 The installer restarts the board. If the board stays dark or does not restart, switch the power off, wait a few seconds, then switch it on.
 
 2.6.2 The host starts. At this first start of a new installation the host menu comes up with the setup wizard (3.2.4); after an update of an installed
-host it comes up with the update flow once (2.5.3, 3.2.8). If you chose `Old firmware` on the page **Power On**, the boot behaviour is `Auto` and the default
+host it comes up with the update flow once (2.5.3, 3.2.8). If you chose `Your old firmware` on the page **What starts at power-on?**, the boot behaviour is `Auto` and the default
 entry is the backup of the old firmware (2.4.8). From the next power cycle on, the board therefore starts the old firmware, as before the install,
 and the host menu does not show. With `Boot menu` it shows every time. At its first start the host writes the bitstream of the old firmware once into the flash drive (`/Flash/legacy`, 13.2.6); later starts only check that file. Without a backup `.cor` the boot menu shows, and its default is the first core that the installer added.
 
@@ -215,7 +224,7 @@ are in 4.7.
 2.7.1 The layout of a medium after the install:
 
 ```
-/MultiCore/cores/        the .cor files of the release, the backup .cor, TRXBK_*.BIN and TRXBK_*.CFW
+/MultiCore/cores/        the .cor files you chose, the backup .cor, TRXBK_*.BIN and TRXBK_*.CFW
     trx64.cor  vc20.cor  amiga.cor  ...
     apps/                unzip.u2a: the application that every core and the File Browser can start
     <name>/              one folder per core, made by the installer for every `.cor` it copies, else by the core at its first start; never part of a release
@@ -240,7 +249,7 @@ board's flash. The installer does not write them.
 
 2.7.5 **Settings.** A core keeps its settings in `<name>.cfg` in its own folder (`cores/<name>/<name>.cfg`). A config is a named copy of the settings and of the media that were mounted. It lies in `configs/` of the folder of the core.
 
-2.7.6 **Update of the cores.** Copy the `.cor` files of a new release over the old ones. The folders of the cores are not touched.
+2.7.6 **Update of the cores.** Use F5 Download (chapter 6), or copy the `.cor` files of the download page over the old ones. The folders of the cores are not touched.
 
 ## 2.8 Check the result
 

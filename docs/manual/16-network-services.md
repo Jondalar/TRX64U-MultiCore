@@ -38,7 +38,23 @@ own until it is built anew. A core built with the SDK of host 0.4.0 under an old
 SDK 0.9.0 does not know the form with `trx_`: until it is built anew its page has no key, it still has the earlier question at the board, and it hides the file from FTP. If the settings are on a card, answer that question with no:
 a yes replaces the key of the board.
 
+![The page asks for the PIN](img/web-pin.png)
+
+*Figure 16-1. The PIN, asked once in each browser.*
+
 16.2.2a The board serves one page at a time. When you open the page in a second browser, tab or device (with its access), that page takes over and the page before shows `The page is open on another device` with one button, **Use it here**, which takes the page back (the other one is then told the same). The page that was taken over stops: it does not reconnect, sends no request and cancels a running upload (the board removes the unfinished file as for any cancel). The newest page wins, so a phone that went to sleep or a forgotten tab never locks you out. A page that only lost its network and comes back while nobody else took over goes on by itself. Scripts and other programs that use the JSON routes (16.3) are not pages and are not affected.
+
+![F1 Boot Menu in a browser, with the details of the selected core at the right](img/web-boot-menu.png)
+
+*Figure 16-2. F1 Boot Menu in a browser.*
+
+![F5 Download in a browser](img/web-download.png)
+
+*Figure 16-3. F5 Download: the version in the registry beside the installed one.*
+
+![F1 Boot Menu on a phone](img/web-phone.png)
+
+*Figure 16-4. The same page on a phone.*
 
 16.2.3 The page has the screens of the board and the keys F1, F3, F5, F7 and F8 switch between them:
 

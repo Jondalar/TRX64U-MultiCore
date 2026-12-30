@@ -129,7 +129,7 @@ check "release archives test (T53 D6)" python3 tools/test_release_zips.py
 check "installer is the flash of the .txu, test" python3 tools/test_check_release_flash.py
 check "release bundle test" python3 tools/test_make_release_mc.py
 check "packed host application (T355: the encoder, the image, the stamp rule, the refusals)" python3 -W ignore tools/test_hostpack.py
-check "source records of the release bundle (T363)" python3 tools/test_release_add_cores.py
+check "files of a host release (T53)" python3 tools/test_release_files.py
 check "update package test (T53)" python3 tools/test_trx_pkg.py
 check "UI runner: the known red mark (T336 S9)" python3 -W ignore tools/test_ui_runner.py
 check "builds repository reader (T239.1 S8)" python3 -W ignore tools/test_builds.py

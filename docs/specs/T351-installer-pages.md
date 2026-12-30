@@ -544,3 +544,6 @@ Decisions of the session while building D18 and D19, not Alex's:
 ```
 
 **Board (Alex, 2026-12-29, build d60dcb1a): PASS.** S13, a real installation over the Commodore firmware on the XC7A50T.
+
+**Finding (2026-12-30, from the code and the pictures of s13): open.** A new installation names the FPGA of the board nowhere: `ask()` gives the right end of the hint row to `F1 back` whenever the questions can go back
+(`back_on`), which is every question of a new installation. The manual, README and the generated INSTALL.md said that the installer shows it; they are corrected. The page itself can show it again after 0.4.0.

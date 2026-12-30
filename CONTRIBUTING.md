@@ -2,7 +2,7 @@
 
 TRX64 MultiCore is a hobby project of a very small team. This page says what we take care of and what we do not,
 so an issue or a pull request lands where it can be finished. The overview of all cores and their state is
-[discussion #66](https://github.com/Jondalar/TRX64U-MultiCore/discussions/66).
+[wiki page Cores](https://github.com/Jondalar/TRX64U-MultiCore/wiki/Cores).
 
 ## What we support
 
