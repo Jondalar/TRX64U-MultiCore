@@ -6,7 +6,7 @@
 **Origin:** GitHub #275; Alex approved building it at once as work isolated in the core.
 **Depends on:** SDK 0.10.0 (`sectors.mount_folder` and the device table `FolderHdApi`, T128), T116 (the Next core), T352 (network drives: SMB and NFS as drives of the file manager).
 **Milestone:** M3.
-**Architecture:** FAIL (2026-12-30), 7 findings, answered in D4, D7, D8, D9, D11, D12, D13, S3, S13 and S14. Second look the same day: those are answered; one open point in the network part (a server that refuses a change), answered in D14, D15 and S19.
+**Architecture:** FAIL (2026-12-30), 7 findings, answered in D4, D7, D8, D9, D11, D12, D13, S3, S13 and S14; network drives (D14) came in after it. Second look and code review (2026-12-30): answered in D4, D5, D10, D14, D15 and S19 to S24. Third look (2026-12-30): seven findings, answered in D4, D5, D6, D16 and S25 to S31.
 
 ---
 
@@ -32,7 +32,7 @@ Test = `cores/zxnext/app/tests/test_fatcard.cc` (a FAT32 driver of its own plays
 |---|---|---|---|---|
 | S1 | P1 | Given a folder with sub-folders and long names, when it is mounted, then no file is read; every file reads back byte for byte through FAT | `test_fatcard` S1; `fsck_msdos -n` on the dump | green; 14 objects, fsck without a finding |
 | S2 | P2 | Given more than 8,192 entries or 4,096 in one folder, a name of 200 characters, a file of 4 GB, when mounted, then a refusal or "left out" with the reason | S2, S12 | green; the file above 4 GB is a listing entry with such a size, no real file |
-| S3 | P2, P4 | Given a folder on an SMB or NFS drive, when mounted, read, written and ejected, then it works like SD and USB, and no block comes later than the machine is held (2.7 s), also during a save | `test_fatcard` `s3_share`: a file system with 4 ms a round trip and 0.9 MB/s; longest wait 1,090 ms | green in the model; **the real server is for the board** |
+| S3 | P2, P4 | Given a folder on an SMB or NFS drive, when mounted, read, written and ejected, then it works like SD and USB, and no block comes later than the machine is held (2.7 s), also during a save | `test_fatcard` `s3_share`: a file system with 4 ms a round trip and 0.9 MB/s; longest wait 100 ms | green in the model; **the real server is for the board** |
 | S15 | P4 | Given such a drive, when the server is late once at any look for a file during a save, or the power goes in a save, then nothing is skipped, replaced or lost | `s3_share`: late at each of 19 places, a cut at every seventh change; control `fc_late` | green |
 | S16 | P4 | Given such a drive, when the server is away for 1.5 s, then nobody notices; when it stays away, then the card goes out with a message, what was written waits, the eject is refused, and the save is done when it is back | `s3_share`, `test_zxnext` `folder_card()` | green |
 | S17 | P2 | Given a drive that is set to read only, when mounted, then a message says that what is saved is lost at eject and where writing is switched on; the folder can be read and does not change | `s3_share`, `s16_server_refuses` | green |
@@ -42,9 +42,16 @@ Test = `cores/zxnext/app/tests/test_fatcard.cc` (a FAT32 driver of its own plays
 | S22 | P3 | Given a folder with files the board does not list (`.DS_Store`, hidden), when the machine deletes it, then it stays with them and the save is done | `s15_hidden_files`; the test's file system hides them as the board does | green |
 | S23 | P4 | Given a stick on which one look for a file fails, or that is full at any step and has room again, then the folder is what the card says, no work file is left, and the person is told that the save waits and that it is done | `s17_local_hiccups`: 17 looks, 26 steps | green |
 | S24 | P3, P6 | Given a sector that was refused and is written again, a folder that cannot be taken over with files in it, a moved file that was removed outside, when saved, then the first is saved, the second is told, the third is skipped | `s18_small_things` | green |
+| S25 | P4, P5 | Given a save that was committed and waits (after a power cut at every step, or for a right on a server), when somebody changes a file it replaces, changes in part, renames or deletes, also to the same size, then their file stays whole under its name, the machine's version is beside it and stays known to the card, and it is told | `s19_changed_while_it_waits`: 88 cuts; controls `fc_no_outside`, `fc_unproven` | green |
+| S26 | P6 | Given a card that shows its damage only while the changes are put together (two folders of one name), when saved, then nothing is deleted | `s20_doubt_found_late`; control `fc_doubt` | green |
+| S27 | P3 | Given a folder with 200, 300 or 4,000 files, when the machine deletes it and makes it again in one save, then the save is done | `s21_full_folder` | green |
+| S28 | P5 | Given a folder that is removed outside, or replaced by a file, when the machine writes into it, then it is made again (beside the file) and the save is done | `s22_folder_removed_outside` | green |
+| S29 | P5 | Given a name that is taken at the last moment before the rename (file, folder with content, with a power cut), then theirs stays and the index has the name beside it: read, changed and deleted there | `s23_name_taken_late` | green |
+| S30 | P5 | Given a file that is removed outside and that the machine changes in part, then this part is saved as `~card1`, the rest is zeros, and it is told | `s24_parts_missing` | green |
+| S31 | P4 | Given a work folder with files that are not from this code, or an old version without a journal, when mounted, then they stay; a journal that cannot be read is not called damaged; a save tried often tells `~card1` once, when it is done | `s25_work_folder_and_texts` | green |
 | S18 | P2 | Given an FTP folder or an Online result, when chosen, then a refusal that names FTP | `test_fatcard` `s2_limits` | green |
-| S4 | P3 | Given a mounted folder, when the machine creates, replaces, patches, renames, moves and deletes, then the folder holds exactly that | S4; `fsck_msdos -n` on the dump | green; 6 created, 2 replaced, 1 patched, 3 moved, 2 deleted. fsck: two findings, both left by the test's own FAT driver (`..` of a moved folder, FSInfo count) |
-| S5 | P4 | Given a save, when the power goes or the medium is full or gone after each single host operation, then the folder is old or new, and a committed save is completed at the next mount of a folder on that medium | S5, S7 | green; 164 cuts, 84 completed from the journal |
+| S4 | P3 | Given a mounted folder, when the machine creates, replaces, patches, renames, moves and deletes, then the folder holds exactly that | S4; `fsck_msdos -n` on the dump | green; 6 created, 3 replaced, 3 moved, 2 deleted. fsck: two findings, both left by the test's own FAT driver (`..` of a moved folder, FSInfo count) |
+| S5 | P4 | Given a save, when the power goes or the medium is full or gone after each single host operation, then the folder is old or new, and a committed save is completed at the next mount of a folder on that medium | S5, S7 | green; 304 cuts, 88 completed from the journal |
 | S6 | P5 | Given a file changed from outside, when the machine changed or deleted it too, then the outside file stays and the machine's version is beside it | S6 | green |
 | S7 | P4 | Given a full medium, when the machine writes, then the folder stays and a notice says so | S7 | green |
 | S8 | P6 | Given five kinds of damage (broken chain, cross link, wiped directory, ...), when saved, then no file of the folder is touched | S8 | green |
@@ -55,8 +62,8 @@ Test = `cores/zxnext/app/tests/test_fatcard.cc` (a FAT32 driver of its own plays
 | S14 | P7 | Given a folder stored by "Persist medium mounts", when the core starts, then the machine is let go once and not restarted by the first service pass | `test_zxnext` `folder_card()` | green |
 | S12 | P1 | Given a folder with NextZXOS, when mounted, then the Next boots from it, saves, and the save is in the folder | by hand on the board (the emulator has no Next gateware) | **open** |
 
-Nine negative controls for the write paths, each red as it must be: `fc_no_replay` (57 checks), `fc_redo_all` (48), `fc_no_outside` (4), `fc_vanished` (4), `fc_unclear` (1),
-`fc_no_pin` (4), `fc_lost` (2), `fc_late` (3), `fc_in_place` (1).
+Eleven negative controls for the write paths, each red as it must be: `fc_no_replay` (61 checks), `fc_redo_all` (34), `fc_no_outside` (4), `fc_vanished` (4), `fc_unclear` (1), `fc_no_pin` (4),
+`fc_lost` (2), `fc_late` (3), `fc_doubt` (1), `fc_unproven` (20), `fc_in_place` (1).
 
 ## §3 Decision
 
@@ -73,12 +80,14 @@ written data is on the medium twice until it is saved; the rest is marked as bad
 and at eject, reset, restart and core change: read the card's FAT and folders, compare, copy the new content beside, write a journal with a checksum, then rename. Until the
 journal is complete the folder is untouched; from then on the save is completed, after a power cut at the next mount. Deletions come last. If the save fails, the eject is
 refused and the folder stays mounted. Only a journal of zeros, one under 512 bytes (never committed) or a finished one lets the next mount clean `trx64/card0`; any other may name the only copy of a file: the mount is
-refused. A step that finds neither its source nor its target stops. A large file with few changes is patched in place, from data that is already safe in the journal.
+refused. A step that finds neither its source nor its target is done only when a listing proves that both are gone. A changed file is always written anew as a whole (D16).
 
 **D5 Deleting.** A file is deleted only when the card's FAT released its clusters. A damaged card deletes nothing: after 10 s only its good files are taken over, with a notice. An object is matched
 by name only when the card has let go of its old first cluster: else it was renamed, and its new entry comes later in the folder. A folder with files the board does not list stays.
 
 **D6 Changed from outside** (size or date differ, or a new name is taken): the outside file wins its name, the machine's version becomes `name~card1.ext`.
+
+This is decided when the save is carried out, not before (D16).
 
 **D7 Names**: long names both ways (a plain size check leaves out files of 4 GB and more). Left out: names of 127 bytes and more (the board's file manager cuts at 128) or not UTF-8, files of 4 GB and more (FAT32). Characters the
 medium cannot hold become `_`. The hidden files of macOS and Windows and the folder `trx64` are not shown.
@@ -105,8 +114,8 @@ why; no write is dropped in silence. A folder mounted while the machine is held 
 **D14 Folders on SMB and NFS drives.** They are drives of the file manager (T352): `NetFs::open` hands their paths to it (`coreapp/src/netfs.cc:519`), files are read and written at an offset, and the free
 space is known (`netshare.h:96`, `:103`). They count as such because no share can be named `SD` or `USB<n>` (`ndcfg_name_ok`).
 - *Is it fast enough?* The gateware stops the machine while a block is missing, for 2^28 clocks of 100 MHz = 2.7 s (`zxn_sd.v`, `hold`). A cold block costs one read-ahead of 64 KiB: 71 ms at 0.92 MB/s plus
-  the opening of the file (about 6 round trips of 4 ms), so about 0.1 s; the next 127 sectors come from memory. 0.92 MB/s was measured for the sending direction only. A read that meets a save waits for the open
-  journal, so on a share a journal holds 4 changes, not 64: 1.1 s in the model. If a block is later than 2.7 s, the machine runs on and its own driver reports a card error; a late answer
+  the opening of the file (about 6 round trips of 4 ms), so about 0.1 s; the next 127 sectors come from memory. 0.92 MB/s was measured for the sending direction only. A read that met a save waited for the open
+  journal, so on a share a journal holds 4 changes, not 64: 1.1 s in the model; since D16 a read does not wait for it (0.1 s in the model). If a block is later than 2.7 s, the machine runs on and its own driver reports a card error; a late answer
   belongs to an old request and is not taken for a new one (`mb_seq`).
 - *The server goes away:* a read is tried again until 2.2 s have passed (a share connects again after 2 s). One try can itself take 5 to 6 s with a server that hangs, longer than the 2.7 s the machine is held; the same with a NAS whose
   disks sleep (README). Then the card goes out: the Next sees no card. The first failed block still arrives as zeros, because the sector engine
@@ -123,6 +132,18 @@ space is known (`netshare.h:96`, `:103`). They count as such because no share ca
 - A deletion that is refused while the medium answers counts as done: an old version stays in `trx64/card0` and goes at a later mount; its number is not used again.
 - A save that fails is told on every medium, once, and once more when it is done ("what waited is saved"; with the card out also "Mount the folder again").
 
+**D16 What is allowed to touch a person's file.** One rule instead of single repairs:
+- No file of the folder is written, replaced or deleted in its place. It is renamed into `trx64/card0` as `o<n>`. There one look compares size and date with those the index had, which stand in the step of the journal
+  (magic `TRXCARD2`). Only the very file is deleted, at the end; any other goes back to its name before the machine's version comes, which then finds the name taken. The look is made again after each failure and at each mount. A file that is only moved is not compared: nothing deletes it.
+- Patching in place is gone. *Cost:* one changed sector writes the whole file (time, wear) and needs its size as free space; if that is missing, the save waits and says so.
+- The dates of the new files are read in the work folder before the commit; a rename keeps them. So a change made right after a save is seen.
+- A name taken at the last moment changes the rest of the journal: the new list goes behind the old one, then the header points to it (one sector). The index gets the same name.
+- One board for each network drive at a time: the work folder is one for the drive (README, no code).
+- PLACE and MKDIR make missing folders on their way.
+- A folder is removed by a call that refuses one with something in it; nothing in it is removed for that, also not `Thumbs.db` or `._x`.
+- The work folder is cleaned of `n`, `g` (an old version that was proven, but could not be deleted), `scratch` and the journal only. An `o` without a journal stays and is told.
+- One journal takes 4,352 objects when they need each other's names (a full folder deleted and made again); a read no longer waits for the journal, it follows the renames.
+
 ## §4 Out
 
 Proposed; each needs Alex's yes.
@@ -136,9 +157,12 @@ Proposed; each needs Alex's yes.
 - Kept small on purpose (a hobby system): one reserved block and lower limits instead of a memory manager; a refusal instead of handling more than 4,096 new files; no real 4 GB file in the tests; on a share one retry and then "gone", no reconnecting card.
 - A journal that is there but cannot be read, or finds no memory, refuses the mount. Before, a lack of memory counted as "no journal" and the clean-up would have removed a committed save.
 - The board's C++ library has no `new (std::nothrow)`: the RISC-V link failed; the device is made with `malloc` and placement `new`.
-- App for RISC-V: 1,613,168 bytes with the library.
+- App for RISC-V: 1,623,872 bytes with the library.
 - A journal holds 64 changes on SD and USB. Fewer would shorten the wait of a read during a save on a slow stick, but each journal costs a whole walk of the card (S9: 150 files are 3 journals with 64, 10 with 16), so it stays; for the board.
-- Left as it is: a file that was removed outside while the machine changed a part of it cannot be put together again; the save is tried for ever and says so. A file the Next names with a dot at the start is not in the board's list, so its next
+- A file the Next names with a dot at the start is not in the board's list, so its next
   change goes beside it as `~card1`.
+- Limits that stay: size and date tell a changed file, and FAT keeps dates in steps of 2 s; a change in the same 2 s that keeps the size is not seen. The version beside a file that was changed outside before the save
+  read it can hold parts of both; it is told. More than 4,352 objects that need each other's names in one save (several full folders deleted and made again at once) are not saved; the menu says that the save waits.
+- Time of the longest steps with 4,000 objects in one save, on a Mac: 3 ms with files, 15 ms with sub-folders; not measured on the board.
 - Not tested: a file within 511 bytes of 4 GB (by reading only).
 - Not measured: a real SMB or NFS server, the start with a stored folder on a share before the network is up, speed on the board, how NextZXOS orders its writes, cards over 32 GB with NextZXOS.
