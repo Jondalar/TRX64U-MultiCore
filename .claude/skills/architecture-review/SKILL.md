@@ -16,6 +16,9 @@ against the decisions. That is this review's job.
 - Again when the design changes while building (a new module, a new path, a contract). The builder stops and asks; it does not decide alone.
 - A fix gets the short form: which section does it repair, does it keep to rules A1-A10, one paragraph.
 - Text-only changes need none.
+- Code exists already (a late review): judge the design, use the code to see what it does, say which findings change code.
+- A test build: the spec says what goes again before a release, and that its branch is not merged.
+- The spec stands in `docs/specs/` with its row in `TODO.md` before the build order.
 - Once per design. Findings are answered in the spec; the second look reads only those answers. No loops.
 
 The reviewer is a separate agent. It gets the spec's path, the branch and nothing about what the author hopes to hear.
@@ -24,9 +27,10 @@ The reviewer is a separate agent. It gets the spec's path, the branch and nothin
 
 1. The spec, whole.
 2. The decisions that bind it: `docs/specs/done/T192-ui-architecture-epic.md` (D21, D23, D24), `docs/specs/T360-host-web-ui.md` (D13),
-   `docs/specs/done/T239.3-app-core-sdk.md`, `docs/layering-map.md`, the titles in `docs/adr/`; then grep `docs/specs/` for the subject.
+   `docs/specs/done/T239.3-app-core-sdk.md`, `docs/specs/done/T334-gateware-blocks-core-generator.md` (D7, D9), `docs/layering-map.md` (its columns are of 2026-10-16), the titles in `docs/adr/`; then grep `docs/specs/` for the subject.
 3. The code the spec wants to change, and the code that does something similar already. Comments and specs are no evidence for what the
-   code does; quote file:line that you opened.
+   code does; quote file:line that you opened. A core links the SDK
+   under its own `.sdk/`, not this tree.
 
 ## 3. The rules (every finding names one)
 
@@ -34,17 +38,19 @@ A1 **One interface.** Every function of host and core is an operation with argum
    menu, web page, terminal client and scripts are clients of it. No function only on a screen, no handler or path for one client, no
    replayed keys as a way in. (T192 D21, D23; Alex 2026-12-30)
 A2 **Built once.** The same check, rule or list exists in one place. Search for the existing one before accepting a new one; a second
-   implementation is a FAIL, also when the spec calls it temporary.
+   implementation is a FAIL, also when the spec calls it temporary. This is about app, host and tool code: a core keeps its own copy of a
+   gateware block (T334 D7, D9), there the question is whether the spec names the foundation block it comes from.
 A3 **The core describes itself.** What a core is and can do stands in its TOML files and its `.cor`; the interface passes it on. No core
    name and no per-core branch in generic code (T192 D24, `tools/check_d24.py`). Ask: does a new core work without a change here?
 A4 **Right owner.** Host, core repository, sdk-foundation, registry or TRX64-Ultimate: each part lives with the one that owns it. The
-   foundation holds what all cores need, not the sum of all wishes (T334 D7). Name every repository the change touches.
+   foundation holds what all cores need; something moves there when 2 or 3 repositories need it (T334 D7). Name every repository the change
+   touches. A core that works around the base is a finding against the base: look whether other cores have the same defect.
 A5 **One operation, several displays.** Board and page show the same state (T360 D13). What does a second client see while this runs?
    Questions, progress and cancel work from every client.
 A6 **Contracts and versions.** What changes in the SDK interface, the TOML format, the `.cor`, the registry, the settings or the flash
    layout? What do an old core on a new host and a new core on an old host do? Both answers stand in the spec.
 A7 **State has one home.** For everything stored: which file or flash place, who writes it, what a power loss leaves behind, how it moves
-   from the old version.
+   from the old version. For every step: what is left when it is refused in the middle, and does the person learn of it?
 A8 **It fits.** Memory, flash slot and LUT/BRAM with a number and its basis, on the 50T and on the 100T. Reserved space is not free space.
 A9 **Complete.** Every part of the problem has a scenario, every scenario a proof. What is left out is listed and was decided by Alex.
 A10 **Simple.** The smallest design that holds A1-A9. Name what can be removed. This is a hobby project: no layer, option or check without
@@ -62,7 +68,10 @@ A10 **Simple.** The smallest design that holds A1-A9. Name what can be removed. 
 ## 5. Report
 
 `PASS` or `FAIL` first. Then the findings, worst first: rule, spec section, file:line, what goes wrong, proposal. Then the questions only
-Alex can answer (yes/no or 1/2, one line each). Then what was not checked. A FAIL means at least one rule is broken.
+Alex can answer (yes/no or 1/2, one line each). Then what was not checked.
+
+FAIL: the design has to change, or a decision or a proof is missing. PASS with notes: the design holds, the notes are sentences the spec still
+needs before the build order. A missing sentence is no FAIL.
 
 The coordinator checks the findings, has the spec corrected and puts one line into its head:
 `**Architecture:** PASS (YYYY-MM-DD), <n> findings answered in §<x>`. Without that line no agent gets a build order.
@@ -72,4 +81,6 @@ The coordinator checks the findings, has the spec corrected and puts one line in
 - 2026-12-30: a rule in a DONE spec is forgotten when no step asks for it. T360 D13 said on 2026-12-25 that the web page's own operations
   are to go; `web.*` in `host/app/lib/hostdomain.cc` was still there and had grown. Check that an old decision was carried out, not only
   that the new text agrees with it.
+- 2026-12-30, first use (T384, T387, T388, T371): the worst finding was a refused reset in the middle of a job, after which writes were
+  dropped without a word. No rule asked for it; A7 does now.
 - New learnings go here in the change that taught them.
