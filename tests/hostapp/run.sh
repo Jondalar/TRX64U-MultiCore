@@ -311,7 +311,7 @@ cc_block test_txp t_test_txp
 # T271 S2, S4-S8 (D5, D7, D12, D14, D16): the app patches in the host core over a fake file system with the real files: the bitstream hash stored with an entry, the registering and the delete of the
 # file browser, the Config overlay's patch rows, the default and the start, the ESP32 question and its remembered pair. Negative controls below: persistence only (T174 D5.4).
 TXH_SRC=("$ROOT/tests/hostapp/hostcore_stubs.cc" "$H/host_core_flow_move.cc" "$H/mcmove.cc" "$H/host_core.cc" "$H/host_core_txp.cc" "$H/host_core_txp_page.cc" "$H/txp.cc" "$H/host_core_cfgov.cc" "$HB/configlist.cc" "$H/host_core_flow_check.cc" "$H/host_core_flow_fileops.cc" "$H/host_core_flow_patch.cc" "$HB/fileops.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o")
-TXH_FLAGS=(-std=gnu++11 -Wall -Wextra -Wno-unused-parameter -I"$H" -I"$HB" -I"$HS/filesystem" -I"$LE" -I"$KBD" -I"$ROOT/app/video" -I"$ROOT/host-app/software/io/c64")
+TXH_FLAGS=(-std=gnu++11 -Wall -Wextra -Wno-unused-parameter -I"$H" -I"$HB" -I"$ROOT/uicore" -I"$HS/filesystem" -I"$LE" -I"$KBD" -I"$ROOT/app/video" -I"$ROOT/host-app/software/io/c64")
 t_test_txp_host() {
   c++ "${TXH_FLAGS[@]}" -o "$T/test_txp_host" "$ROOT/tests/hostapp/test_txp_host.cc" "${TXH_SRC[@]}" 2>&1
   "$T/test_txp_host" "$T/txp"
@@ -353,8 +353,8 @@ cc_block check_host_cut t_check_host_cut
 # T192.1 Q5 / S19: the same routes on the shared transport (coreapp/src: the HTTP reader, the WS framing, the JSON writer), driven with raw requests
 t_test_webnet() {
   c++ -std=gnu++11 -Wall -DWEBUI_NO_BOARD=1 -DVIDEOMODE_NO_BOARD=1 -DNET_ALLOC=webnet_test_alloc -include "$ROOT/tests/hostapp/webnet_alloc.h" -I"$H" -I"$HB" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -I"$ROOT/app/video" -o "$T/test_webnet" \
-    "$ROOT/tests/hostapp/test_webnet.cc" "$H/webnet.cc" "$H/webapi.cc" "$H/webfile.cc" "$H/webpkg.cc" "$H/webui.cc" "$HB/bugreport.cc" "$ROOT/app/video/videomode.cc" \
-    "$ROOT/coreapp/src/httpreq.cc" "$ROOT/coreapp/src/svcjson.cc" "$ROOT/coreapp/src/wsproto.cc" \
+    "$ROOT/tests/hostapp/test_webnet.cc" "$ROOT/tests/hostapp/opsglue_stub.cc" "$H/webnet.cc" "$H/webapi.cc" "$H/webfile.cc" "$H/webpkg.cc" "$H/webui.cc" "$HB/bugreport.cc" "$ROOT/app/video/videomode.cc" \
+    "$ROOT/coreapp/src/httpreq.cc" "$ROOT/coreapp/src/svcjson.cc" "$ROOT/coreapp/src/svc.cc" "$ROOT/coreapp/src/ops.cc" "$ROOT/coreapp/src/wsproto.cc" \
     "$ROOT/uicore/uic_json.cc" "$ROOT/uicore/uic_sha.cc" "$ROOT/uicore/uic_svc.cc" "$ROOT/uicore/uic_net.cc" 2>&1
   "$T/test_webnet"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
@@ -379,7 +379,7 @@ cc_block test_webcset t_test_webcset
 # persistence operation (T174 D5.4).
 t_test_hostapi() {
   c++ -std=gnu++11 -Wall -Wextra -Wno-unused-parameter -g -I"$H" -I"$HB" -I"$ROOT/app/edit" -I"$ROOT/app/video" -I"$ROOT/uicore" -I"$ROOT/host-app/software/io/c64" -o "$T/test_hostapi" \
-    "$ROOT/tests/hostapp/test_hostapi.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" "$H/host_core.cc" "$H/host_core_nd.cc" "$H/menulist.cc" "$H/host_core_txp.cc" "$H/txp.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o" "$H/hostdecl.cc" "$H/hostdomain.cc" "$H/webapi.cc" "$H/webfsops.cc" "$H/webfile.cc" "$HB/fileops.cc" "$HB/httpreq.cc" "$HB/svcjson.cc" "$ROOT/uicore/uic_json.cc" "$ROOT/uicore/uic_sha.cc" "$ROOT/uicore/uic_svc.cc" "$ROOT/uicore/uic_net.cc" 2>&1
+    "$ROOT/tests/hostapp/test_hostapi.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" "$ROOT/tests/hostapp/hostops_stubs.cc" "$ROOT/tests/hostapp/opsglue_stub.cc" "$H/host_core.cc" "$H/host_core_nd.cc" "$H/menulist.cc" "$H/host_core_txp.cc" "$H/txp.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o" "$H/hostdecl.cc" "$H/hostdomain.cc" "$H/webapi.cc" "$H/webfsops.cc" "$H/webfile.cc" "$HB/fileops.cc" "$HB/httpreq.cc" "$HB/svcjson.cc" "$HB/svc.cc" "$HB/ops.cc" "$ROOT/uicore/uic_json.cc" "$ROOT/uicore/uic_sha.cc" "$ROOT/uicore/uic_svc.cc" "$ROOT/uicore/uic_net.cc" 2>&1
   "$T/test_hostapi"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }

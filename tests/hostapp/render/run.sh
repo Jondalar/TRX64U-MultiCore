@@ -55,6 +55,37 @@ main_render() { [ -x "$B/render" ] || build_now "$B/render" "$H/hostui.cc" "$H/d
 t_main() { main_render; ROWS_GOLDEN="$R/golden/hostrows.txt" LOGO_DIR="$ROOT/cores" "$B/render" "$OUT" "$B/tree"; }
 cc_block render_main t_main main_render build_now need_objs
 
+# T389 W1: the host's operations, lists and states over HTTP, on the same rig (tests/hostapp/test_hostops.cc)
+t_hostops() {
+  need_objs
+  hostapp_srcs
+  # shellcheck disable=SC2086
+  c++ $HOST_DEFS -O1 -DHOSTAPP_FLASH_LOCK=1 $XFLAGS -I"$B" -I"$R/stub" $HOST_INCS -I"$ROOT/tests/hostapp" -o "$B/test_hostops" "$ROOT/tests/hostapp/test_hostops.cc" "$H/hostui.cc" "$H/discover.cc" "$H/cfw.cc" "$H/cfwicon.cc" $HOST_SRCS "$OBJS"/*.o -lz -lm
+  mkdir -p "$B/hostops"
+  "$B/test_hostops" "$B/hostops" "$B/tree"
+  python3 -I -c 'import json,sys; n=[json.loads(l) for l in open(sys.argv[1], encoding="utf-8")]; print("test_hostops: %d answers are JSON" % len(n))' "$B/hostops/bodies.txt"
+}
+cc_block test_hostops t_hostops build_now need_objs
+# T389 S4, the controls: with the question taken out an operation runs at once; with the clock on the page after a write that failed the repair is gone. The test is red
+t_hostops_ctl() {   # NAME PART SED
+  local name="$1" part="$2" expr="$3"
+  need_objs
+  hostapp_srcs
+  mkdir -p "$B/$name"
+  sed "$expr" "$H/hostdomain.cc" > "$B/$name/hostdomain.cc"
+  ! cmp -s "$H/hostdomain.cc" "$B/$name/hostdomain.cc" || { echo "CONTROL $name: nothing was taken out" >&2; exit 1; }
+  local srcs=" $HOST_SRCS " from="$H/hostdomain.cc" to="$B/$name/hostdomain.cc"      # variables: a bash of macOS keeps quotes inside the pattern
+  srcs="${srcs/ $from / $to }"
+  # shellcheck disable=SC2086
+  c++ $HOST_DEFS -O1 -DHOSTAPP_FLASH_LOCK=1 $XFLAGS -I"$B" -I"$R/stub" $HOST_INCS -I"$ROOT/tests/hostapp" -o "$B/$name/t" "$ROOT/tests/hostapp/test_hostops.cc" "$H/hostui.cc" "$H/discover.cc" "$H/cfw.cc" "$H/cfwicon.cc" $srcs "$OBJS"/*.o -lz -lm
+  local rc=0
+  "$B/$name/t" "$B/$name" "$B/tree" "$part" > "$B/$name/log" 2>&1 || rc=$?
+  [ "$rc" = 1 ] && grep -q '^FAIL' "$B/$name/log" || { echo "CONTROL $name: rc $rc, it has to fail by a check" >&2; tail -5 "$B/$name/log" >&2; exit 1; }
+  echo "control $name: fails as it must ($(grep -c '^FAIL' "$B/$name/log") check(s) red)"
+}
+cc_block hostops_noask t_hostops_ctl build_now need_objs -- noask asking 's/^    if (g_op_yes) {  .*$/    if (true) {/'
+cc_block hostops_clock t_hostops_ctl build_now need_objs -- clock repair 's/ \&\& !p\.late) {/) {/'
+
 # T174 D5.4: the negative controls of this bench remain only for what writes the flash (the update at the UI), further below.
 # build ARGS... only notes the build: it is made by the control that follows (a control that comes from the cache is not built at all)
 PENDING=() PX=""

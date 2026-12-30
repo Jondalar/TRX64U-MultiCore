@@ -1092,6 +1092,7 @@ static UicReply api_answer(const char *choice)
     memset(&an, 0, sizeof(an));
     memset(&r, 0, sizeof(r));
     an.kind = UD_ANSWER;
+    snprintf(an.q, sizeof(an.q), "%s", hostapi_service()->q_id);
     snprintf(an.choice, sizeof(an.choice), "%s", choice);
     uic_submit(hostapi_service(), an, &r);
     return r;

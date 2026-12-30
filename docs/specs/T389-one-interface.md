@@ -1,6 +1,6 @@
 # T389 — Every function of host and core is one declared operation, and every screen, page and terminal calls that one
 
-**Status:** PROPOSED (2026-12-30).
+**Status:** in progress: W1 and W2 built (2026-12-30), two reviews, tests, board build and emulator scripts green, not on a board; W3 to W7 open.
 **Repo:** trx64-mc/sdk-foundation first: it owns `coreapp/`, `uicore/`, `app/`, `host-app/`, `host/app/lib/` and `tests/coreapp/` (`tools/foundation_sync.py`). Then this repository: sync, SDK pin,
 and what stays here (3.8). Then the core repositories, with the new SDK.
 **Number:** T389 (given by the coordinating session).
@@ -286,9 +286,11 @@ except the file address above.
 - **D6 `web.*` disappears:** `web_op`, `web_sys_op`, `web_cfg_op`, `web_fs_op`, the four intents `web.*`, `web_apply` and the 18 pairs of 1.3. Of each pair the board's code stays and takes arguments.
 - **D7 Three kinds of call,** because a request waits at most 3 s for the UI task (`uic_net.cc`, `uic_submit`):
   - **States, folders and media** are read on the task that asks. They do not wait for the UI. A slow medium makes only this client wait.
+    The host's list `files` has 100 entries a page; a later page (`from=N`) reads the folder again for each page before it, so the end of a large folder on a slow medium takes long.
   - **Lists that read a model of the host** (`cores`, `registry`, `netdrives`, `roms`, `settings`, `menu`, `configs`, `wifi`, `panels`) keep the hand-over to the UI task that the page uses today (`hostapi_web_read`, `hostdomain.cc:1956`), with its answer "busy" after 6 s.
   - **Short changes** (a setting, the order of the menu) run in the UI task and answer when done.
   - **Everything that works on a medium, the network or the flash for longer** starts a job and answers `job` at once.
+    A core names the job id only in the answer over REST (`POST /v1/ops/<name>`); an intent of the page gets "taken" and finds the job in the state.
   In a core, short calls run as they do today (`rest.cc:626`), so a mount works with the menu closed.
 
 ### 3.4 Questions and jobs
@@ -296,8 +298,8 @@ except the file address above.
 **Counted (all flows of the host read, 2026-12-30):** a person has to decide in **67** places after a start. **26** of them ask for something that becomes an argument (WiFi 4, network drive 9, folder 4, patch 2, texts 3, and four single ones). **3** belong to the
 setup. **38** are real questions and remain. "Any key returns" is not counted.
 
-- **D8 A question has a kind.** `choice` with up to six answers, a list to pick from, `text` (hidden or not), `file`, `folder`. The intent `answer` carries the id of the answer or a text, never a key. Yes and no stay valid answers, so an open page of
-  today goes on. The first answer closes the question everywhere.
+- **D8 A question has a kind.** `choice` with up to six answers, a list to pick from, `text` (hidden or not), `file`, `folder`. The intent `answer` carries the id of the answer or a text, never a key. A question that writes or erases takes only an
+  answer with its id (`q`). Yes and no stay valid answers, so an open page of today goes on. The first answer closes the question everywhere.
   - **Host:** the flows ask through one function of `HcFlowEnv` instead of drawing and reading keys. An argument that is given is not asked for. A few places stop and wait for a key (`confirm_full`, `start_fail` in `hostui.cc`, the bar of a copy in `fileops.cc:58-85`):
     there the same function looks for an answer or a cancel from outside too.
   - **Core:** the dialogs exist (`appdlg.h:25`: buttons, choose, text, pick file, pick folder). The answer sets the row or the text and confirms. The editable list (`DK_EDIT`) of an application is shown from `/v1/ui/state`, and a client passes on the person's own arrow keys and RETURN, as the page does (`uiapp.cc:575-600`, `:986`).
@@ -358,7 +360,7 @@ Every package is built and merged in trx64-mc/sdk-foundation first and comes her
 |---|---|---|
 | W1 | The host's register, description, `/v1/ops`, `/v1/state`, `/v1/list` | S1 (lists), S7, S11 |
 | W2 | Questions and jobs, in the host and in the core | S3, S4, S5, S6, S9 |
-| W3 | The host's 61 functions without a call; the board's keys call operations | S1, S2, S8 (board) |
+| W3 | The host's 61 functions without a call; the board's keys call operations; the list `configs` gets the patches, through the check of T392 | S1, S2, S8 (board) |
 | W4 | The page calls only operations; `web.*` and the pairs go; the check | S8 |
 | W5 | Core: the 13 functions, lists, panels, files up and down; a new SDK release | S1, S10, S12, S13 |
 | W6 | Every core in trx64-mc built with that SDK, each with its panels: application only, no gateware. TRX64-Ultimate by its own decision | S10 per core |
@@ -375,7 +377,57 @@ Nothing is decided to be out. Proposals:
 
 ## §5 Decisions taken while building
 
-(empty)
+**W1, the host's half (2026-12-30).** `hostops.cc` (10 operations and their description), `hostlists.cc` (10 lists), `hoststates.cc` (16 states), the addresses in `webnet.cc`. Calls go through `HostDomain::do_op`, the one door.
+
+- **Operations:** `menu.start`, `menu.default`, `menu.move`, `menu.add`, `menu.remove`, `firmware.update`, `roms.import`, `settings.set`, `diag.bug_report`, `board.power_cycle`. An entry is named by its id in the list `menu`; after a change of the list the old id gets 404.
+- **Lists:** `menu`, `media`, `files`, `cores`, `registry`, `netdrives`, `roms`, `configs`, `wifi`, `settings`. `roms` and `configs` need `entry=<id>`, `files` needs `path=`. `panels` comes with W5.
+- **One writer per row:** the list and the page's old address call the same function; the old address keeps its form.
+- **A question before an operation** (`hostapi_op_confirmed`): the handler checks its arguments, then asks. The call gets 202 and the question's id; after a yes the same operation runs again. The result then stands as the note at the board, because the call has its answer already.
+- **`POST /v1/powercycle` asks,** also through the old mailbox: 202 with the question's id. Nothing in `host/web/` calls this address.
+- **Busy (3.5):** the answer names what is open: the question's text, the field's title, the job's title. A page or overlay open over the menu counts too.
+- **`menu.add` begins its job with the reply,** so the reply can name it; before, the job began one pass later.
+- **`settings.set`** takes the application slot as its number of clusters, the backup place as `ddr2` or `medium`, the test entries as `on` or `off`. A value the setting refuses is 409, an unknown name 404.
+- **`flash.free_run`** is empty until F8's Flash tab was opened: reading the drive takes too long for a state.
+- **Tests:** `tests/hostapp/test_hostops.cc` runs over HTTP on the rig of the render bench (S7 and the lists and operations of this package from S1); `test_webnet.cc` has the access key.
+- **Open from W1:** the line with the free heap in the bug report (3.7).
+
+**W2, questions and jobs in the host (2026-12-30).** 12 more operations, 22 in all.
+
+- **Operations:** `files.copy` and `files.move` (`from`, `to`: a folder or a full path), `files.delete` (`path`), `files.format` (`medium`), `wifi.join` (`ssid`, `key` may be left out),
+  `cores.install` (`id` of the list `cores`), `board.power_off`, `firmware.restore`, `flash.format`, `flash.free`, `flash.compact`, `flash.delete_copy`. Each runs the code of the board's keys with arguments instead of the cursor.
+- **A page says its answers** (`HcPage`: `hp_choice`, `hp_yesno`, `hp_ok`, input, rows). The service reports them as a question of the kind choice, list or text; an answer presses that choice's key at the board. A client never names a key.
+- **No answer is no,** after 60 s, for a question that writes in a flow that an operation started, as long as that flow has written nothing. A text, a list and the page after a write that failed ("Write again") have no clock.
+- **`files.copy` onto a file asks yes or no.** One call is one file.
+- **`wifi.join` without a key** asks for a hidden text. The key is not in the state, the events or the log. An access point the last scan did not show is taken as WPA2, as the board's manual entry does. The job ends when the module has the order; how the joining went is in the state of the WiFi.
+- **`cores.install` needs the registries read** (F5 was open once), else 409. When no medium holds cores, the medium is the question. A locked host update asks for the unlock first.
+- **F5's questions, the picture's question and the pages of the setup** are reported too. The settings, picture mode and config overlays are pages with keys of their own, not questions.
+- **Main loop:** while a job runs the service is served before each step of it. An operation gets `busy`, a list is read, an answer and a cancel arrive.
+- **Page:** it draws a question's own answers. A question that a dialog or F5 shows already is not repeated in the banner.
+- **Tests:** `tests/hostapp/test_hostops.cc`, all over HTTP: S3, S4 with its control (unit `hostops_noask` in `tests/hostapp/render/run.sh`), S5, S9.
+- **A pick list's rows** can still be chosen with `select` and `activate`, as the page does; the list is a question besides. An operation refused by an open text field answers `busy`, before it was `blocked`.
+- **Registry app:** `fileops.h` changed, so its boundary stamp `REGAPP_ABI` is a new one: host and registry app come from the same build.
+- **Open:** `tools/check_d24.py` is red: the operation names `diag.*` in `coreapp/src/opdesc.cc` read like the core id `diag`. A ledger line needs Alex's decision.
+- **Open:** does `all` belong on the host? T386 D7 resolves `*` in the client, one call per file.
+- **Open:** `"yes":true` in a call (§6) is not built.
+
+**W2, the core's half (2026-12-30).** Built in trx64-mc/sdk-foundation, here by the sync.
+
+- **File jobs by path:** `files.copy`, `files.move` and `files.delete` run as jobs with the menu closed; the call names the job, cancel stops it.
+- **Questions of all kinds** (choice, list, text) with ids, answered at the board, by the page or by a call.
+- **Lists:** `settings`, `configs`, `media`, `apps`, `files`.
+- **Copy over a file:** the copy is written beside it (`.part`), synced, and takes its place; the old file waits as `.old` until then and goes last. A cancel, a full medium or a pulled stick leaves the old file.
+- **Refused by path:** one file under two spellings (`//`, letter case, a slash or a dot at the end, a FAT short name), a path with `..`, and the host's own files (`hostown.h`, now in `coreapp/src`, one rule for host and core).
+- **S11** is proven with the declarations of SDK 0.10.0 compiled against the new base, **not** with an image as it was released.
+- **`service.state` over RPC** now comes in parts, because it no longer fits one answer.
+
+**Review of W1 and W2 (2026-12-30).** Repaired, beside the points above:
+
+- **`flash.free` and `flash.compact`** read the drive and give the board's reason (nothing to do, damaged) before they ask.
+- **The menu's own operations** (`OD_INTERNAL`) are not there for REST, RPC and an intent: 404, -32601, `gone`. A test of a core repository that calls `settings.reset_defaults` or `files.delete_job` takes `settings.reset_to_host` or
+  `files.delete` with its next SDK.
+- **Texts:** a question holds 200 characters, a longer file name loses its beginning; the name of an access point is not cut at a slash.
+- **A job that can no longer be cancelled** says so with an event of its own. An operation or a state too long for a page stands there by its name with `"cut":true`, and the list goes on.
+- **Tests:** `test_jobs389.cc` (control `fj_inplace`), `test_lists389.cc`, `test_uicore.cc`, `test_hostops.cc` (control `hostops_clock`: the repair page waits for minutes, for an update and a restore).
 
 ## §6 Question for Alex
 

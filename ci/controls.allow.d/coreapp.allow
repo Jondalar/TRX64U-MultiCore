@@ -20,3 +20,4 @@ tests/coreapp/run.sh : cr_overwrite|cr_no_folder   # persistence - the core repo
 tests/loader/run.sh : fs_flash_save|fs_flash_rename|fs_flash_open   # flash - an application may not write, rename or open for writing in /flash
 tests/coreapp/run.sh : cfg_save_inplace|cfg_save_no_swap|cfg_load_rebind|cfg_no_recovery   # persistence - T198 config files: save via temp + swap, load rebinds the settings file, recovery after a power loss
 tests/coreapp/run.sh : mark_.*   # persistence - the updater writes nothing to a settings medium that is not there, and makes no host.cfg (T358 D13)
+tests/coreapp/run.sh : fj_inplace   # persistence - T389: a copy over a file writes beside it, the old file stays until the new one is complete

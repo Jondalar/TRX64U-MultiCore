@@ -10,12 +10,24 @@
 #include "webfile.h"
 #include "web_ramfs.h"
 #include "uic.h"
+#include "svc.h"
+#include "ops_glue.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
 #include <string>
 
 static int checks, fails;
+#include "ctx.h"
+// T389: a register of one operation; the host's own is tested in test_hostops.cc
+static OpRegistry g_reg;
+static int op_none(CoreCtx *, const OpArgs &, OpOut &) { return OPE_OK; }
+CoreCtx *hostops_ctx(void)
+{
+    static CoreCtx c;
+    if (!c.ops) { g_reg.contributor("test"); g_reg.add_op("board.power_cycle", 0, 0, op_none); c.ops = &g_reg; }
+    return &c;
+}
 static bool g_nomem;                                       // M6: the allocator of what a request makes (netalloc.h) fails while this is set
 extern "C" void *webnet_test_alloc(size_t n) { return g_nomem ? 0 : malloc(n); }
 #define CHECK(c) do { checks++; if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
@@ -424,7 +436,7 @@ static void ui_routes(void)
     }
     // T360 A (T200 S1): every route that changes the board refuses without the token (401, nothing changed) and works with it; a request of another site is 403 with or without it
     {
-        const char *chg[] = { "/v1/boot", "/v1/menu/remove", "/v1/default", "/v1/video", "/v1/answer", "/v1/powercycle", "/v1/ui/intent", "/v1/web/anything" };
+        const char *chg[] = { "/v1/boot", "/v1/menu/remove", "/v1/default", "/v1/video", "/v1/answer", "/v1/powercycle", "/v1/ui/intent", "/v1/web/anything", "/v1/ops/x.y" };
         for (unsigned i = 0; i < sizeof(chg) / sizeof(chg[0]); i++) {
             r = ask(post(chg[i], "index=0&hdmi=0&q=q1&choice=no"));
             CHECK(r.status == 401 && r.body.find("access key") != std::string::npos);
@@ -435,6 +447,9 @@ static void ui_routes(void)
         }
         r = ask(std::string("POST /v1/video HTTP/1.1\r\nHost: x\r\nOrigin: http://x\r\nX-Trx-Token: ") + tok + "\r\nContent-Length: 6\r\n\r\nhdmi=9");
         CHECK(r.status != 401 && r.status != 403);                       // the page's own origin with the token passes the guard
+        for (const char *g : { "/v1/info", "/v1/ops", "/v1/state", "/v1/list", "/v1/list/menu" }) {                    // T389: these need it to read, too
+            CHECK(ask(get(g)).status == 401 && ask(gett(g)).status == 200 + (strstr(g, "list/") ? 204 : 0));
+        }
         r = ask(get("/v1/report"));
         CHECK(r.status == 401);                                          // the log needs the token
         for (const char *w : { "/v1/web/menu", "/v1/web/fs/volumes", "/v1/web/fs/list?path=/SD", "/v1/web/anything" }) {

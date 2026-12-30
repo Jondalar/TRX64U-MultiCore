@@ -16,7 +16,7 @@ if [ ! -f "$HS/io/flash/flash.h" ]; then
 fi
 mkdir -p "$T/fx" "$T/o"
 python3 -I "$ROOT/tests/coreapp/gen_unzip.py" "$T/fx" "$ROOT" > /dev/null
-INC=(-I"$H" -I"$HB" -I"$SRC" -I"$ROOT/app/video" -I"$ROOT/tests/coreapp" -I"$ROOT/app/sdk" -I"$ROOT/apps/unzip/src" -I"$ROOT/apps/miniz/src" -I"$ROOT/apps/miniz" -I"$ROOT/apps/unzip"
+INC=(-I"$H" -I"$HB" -I"$ROOT/uicore" -I"$SRC" -I"$ROOT/app/video" -I"$ROOT/tests/coreapp" -I"$ROOT/app/sdk" -I"$ROOT/apps/unzip/src" -I"$ROOT/apps/miniz/src" -I"$ROOT/apps/miniz" -I"$ROOT/apps/unzip"
      -I"$HS/io/flash" -I"$HS/components" -I"$HS/infra" -I"$HS/system" -I"$HS/api" -I"$HS/filesystem" -I"$HS/io/c64")
 [ -f "$T/sha256.o" ] || cc -c -w -I"$H" -I"$HB" -o "$T/sha256.o" "$HB/sha256.c"
 objs=()
