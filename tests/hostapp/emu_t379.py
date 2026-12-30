@@ -150,8 +150,8 @@ def walk(scr):
         return bool(E4.EW.until(lambda: not dl().get("busy") and not dl().get("reading") and dl().get("state") not in ("reading", "loading"), secs))
 
     def mark(pid):
-        R = b.e.js("GET", "/v1/web/registry")[1]
-        r = next((r for r in R.get("rows", []) if r["id"].split("@")[0] == pid), {})
+        R = b.e.js("GET", "/v1/list/cores")[1]
+        r = next((r for r in R.get("items", []) if r["id"].split("@")[0] == pid), {})
         return r.get("mark"), r.get("installed"), r.get("needs"), R.get("note")
 
     def read():

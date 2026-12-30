@@ -4,7 +4,7 @@
 Serves the page of host/web/ as the host does (one document at /, with its policy), answers the routes of the page's contract with made-up data from
 docs/host-web-ui/prototype/data, and keeps a small BOARD: the screen, the tab, the cursor, the folder, the modal (config overlay, text entry, question, page with a bar) and the
 hold of the editor and the upload. The page reads it from the WebSocket exactly as it reads the real board's; what it sends are the board's own intents (do/item/args).
-It is a rig to run every view of the page in seconds (tests/hostweb/views.js), not a test of the host: the host's routes are tested in tests/hostapp and in the emulator."""
+It is a rig to run every view of the page in seconds (tests/hostweb/views.py), not a test of the host: the host's routes are tested in tests/hostapp and in the emulator."""
 import base64, hashlib, json, os, struct, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
@@ -32,9 +32,11 @@ st["entries"][4]["startable"] = False
 CFGS = {"amiga1200.cor": ["Day", "Night"]}
 AUTO = {"amiga1200.cor": "Day"}
 FS = {"/SD": ["cores", "roms", "demos", "readme.txt", "boot.bin"], "/SD/cores": [e["file"] for e in st["entries"]] + ["new-core.cor"], "/SD/demos": ["a.d64"], "/SD/roms": []}
-MEDIA = ["SD", "USB", "Flash"]
-MPATH = {"SD": "/SD", "USB": "/Usb1", "Flash": "/Flash"}
-B = {"ssel": 0, "screen": "menu", "tab": 0, "focus": 0, "path": "/", "fsel": 0, "modal": None, "hold": "", "mode": "normal", "dl_sel": "", "dialog": None, "jobs": [], "ov": None, "snapn": 0, "ups": None}
+FS.update({"/Usb1": [], "/Flash": []})
+MEDIA = ["SD", "Usb1", "Flash"]                                   # a drive's path is / and its name (the list media)
+B = {"ssel": 0, "screen": "menu", "tab": 0, "focus": 0, "path": "/", "fsel": 0, "modal": None, "hold": "", "mode": "normal", "dl_sel": "", "dialog": None, "jobs": [], "ov": None, "snapn": 0, "ups": None, "dl": None, "ops": [], "started": None, "uploads": []}
+DRIVES = [["nas", "smb  192.0.2.10/cores"]]
+PATCHES = {"amiga1200.cor": [{"name": "@later", "patch": True, "title": "PRKL patch", "auto": False, "fits": True, "why": ""}]}
 SOCKS = []
 
 # F5's rows of every kind and mark, as hc_dl_web_json gives them (`act` is rc_row_act of host/app/lib/regrow.h: '' = the board refuses the row)
@@ -58,20 +60,29 @@ REGS0 = [{"name": "trx64-mc/registry", "url": "https://github.com/trx64-mc/regis
         {"name": "alice/cores", "url": "https://github.com/alice/cores", "official": False, "read": False, "why": "No index found at that address"},
         {"name": "bob/retro-registry", "url": "https://github.com/bob/retro-registry", "official": False, "read": True, "why": ""}]
 REGS = [dict(g) for g in REGS0]
-SETI = {"settings.boot": (3, "Boot behaviour", "Menu"), "settings.hdmi": (3, "Picture", "Auto"), "settings.report": (5, "Bug report", ""), "settings.power_cycle": (5, "Power cycle", ""),
-        "settings.eth": (5, "Ethernet", ""), "settings.ftp": (1, "FTP service", ""), "settings.webkey": (5, "Access key", TOKEN), "settings.webpin": (5, "Web PIN", "1234"), "settings.appslot": (4, "Application slot", "1.8 MB"),
-        "settings.format": (5, "Format flash drive", ""), "settings.showtest": (1, "Show test entries", ""), "settings.regadd": (5, "Add registry by URL", ""), "settings.ndadd": (5, "Add network drive", "")}
+# id: (kind of HItemKind: 0 info, 1 toggle, 2 value, 3 choice, 4 text, 5 button; title; value; choices)
+SETI = {"settings.boot": (3, "Boot behaviour", "Menu", ["Menu", "Last", "Auto"]), "settings.hdmi": (3, "Picture", "from the screen: 1080p50", None), "settings.av": (3, "Analog video", "S-Video", ["S-Video", "RGB", "Off"]),
+        "settings.setup": (5, "Setup", "", None), "settings.cores": (5, "Cores and ROMs", "", None), "settings.report": (5, "Bug report", "", None), "settings.power_cycle": (5, "Power cycle", "", None), "settings.power_off": (5, "Power off", "", None),
+        "settings.eth": (5, "Ethernet", "link up", None), "settings.wifi": (5, "WiFi", "home", None), "settings.ftp": (1, "FTP service", "On", None), "settings.esp": (5, "Inspect for the ESP32", "", None),
+        "settings.webpin": (5, "Web PIN", "1234", None), "settings.webkey": (5, "Access key", TOKEN, None), "settings.appslot": (0, "Application slot", "512 clusters (2048 KiB)", None),
+        "settings.mcfolder": (5, "MultiCore folder", "/SD/MultiCore", None), "settings.freelost": (5, "Free lost clusters", "", None), "settings.format": (5, "Format flash drive", "", None),
+        "settings.showtest": (1, "Show test entries", "Off", None), "settings.regadd": (5, "Add registry by URL", "", None), "settings.ndadd": (5, "Add network drive", "", None)}
+TOGGLE = {"settings.ftp": True, "settings.showtest": False}
 st["showtest"] = False
 
 
 def set_rows(t):
     if t == 3:
         return ["settings.showtest"] + ["settings.source#%d" % i for i in range(len(REGS))] + ["settings.regadd"]
-    return [["settings.boot", "settings.hdmi", "settings.report", "settings.power_cycle"], ["settings.eth", "settings.ftp", "settings.webpin", "settings.webkey"], ["settings.appslot", "settings.format"], None, ["settings.ndadd"]][t]
+    if t == 4:
+        return ["settings.drive#%d" % i for i in range(len(DRIVES))] + ["settings.ndadd"]
+    return [["settings.boot", "settings.hdmi", "settings.av", "settings.setup", "settings.cores", "settings.report", "settings.power_cycle", "settings.power_off"],
+            ["settings.eth", "settings.wifi", "settings.ftp", "settings.esp", "settings.webpin", "settings.webkey"],
+            ["settings.appslot", "settings.mcfolder", "settings.freelost", "settings.format"]][t]
 
 
 def set_div(t):
-    return {0: 2, 3: 1, 2: 1}.get(t, -1)
+    return {0: 5, 2: 1, 3: 1}.get(t, -1)
 
 
 def set_cur():
@@ -79,7 +90,7 @@ def set_cur():
     return r[min(B["ssel"], len(r) - 1)]
 
 
-def settings_json():
+def f8_json():
     order = []
     for t in range(5):
         rows = []
@@ -87,12 +98,30 @@ def settings_json():
             if i.startswith("settings.source#"):
                 g = REGS[int(i.split("#")[1])]
                 rows.append({"id": i, "name": g["name"], "url": g["url"], "official": g["official"], "read": g["read"], "why": g["why"]})
+            elif i.startswith("settings.drive#"):
+                d = DRIVES[int(i.split("#")[1])]
+                rows.append({"id": i, "name": d[0], "value": d[1]})
             else:
                 rows.append({"id": i, **({"k": {"settings.report": "B", "settings.power_cycle": "P"}[i]} if i in ("settings.report", "settings.power_cycle") else {})})
         order.append({"div": set_div(t), "rows": rows})
-    items = [{"id": i, "page": "settings", "tab": 0, "title": v[1], "value": st["boot"].title() if i == "settings.boot" else v[2], "kind": v[0], "enabled": True, "visible": True, "action": v[0] == 5,
-              **({"prev": "set.boot_prev"} if i == "settings.boot" else {}), **({"on": st["showtest"] if i == "settings.showtest" else False} if v[0] == 1 else {})} for i, v in SETI.items()]
-    return {"tabs": ["Host menu", "Network", "Flash", "Registries", "Network drives"], "items": items, "order": order, "data": set_data(B["tab"])}
+    d = set_data(B["tab"])
+    return {"name": "f8", "items": [], "tabs": ["Host menu", "Network", "Flash", "Registries", "Network drives"], "order": order, **({"data": d} if d else {}), "next": None}
+
+
+def settings_items():
+    out = []
+    for i, v in SETI.items():
+        val = st["boot"].title() if i == "settings.boot" else ("On" if TOGGLE[i] else "Off") if i in TOGGLE else v[2]
+        out.append({"id": i, "page": "settings", "tab": 0, "title": v[1], "value": val, "kind": v[0], "enabled": True, "visible": True, "action": v[0] == 5, "help": "Help of " + i,
+                    **({"choices": v[3]} if v[3] else {}), **({"on": TOGGLE[i]} if i in TOGGLE else {})})
+    return out
+
+
+# the board's own sub pages of F8: the rows it shows and the actions it offers there
+SUBS = {"settings/wifi": ([("settings.wifi.radio", "toggle", "WiFi", "On", "wifi.radio"), ("settings.wifi.ssid", "info", "Connected to", "home", ""), ("settings.wifi.ip", "info", "IP address", "192.0.2.6", "")],
+                          [("wifi.scan", "Scan for access points", False), ("wifi.manual", "Enter by hand", False), ("wifi.disconnect", "Disconnect", True), ("wifi.forget", "Forget", True)], []),
+        "settings/eth": ([("settings.eth.dhcp", "toggle", "DHCP", "On", "eth.dhcp"), ("settings.eth.ip", "info", "IP address", "192.0.2.5", "")], [], []),
+        "settings/cores": ([("settings.cores.head", "info", "Cores with ROM needs", "2", "")], [("cores.import", "Import ROMs from a folder", False), ("cores.delete", "Delete unused ROMs", True)], ["Amiga 1200: 1 of 2 ROMs"])}
 
 
 def set_data(t):
@@ -133,11 +162,15 @@ def listing():
 def snap():
     B["snapn"] += 1
     s = {"t": "snap", "mrev": st["rev"], "rev": st["rev"] * 1000 + B["snapn"], "screen": B["screen"], "title": B["screen"], "areas": [], "tabs": [], "jobs": B["jobs"], "status": {"text": B.get("note") or ("Pick a .cfw or .ue2 and press RETURN. <- goes back to the settings." if B["mode"] == "inspect" else ""), "bad": False}}
+    if B["screen"] in SUBS:
+        rows, ops, lines = SUBS[B["screen"]]
+        s["lines"] = lines
+        s["ops"] = [{"id": i, "title": t, **({"destructive": True} if d else {})} for i, t, d in ops]
     if B["screen"] == "settings":
         s["tab"] = B["tab"]
         s["sel"] = set_cur()
         s["shelp"] = "Help of " + set_cur()
-        s["srev"] = hash(json.dumps(settings_json(), sort_keys=True)) & 0xffffffff
+        s["srev"] = hash(json.dumps([settings_items(), f8_json()], sort_keys=True)) & 0xffffffff
     items = []
     modal = B["modal"]
     if modal and modal["kind"] == "pick":
@@ -158,9 +191,12 @@ def snap():
         s["mode"] = B["mode"]
     else:
         s["rows"] = {"first": 0, "total": 0}
+        if B["screen"] in SUBS:
+            items = [{"id": i, "kind": k, "title": t, "value": v, "on": v == "On", "enabled": True, **({"act": a} if a else {})} for i, k, t, v, a in SUBS[B["screen"]][0]]
     s["items"] = items
+    s["dialog"] = None
     if B["screen"] == "download":
-        s["dl"] = {"sel": B["dl_sel"], "busy": False, "reading": False}
+        s["dl"] = {"sel": B["dl_sel"], "busy": False, "reading": False, **(B["dl"] or {})}
     if modal:
         m = {k: v for k, v in modal.items() if k not in ("rows", "sel", "act", "hits", "orows", "items", "cur", "top", "page")}
         if modal["kind"] == "overlay" and modal.get("ov") != "search":
@@ -338,37 +374,267 @@ def text_modal(title, sub, typed, act, msg=""):
 
 
 def finish_text(v):
+    """A text entry of the board (its config list's R): the page mirrors it."""
     m = B["modal"]
     act = m["act"]
-    prev = m.get("back")
-    kind = act[0]
-    B["modal"] = prev
-    if kind == "rename_entry":
-        entries()[act[1]]["name"] = v
-        st["rev"] += 1
-        B["modal"] = None
-    elif kind == "new_cfg":
-        f = B["ov"]
-        CFGS.setdefault(f, []).append(v)
-        refresh_overlay(v, 'Made config "%s".' % v)
-    elif kind == "rename_cfg":
-        f = B["ov"]
-        L = CFGS[f]
-        L[L.index(act[1])] = v
-        if AUTO.get(f) == act[1]:
-            AUTO[f] = v
+    B["modal"] = m.get("back")
+    if act[0] == "rename_cfg":
+        cfg_rename(B["ov"], act[1], v)
         refresh_overlay(v, 'Renamed to "%s".' % v)
-    elif kind == "regadd":
-        REGS.append({"name": v.replace("https://github.com/", ""), "url": v, "official": False, "read": False, "why": ""})
-        B["modal"] = None
-    elif kind == "mkdir":
-        FS.setdefault(act[1], []).append(v)
-        FS[act[1].rstrip("/") + "/" + v] = []
-        B["modal"] = None
-    elif kind == "rename_file":
-        d = act[1].rsplit("/", 1)[0]
-        FS[d][FS[d].index(act[1].rsplit("/", 1)[1])] = v
-        B["modal"] = None
+
+
+def cfg_rename(f, old, new):
+    L = CFGS[f]
+    L[L.index(old)] = new
+    if AUTO.get(f) == old:
+        AUTO[f] = new
+
+
+def ask_q(title, text, on_yes):
+    """A question before an operation, as hostapi_op_confirmed puts it: the board's page and the snapshot's dialog; the answer of either side closes both."""
+    q = "q%d" % B["snapn"]
+    B["modal"] = {"kind": "page", "title": title, "lines": [text], "hint": "RETURN yes    <- no", "yes": "Yes", "q": q}
+    B["dialog"] = {"q": q, "text": text, "destructive": True, "kind": "choice", "choices": [{"id": "yes", "label": "Yes", "key": "ret"}, {"id": "no", "label": "No", "key": "esc"}], "default": "no", "timeout_ms": 60000,
+                   "on_yes": on_yes}
+    return {"r": "asked", "q": q}
+
+
+def answer_q(yes):
+    d = B["dialog"]
+    B["dialog"] = B["modal"] = None
+    if yes:
+        d["on_yes"]()
+    else:
+        note("Not done. Nothing was changed.")
+
+
+def note(text):
+    B["note"] = text
+    if text:
+        for q in list(SOCKS):
+            q.append(json.dumps({"t": "toast", "text": text}))
+
+
+def job(kind, title, step):
+    B["jobs"] = [{"id": "j1", "kind": kind, "title": title, "step": step, "done": 40, "total": 100, "phase": "running", "cancelable": True}]
+
+
+def split(path):
+    d, n = path.rstrip("/").rsplit("/", 1)
+    return d or "/", n
+
+
+def ok(why=""):
+    return {"r": "taken", **({"why": why} if why else {})}
+
+
+def do_op(item, a):
+    """The operations the page calls (POST /v1/ui/intent, do op): names and arguments of host/app/lib/hostops.cc and coreapp/src."""
+    e = st["entries"]
+    B["ops"].append([item, a])
+    if B["jobs"] and item != "menu.move":
+        return {"r": "busy", "why": "A job is running: " + B["jobs"][0]["title"]}
+    ent = next((x for x in e if x["id"] == a.get("entry")), None)
+    if item.startswith(("menu.", "config.")) and item not in ("menu.add", "menu.check_all") and not ent:
+        return {"r": "gone", "why": "That entry is not in the boot menu."}
+    f = ent["file"] if ent else ""
+
+    def changed():
+        st["rev"] += 1
+    if item == "menu.move":
+        to = a.get("to")
+        if not isinstance(to, int) or not 0 <= to < len(e):
+            return {"r": "bad", "why": "to is the new position"}
+        e.insert(to, e.pop(e.index(ent)))
+        B["focus"] = to
+        changed()
+    elif item == "menu.start":
+        B["started"] = a
+        job("start", "Starting " + ent["name"], "Copying the core to the drive")
+    elif item == "menu.add":
+        path = a.get("path", "")
+        e.append({"id": "e%d-%04x" % (len(e), len(e) * 91), "file": split(path)[1], "name": split(path)[1].rsplit(".", 1)[0], "path": path, "state": "ok", "startable": True, "configs": 0, "version": ""})
+        changed()
+        return ok("Added to the boot menu.")
+    elif item == "menu.rename":
+        ent["name"] = a["name"]
+        changed()
+    elif item == "menu.default":
+        st["def"] = f
+        changed()
+    elif item == "menu.remove":
+        def yes():
+            e.remove(ent)
+            changed()
+        return ask_q("Remove", "Remove %s from the boot menu?" % ent["name"], yes)
+    elif item == "menu.check_all":
+        for x in e:
+            x["state"], x["startable"] = "ok", True
+        changed()
+    elif item == "config.create":
+        CFGS.setdefault(f, []).append(a["name"])
+        return ok("Config made.")
+    elif item == "config.rename":
+        cfg_rename(f, a["config"], a["name"])
+        return ok("Config renamed.")
+    elif item == "config.default":
+        AUTO[f] = a.get("config", "")
+        return ok("Auto config set. Auto, Last and RETURN on the row use it." if a.get("config") else "No auto config: the core starts without one.")
+    elif item == "config.delete":
+        return ask_q("Delete a config", 'Delete the config "%s" of %s?' % (a["config"], ent["name"]), lambda: CFGS[f].remove(a["config"]))
+    elif item == "config.take":
+        src = next(x for x in e if x["id"] == a["from"])
+        return ask_q("Take over settings", "Take the settings of %s for %s? Its own settings are replaced." % (src["name"], ent["name"]), lambda: note("Settings taken over."))
+    elif item == "config.set":
+        r = next((r for r in SETTINGS if r[1] == a["key"]), None)
+        if not r or a["value"] not in r[2]:
+            return {"r": "refused", "why": "That value is not one of the choices."}
+        r[3], r[4] = r[2].index(a["value"]), True
+        return ok("Set.")
+    elif item == "files.mkdir":
+        d, n = split(a["name"])
+        FS.setdefault(d, []).append(n)
+        FS[a["name"]] = []
+        return ok("Folder made")
+    elif item == "files.rename":
+        d, n = split(a["path"])
+        FS[d][FS[d].index(n)] = a["name"]
+        return ok("Renamed")
+    elif item == "files.delete":
+        d, n = split(a["path"])
+        return ask_q("Delete", "Delete %s?" % n, lambda: FS[d].remove(n))
+    elif item in ("files.copy", "files.move"):
+        d, n = split(a["from"])
+        to = a["to"].rstrip("/")
+        if to not in FS or n in FS[to]:
+            return {"r": "refused", "why": "A file of this name is in that folder."}
+        FS[to].append(n)
+        if item == "files.move":
+            FS[d].remove(n)
+        job("copy", ("Copying " if item == "files.copy" else "Moving ") + n, "to " + to)
+    elif item == "folder.use":
+        return ask_q("MultiCore folder", "Use %s as the MultiCore folder?" % a["path"], lambda: note("The next start reads the cores there."))
+    elif item == "registry.add":
+        REGS.append({"name": a["url"].replace("https://github.com/", ""), "url": a["url"], "official": False, "read": False, "why": ""})
+    elif item == "registry.remove":
+        g = next((g for g in REGS if g["name"] == a.get("name")), None)
+        if not g or g["official"]:
+            return {"r": "refused", "why": "That registry stays."}
+        def yes():
+            REGS.remove(g)
+            B["ssel"] = min(B["ssel"], len(set_rows(3)) - 1)
+        return ask_q("Remove a registry", "Remove %s?" % g["name"], yes)
+    elif item == "netdrive.add":
+        fields = dict(x.split("=", 1) for x in a.get("fields", "").split("\n") if "=" in x)
+        if not a.get("name") or not fields.get("server"):
+            return {"r": "refused", "why": "A drive needs a name and a server."}
+        DRIVES.append([a["name"], "%s  %s/%s" % (fields.get("type", "smb"), fields["server"], fields.get("path", ""))])
+        return ok("Network drive added.")
+    elif item == "settings.set":
+        n = a.get("name")
+        if n == "settings.boot":
+            st["boot"] = a["value"].lower()
+        elif n in TOGGLE:
+            TOGGLE[n] = a["value"] == "on"
+            st["showtest"] = TOGGLE["settings.showtest"]
+        elif n in SETI:
+            SETI[n] = (SETI[n][0], SETI[n][1], a["value"], SETI[n][3])
+        return ok("Saved")
+    elif item in ("cores.install", "cores.download", "cores.remove"):
+        r = next((r for r in core_rows() if r["id"] == a.get("id")), None)
+        if not r:
+            return {"r": "gone", "why": "No row of that id."}
+        if item == "cores.remove":
+            return ask_q("Remove", "Remove %s from the drive?" % r["name"], lambda: note("Removed."))
+        B["screen"], B["dl_sel"] = "download", r["id"]
+        B["dl"] = {"busy": True, "title": "Installing " + r["name"], "step": "Downloading", "what": r["version"], "bytes": "360 of 900 KB", "pct": "40"}
+    elif item == "cores.update_all":
+        B["dl"] = {"busy": True, "title": "Update all", "step": "1 of 2", "pct": "10"}
+    elif item == "cores.read":
+        return ok()
+    elif item == "roms.drop":
+        FS.setdefault(a["path"] + "/trx64-rom-drop", [])
+    elif item == "roms.import":
+        return ask_q("Import ROMs", "Import the ROMs of %s?" % a["path"], lambda: note("2 ROMs imported."))
+    elif item == "roms.clean":
+        return ask_q("Delete unused ROMs", "Delete the ROMs no core needs?", lambda: note("Deleted."))
+    elif item == "esp.inspect":
+        return ask_q("ESP32", "Inspect %s?" % split(a["path"])[1], lambda: note("Inspected."))
+    elif item == "wifi.scan":
+        return ok()
+    elif item == "wifi.join":
+        if "key" in a:
+            return ok("Joining " + a["ssid"])
+        B["modal"] = {"kind": "page", "title": "Key of " + a["ssid"], "lines": [], "typed": "", "secret": True, "masked": 0, "hint": "RETURN joins, <- cancels", "act": ("wifikey",)}
+    elif item in ("wifi.disconnect", "wifi.forget"):
+        return ask_q("WiFi", "Disconnect from home?", lambda: note("Disconnected."))
+    elif item == "access.pin":
+        PIN[0] = a.get("pin", "")
+        return ok("The PIN is changed.")
+    elif item == "access.key_new":
+        return ask_q("Access key", "Make a new access key? The old one ends at once.", lambda: None)
+    elif item in ("flash.format", "flash.free", "flash.compact", "flash.delete_copy", "folder.move", "board.power_cycle", "board.power_off", "firmware.update"):
+        return ask_q(item, "Do %s?" % item, lambda: None)
+    elif item == "setup.start":
+        open_overlay_kind("wizard")
+    elif item in ("browse.pick_here", "browse.pick_cancel"):
+        B["mode"] = "normal"
+    else:
+        return {"r": "gone", "why": "no such action: " + item}
+    return ok()
+
+
+def core_rows():
+    have = [x["file"] for x in st["entries"]]
+    rows = []
+    for c in REG["cores"]:
+        inst = c["version"] if c["name"] in have else ""
+        rows.append({"id": c["id"] + "@0", "name": c["title"], "kind": "core", "version": c["version"], "installed": inst, "mark": "installed" if inst else "", "src": 0, "size": c["size"], "origin": c["registry"],
+                     "medium": "SD" if inst else "", "flags": 1 if inst else 0, "act": "" if inst else "install", "failed": "", "site": ""})
+    return REG_ROWS + rows
+
+
+def get_list(name, q):
+    """GET /v1/list/<name> as hostlists.cc and svclists.cc answer it: {name, ..., items, next}; a fault is {code, msg}."""
+    arg = lambda k: q.get(k, [""])[0]
+
+    def out(items, **more):
+        return 200, {"name": name, **more, "items": items, "next": None}
+    ent = next((x for x in st["entries"] if x["id"] == arg("entry")), None)
+    if name == "menu":
+        auto = next((x["id"] for x in st["entries"] if x["file"] == st["def"]), "")
+        return out([dict(x, configs=len(CFGS.get(x["file"], []))) for x in st["entries"]], rev=st["rev"], auto=auto, boot=st["boot"])
+    if name == "media":
+        return out([{"name": m, "path": "/" + m} for m in MEDIA])
+    if name == "files":
+        path = arg("path").rstrip("/")
+        names = FS.get(path)
+        if names is None:
+            return 404, {"code": "not_found", "msg": "That folder cannot be read."}
+        items = sorted([{"n": x, "dir": "." not in x, "size": 0 if "." not in x else 3287790 if x.endswith(".cor") else 1234} for x in names], key=lambda i: (not i["dir"], i["n"].lower()))
+        frm = int(arg("from") or 0)
+        nxt = frm + 100 if frm + 100 < len(items) else None
+        return 200, {"name": name, "total": len(items), "items": items[frm:frm + 100], "next": nxt}
+    if name == "cores":
+        return out(core_rows(), state="list", busy=bool(B["dl"]), why="", note="", time=1766600000, updates=2, sources=[{"name": "trx64-mc/registry", "ok": True}])
+    if name == "roms":
+        return out([{"role": "Kickstart", "names": ["kick.rom"], "required": True, "present": True}, {"role": "Extended ROM", "names": ["ext.rom"], "required": False, "present": False}], known=True, folder="/SD/roms")
+    if name == "settings":
+        return out(settings_items())
+    if name == "f8":
+        return 200, f8_json()
+    if name == "wifi":
+        return out([{"name": "home", "rssi": -40, "auth": "WPA2"}, {"name": "guest", "rssi": -71, "auth": "open"}], state="Connected")
+    if name in ("configs", "config"):
+        if not ent:
+            return 404, {"code": "not_found", "msg": "That entry is not in the boot menu."}
+        f = ent["file"]
+        if name == "configs":
+            stock = ent is st["entries"][0]
+            items = [{"name": n, "auto": AUTO.get(f) == n} for n in CFGS.get(f, [])] + PATCHES.get(f, [])
+            return out(items, safe=f == "amiga1200.cor", stock=stock, **{"from": [{"entry": st["entries"][1]["id"], "name": st["entries"][1]["name"]}] if stock else []})
+        return out([{"name": r[1], "value": r[2][r[3]], **({} if r[5] else {"choices": r[2]}), "note": r[5]} for r in SETTINGS])
+    return 404, {"code": "not_found", "msg": "No list of that name."}
 
 
 def do_intent(b):
@@ -377,11 +643,19 @@ def do_intent(b):
     a = b.get("args", {}) or {}
     m = B["modal"]
     if d == "open":
-        B["screen"] = {"menu": "menu", "browse": "browse", "download": "download", "edit": "edit", "settings": "settings"}.get(b.get("target"), B["screen"])
+        t = b.get("target", "")
         B["modal"] = None
+        if t.startswith("browse:"):
+            B["screen"], B["path"], B["fsel"] = "browse", t[7:].rstrip("/") or "/", 0
+        elif t in ("menu", "browse", "download", "edit", "settings") or t in SUBS:
+            B["screen"] = t
         return {"r": "taken"}
     if d == "back":
-        if m and m.get("kind") == "page" and m.get("act"):
+        if m and m.get("q"):
+            answer_q(False)
+        elif not m and B["screen"] in SUBS:
+            B["screen"] = "settings"
+        elif m and m.get("kind") == "page" and m.get("act"):
             B["modal"] = m.get("back")
         else:
             B["modal"] = None
@@ -417,17 +691,14 @@ def do_intent(b):
                 m["sel"] = ids.index(item)
                 B["modal"] = None
                 return {"r": "taken"}
-        if B["screen"] == "settings" and item == "settings.showtest":
-            st["showtest"] = not st["showtest"]
-            return {"r": "taken"}
-        if B["screen"] == "settings" and item == "settings.regadd":
-            text_modal("Add registry", "The URL of the registry repository", "https://github.com/", ("regadd",))
+        if B["screen"] == "settings" and item == "settings.hdmi":
+            open_overlay_kind("picmodes")
             return {"r": "taken"}
         if B["screen"] == "browse" and item == "=":
             names = dict(listing())
             n = b.get("value")
             if n in names and names[n]:
-                B["path"] = MPATH[n] if B["path"] in ("", "/") else B["path"].rstrip("/") + "/" + n
+                B["path"] = "/" + n if B["path"] in ("", "/") else B["path"].rstrip("/") + "/" + n
                 B["fsel"] = 0
                 return {"r": "taken"}
         return {"r": "gone", "why": "no such item"}
@@ -442,13 +713,19 @@ def do_intent(b):
                 finish_text(m["typed"])
         return {"r": "taken"}
     if d == "answer":
-        if B["dialog"] and B["dialog"].get("q") == b.get("q"):
-            if b.get("choice") == "yes":
-                B["dialog"]["on_yes"]()
-            B["dialog"] = None
+        if not B["dialog"] or B["dialog"].get("q") != b.get("q"):
+            return {"r": "gone", "why": "That question is gone."}
+        answer_q(b.get("choice") == "yes")
         return {"r": "taken"}
     if d == "key":
         k = b.get("key")
+        if m and m.get("q"):
+            if k in ("ret", "esc"):
+                answer_q(k == "ret")
+            return {"r": "taken"}
+        if k == "esc" and B["dl"]:
+            B["dl"] = None
+            return {"r": "taken"}
         if k == "find" and not m:
             B["modal"] = {"kind": "overlay", "ov": "search", "title": "Search", "typed": "", "sel": 0}
             search_run(B["modal"])
@@ -492,103 +769,30 @@ def do_intent(b):
             B["tab"], B["ssel"] = int(k) - 1, 0
         elif k in ("up", "down") and B["screen"] == "settings" and not B["dialog"]:
             B["ssel"] = max(0, min(len(set_rows(B["tab"])) - 1, B["ssel"] + (1 if k == "down" else -1)))
-        elif k == "del" and B["screen"] == "settings" and set_cur().startswith("settings.source#"):
-            g = REGS[int(set_cur().split("#")[1])]
-            if g["official"]:
-                pass
-            else:
-                q = "q%d" % B["snapn"]
-                def yes(g=g):
-                    REGS.remove(g)
-                    B["ssel"] = min(B["ssel"], len(set_rows(3)) - 1)
-                B["dialog"] = {"q": q, "text": "Remove %s? RETURN = yes, <- = no" % g["name"], "destructive": True, "on_yes": yes}
-        return {"r": "taken"}
-    if d == "set":
-        if item == "settings.boot":
-            st["boot"] = b.get("value", "menu")
         return {"r": "taken"}
     if d == "cancel":
         B["jobs"] = [j for j in B["jobs"] if j["id"] != b.get("job")]
         return {"r": "taken"}
     if d == "op":
-        e = entries()
-        names = [x["name"] for x in e]
-        if item == "web.menu.move":
-            i, t = int(a.get("row", -1)), int(a.get("to", -1))
-            if not (0 <= i < len(e) and 0 <= t < len(e)) or e[i]["name"] != a.get("ident"):
-                return {"r": "gone", "why": "The list has changed."}
-            e.insert(t, e.pop(i))
-            B["focus"] = t
-            st["rev"] += 1
-            return {"r": "taken"}
-        if item.startswith("entry.") or item == "config.list":
-            i = int(a["row"]) if a.get("row", "").isdigit() else (names.index(a["ident"]) if a.get("ident") in names else -1)
-            if i < 0 or i >= len(e) or e[i]["name"] != a.get("ident"):
-                return {"r": "gone", "why": "no row or item with that id on this screen"}
-            B["focus"] = i
-            if item in ("entry.move_up", "entry.move_down"):
-                t = i + (-1 if item == "entry.move_up" else 1)
-                if 0 <= t < len(e):
-                    e[i], e[t] = e[t], e[i]
-                    B["focus"] = t
-                    st["rev"] += 1
-            elif item == "entry.default":
-                st["def"] = "" if st["def"] == e[i]["file"] else e[i]["file"]
-                st["rev"] += 1
-            elif item == "entry.rename":
-                text_modal("Rename menu entry", e[i]["path"], e[i]["name"], ("rename_entry", i))
-            elif item == "entry.remove":
-                q = "q%d" % B["snapn"]
-                def yes(i=i):
-                    del e[i]
-                    st["rev"] += 1
-                B["dialog"] = {"q": q, "text": "Remove %s from the boot menu?" % e[i]["name"], "destructive": True, "on_yes": yes}
-                return {"r": "asked", "q": q}
-            elif item == "config.list":
-                open_overlay(e[i])
-            return {"r": "taken"}
-        if item == "browse.up":
-            B["path"] = "/" if B["path"].count("/") <= 1 else B["path"].rsplit("/", 1)[0]
-            B["fsel"] = 0
-            return {"r": "taken"}
-        if item == "browse.delete":
-            n = a.get("ident")
-            q = "q%d" % B["snapn"]
-            def yes():
-                FS[B["path"].rstrip("/")].remove(n)
-            B["dialog"] = {"q": q, "text": "Delete %s?" % n, "destructive": True, "on_yes": yes}
-            return {"r": "asked", "q": q}
-        if item == "web.cfg.create":
-            if not (m and m["kind"] == "pick" and m.get("cfg")):
-                return {"r": "blocked", "why": "Open the config list of a core first."}
-            text_modal("New config", m["title"], "", ("new_cfg",))
-            return {"r": "taken"}
-        if item in ("web.fs.mkdir", "web.fs.rename"):
-            text_modal("New folder" if item.endswith("mkdir") else "Rename file", a.get("path", ""), "" if item.endswith("mkdir") else a["path"].rsplit("/", 1)[1], ("mkdir", a["path"]) if item.endswith("mkdir") else ("rename_file", a["path"]))
-            return {"r": "taken"}
-        if item == "web.cfg.edit":                                  # the settings overlay of the board (the config overlay is gone)
-            open_overlay_kind("settings")
-            return {"r": "taken"}
         if item == "mock.regs":                                      # the registries as at the first start
             REGS[:] = [dict(g) for g in REGS0]
             return {"r": "taken"}
         if item == "mock.note":                                      # the board's own note: a toast to the page, its text in the status line until the board clears it
-            B["note"] = a.get("text", "")
-            if B["note"]:
-                for q in list(SOCKS):
-                    q.append(json.dumps({"t": "toast", "text": B["note"]}))
+            note(a.get("text", ""))
             return {"r": "taken"}
-        if item == "mock.open":                                      # the mock's own: the board shows an overlay, a start panel or the inspect pick
+        if item == "mock.open":                                      # the mock's own: the board shows an overlay, its config list, a start panel or the inspect pick
             if a.get("ov") == "start":
-                B["jobs"] = [{"id": "j1", "kind": "start", "title": "Starting VC-20 (PAL)", "step": "Copying the core to the drive", "done": 40, "total": 100, "phase": "running", "cancelable": True}]
+                job("start", "Starting VC-20 (PAL)", "Copying the core to the drive")
             elif a.get("ov") == "inspect":
                 B["screen"], B["mode"] = "browse", "inspect"
+            elif a.get("ov") == "configs":
+                open_overlay(st["entries"][0])
             elif a.get("ov") == "reset":
-                B["screen"], B["mode"], B["modal"], B["jobs"] = "menu", "normal", None, []
+                B.update(screen="menu", mode="normal", modal=None, dialog=None, jobs=[], dl=None, path="/", note="")
             else:
                 open_overlay_kind(a["ov"])
             return {"r": "taken"}
-        return {"r": "gone", "why": "no such action: " + item}
+        return do_op(item, a)
     return {"r": "gone", "why": "no such intent"}
 
 
@@ -667,49 +871,47 @@ class H(BaseHTTPRequestHandler):
                 return
             if p == "/v1/ui/state":                                  # the page tries a typed key here
                 return self.send(200, snap())
-            if p == "/v1/web/menu":
+            if p.startswith("/v1/list/"):
                 with lock:
-                    return self.send(200, {"rev": st["rev"], "boot": st["boot"], "def": st["def"], "entries": [dict(x, configs=len(CFGS.get(x["file"], []))) for x in entries()]})
+                    return self.send(*get_list(p[9:], q))
             if p == "/v1/web/icon":
                 e = next((x for x in entries() if x["id"] == q["id"][0]), None)
                 c = CORES.get(e["file"]) if e else None
                 if not c or not c.get("icon"):
                     return self.send(404, {"error": 404})
                 return self.send(200, base64.b64decode(c["icon"]), "application/octet-stream")
-            if p == "/v1/web/registry":
-                rows = [{"id": c["id"] + "@0", "name": c["title"], "kind": "core", "version": c["version"], "installed": c["version"] if c["name"] in [x["file"] for x in entries()] else "", "mark": "installed" if c["name"] in [x["file"] for x in entries()] else "",
-                         "src": 0, "size": c["size"], "origin": c["registry"]} for c in REG["cores"]]
-                for r in rows:
-                    r.update({"flags": 1 if r["installed"] else 0, "act": "" if r["installed"] else "install", "failed": "", "site": ""})
-                rows = REG_ROWS + rows
-                return self.send(200, {"state": "list", "rows": rows, "sources": [{"name": "trx64-mc/registry", "ok": True}], "time": 1766600000, "updates": 0, "busy": False})
-            if p == "/v1/web/roms":
-                return self.send(200, {"known": True, "folder": "/SD/roms", "need": 2, "have": 1, "rows": [{"role": "Kickstart", "required": True, "present": True, "names": ["kick.rom"]}, {"role": "Extended ROM", "required": False, "present": False, "names": ["ext.rom"]}]})
-            if p == "/v1/web/settings":
-                return self.send(200, settings_json())
-            if p == "/v1/web/fs/volumes":
-                return self.send(200, {"volumes": [{"name": "SD", "path": "/SD", "kind": "sd"}, {"name": "USB", "path": "/Usb1", "kind": "usb"}, {"name": "Flash", "path": "/Flash", "kind": "flash"}]})
-            if p == "/v1/web/fs/list":
-                path = q["path"][0].rstrip("/") or "/"
-                names = FS.get(path)
-                if names is None:
-                    return self.send(503, {"error": 503, "why": "USB drive removed."}) if path.startswith("/Usb") else self.send(404, {"error": 404})
-                n = min(int(q.get("n", ["100"])[0]), 100)
-                items = [{"n": x, "dir": "." not in x, "size": 0 if "." not in x else 3287790 if x.endswith(".cor") else 1234} for x in names]
-                items.sort(key=lambda i: (not i["dir"], i["n"].lower()))
-                total = len(items)
-                if q.get("after"):
-                    a, ad = q["after"][0].lower(), q.get("adir", ["0"])[0] == "1"
-                    items = [i for i in items if (i["dir"] != ad and not ad) or (i["dir"] == ad and i["n"].lower() > a)]
-                return self.send(200, {"path": path, "total": total, "items": items[:n]})
+            if p == "/v1/report":
+                return self.send(200, b"TRX64 MultiCore bug report (made up)\n", "text/plain", {"Content-Disposition": 'attachment; filename="trx64-report.txt"'})
+            if p == "/v1/web/fs/file":
+                return self.send(200, b"made-up bytes", "application/octet-stream")
             if p == "/v1/web/fs/check":
+                d, n = split(q["path"][0])
+                if n in FS.get(d, []) and not q.get("overwrite"):
+                    return self.send(409, {"why": "A file of this name is on the drive."})
                 return self.send(200, {"ok": True})
             if p == "/v1/mock/state":
-                return self.send(200, {"screen": B["screen"], "tab": B["tab"], "ssel": set_cur(), "rows": [set_rows(t) for t in range(5)], "regs": [g["name"] for g in REGS], "showtest": st["showtest"], "focus": B["focus"], "path": B["path"], "modal": {k: v for k, v in (B["modal"] or {}).items() if k not in ("back", "act")}, "names": [e["name"] for e in entries()], "cfgs": CFGS, "auto": AUTO, "fs": FS})
+                return self.send(200, {"screen": B["screen"], "tab": B["tab"], "ssel": set_cur(), "rows": [set_rows(t) for t in range(5)], "regs": [g["name"] for g in REGS], "showtest": st["showtest"], "focus": B["focus"], "path": B["path"], "modal": {k: v for k, v in (B["modal"] or {}).items() if k not in ("back", "act")}, "ops": B["ops"], "started": B["started"], "uploads": B["uploads"], "drives": DRIVES, "def": st["def"], "boot": st["boot"], "jobs": B["jobs"], "dl": B["dl"], "ids": [e["id"] for e in entries()], "names": [e["name"] for e in entries()], "cfgs": CFGS, "auto": AUTO, "fs": FS})
             return self.send(404, {"error": 404})
         if p == "/" or p == "/index.html" or not p.startswith("/w/"):
             return self.send(200, FILES["index.html"][1], FILES["index.html"][0], {"Cache-Control": "no-cache", "Content-Security-Policy": CSP})
         self.send(404, {"error": 404})
+
+    def do_PUT(self):
+        u = urlparse(self.path)
+        n = int(self.headers.get("Content-Length") or 0)
+        data = self.rfile.read(n)
+        if not self.authed():
+            return
+        if u.path != "/v1/web/fs/file":
+            return self.send(404, {"error": 404})
+        path = parse_qs(u.query)["path"][0]
+        with lock:
+            d, name = split(path)
+            if name not in FS.setdefault(d, []):
+                FS[d].append(name)
+            B["uploads"].append([path, len(data)])
+        push()
+        self.send(201, {"ok": True, "size": len(data), "path": path})
 
     def do_POST(self):
         u = urlparse(self.path)
