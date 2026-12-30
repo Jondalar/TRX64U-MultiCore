@@ -738,7 +738,7 @@ static void scenarios_media(const char *out)
     hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);
     hostui_test_browse_rows(rows, sizeof(rows));
     CHECK(strstr(rows, ">cores|") && strstr(rows, "*readme.txt|1 KiB\n"));
-    CHECK(has("foot='UP/DOWN select    RETURN open folder    C copy    M move    DEL twice deletes    LEFT up a folder    V picture'"));
+    CHECK(has("foot='UP/DOWN select    SPACE mark    RETURN open folder    C copy    M move    DEL twice deletes    LEFT up a folder    V picture'"));
     browse_right_rested(rp, sizeof(rp));
     CHECK(strstr(rp, "title=readme.txt|") && strstr(rp, "Not a boot menu file") && strstr(rp, "shown=0"));
     g_saves = 0;
@@ -746,7 +746,7 @@ static void scenarios_media(const char *out)
     CHECK(hostui_test_cfg_n() == 0 && g_saves == 0 && has("note=''") && g_stage_calls == stage0);   // nothing is offered, nothing happens
     hostui_test_browse_keep("/SD/cores");                                            // rows: .. / trx64.cor
     hostui_test_key(KEY_DOWN);
-    CHECK(has("foot='UP/DOWN select    RETURN open    A add    S start    C copy    M move    DEL twice deletes    LEFT up    V picture'"));
+    CHECK(has("foot='UP/DOWN select    SPACE mark    RETURN open    A add    S start    C copy    M move    DEL twice deletes    LEFT up    V picture'"));
     hostui_test_key(KEY_RETURN);                                                     // RETURN no longer adds
     CHECK(hostui_test_cfg_n() == 0 && g_saves == 0);
     hostui_test_key('a');
@@ -1483,7 +1483,7 @@ static void scenarios_t139(const char *out)
     hostui_test_init(cfg);
     hostui_test_browse_keep("/Usb0/t139");                               // rows: .. / dst / src.bin
     hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);
-    CHECK(has("foot='UP/DOWN select    RETURN open folder    C copy    M move    DEL twice deletes    LEFT up a folder    V picture'"));
+    CHECK(has("foot='UP/DOWN select    SPACE mark    RETURN open folder    C copy    M move    DEL twice deletes    LEFT up a folder    V picture'"));
     hostui_test_key(KEY_DELETE);
     CHECK(has("note='DEL again deletes src.bin. Menu entry Amiga test points at this file. Any other key cancels.'"));   // S2
     CHECK(fsize("/Usb0/t139/src.bin") == 200000);                       // one DEL deletes nothing
@@ -1500,14 +1500,14 @@ static void scenarios_t139(const char *out)
     CHECK(has("note='Deleted src.bin. 1 menu entry now shows as missing.'"));
     hostui_test_browse_rows(st, sizeof(st));
     CHECK(!strstr(st, "src.bin") && strstr(st, ">dst|"));
-    // a folder: refused while it has something in it
+    // a folder with something in it (T393 D9): the arm names it and its files; another key cancels
     put("/Usb0/t139/dst/in.bin", 10, 3);
     hostui_test_browse_keep("/Usb0/t139");
     hostui_test_key(KEY_DOWN);                                           // dst
-    CHECK(has("foot='UP/DOWN select    RETURN open    DEL twice deletes if empty    H MultiCore folder    LEFT up a folder    V picture'"));
+    CHECK(has("foot='UP/DOWN select    SPACE mark    RETURN open    C copy    M move    DEL twice deletes    H MultiCore folder    LEFT up a folder    V picture'"));
     hostui_test_key(KEY_DELETE);
-    CHECK(has("note='The folder is not empty: only empty folders are deleted'") && fsize("/Usb0/t139/dst/in.bin") == 10);
-    hostui_test_key(KEY_DELETE);
+    CHECK(has("note='DEL again deletes dst and the 1 file in it. Any other key cancels.'") && fsize("/Usb0/t139/dst/in.bin") == 10);
+    hostui_test_key(KEY_UP);
     CHECK(fsize("/Usb0/t139/dst/in.bin") == 10);
     // ---- S3: copy; the target is picked with the browser
     put("/Usb0/t139/src.bin", 200000, 1);
@@ -1524,19 +1524,16 @@ static void scenarios_t139(const char *out)
     CHECK(has("note='Copied src.bin to /Usb0/t139/dst (read back, SHA-256 equal)'"));
     hostui_test_browse_rows(st, sizeof(st));
     CHECK(strstr(st, "*src.bin|"));                                      // back in the folder it came from
-    // a file of that name is there: asked; another key leaves it, RETURN replaces it
+    // a file of that name is there: the job asks (T393 D4, D5); <- leaves it, RETURN writes over it. The answer is typed ahead: the bench runs the job inside the key
     put("/Usb0/t139/src.bin", 150000, 2);
     hostui_test_browse_keep("/Usb0/t139");
     hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);
-    hostui_test_key('c'); hostui_test_key(KEY_UP); hostui_test_key(KEY_RIGHT); hostui_test_key(KEY_RETURN);
-    CHECK(has("note='src.bin is already in /Usb0/t139/dst. RETURN replaces it, any other key cancels.'") && has("foot='RETURN replaces the file    any other key cancels'"));
-    CHECK(same_as("/Usb0/t139/dst/src.bin", 200000, 1));                 // nothing yet
-    hostui_test_key('x');
-    CHECK(same_as("/Usb0/t139/dst/src.bin", 200000, 1) && has("note='Not replaced. Nothing was changed.'"));
-    hostui_test_key(KEY_RETURN);                                         // the question is gone; this RETURN confirms the target again
-    CHECK(has("already in /Usb0/t139/dst"));
-    hostui_test_key(KEY_RETURN);
-    CHECK(same_as("/Usb0/t139/dst/src.bin", 150000, 2) && !hostui_test_pick());
+    hostui_test_key('c'); hostui_test_key(KEY_UP); hostui_test_key(KEY_RIGHT); kb_push(KEY_ESCAPE); hostui_test_key(KEY_RETURN);
+    CHECK(!hostui_test_pick() && kbn == 0 && same_as("/Usb0/t139/dst/src.bin", 200000, 1) && has("note='Not done. Nothing was changed.'"));
+    hostui_test_browse_keep("/Usb0/t139");
+    hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);
+    hostui_test_key('c'); hostui_test_key(KEY_UP); hostui_test_key(KEY_RIGHT); kb_push(KEY_RETURN); hostui_test_key(KEY_RETURN);
+    CHECK(!hostui_test_pick() && kbn == 0 && same_as("/Usb0/t139/dst/src.bin", 150000, 2));
     // no room: refused before a byte is written, the note says how much there is and how much is needed
     unlink((std::string(g_root) + "/Usb0/t139/dst/src.bin").c_str());
     g_fake_free = 1000;
@@ -2797,7 +2794,7 @@ static void scenarios_t137(const char *out)
     printf("t137 rows: %s\n", rows);
     CHECK(strstr(rows, "gideon.cfw|") && strstr(rows, "vendor.ue2|") && strstr(rows, "ours.cor|"));
     hostui_test_key(KEY_DOWN);                                               // gideon.cfw
-    CHECK(has("foot='UP/DOWN select    A add    S start    P package    R restore    C copy    M move    DEL twice deletes    LEFT up    V picture'"));
+    CHECK(has("foot='UP/DOWN select    SPACE mark    A add    S start    P package    R restore    C copy    M move    DEL twice deletes    LEFT up    V picture'"));
     browse_right_rested(rp, sizeof(rp));
     CHECK(strstr(rp, "P packages it as a .cor in the cores folder"));
     hostui_test_key('t');                                                    // T was the key of an earlier version: it does nothing now

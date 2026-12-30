@@ -89,6 +89,9 @@ browse.start files.start
 browse.copy files.copy
 browse.move files.move
 browse.delete files.delete
+browse.mark nav
+browse.mark_all nav
+browse.mark_none nav
 browse.convert firmware.convert
 browse.restore firmware.restore
 browse.update firmware.update

@@ -3,7 +3,7 @@
 ## 5.1 General
 
 5.1.1 The File Browser shows the media and the files on them. It adds `.cor` bundles and full firmwares to the boot menu,
-starts them once, copies, moves and deletes files, formats a medium, and unpacks `.zip` files (Z), and starts the update (U), the restore (R) and the
+starts them once, copies, moves and deletes files and folders (several at once, 5.6 and 5.7), formats a medium, and unpacks `.zip` files (Z), and starts the update (U), the restore (R) and the
 package (P) functions (chapter 9).
 
 5.1.2 The page has two panels. The left panel shows the path and the list: folders first, then files, each sorted as the
@@ -31,6 +31,8 @@ with **RETURN**.
 | **+**, **-** | One page down, one page up |
 | **SHIFT** + **+**, **SHIFT** + **-** | Four pages down, four pages up (to the last or the first row at the end). On a USB keyboard **SHIFT** with the key of **+** or **-**; the bare keys page as before |
 | **RIGHT** | Open the configs of the selected `.cor` (4.11). Only when it has configs |
+| **SPACE** | Mark the selected file or folder and go to the next row; on a marked row, unmark it. `..` and a medium cannot be marked |
+| **C=** + **A**, **C=** + **N** | Mark every row of the folder, unmark every row |
 | **V** | Open the Picture page (4.4.3) |
 
 5.2.1a When a folder is damaged and cannot be read to its end, the list shows what was read, and the note says `The folder could not be read to its end`. The files in the list can be used. The web page says the same, and FTP ends the listing with `451`. Copy your files to another medium and format this one.
@@ -41,9 +43,9 @@ with **RETURN**.
 |---|---|---|
 | **A** | `.cor`, `.cfw`, `.ue2` | Add the file to the boot menu (5.4) |
 | **S** | `.cor`, `.cfw`, `.ue2` | Start the file once, without adding it (5.5) |
-| **C** | A file | Copy (5.6) |
-| **M** | A file | Move (5.6) |
-| **DEL**, **DEL** | A file, or an empty folder | Delete (5.7) |
+| **C** | A file or a folder, or the marked rows | Copy (5.6) |
+| **M** | A file or a folder, or the marked rows | Move (5.6) |
+| **DEL**, **DEL** | A file or a folder, or the marked rows | Delete (5.7) |
 | **F** | A medium (first level) | Format as exFAT (5.8) |
 | **P** | `.cfw`, `.ue2` | Package as a `.cor` (9.5) |
 | **R** | `.cfw`, `.ue2`, a backup `.cor` | Restore the firmware of the board (9.4) |
@@ -55,12 +57,13 @@ with **RETURN**.
 
 | Selection | Footer |
 |---|---|
-Every footer starts with `UP/DOWN select` and ends with `V picture`. A list longer than its window adds `+/- PAGE`, and `SHIFT +/- 4 pages` where the line has room for it (it adds no line). The panel on the right, the file's foot and its config count are read when the keys have rested for a moment: while you hold a key down the panel shows the name and the size, and no file is opened. A letter key pressed right after a move acts on the selected file at once.
+Every footer starts with `UP/DOWN select` and ends with `V picture`; below the first level the next words are `SPACE mark`. A list longer than its window adds `+/- PAGE`, and `SHIFT +/- 4 pages` where the line has room for it (it adds no line). The panel on the right, the file's foot and its config count are read when the keys have rested for a moment: while you hold a key down the panel shows the name and the size, and no file is opened. A letter key pressed right after a move acts on the selected file at once.
 
 | Selection | Footer between the two |
 |---|---|
 | A medium | `RETURN open    F format as exFAT` (a network drive: `RETURN open`, it has no format) |
-| A folder | `RETURN open folder    DEL twice deletes an empty folder    LEFT up a folder` |
+| A folder | `RETURN open    C copy    M move    DEL twice deletes    H MultiCore folder    LEFT up a folder` |
+| Marked rows (any selection) | `C= A all    C= N none    C copy    M move    DEL twice deletes    LEFT up a folder` |
 | `..` | `RETURN open folder    LEFT up a folder` |
 | A `.cor` | `RETURN open    A add    S start    C copy    M move    DEL twice deletes    LEFT up`. With configs: `RIGHT configs` after `S start` |
 | A `.cfw` or `.ue2` | `A add    S start    P package    R restore    C copy    M move    DEL twice deletes    LEFT up` |
@@ -151,7 +154,9 @@ as in 4.5. A `.cfw` or `.ue2` asks `Start full firmware?` first. A refused file 
 
 ## 5.6 Copy and move
 
-5.6.1 The host copies and moves files. It does not copy or move folders.
+5.6.1 The host copies and moves files and folders. A folder goes with everything in it. To act on several rows at once, mark them with **SPACE**: a marked row shows `* ` before its name,
+and the line of the path says how many are marked (`3 marked`). **C**, **M** and **DEL** then act on the marked rows; every other key stays with the selected row. The marks belong to the folder shown: another folder drops
+them. A cancelled target pick brings back the folder and its marks. After a job, only what was left out stays marked.
 
 5.6.2 To copy or move a file:
 
@@ -192,10 +197,26 @@ another medium copies the file as above, then deletes the original.
 | `Copied <name> to <folder> (read back, SHA-256 equal)` | Done |
 | `Moved <name> to <folder>` | Done |
 | `Moved <name> to <folder>. <n> menu entr(y/ies) now point(s) at a file that is not there.` | A move of a file that boot menu entries use. Add the file again in the new folder |
-| `<name> is already in <folder>. RETURN replaces it, any other key cancels.` | A file of that name exists. **RETURN** replaces it. The new file is written and checked first |
-| `Not replaced. Nothing was changed.` | You cancelled the replace question |
+| `Not done. Nothing was changed.` | A file of that name was there and you answered no |
+| `<n> copied` (`moved`, `deleted`) | Every one of the list is done |
+| `<n> moved, <m> left out: <first reason>` | Some were left where they were; they stay marked |
+| `Cancelled. <n> moved, <m> left where they were; no half file.` | You stopped the job |
 | `Cancelled. The source is untouched; no half copy is left.` | You pressed **<-** while the host wrote |
 | `No room for <name>: <free> free, <needed> needed. Nothing was written.` | The target medium is too small |
+
+5.6.5a When a file of the name is at the target, the job stops on the question `<name> is there already. Write over it?`. For one file: **RETURN** writes over it (the new file is written and checked first),
+**<-** leaves it. For a list or a folder: **RETURN** yes, **N** no (this file is left out and the job goes on), **A** all (no more questions), **<-** stops the job. While a job runs, one page shows `File <k> of <n>`,
+the name and a bar. **<-** or **RUN/STOP** stops the file that runs and leaves out the rest.
+
+5.6.5b A folder:
+
+- A folder of the same name at the target is filled up; each file that is there is asked about.
+- A folder is not copied or moved into itself or below itself.
+- A move within one medium is one rename. To another medium each file is copied, read back and deleted; a file that fails stays at the source, and so does its folder.
+- The room for the whole folder is checked before the first byte.
+- A folder that holds a file of the host (the boot menu, its recovery copy or its passwords), or that cannot be read to its end, is not moved or deleted. A copy leaves the boot menu files out.
+
+A file that is refused does not stop the others. A full or a missing medium stops the job.
 
 5.6.6 Other refusals: `source and target are the same file`, `the target is not a folder`, `cannot read the source`,
 `cannot write the target`, `the copy does not read back equal`, `copied, but the original could not be removed` (a move: both
@@ -207,17 +228,20 @@ The recovery copy (`Flash:/trx/hostrecovery.app` and its two side files) is not 
 
 ## 5.7 Delete
 
-5.7.1 To delete a file or an empty folder:
+5.7.1 To delete a file or a folder, or the marked rows:
 
-1. Select the file or folder.
-2. Press **DEL**. The note line shows `DEL again deletes <name>. Any other key cancels.` (`DEL again deletes <name>. Menu entry <name> points at this file. Any other key cancels.` when menu entries use the file)
+1. Select the file or folder, or mark the rows.
+2. Press **DEL**. The note line shows `DEL again deletes <name>. Any other key cancels.` (`DEL again deletes <name>. Menu entry <name> points at this file. Any other key cancels.` when menu entries use the file).
+   For a folder with content it reads `DEL again deletes <name> and the <n> files in it.`, for marked rows `DEL again deletes the <n> marked files.`, each followed by the menu entries that use one of them.
 3. Press **DEL** again.
 
-5.7.2 With several entries the question reads `<n> menu entries point at this file (<name>, ...).` After the delete the note reads `Deleted <name>. <n> menu entry now shows as missing.` (`entries now show`); without entries `Deleted <name>`.
+5.7.2 With several entries the question reads `<n> menu entries point at this file (<name>, ...).` (`point at them` for a folder or marked rows). After the delete the note reads `Deleted <name>. <n> menu entry now shows as missing.` (`entries now show`); without entries `Deleted <name>`.
 
-5.7.3 The host deletes only empty folders. A folder with content shows `The folder is not empty: only empty folders are deleted`.
+5.7.3 A folder is deleted with everything in it. A folder that holds a file of the host is not deleted at all.
 
 5.7.4 Any other key between the two **DEL** keys cancels the question.
+
+5.7.5 The web page shows a tick box per row; its marks and the board's are the same. With marks, the page's **Copy**, **Move** and **Delete** act on the marked rows.
 
 ## 5.8 Format a medium
 
