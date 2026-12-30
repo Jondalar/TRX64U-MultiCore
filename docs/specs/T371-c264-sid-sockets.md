@@ -175,3 +175,7 @@ branch from `main` of trx64-mc/c264; the probe branch (never merged) takes it in
 | F3 | The socket rows come back and a tune plays through the SIDKick | the board, with Alex |
 
 Open: a second fault may hide behind this one; no byte of a chip has been read by this core yet.
+
+**Built, 2026-12-30** (branch `sid-result-memory`, 7a41c9d): `res_m` is one register of 128 bits with DONT_TOUCH, not an array with a RAM style, because for that form the manuals say how start value and
+protection work together. The check in `build_mono.tcl` stops the build for missing cells, a missing way from a pad or to a reader, and a clock enable tied to 0; an enable tied to 1 and an unexpected name of
+the reader only warn, as both can be harmless. The probe reads A5 A5 when nothing was stored, 00 is now a real 00. Benches pass; Vivado is running.
