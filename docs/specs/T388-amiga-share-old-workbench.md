@@ -91,4 +91,6 @@ Also green: `tests/share/run.sh` (857 checks), `ci/lint.sh tree`.
 Not run: the core itself (gateware or board); a complete Workbench 1.3, 2.04 or 2.1; Kickstart 1.2 (the refusal); Kickstart 2.05 and 3.0; a startup file the disk has no room for after the check (S5 has it as a unit).
 
 **Review, 2026-12-30:** seven findings; six repaired (commits 86121f7, 944c296, ead806a), the drawer made by hand is a line in the README. The worst: a core updated from 0.9.0 or 0.10.0 kept the old driver disk. After it
-`startup.sh` 1788 checks with 12 controls and `run.sh` 858 checks pass. The emulator results in §2 are from before the repair; `old.sh` and `safe.sh` have to run once more.
+`startup.sh` 1788 checks with 12 controls and `run.sh` 858 checks pass. The emulator once more, after the repair:
+`old.sh` with Kickstart 1.3 and 2.04 12 of 12 each, `safe.sh` with 3.1 and 2.04 14 of 14 each. By hand on 1.3 and 2.04: with only `Startup-Sequence.trx-old` on the disk both ways of the README bring the system back; with two
+different files `Install` and `Remove` say so and change nothing. The sentences for a link and for a name that could not be given back were not seen on a screen.
