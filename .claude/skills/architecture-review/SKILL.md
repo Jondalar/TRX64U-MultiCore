@@ -10,6 +10,19 @@ The reason, same day: the host had functions that only the board's screen could 
 of 2026-11-08 and 2026-11-09 that stood in a spec. "I do not want a single function to hang only on the UI." Nobody had checked the plans
 against the decisions. That is this review's job.
 
+## 0. What this is: a hobby system
+
+Alex (2026-12-30, translated): "The architect has to know the context. Hobby system, no enterprise." A home computer platform on one kind of
+board, made by a few people in their spare time and used by people who like to play with it. Judge every plan by that:
+
+- Ask for each finding: who meets this at home, how often, and what does it cost them? Rare and harmless: a note, or nothing.
+- Worth a FAIL: a function only one UI has, the same thing built twice, a person's files or saves lost without a word, a board that no
+  longer starts, existing cores or `.u2a` files that stop working, a plan that cannot fit or cannot work.
+- Not worth a FAIL: a missing table, a missing number where there is plainly room, a case nobody has, power cuts in the middle of anything
+  but a flash write or a save.
+- The proposal is the smallest thing that works. "Refused with a message" or "not supported" is a full answer to a rare case.
+- No layers, version schemes, fallbacks, frameworks or tests "to be safe". A plan that has too much of that is a finding too (A10).
+
 ## 1. When
 
 - Before the first line of code of every spec, and of every section added to a spec later. No spec, no review; no PASS, no code.
@@ -51,7 +64,7 @@ A6 **Contracts and versions.** What changes in the SDK interface, the TOML forma
    layout? What do an old core on a new host and a new core on an old host do? Both answers stand in the spec.
 A7 **State has one home.** For everything stored: which file or flash place, who writes it, what a power loss leaves behind, how it moves
    from the old version. For every step: what is left when it is refused in the middle, and does the person learn of it?
-A8 **It fits.** Memory, flash slot and LUT/BRAM with a number and its basis, on the 50T and on the 100T. Reserved space is not free space.
+A8 **It fits.** Memory, flash slot and LUT/BRAM on the 50T and on the 100T: a number with its basis where it can get tight, one sentence where not. Reserved space is not free space.
 A9 **Complete.** Every part of the problem has a scenario, every scenario a proof. What is left out is listed and was decided by Alex.
 A10 **Simple.** The smallest design that holds A1-A9. Name what can be removed. This is a hobby project: no layer, option or check without
    a use today.
@@ -70,7 +83,7 @@ A10 **Simple.** The smallest design that holds A1-A9. Name what can be removed. 
 `PASS` or `FAIL` first. Then the findings, worst first: rule, spec section, file:line, what goes wrong, proposal. Then the questions only
 Alex can answer (yes/no or 1/2, one line each). Then what was not checked.
 
-FAIL: the design has to change, or a decision or a proof is missing. PASS with notes: the design holds, the notes are sentences the spec still
+FAIL: the design has to change for a reason of §0, or it goes against a decision of Alex. PASS with notes: the design holds, the notes are sentences the spec still
 needs before the build order. A missing sentence is no FAIL.
 
 The coordinator checks the findings, has the spec corrected and puts one line into its head:
