@@ -1,6 +1,6 @@
 # T384 — The Apple IIe has a Mockingboard: programs find it in slot 4 and play their music on it
 
-**Status:** IN PROGRESS (2026-12-30): built with its benches on branch `mockingboard`, no bitstream and no board test yet.
+**Status:** IN PROGRESS (2026-12-30): built on branch `mockingboard`, bitstreams for both FPGAs green, board test on the 50T passed for S9 and the game of S13 (§17). Open: the music disk of S13, S11 (mouse), the release 0.7.0 with SDK 0.10.1.
 **Architecture:** PASS (2026-12-30), notes answered in §16.
 **Repo:** trx64-mc/apple2 (gateware, `desc.toml`, bench); the spec lives in TRX64U-MultiCore. Nothing in the host, the SDK or the shared app.
 **Number:** T384 (registry: the table in `TODO.md`).
@@ -266,3 +266,18 @@ the board, S12 the Vivado report of both FPGAs, S11 and S13 the board with a per
 
 **S12 proven, 2026-12-30** (run 52733294958 of trx64-mc/apple2, commit 51f98dc0): fully routed, all timing constraints met. 50T: WNS 0.120 ns, 18,013 LUTs (55.3 %), 61 of 75 block RAMs, 33 of 120 DSPs. 100T: WNS 0.255 ns,
 18,059 LUTs (28.5 %), 61 of 135 block RAMs.
+
+## §17 Board test, 2026-12-30 (50T, Alex)
+
+From the board test page and the chat; the core is 0.7.0 of branch `mockingboard`.
+
+| Step | Result |
+|---|---|
+| Total Replay finds the card | pass |
+| Music of a game (Ultima V, from a floppy image) | pass; Alex, translated: "music first class" |
+| Ctrl-Reset silences it at once (S9) | pass; "off at once after a reset" |
+| Card Off and On | pass |
+| Music disk (Chiptune Player), stereo and mono | open, marked "?" |
+| Mouse beside the card (S11) | open, marked "?" |
+
+Found on the way: the drive LED stayed dark for floppy and hard disk. Not the card's fault: no core application switched the LED chain on (T290, §5, the T284 note); fixed in SDK 0.10.1.

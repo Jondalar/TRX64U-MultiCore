@@ -172,7 +172,7 @@ branch from `main` of trx64-mc/c264; the probe branch (never merged) takes it in
 |---|---|---|
 | F1 | The memory is in the bitstream and the data pins reach it | the check after synthesis, 50T and 100T; the bench `cores/common/sid_sockets/sim/run.sh` |
 | F2 | The probe app of §8 finds the SIDKick pico in socket 1 | the board, read over the network: `53 4B 10 09 03 0F` |
-| F3 | The socket rows come back and a tune plays through the SIDKick | the board, with Alex |
+| F3 | The socket rows come back and a tune plays through the SIDKick | the board, with Alex: found and scale pass (2026-12-30); a demo plays with much better digis, but its music sounds chopped (Alex suspects the filter): open |
 
 Open: a second fault may hide behind this one; no byte of a chip has been read by this core yet.
 

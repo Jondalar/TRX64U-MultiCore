@@ -378,7 +378,8 @@ Found on the board:
   fast. The menu clears the record, so after every visit to the menu the first power-on is again without the keyboard. Decided: D7 (the direct start cycles the
   power as the menu start does; the persistent record stays).
 - **T284.** The large cores' copies of the host top (`cores/*/mono/host/top.v`) have no gate. A large core built from `host/top.v` keeps `BLING_LED` silent until its
-  application writes 0xB1 to `U2P_IO_BASE + 0x9FF`; no core application does that today.
+  application writes 0xB1 to `U2P_IO_BASE + 0x9FF`; no core application did that until SDK 0.10.1 (2026-12-30): found on the Apple IIe core, whose
+  drive LED stayed dark; proven on the board with one write at its start (Alex, translated: "now it blinked and it is lit"). The base (`coreapp.cc`) writes it for every core but the monolith.
 
 ### 5.12 D9 step 1 (host application)
 Built (host application only; no gateware, `host/bootrom/` unchanged):
