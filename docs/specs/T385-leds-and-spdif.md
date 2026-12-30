@@ -175,7 +175,16 @@ Proposed; question 3.
 
 ## §5 Decisions taken while building
 
-(empty)
+Gateware part (D3, D5, D7-D16), 2026-12-30. All "decided while building, for Alex to see".
+
+- **Hard disk source is not stretched** in `case_leds.v`: the core that has one holds it for 50 ms itself (`motor_hd` of the Amiga).
+- **Sources 18 to 31 are off.**
+- **`cores/c64u/layer2_c64u.v` ties bits 1 and 2 to 1 itself** instead of instantiating `drive_leds_map`: the module is not in this repository; the values are the same (D5). The copy in `blocks/reference-machines/c64u/` has the same line.
+- **The encoder takes the pair at its own frame start**, not on `audio_sample_en`: both are 256 `mclk`, so the phase is constant and no sample is skipped or repeated, and the module needs no third input.
+- **`build_core.tcl` (CLI component `repo/stage`) reads `spdif_out.v` only when the stage has it**, so an updated script still builds a core with the older host files. A core that takes the new `top.v` needs `spdif_out.v` in its `stage.toml`, and in its build script if it has one of its own.
+- **The reference machines' `build_mono.tcl`** (`blocks/reference-machines/`) are not changed: they are not maintained (T334 D8).
+- **The registers** are in TOML A as `case_led_host` (`coreapp/gateware/host.toml`); the byte values the application writes are in `coreapp/src/ledload.h`. The name-to-byte table of D6 is part of D6 (not built here).
+- **In the diag core** the pin bank still overrides all three LED lines, and S/PDIF, like HDMI, is muted only when the core is held (T275), not by the application's stop.
 
 ## §6 Questions
 
