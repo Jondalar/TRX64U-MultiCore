@@ -246,7 +246,7 @@ there twice. It deletes the files that belong to no core.
 **Import ROMs from a folder.** Put all your ROM files into one folder, on an SD card, a USB stick, the flash or a network drive. Subfolders are searched, too. Press **I** on the page
 `Cores and ROMs`, open the folder and press **RETURN** on `..` or on a file. The host shows which core gets which file and what is still missing. **RETURN** copies the files into
 `cores/<core>/roms/` and reads each one back; **<-** cancels. What a core needs comes from its `.cor`: file names and sizes. A Kickstart is known by its size and by the version in the
-file, so its name does not matter. A ROM that several cores need goes to each of them. A ROM that is there already stays, and your files stay where they are. When two different files have the
+file, so its name does not matter; at most 8 Kickstarts go into the folder of a core, copy more by hand. A ROM that several cores need goes to each of them. A ROM that is there already stays, and your files stay where they are. When two different files have the
 same name, for example `kernal`, put each into a folder named as the core (`vic20/kernal`, `c128/kernal`). After installing another core, run the import again. On the web page, drop the ROM
 files on the page `Cores and ROMs`. The board keeps them in the folder `trx64-rom-drop` on the first drive until the import ends, then it deletes that folder. When a folder of this name is
 there that the board did not make, nothing in it is touched and the page asks you to rename it. When a folder of your ROM files is damaged, the host uses what it could read and says so.

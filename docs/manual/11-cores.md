@@ -223,8 +223,10 @@ notice on the screen. BASIC and the function ROMs are the same for both standard
 11.6.1 ROM: **one Kickstart** as a `.rom` file of exactly 262,144 or 524,288 bytes in `cores/amiga/roms/` (the Amiga 1200: `cores/amiga1200/roms/`). The file name does not
 matter.
 
-11.6.2 The core reads the version from the image. The setting **Kickstart file** (`Auto (1.3 first)`, then up to eight files by name; at next reset) with `Auto` takes Kickstart 1.3 first, else an older one, else
+11.6.2 The core reads the version from the image. The setting **Kickstart file** (`Auto (1.3 first)`, then the files of the folder by name, up to 32; at next reset) with `Auto` takes Kickstart 1.3 first, else an older one, else
 any Kickstart.
+The line below the setting names the file that runs and the version read from inside it, for example `In use: Kickstart1.3.rom (2.0)`: here the file's name says 1.3, but it holds a 2.0. A file without a version in it shows `version unknown`.
+With more than 32 files, or a file name of more than 127 characters, the line also says how many files are not listed. *(From core version 0.10.1 on; before, the core took the first 8 files of the folder, skipped names of 48 characters and more, and did not say so.)*
 
 11.6.3 The core needs a plain image. A file whose first two bytes are not `11 11` or `11 14`, or whose version word (offset 12) is not between 30 and 60, is not recognised. A file that needs
 a `rom.key` of the package maker must be converted by you first.

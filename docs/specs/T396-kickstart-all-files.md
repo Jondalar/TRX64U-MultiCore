@@ -1,6 +1,6 @@
 # T396 — A Kickstart in the core's folder is always found, and the menu says which one runs
 
-**Status:** PROPOSED (2026-12-30)
+**Status:** built 2026-12-30, unit tests green (S1 to S9); open: pictures with UX review, SDK release, core release
 **Repo:** trx64-mc/sdk-foundation (`coreapp/src/romset.*`), then this one by the sync, and trx64-mc/amiga (both cores, app only). No bitstream.
 **Number:** T396
 **Origin:** a user on Discord (Darkuni) sees the Kickstart 2.0 screen although a 1.3 is there; issue #570. Alex, 2026-12-30: "ja" to the ticket for 0.4.1.
@@ -62,6 +62,10 @@ What Darkuni sees is not known. Alex suspects P4 (2026-12-30, translated: "I rat
 ## §5 While building
 
 - 2026-12-30, architect: FAIL for the first version (32 in the record would lock a host up to 0.4.0 out of the core's settings; 29 empty values in the row; long names not covered). All findings are taken over above.
+
+- 2026-12-30, built: SDK `romset-all-files` (`3b2bad3af`, `90359309b`), tests in trx64-mc/amiga `kickstart-all-files` (`d4a728b`). `amiga_romset`, `a12_romset`, `amiga_descgen`, `a12_descgen` pass; the app grows by 1,732 bytes.
+- Decided while building, for Alex to see: a row and its foot show at most 44 characters of a name, cut in the middle; the web page's list shows the whole name. `FsEntryShort` stays small, the scan reads whole names into the heap while it runs.
+- Known and left: above 23 files the web page steps through the values as the board does (its list ends at 24 values). When the file chosen by hand is deleted, the search for a similar name can take a sibling instead of `Auto`; the line `In use` names it.
 
 ## §6 Open
 
