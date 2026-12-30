@@ -1,6 +1,7 @@
 // T389 W1: the host's operations, lists and states over HTTP, with the real screen, model and service underneath (the rig of the render bench): every request goes through webnet_serve
 // and the one door (UD_OP). Every answer is written to <out>/bodies.txt, one a line; the caller reads each as JSON.
 //   test_hostops <out> <tree of render/mktree.py>
+#include <algorithm>              // before integer.h, whose min/max macros break it
 #include "fw_part.h"
 #include "host_rig.h"
 #include "host_core_dl.h"
@@ -22,7 +23,6 @@
 #include "host_core_txp.h"
 #include "ntpstate.h"
 #include "ftpstate.h"
-#include <algorithm>
 #include <dirent.h>
 #include <functional>
 #include <sys/stat.h>
