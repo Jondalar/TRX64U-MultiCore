@@ -11,7 +11,7 @@
 1.2.1 This project tests the firmware only on the **C64 Ultimate** (C64U). The C64U has the XC7A50T FPGA. The
 **Ultimate 64 Elite II** has the same mainboard and the same FPGA. It is not tested by this project. The MERIDIAN project uses
 the host 0.2.1 and its own core on an Elite II every day ([MERIDIAN_Elite2](https://github.com/Retro-Modern/MERIDIAN_Elite2)). The **C64C Ultimate** can
-contain the newer XC7A100T FPGA. The firmware supports the XC7A100T from release 0.4.0 on. A user has tested a first package on one such board; the project has no such board of its own.
+contain the newer XC7A100T FPGA. The firmware supports the XC7A100T from release 0.4.0 on. Three users run it on such boards; the project has no such board of its own.
 
 1.2.2 The updater reads the FPGA type and writes the host that is made for it (XC7A50T or XC7A100T). For any other FPGA it shows a message and writes nothing.
 

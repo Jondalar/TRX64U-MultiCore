@@ -239,6 +239,10 @@ there twice. It deletes the files that belong to no core.
 
 *Figure 8-4. Cores and ROMs. The folder `ghost` holds a save and stays. `junk.txt` and `old-notes.txt` belong to no core. `/USB0/cores/roms/kernal.bin` is an old copy of a file that the folder of `vc20.cor` holds.*
 
+![The page Cores and ROMs of twenty cores without ROMs: each row names the missing files](img/host-cores-roms.png)
+
+*Figure 8-4a. The same page before any ROM was copied.*
+
 **Import ROMs from a folder.** Put all your ROM files into one folder, on an SD card, a USB stick, the flash or a network drive. Subfolders are searched, too. Press **I** on the page
 `Cores and ROMs`, open the folder and press **RETURN** on `..` or on a file. The host shows which core gets which file and what is still missing. **RETURN** copies the files into
 `cores/<core>/roms/` and reads each one back; **<-** cancels. What a core needs comes from its `.cor`: file names and sizes. A Kickstart is known by its size and by the version in the
@@ -376,7 +380,7 @@ start does not read or write `Wizard` in `host.cfg` (3.2.4).
 
 8.13.6 `Web PIN` holds the four digits that the web page asks for once in each browser (16.2.2). RETURN opens the entry field; RETURN there stores the new digits. Browsers that are in stay in; to log them all out, make a new access key.
 
-> **WARNING** FTP, the web page and the JSON status ask for no password. Use them in a network that you trust only.
+> **WARNING** FTP and the JSON status ask for no password, and the PIN of the web page goes over the network unencrypted. Use them in a network that you trust only.
 
 ## 8.14 Ethernet
 
@@ -458,7 +462,7 @@ Without a medium for the backup the host cannot compact. The host deletes nothin
 
 ![F8 System, tab 3 Flash: the map of the drive, the numbers, the options and, after the divider, the actions](img/host-flash.png)
 
-*Figure 8-6a. F8 System, tab 3 `Flash`, of a tidy drive: one run of 1,473 clusters, three slots, nothing lost.*
+*Figure 8-6a. F8 System, tab 3 `Flash`, with three slots and nothing lost. The free space is in several pieces, so the line `Check` advises `Compact`.*
 
 8.16.4a The line `Check` shows the first of these that applies:
 
@@ -560,6 +564,10 @@ The note reads `<name> added. T tests it.`, or `Not saved: <reason>` (`This name
 ## 8.20 MultiCore folder
 
 8.20.1 The MultiCore folder holds everything: `cores` (the cores with their ROMs, saves and configs, and in `cores/apps` the programs they load), `trx` (the settings of the host), `patches`, `report` and `txu` (host updates). The flash drive keeps only `settings.ptr`, which says where the folder is, the recovery copy of the host, the copy for the fast start, and for now `netdrives.u2a` for older cores. An installation from before 0.4.0 stays as it is until you move it here. It can lie on the SD card or on a USB stick, in the root or in any folder.
+
+![The page MultiCore folder with its choices](img/host-multicore-folder.png)
+
+*Figure 8-7. The MultiCore folder. The settings still lie outside it, so the first row offers to put everything in.*
 
 8.20.2 On tab 3 press **RETURN** on `MultiCore folder`. The list offers:
 

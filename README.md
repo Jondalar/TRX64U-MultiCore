@@ -52,10 +52,10 @@ This repository packs the bitstream into `trx64u.cor` and `trx64uk.cor`. It also
 - **C64 Ultimate (C64U):** tested. It has the XC7A50T FPGA.
 - **Ultimate 64 Elite II:** not tested by this project. The MERIDIAN project uses the host 0.2.1 and its own core on an Elite II
   every day ([MERIDIAN_Elite2](https://github.com/Retro-Modern/MERIDIAN_Elite2)). The Elite II has the same mainboard and the same FPGA as the C64U.
-- **C64C Ultimate:** it can contain the newer XC7A100T FPGA. Supported from release 0.4.0 on; a user tested a first package on one board. Fewer cores than for the XC7A50T for now.
+- **C64C Ultimate:** it can contain the newer XC7A100T FPGA. Supported from release 0.4.0 on; three users run it, one of them also went back to the old firmware. Fewer cores than for the XC7A50T for now.
 - **C77 (XC7A100T):** not tested. **The other Ultimate boards (Cyclone based):** not supported.
 
-The installer shows the FPGA under its logo ("Installer 0.4.0 (50T)"). From release 0.4.0 on it holds the host for the XC7A50T and
+F8 of the host shows the FPGA. From release 0.4.0 on the installer holds the host for the XC7A50T and
 the XC7A100T. It accepts only the W25Q128 flash chip. On any other FPGA or flash chip it stops before it writes anything.
 
 ## 3. Installation
@@ -93,7 +93,7 @@ Download the release from [Releases](https://github.com/Jondalar/TRX64U-MultiCor
 - If the board does not start at all, you need a USB-Blaster cable ([manual 14.6](docs/manual/14-recovery-and-way-back.md)).
 - The updater of the original firmware replaces the host. To get the host back, run the installer of this release
   again ([manual 14.4](docs/manual/14-recovery-and-way-back.md)).
-- By default, FTP and the web page ask for no password. Use the board only in a network that you trust.
+- By default, FTP asks for no password; the web page asks for a PIN that goes over the network unencrypted. Use the board only in a network that you trust.
 
 Read the warnings in [manual chapter 1](docs/manual/01-safety-and-applicability.md) before you start.
 

@@ -38,9 +38,9 @@ asks for it, or when the core to start cannot start.
 4.2.1 The page shows as many entries as fit (7 at 960 x 540, 4.10); **+** pages down and **-** pages up through a longer list. The page has the sub line `Pick a core.` The title bar shows the position (`1-5 of 12`) when the list is longer than
 the window.
 
-![The boot menu with three entries: the first is the auto entry, the second is selected](img/host-boot-menu.png)
+![The boot menu with twenty cores: the first is the auto entry and selected](img/host-boot-menu.png)
 
-*Figure 4-1. F1 Boot menu with three large cores. The first is the auto entry, the second is selected (RETURN starts it). The sub line is `Pick a core.` and there is no countdown line: nothing starts from the menu by itself (4.6).*
+*Figure 4-1. F1 Boot menu, the first nine of twenty cores. The first is the auto entry and selected (RETURN starts it). The sub line is `Pick a core.` and there is no countdown line: nothing starts from the menu by itself (4.6).*
 
 4.2.2 Each entry is one line. From the left:
 

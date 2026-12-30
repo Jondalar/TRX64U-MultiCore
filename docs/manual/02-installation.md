@@ -25,8 +25,8 @@
 
 An archive holds the installer, the `.txu` and the cores of one FPGA only. Every core has the name `<core>.cor` in it, as on the card. An archive never holds a core folder.
 
-2.1.1b How to find the FPGA of your board: if the host runs already, press **F8**. The box **Board** shows it. If not, start the installer from either archive and read the line
-under the logo: `Installer <version> (50T)` is an XC7A50T, `(100T)` an XC7A100T. Press RUN/STOP at the first question: nothing is written. Then take the archive of that FPGA.
+2.1.1b How to find the FPGA of your board: if the host runs already, press **F8**. The box **Board** shows it. If not, take the
+archive for the XC7A50T. The installer does not name the FPGA during a new installation, but it picks the right host by itself, and the page about the cores says when files are for the other FPGA (2.1.1c).
 
 2.1.1c The wrong archive does no harm. The installer holds the host for both FPGAs and writes the one that fits the board. It does not copy a core that is for the other
 FPGA, and says so (2.4.13). Get the right cores with **F5** Download (chapter 6) or from the other archive.
@@ -80,7 +80,7 @@ with `trx64host_update`, `trx64_update` or `trxbk`, and not the installer itself
 **Run Update**.
 
 2.4.2 The installer shows one page after the other. The logo, the bar with the version (`MultiCore <version>`), the heading with the step (`Step 1 / 9`) and one progress bar for the whole installation stay on the screen.
-A step that does not apply to your board is not shown and not counted. The pages with a choice show the FPGA of the board (`XC7A50T` or `XC7A100T`) at the lower right.
+A step that does not apply to your board is not shown and not counted. A page with a choice and without `F1 back`, the update of a MultiCore for example, shows the FPGA of the board (`XC7A50T` or `XC7A100T`) at the lower right.
 
 | Key | Effect |
 |---|---|
@@ -108,6 +108,14 @@ The settings of your old firmware are not touched. They are in the backup.
 
 If no medium has room, the page says how much is needed and how much is free: insert another medium and select **Try again**. If the old firmware cannot be packed as a core, or if the folder of the `.ue2`
 cannot be read to its end, holds more than 256 files or holds files whose names have more than 63 letters, the installer says so and asks whether to go on.
+
+![Which folder?](img/installer-folder.png)
+
+*Figure 2-1a. The folder that holds everything of MultiCore.*
+
+![What starts at power-on?](img/installer-power.png)
+
+*Figure 2-1b. What starts when you switch the machine on.*
 
 2.4.4 The summary **Ready to install** shows the medium, the folder, what starts at power-on, the cores and the backup. **Cancel** is selected. To install, press cursor right (**Install**) and RETURN. **F1** goes back to the questions.
 Leave the medium in its place. If it is gone when the work starts, or another one is in its place, the page `The medium that you chose is gone,` comes and nothing is written: put it in and run the file again.
@@ -201,7 +209,7 @@ one serial number). The update itself is complete; only the update tour is lost.
 2.6.1 The installer restarts the board. If the board stays dark or does not restart, switch the power off, wait a few seconds, then switch it on.
 
 2.6.2 The host starts. At this first start of a new installation the host menu comes up with the setup wizard (3.2.4); after an update of an installed
-host it comes up with the update flow once (2.5.3, 3.2.8). If you chose `Old firmware` on the page **Power On**, the boot behaviour is `Auto` and the default
+host it comes up with the update flow once (2.5.3, 3.2.8). If you chose `Your old firmware` on the page **What starts at power-on?**, the boot behaviour is `Auto` and the default
 entry is the backup of the old firmware (2.4.8). From the next power cycle on, the board therefore starts the old firmware, as before the install,
 and the host menu does not show. With `Boot menu` it shows every time. At its first start the host writes the bitstream of the old firmware once into the flash drive (`/Flash/legacy`, 13.2.6); later starts only check that file. Without a backup `.cor` the boot menu shows, and its default is the first core that the installer added.
 
