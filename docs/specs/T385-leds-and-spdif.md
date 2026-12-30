@@ -186,6 +186,21 @@ Gateware part (D3, D5, D7-D16), 2026-12-30. All "decided while building, for Ale
 - **The registers** are in TOML A as `case_led_host` (`coreapp/gateware/host.toml`); the byte values the application writes are in `coreapp/src/ledload.h`. The name-to-byte table of D6 is part of D6 (not built here).
 - **In the diag core** the pin bank still overrides all three LED lines, and S/PDIF, like HDMI, is muted only when the core is held (T275), not by the application's stop.
 
+Application part (D1, D2, D4, D6, D20), 2026-12-31. All "decided while building, for Alex to see".
+
+- **The value table** is `coreapp/src/ledshare.h` (labels, items, bytes), read by the host and by the base; the `LED_HOST_*` constants moved there from
+  `ledload.h`, which includes it.
+- **`settings.set` takes a row's title too** (`"LED 1"`, S3), when one item alone has that title; `settings.led1` works as every other row's key does.
+  This holds for every host row with a title of its own, not the three alone.
+- **Tab 1 has fourteen rows** and a row pitch of its own from its row count; the other tabs keep theirs. At 480p the rows are 1 px apart and the help
+  has three lines there, so the help of `Bug report` is shorter.
+- **The host writes its bytes** in `hostsetup_board.cc`: when the store `[LED]` registers (every host start) and after a saved change.
+- **The values are written with capitals** (`Drive idle`), as the spec's table has them; `settings.set` takes any case.
+- **Not built:** the manual's note which level line 3 needs (D7: not known). `docs/dev/core-guide.md` had D20's bit 2 already.
+
+**Proof.** S3: `tests/hostapp/run_hostcfg.sh` (store, register bytes, the refused write), `test_hostops.cc` (keys and by name), pictures from the menu
+simulator at 480p and 1080p; the ue2emu pictures and the UX review are open. S4: `tests/coreapp/test_hostlayer.cc`.
+
 ## §6 Questions
 
 **Question 2 decided: 2, each core takes it with its next own release** (Alex, 2026-12-30: "Ja, darfst du so starten", to the five assumptions named before the night). Questions 1 and 3 are open.

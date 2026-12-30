@@ -98,6 +98,12 @@ set.boot settings.set
 set.boot_prev settings.set
 set.coreapp settings.set
 set.joymenu settings.set
+set.led1 settings.set
+set.led1_prev settings.set
+set.led2 settings.set
+set.led2_prev settings.set
+set.led3 settings.set
+set.led3_prev settings.set
 set.hdmi_next settings.set
 set.hdmi_prev settings.set
 set.av settings.set
