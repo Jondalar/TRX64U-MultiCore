@@ -87,8 +87,9 @@ The FPGA loads itself only from the flash, so the bitstream of a large core must
 
 ## §6 Questions for Alex
 
-- **Q1 The XC7A100T.** Both slots do not fit with an application slot of 512 clusters. 1 = one slot there, as today (proposed for the first version). 2 = the application slot shrinks to 320 clusters there; then about 170 clusters are left for everything
-  else, and the Commodore 1.2.1 program (317 clusters) just fits.
+- **Q1 The XC7A100T.** Alex, 2026-12-30 (translated): "maybe it helps to have one slot with the application and one without?" Proposed from it: **slot B holds either the second bitstream or the application** of the core in slot A, and the XC7A100T has no
+  application slot of its own. Two of our cores (program on SD): two bitstreams, changing writes nothing. A stock firmware: its bitstream in A, its program in B; the other core is copied again at its next start. Sum: 2 x 935 + 297 = 2167 of 2664
+  clusters. With one application slot beside two bitstream slots (D6) it does not fit there. In the architect review.
 - **Q2 The release.** 0.4.1 or later.
 
 ## §7 To check in the architect review
