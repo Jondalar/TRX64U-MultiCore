@@ -1,6 +1,6 @@
 # T389 — Every function of host and core is one declared operation, and every screen, page and terminal calls that one
 
-**Status:** in progress: W1 and W2 built (2026-12-30), two reviews, tests, board build and emulator scripts green, not on a board; W3 built (2026-12-30) without D9, tests green, no board build yet; W4 built (2026-12-30), not on a board, no emulator pictures; W5 to W7 open.
+**Status:** in progress: W1 and W2 built (2026-12-30), two reviews, tests, board build and emulator scripts green, not on a board; W3 built (2026-12-30), D9 built (2026-12-31), not on a board; W4 built (2026-12-30), not on a board, no emulator pictures; W5 to W7 open.
 **Repo:** trx64-mc/sdk-foundation first: it owns `coreapp/`, `uicore/`, `app/`, `host-app/`, `host/app/lib/` and `tests/coreapp/` (`tools/foundation_sync.py`). Then this repository: sync, SDK pin,
 and what stays here (3.8). Then the core repositories, with the new SDK.
 **Number:** T389 (given by the coordinating session).
@@ -439,7 +439,16 @@ Nothing is decided to be out. Proposals:
   `settings.pick_medium` (`test_hostcore` has it).
 - **`wifi.forget`** is the operation for an intent of that name too: its question is the operation's own (RETURN or `<-`), no longer the armed F of the WiFi page; it opens over a folder pick or Cores and ROMs, and they are there again afterwards.
 - **Not an operation:** the search again inside the WiFi page and a connection picked in its list; they end in the same functions as `wifi.scan` and `wifi.join`.
-- **Open:** the new keys of D9.
+- **The new keys of D9:** built, see **D9 (2026-12-31)** below.
+
+**D9 (2026-12-31, built; not on a board; decided while building, for Alex to see).**
+
+- **F3:** `E` rename (a file or folder), `N` new folder (in the folder shown). `R` is restore and `C` copy there, so rename has a letter of its own. `SPACE`, `C= A`, `C= N` stay for T393.
+- **Config list:** `N` new config (from the saved settings, as the page's), `S` settings (on `No config`: the saved settings; on a config: its own). Intents `browse.rename`, `browse.mkdir`, `config.create`, `config.settings`.
+- **One path:** the board's name field calls `files.rename`, `files.mkdir`, `config.create`; the settings list writes through `config.set`. The second path to rename and new folder (`hostapi_name_commit` called by the screen) is gone.
+- **What was there and is used:** the name field and the settings overlay, which nothing opened since W4. The overlay pages with `+`/`-` now and its legend says `<-`.
+- **Foot:** the File Browser's keys no longer fit one line at 960 (they did not with `+/- page` before either): a foot wider than the line takes two, inside the same bar. While a name is typed the foot says `RETURN saves    <- cancels`.
+- Upload and download stay without a key (D9).
 
 **Review of W1 and W2 (2026-12-30).** Repaired, beside the points above:
 

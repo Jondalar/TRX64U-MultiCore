@@ -738,7 +738,7 @@ static void scenarios_media(const char *out)
     hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);
     hostui_test_browse_rows(rows, sizeof(rows));
     CHECK(strstr(rows, ">cores|") && strstr(rows, "*readme.txt|1 KiB\n"));
-    CHECK(has("foot='UP/DOWN select    RETURN open folder    C copy    M move    DEL twice deletes    LEFT up a folder    V picture'"));
+    CHECK(has("foot='UP/DOWN select    RETURN open folder    C copy    M move    E rename    N new folder    DEL twice deletes    LEFT up a folder    V picture'"));
     browse_right_rested(rp, sizeof(rp));
     CHECK(strstr(rp, "title=readme.txt|") && strstr(rp, "Not a boot menu file") && strstr(rp, "shown=0"));
     g_saves = 0;
@@ -746,7 +746,7 @@ static void scenarios_media(const char *out)
     CHECK(hostui_test_cfg_n() == 0 && g_saves == 0 && has("note=''") && g_stage_calls == stage0);   // nothing is offered, nothing happens
     hostui_test_browse_keep("/SD/cores");                                            // rows: .. / trx64.cor
     hostui_test_key(KEY_DOWN);
-    CHECK(has("foot='UP/DOWN select    RETURN open    A add    S start    C copy    M move    DEL twice deletes    LEFT up    V picture'"));
+    CHECK(has("foot='UP/DOWN select    RETURN open    A add    S start    C copy    M move    E rename    N new folder    DEL twice deletes    LEFT up    V picture'"));
     hostui_test_key(KEY_RETURN);                                                     // RETURN no longer adds
     CHECK(hostui_test_cfg_n() == 0 && g_saves == 0);
     hostui_test_key('a');
@@ -1483,7 +1483,7 @@ static void scenarios_t139(const char *out)
     hostui_test_init(cfg);
     hostui_test_browse_keep("/Usb0/t139");                               // rows: .. / dst / src.bin
     hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);
-    CHECK(has("foot='UP/DOWN select    RETURN open folder    C copy    M move    DEL twice deletes    LEFT up a folder    V picture'"));
+    CHECK(has("foot='UP/DOWN select    RETURN open folder    C copy    M move    E rename    N new folder    DEL twice deletes    LEFT up a folder    V picture'"));
     hostui_test_key(KEY_DELETE);
     CHECK(has("note='DEL again deletes src.bin. Menu entry Amiga test points at this file. Any other key cancels.'"));   // S2
     CHECK(fsize("/Usb0/t139/src.bin") == 200000);                       // one DEL deletes nothing
@@ -1504,7 +1504,7 @@ static void scenarios_t139(const char *out)
     put("/Usb0/t139/dst/in.bin", 10, 3);
     hostui_test_browse_keep("/Usb0/t139");
     hostui_test_key(KEY_DOWN);                                           // dst
-    CHECK(has("foot='UP/DOWN select    RETURN open    DEL twice deletes if empty    H MultiCore folder    LEFT up a folder    V picture'"));
+    CHECK(has("foot='UP/DOWN select    RETURN open    DEL twice deletes if empty    E rename    N new folder    H MultiCore folder    LEFT up a folder    V picture'"));
     hostui_test_key(KEY_DELETE);
     CHECK(has("note='The folder is not empty: only empty folders are deleted'") && fsize("/Usb0/t139/dst/in.bin") == 10);
     hostui_test_key(KEY_DELETE);
@@ -2797,7 +2797,7 @@ static void scenarios_t137(const char *out)
     printf("t137 rows: %s\n", rows);
     CHECK(strstr(rows, "gideon.cfw|") && strstr(rows, "vendor.ue2|") && strstr(rows, "ours.cor|"));
     hostui_test_key(KEY_DOWN);                                               // gideon.cfw
-    CHECK(has("foot='UP/DOWN select    A add    S start    P package    R restore    C copy    M move    DEL twice deletes    LEFT up    V picture'"));
+    CHECK(has("foot='UP/DOWN select    A add    S start    P package    R restore    C copy    M move    E rename    N new folder    DEL twice deletes    LEFT up    V picture'"));
     browse_right_rested(rp, sizeof(rp));
     CHECK(strstr(rp, "P packages it as a .cor in the cores folder"));
     hostui_test_key('t');                                                    // T was the key of an earlier version: it does nothing now
