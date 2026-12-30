@@ -2910,106 +2910,6 @@ static void scenarios_t137(const char *out)
     snprintf(g_root, sizeof(g_root), "%s", main_root);
 }
 
-static int g_zip_pics;
-static const char *g_zip_out;
-static void zip_hook(int phase, uint64_t done, uint64_t total)
-{
-    if (phase == -2) {                                                   // the question "into a folder, here, one file" is up
-        lv_refr_now(NULL);
-        char pp[600]; snprintf(pp, sizeof(pp), "%s/unzip_ask.png", g_zip_out); png(pp, 2);
-        g_zip_pics++;
-        kb_push(g_zip_one ? 'o' : 'f');
-    } else if (phase == -3 || phase == -4) {                              // the application's page / its list is up: the footer is the page's key line
-        lv_refr_now(NULL);
-        CHECK(phase == -4 ? has("foot='UP/DOWN select    RETURN takes it    <- cancels'") : has("foot='any key continues'"));
-        char pp[600]; snprintf(pp, sizeof(pp), "%s/%s.png", g_zip_out, phase == -4 ? "unzip_one" : (g_zip_one ? "unzip_one_done" : "unzip_done")); png(pp, 2);
-        g_zip_pics++;
-        kb_push(KEY_RETURN);
-    } else if (phase == -1) {
-        if (g_zip_refuse_pic) {                                           // the refusal is up: its key line is the footer
-            g_zip_refuse_pic = false;
-            lv_refr_now(NULL);
-            CHECK(has("foot='any key returns to the File Browser'"));
-            char pp[600]; snprintf(pp, sizeof(pp), "%s/unzip_refused.png", g_zip_out); png(pp, 2);
-        }
-        kb_push('x');
-    }
-    (void)done; (void)total;
-}
-static void copyfile(const std::string &from, const std::string &to)
-{
-    FILE *a = fopen(from.c_str(), "rb"), *b = fopen(to.c_str(), "wb");
-    char buf[4096]; size_t n;
-    if (a && b) { while ((n = fread(buf, 1, sizeof(buf), a)) > 0) fwrite(buf, 1, n, b); }
-    if (a) fclose(a);
-    if (b) fclose(b);
-}
-static void scenarios_t197(const char *out)
-{
-    char p[512], pg[2048], rows[2048];
-    const char *fx = getenv("ZIP_FIXDIR");
-    if (!fx) { printf("T197: no ZIP_FIXDIR, the unzip pictures are skipped\n"); return; }
-    std::string apps = std::string(g_root) + "/SD/cores/apps", zdir = std::string(g_root) + "/Usb0/zip";
-    mkdir(apps.c_str(), 0755);
-    mkdir(zdir.c_str(), 0755);
-    copyfile(std::string(fx) + "/unzip.u2a", apps + "/unzip.u2a");
-    FILE *f = fopen((zdir + "/set.zip").c_str(), "wb"); fputs("PK dummy: the bench's application does not read it\n", f); fclose(f);
-    f = fopen((zdir + "/notes.txt").c_str(), "wb"); fputs("x\n", f); fclose(f);
-    g_zip_out = out;
-    g_saves = 0;
-    hostui_test_init(0);
-    hostui_cv_hook = zip_hook;
-    hostui_test_browse_keep("/Usb0/zip");                                    // rows: .. / notes.txt / set.zip
-    hostui_test_browse_rows(rows, sizeof(rows));
-    printf("t197 rows: %s\n", rows);
-    CHECK(strstr(rows, "set.zip|") && strstr(rows, "notes.txt|"));
-    hostui_test_key(KEY_DOWN);                                               // notes.txt: Z does nothing on a file that is no zip
-    CHECK(!has("Z unzip") && !strstr(hostui_test_browse_sub(), "Z unzip"));
-    hostui_test_fm_keep(true);
-    hostui_test_key('z');
-    hostui_test_fm_page(pg, sizeof(pg));
-    CHECK(!hostui_test_fmt_active() && !strstr(pg, "title=Unzip"));
-    hostui_test_fm_keep(false);
-    hostui_test_key(KEY_DOWN);                                               // set.zip
-    {
-        char rp[900];
-        browse_right_rested(rp, sizeof(rp));
-        CHECK(strstr(rp, "title=set.zip|") && strstr(rp, "Zip archive. Z unpacks it into this folder or into a folder named after it.") && !strstr(rp, "Not a boot menu"));
-        CHECK((printf("t197 sub: %s\n", hostui_test_browse_sub()), strstr(hostui_test_browse_sub(), "F format, Z unzip.")));
-    }
-    CHECK(has("foot='UP/DOWN select    Z unzip    C copy    M move    DEL twice deletes    LEFT up a folder    V picture'"));
-    lv_refr_now(NULL);
-    snprintf(p, sizeof(p), "%s/unzip_browse.png", out); png(p, 2);
-    // ---- the flow: question, bar, the application's page; the picture of each
-    hostui_test_fm_keep(true);
-    hostui_test_key('z');
-    hostui_test_fm_page(pg, sizeof(pg));
-    printf("t197 page: %s\n", pg);
-    CHECK(g_zip_pics == 2 && strstr(pg, "title=Unzip|") && strstr(pg, "l0=Extracted 3 files into /Usb0/zip/set|"));
-    CHECK(!hostui_test_fmt_active() && has("note='Unzipped'"));
-    // ---- O: the one-file picker, then the singular page
-    g_zip_one = true;
-    hostui_test_key('z');
-    hostui_test_fm_page(pg, sizeof(pg));
-    printf("t197 page: %s\n", pg);
-    CHECK(g_zip_pics == 5 && strstr(pg, "l0=Extracted 1 file into /Usb0/zip|"));
-    g_zip_one = false;
-    // ---- no application on the card: a page that says so, nothing else happens
-    unlink((apps + "/unzip.u2a").c_str());
-    g_zip_refuse_pic = true;
-    hostui_test_key('z');
-    hostui_test_fm_page(pg, sizeof(pg));
-    printf("t197 page: %s\n", pg);
-    CHECK(strstr(pg, "title=Cannot unzip set.zip|") && strstr(pg, "l0=Unzip is not installed.|") && strstr(pg, "Nothing was unpacked.") && !g_zip_refuse_pic && !hostui_test_fmt_active());
-    hostui_test_fm_keep(false);
-    rmdir(apps.c_str());
-    unlink((zdir + "/set.zip").c_str());
-    unlink((zdir + "/notes.txt").c_str());
-    rmdir(zdir.c_str());
-    hostui_cv_hook = 0;
-}
-
-
 // T137 P2/P3 at the UI: R in the File Browser restores the original firmware. The rules are benched in tests/hostapp/test_fwrestore.cc (the check, the order of
 // the write, the two confirmations); what is under test here is the UI around them: which files get the key, which pages come in which order, that a refusal
 // or a "No" leaves the flash untouched, and that the write runs only after both questions. The flash is a model with erase semantics that counts what is done to it.
@@ -6470,7 +6370,6 @@ int main(int argc, char **argv)
     scenarios_t209_tiles(out);
     scenarios_t137(out);
     scenarios_t137r(out);
-    scenarios_t197(out);
     scenarios_t152(out);
     scenarios_t271(out);
     scenarios_t184(out);

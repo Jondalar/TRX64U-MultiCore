@@ -856,7 +856,7 @@ static void w3(void)
 {
     fresh();
     for (const char *n : { "menu.rename", "menu.check", "menu.check_all", "config.default", "config.rename", "config.delete", "config.create", "config.get", "config.set", "config.take",
-                           "settings.pick_medium", "files.info", "files.rename", "files.mkdir", "files.start", "files.unzip", "firmware.convert", "folder.use", "folder.move", "cores.download",
+                           "settings.pick_medium", "files.info", "files.rename", "files.mkdir", "files.start", "app.open", "app.close", "firmware.convert", "folder.use", "folder.move", "cores.download",
                            "cores.remove", "cores.update_all", "cores.read", "registry.add", "registry.remove", "netdrive.add", "netdrive.set", "netdrive.remove", "netdrive.test", "roms.clean",
                            "access.pin", "access.key_new", "roms.drop", "esp.inspect", "setup.start", "picture.test", "wifi.scan", "wifi.last", "wifi.disconnect", "wifi.forget" }) {
         const OpDesc *d = svc_desc(n);
@@ -871,7 +871,7 @@ static void w3(void)
     CHECK(OP("files.rename", "{\"path\":\"/SD/w3dir/a.bin\",\"name\":\"c.bin\"}").status == 404);
     CHECK(OP("menu.start", entry(0, ",\"config\":\"x\",\"mode\":\"safe\"")).status == 400 && OP("menu.start", entry(0, ",\"mode\":\"odd\"")).status == 400);
     CHECK(OP("files.start", "{\"path\":\"/SD/w3dir/b.bin\"}").status == 409);
-    CHECK(OP("firmware.convert", "{\"path\":\"/SD/w3dir/b.bin\"}").status == 400 && OP("files.unzip", "{\"path\":\"/SD/w3dir/b.bin\"}").status == 400);
+    CHECK(OP("firmware.convert", "{\"path\":\"/SD/w3dir/b.bin\"}").status == 400);
     CHECK(GETR("/v1/list/flash").status == 200 && GETR("/v1/list/configs?entry=" + id_of(0)).status == 200);
     printf("  config list: %s\n", GETR("/v1/list/config?entry=" + id_of(1)).body.substr(0, 200).c_str());
     CHECK(OP("access.pin", "{\"pin\":\"12\"}").status == 400);
@@ -1071,32 +1071,6 @@ static void by_key_and_call(void)
     snprintf(g_root, sizeof(g_root), "%.390s_cv", main_root);
     same("F3: convert (P)", "/Usb0 /SD", [] { rmtree("/SD/cores"); rmtree("/Usb0/cores"); fresh(); }, [] { at_file("/Usb0/fw", "vendor.ue2"); hostui_test_ui_task(true); hostui_test_key('p'); hostui_test_ui_task(false); say_yes(); },
          [] { CHECK(OP("firmware.convert", "{\"path\":\"/Usb0/fw/vendor.ue2\"}").status == 200); say_yes(); });
-
-    // Z on a .zip: the bench's application plays the packer, its last page is compared
-    snprintf(g_root, sizeof(g_root), "%s", main_root);
-    if (const char *fx = getenv("ZIP_FIXDIR")) {
-        std::string pg[2];
-        hostui_cv_hook = [](int phase, uint64_t, uint64_t) { if (phase < 0) kb_push(phase == -2 ? 'f' : KEY_RETURN); };
-        put("/Usb0/s2zip/set.zip", 20, 1);
-        put("/SD/cores/apps/x", 1, 1);
-        sh(std::string("cp '") + fx + "/unzip.u2a' '%s/SD/cores/apps/unzip.u2a'");
-        for (int w = 0; w < 2; w++) {
-            fresh();
-            hc_ui_go(HCV_MENU);
-            g_bench_ticks += 400;
-            at_file("/Usb0/s2zip", "set.zip");
-            if (w) CHECK(OP("files.unzip", "{\"path\":\"/Usb0/s2zip/set.zip\"}").status == 200);
-            else { hostui_test_ui_task(true); hostui_test_key('z'); hostui_test_ui_task(false); }
-            passes(200);
-            pg[w] = page_now();
-            drop_job();
-        }
-        hostui_cv_hook = 0;
-        const bool ok = pg[0] == pg[1] && pg[0].find("Extracted 3 files into /Usb0/zip/set") != std::string::npos;
-        printf("S2 F3: unzip (Z)              %s\n", ok ? "key and call: the same" : "DIFFERENT");
-        if (!ok) printf("-- key %s\n-- call %s\n", pg[0].c_str(), pg[1].c_str());
-        CHECK(ok);
-    }
 
     // the settings of a stock firmware for another one
     snprintf(g_root, sizeof(g_root), "%.390s_t304", main_root);

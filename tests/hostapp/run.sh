@@ -1004,9 +1004,12 @@ cc_block cfgseesaw t_cfgseesaw
 # capture of the flow before it was cut into steps; a job that asks writes nothing until it is answered (run_hostjobs.sh)
 t_hostjobs() { bash "$ROOT/tests/hostapp/run_hostjobs.sh" "$T"; }
 cc_block hostjobs t_hostjobs
-# T197 P3 / S3: Unzip in the File Browser: the job over the loader of coreapp/src and the Mac build of unzip + miniz (run_hostzip.sh)
+# T324 S3: Unzip in the File Browser: RETURN on a .zip, the actions of unzip's app.toml and the Mac build of unzip + miniz (run_hostzip.sh)
 t_hostzip() { bash "$ROOT/tests/hostapp/run_hostzip.sh" "$T/hostzip"; }
 cc_block hostzip t_hostzip
+# T324 S4, S6-S8, S11-S13: the host runs applications; two tasks and two loaders (run_hostapps.sh)
+t_hostapps() { bash "$ROOT/tests/hostapp/run_hostapps.sh" "$T/hostapps"; }
+cc_block hostapps t_hostapps
 # T53 S6, S7: the flash regions by FPGA part and the writers over them
 t_flashregion() { bash "$ROOT/tests/hostapp/run_flashregion.sh" "$T/flashregion"; }
 cc_block flashregion t_flashregion

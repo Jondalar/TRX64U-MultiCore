@@ -124,6 +124,24 @@ Nothing. Anything not built is decided with Alex before the work and written her
 
 ## §5 Decisions taken while building
 
+**D14 size, measured (2026-12-30, pipeline image, `tools/dev.sh riscv`).** Before (branch point) → with W1/W2: `hostapp.app` 1,294,820 → 1,367,736 bytes (+72,916);
+`.text` 1,511,388 → 1,624,792, `.data` 620,696 → 635,132, `.bss` 1,665,572 → 1,700,388. The slot holds 1,834,996 bytes: 467,260 are left for the host, W3 included.
+
+Decided while building, for Alex to see:
+
+1. **An application with screens of its own is refused in the host** ("The screens of <name> cannot be shown here yet.") until W3 draws them. Reason: a half-drawn screen would be a trap.
+2. **The operation `files.unzip` is gone** with the built-in flow (D11); a client calls `app.open` with `app = "unzip"`, an `action` of its `app.toml` and the file.
+3. **RETURN on a `.cor`, `.cfw`, `.ue2` or `.txu`** that no application takes does what it did. When one does, a page asks which action, with the host's own first (`Start` or `Install`).
+4. **`app.close` from a client** waits up to 10 s for the menu task, which waits up to 4 s for the application.
+5. **Page words**: a question's page has the application's name as its title; the progress page says "working    no key stops it".
+6. **`api->ctx->target_path` answers a path on the first medium**, as a core does with no folder open. `core_folder` and `media_source` answer false.
+7. **No File Browser row for a zip without an application**: RETURN says "No application in the folder cores/apps opens this file."
+8. **Built here although step 7 of the hand-over:** RETURN on a file, the choice of actions, the removal of the Unzip flow and of the key `Z`, and the labels in footer and panel.
+   Still open there: the manual and the texts.
+
+Not proven by a unit: T319 S4 (the folder an application wrote leaves the core table) - `hostui.cc` does it when the application ends; no bench of the host's screens runs an application.
+S12's board half (`librtos.h`) is compiled for RISC-V and runs on the board only.
+
 - **The entry of D15 (decided while building, for Alex to see).** `apps_page = true`, a top-level key of `app.toml`. `u2a_pack.py` takes it out of the menu record and writes `{"apps_page":true}` into the manifest of the `.u2a`, the one part of the file a base of 0.4.0 does not look into; a new header flag or record key would make it refuse the file. The list `apps` has `apps_page` (true or false) in every item, `AppEntry.apps_page` holds it. The packer refuses the key in a library and beside `--manifest`.
   Checked: files with and without the entry load with the loader and the index of tag `v0.4.0` and of this change (scratch harness, not committed).
 
