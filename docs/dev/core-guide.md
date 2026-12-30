@@ -134,7 +134,7 @@ The port groups that matter to a new core:
 | cartridge port, IEC, tape | `SLOT_*`, `slot_*`, `IEC_*`, `c2n_*` | raw pins with `i`, `o`, `oe`; the host owns the buffers |
 | drive windows | `drv_io_*`, `gcr_io_*` | the built-in 1541 (section 6) |
 | packet port | `pp_*` | a core's UDP/Ethernet frames; the host keeps the MAC (section 4) |
-| LEDs, caps | `c64_leds`, `drive_leds_n[2:0]`, `host_caps` | `drive_leds_n`: bit 0 floppy, bit 1 hard disk  |
+| LEDs, caps | `c64_leds`, `drive_leds_n[2:0]`, `host_caps` | `drive_leds_n`, low = on: bit 0 floppy, bit 1 hard disk, bit 2 the machine lamp (the Amiga's audio filter); 1 when the core has none  |
 
 `tools/check_layer2_pins.py` checks the pins of a non-C64 core: every `SLOT_*`, `slot_*` and `IEC_*` output tied to a constant, none of the slot or IEC
 inputs used, no C64 part instantiated. A large core runs it against its copy (`trx64-mc/cpc:cores/cpc/sim/run_pins.sh` with `HOSTDIR=cores/cpc/mono/host`, in that repository).
@@ -156,7 +156,7 @@ A core does not see the board. It sees the ports. The host files of the core's c
 - **Overlay and menu.** The application draws the menu into the pixel layer and the text overlay (`overlay.v`), over the core's picture. Freeze stops the
   machine while the menu is open.
 - **Audio.** The core delivers signed 24-bit samples on `audio_l`/`audio_r` with `audio_sample_en`. The host applies the tone control (`trx_tone`) and the
-  master volume (`trx_gain.v`: 128 = unity, 255 = +6 dB, saturating). It feeds HDMI audio and the I2S codec. A core with a mixer of its own sets
+  master volume (`trx_gain.v`: 128 = unity, 255 = +6 dB, saturating). It feeds HDMI audio, the I2S codec and the optical S/PDIF output (`spdif_out.v`, T385; 24 bit, 48 kHz). A core with a mixer of its own sets
   `own_volume` (`coreapp/src/desc.h`).
 - **Input.** The host scans the keyboard and joysticks and offers `c64_keys[63:0]`, `c64_joy1/2` and `c64_restore`. The application handles USB keyboards
   and gamepads. They reach the core as registers: the pad words ([Writing a core application](core-app-guide.md), section 7) and raw key events
@@ -169,7 +169,9 @@ A core does not see the board. It sees the ports. The host files of the core's c
 - **Network.** The host keeps the MAC. A core's frames go through the packet port `pp_*` (a crossing FIFO, `pktport_host.v`). The build switch `NO_NET`
   (`top.v`) removes the network.
 - **LEDs.** The case LEDs follow a source selector (`case_leds.v`: on, off, drive activity, USB activity, IRQ ...). The application writes it (the *LED
-  Load Indicator* setting). `drive_leds_n` feeds LED 1 and the keyboard's lamp (`bling_io`).
+  Load Indicator* setting). The host's choice for LED 1 to 3 (bytes 0x10100410 to 0x10100412, T385) wins over the selector, LED by LED; its sources include
+  drive and hard disk activity and the machine lamp. `drive_leds_n[0]` feeds the selector's drive source, bits 0 and 1 the keyboard's lamp (`bling_io`). A core
+  ties each bit it has nothing for to 1.
 - **Flash protection.** A write gate in front of the configuration flash (`flash_gate.vhd`, T44) passes only checked commands. The host application sets
   the status-register lock over 0x000000-0x3FFFFF before it starts a large core, but only when the F8 setting *Protect Flash from updates* is on (default
   off, T152 D9; `host/app/lib/flashlock.h`). A lock that does not read back refuses the start.

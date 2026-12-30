@@ -57,6 +57,7 @@ esp_ctl: host/sim/esp_ctl host/esp_ctl.v host/top.v host/ultimate_sys.vhd host/p
 trng: host/sim/trng host/trng.v host/trng.xdc host/trng_place.tcl host/top.v host/ultimate_sys.vhd host/build.tcl
 host_dna: host/sim/dna host/dna.v host/top.v host/ultimate_sys.vhd host/build.tcl
 case_leds: ci/sim_iv.sh host/sim/tb_case_leds.v host/case_leds.v
+spdif_out: ci/sim_iv.sh host/sim/tb_spdif_out.v host/spdif_out.v
 ui_buttons: host/sim/ui_buttons host/sim/tb_ui_buttons.v host/ui_buttons.v host/top.v host/ultimate_sys.vhd host/pins.xdc
 host_gain: host/sim/gain host/trx_gain.v host/top.v host/ultimate_sys.vhd
 host_tone: host/sim/tone host/trx_tone.v host/trx_gain.v host/top.v host/ultimate_sys.vhd

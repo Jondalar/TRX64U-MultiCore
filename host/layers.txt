@@ -59,6 +59,8 @@ host/rv_icache.vhd
 host/rvlite_wrapper_dc.vhd
 host/sd_phy.vhd
 host/sd_stream.vhd
+host/spdif_out.v
+host/spdif_out.v
 host/tmds_rep.v
 host/top.v
 host/dna.v

@@ -18,6 +18,8 @@ T275 review (2026-12-01): audio_clock_regeneration_packet.sv restarts the measur
 
 T275 (2026-12-02, #189): hdmi_enc/packet_picker.sv wraps the IEC 60958 frame counter on the new value (192-frame channel status blocks); host/ not yet.
 
+T385 (2026-12-30, #430 / #450): case_leds.v, spdif_out.v (new, copied from host/); ultimate_sys.vhd (registers 0x10100410 to 0x10100412), pins.xdc (AUDIO_SPDIF, H22) and top.v carry the same change as host/, and the core's own mono/top.v too; the pin bank still overrides the three case LED lines.
+
 Files:
 app_i2c.v
 app_input.v
@@ -74,6 +76,7 @@ rv_dbg.v
 rv_dcache.vhd
 rv_icache.vhd
 rvlite_wrapper_dc.vhd
+spdif_out.v
 tmds_rep.v
 top.v
 trx_gain.v

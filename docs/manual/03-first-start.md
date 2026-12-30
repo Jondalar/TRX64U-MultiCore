@@ -146,6 +146,8 @@ The file cannot be added. Install the core again with F5 Download.
 3.5.3 A core that misses a required ROM stays held. After about 10 seconds the screen names the missing file and its folder. Put the file
 there (chapter 12). The core looks again and starts by itself.
 
+3.5.4 **Optical sound.** The 3.5 mm audio jack at the back is also an optical S/PDIF output. It needs an optical cable with a 3.5 mm mini-TOSLINK plug on the board's side. It carries the sound of the running core (PCM, 24 bit, 48 kHz), after tone and volume, and is always on. The host menu sends silence. A core built without this output leaves the jack dark.
+
 ## 3.6 No picture
 
 3.6.1 The host asks the screen for its modes (EDID) at the start and puts up the stored mode if the screen names it, else the best mode that the screen names (8.4.3). If the screen shows nothing, press **V**:
