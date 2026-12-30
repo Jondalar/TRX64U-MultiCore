@@ -57,7 +57,7 @@ Starting VC-20. Waiting for it ... connected: VC-20 0.8.0
 | S7 | P3 | First connection by PIN, later ones with the kept key; wrong PIN, wrong key, the 30 s pause and "no board there" each have their own sentence | mock board | unit |
 | S8 | P3 | `trx64mc run "/start amiga"` ends with exit code 0; refused, not reachable and "needs an answer" have codes of their own; `--json` gives the answer as data | mock board | unit |
 | S9 | P3 | `!put` and `!get` of a file of 170 KB and one of 100 MB: same contents; a cut connection leaves no half file under the right name | mock board; once on a board | unit; board |
-| S10 | P3 | The program starts on macOS, Linux and Windows and draws its screen | build on three systems; started by hand on each | the client's pipeline; by hand |
+| S10 | P3 | The program starts on the Mac and draws its screen | build on the Mac, started by hand; Linux and Windows are built when it costs nothing | the client's pipeline; by hand |
 | S11 | P4 | On the board the host's menu opens the terminal; all of S6 is typed on the C64 keyboard; CTRL completes; the menu is back after `exit` | menu simulator; emulator walk | Mac; emulator |
 | S12 | P4 | Pictures at 960, 720 and 640 pixels width: 80 columns, readable | menu simulator pictures; UX review | Mac; review |
 | S13 | P5 | `/start amiga` on the computer: the wait is shown, then the core's panels and commands; the client's history is kept; `/host` leads back. A core that does not come up: a sentence after 60 s and the prompt | mock board that goes away and returns; once on a board | unit; board |
@@ -189,7 +189,7 @@ With `run`, a start ends when the core has answered; the next line of the same c
 
 ### 3.7 T192.5
 
-T192.5 planned text pages with a cursor. Alex now asks for a command line with panels. T192.5 is closed as replaced by T386 (question 2). Its idea of one cell model goes on: the text screen of the application. T192 D6 (no telnet, no SSH) stays.
+T192.5 planned text pages with a cursor. Alex now asks for a command line with panels. T192.5 is replaced by T386 (2026-12-30). Its idea of one cell model goes on: the text screen of the application. T192 D6 (no telnet, no SSH) stays.
 
 ### 3.8 Work packages, in order
 
@@ -219,9 +219,12 @@ Decided earlier by Alex: no telnet and no SSH (T192 D6). Proposals, each to be d
 
 ## §6 Questions for Alex
 
-1. The terminal runs both on the computer and on the board? yes/no. Suggested: yes; the one on the computer is ready first, because it does not need T324.
-2. T192.5 (text pages with a cursor) is closed as replaced by this? yes/no. Suggested: yes.
-3. May one terminal be connected beside the page (T360 D16 allows one page)? yes/no. Suggested: yes. With no, page and terminal push each other out.
+Decided by Alex, 2026-12-30 (translated): "Yes. I want both. So a cli tool for the Mac (that may become a separate repo please! Gladly in Rust) and the app on the board with TUI / shell looks." So the terminal is on both;
+the client is in Rust in its own repository; the Mac is the system it has to run on, Linux and Windows are taken along where they cost nothing. T192.5 is replaced by this (coordinator, it follows from it).
+
+Open:
+
+1. May one terminal be connected beside the page (T360 D16 allows one page)? yes/no. Suggested: yes. With no, page and terminal push each other out.
 
 ### 6.1 Not established
 
