@@ -461,6 +461,9 @@ Nothing is decided to be out. Proposals:
 - **Also:** descriptions for the operations of `cbm1541.cc`; `size`, `contents` and `free` on the drives of the list `media`; #563: `ops_of` gives every core app the diagnostics.
 - **S12:** the board's half is `api` in `/v1/info` (built with W1/W2); the client's sentence is tested in the client's repository, not here.
 - **Not done:** no SDK release (with W6 or later). The core repositories take panels and commands with W6.
+- **Decided while building, for Alex to see:** the row "Up" of MACHINE reads a new state `machine.uptime`, so that no generic file names `diag` (D24); `tools/core_names_ledger.txt` has three lines for the `diag.*` operation names
+  in shared tests; the tests' "unknown record" is type 13 now.
+- **Tests (2026-12-30, on a Mac and the builder, not on a board):** `dev.sh test` (fast tier) green, `test_hostops` 498 checks, `dev.sh riscv` green, the `diag` app links from the new SDK package.
 
 ## §6 Question for Alex
 
