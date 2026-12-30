@@ -450,6 +450,18 @@ Nothing is decided to be out. Proposals:
 - **A job that can no longer be cancelled** says so with an event of its own. An operation or a state too long for a page stands there by its name with `"cut":true`, and the list goes on.
 - **Tests:** `test_jobs389.cc` (control `fj_inplace`), `test_lists389.cc`, `test_uicore.cc`, `test_hostops.cc` (control `hostops_clock`: the repair page waits for minutes, for an update and a restore).
 
+**W5, the core (2026-12-30, built; not on a board).** In trx64-mc/sdk-foundation, here by the sync; the host's `panels.toml` is made here.
+
+- **Decided while building, for Alex to see: record 12, not record 6.** Panels and commands go into a `.cor` record of their own (manifest `ui_size`, `ui_sha256`). Reason: host 0.4.0 refuses a description with a section it does not know
+  (`descrec.cc` of v0.4.0), and it reads record 6; it skips a record type it does not know. Record 6 is byte for byte what it was.
+- **Panels:** `[[panel]]` and `[[command]]` of `desc.toml`; the list `panels` in core and host; the host's four from `host/app/panels.toml`, linked by `app_build.py` as text (`app_panels[]`). A secret setting shows `set`.
+- **The 13 functions:** `machine.to_host` and `tour.start` are new operations; `files.mkdir` takes a whole path, `files.set_home` an optional one; the lists were built with W2; C26 is the file route; C71 is the client's.
+- **Decided while building, for Alex to see:** `machine.to_host` answers first and leaves half a second later; media that cannot be written back keep the core. `tour.start` opens the menu at the board.
+- **Files:** `webfile.cc` moved to `coreapp/src`, one code for host and core; a core serves it by `webcore.cc` (block `web`). A core with `no_network` has none.
+- **Also:** descriptions for the operations of `cbm1541.cc`; `size`, `contents` and `free` on the drives of the list `media`; #563: `ops_of` gives every core app the diagnostics.
+- **S12:** the board's half is `api` in `/v1/info` (built with W1/W2); the client's sentence is tested in the client's repository, not here.
+- **Not done:** no SDK release (with W6 or later). The core repositories take panels and commands with W6.
+
 ## §6 Question for Alex
 
 **Decided: yes, a call may bring `"yes":true` along, except for update, restore, format and everything on the flash** (Alex, 2026-12-30: "Ja, darfst du so starten", to the five assumptions named before the night).

@@ -191,6 +191,13 @@ static void lists(void)
     o = GETR("/v1/list");
     for (const char *n : { "menu", "media", "files", "cores", "registry", "netdrives", "roms", "configs", "wifi", "settings" }) CHECK(in(o, (std::string("\"") + n + "\"").c_str()));
     CHECK(GETR("/v1/list/no.such").status == 404);
+    // T389 D11, S10: the host's own panels (host/app/panels.toml), with the values of its states
+    CHECK(in(o, "\"panels\""));
+    {
+        const auto p = GETR("/v1/list/panels");
+        CHECK(p.status == 200 && in(p, "\"title\":\"BOARD\"") && in(p, "\"title\":\"MEDIA\"") && in(p, "\"title\":\"NETWORK\"") && in(p, "\"title\":\"FLASH DRIVE\""));
+        CHECK(in(p, "{\"label\":\"Host\",\"value\":\""));
+    }
 
     // S1: one writer: what a list has is, byte for byte, in the page's own address
     o = GETR("/v1/list/menu");
