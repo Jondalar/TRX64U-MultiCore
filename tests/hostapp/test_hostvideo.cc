@@ -322,8 +322,8 @@ static void q7(void)
     // a key keeps it
     CHECK(hv_user_set(VID_HDMI_720P, why, sizeof(why)));
     CHECK(hv_state()->pending && hv_state()->hdmi == VID_HDMI_720P && g_stores == 0 && g_last_row == 1 && g_writes == w0 + 1);
-    CHECK(hv_seconds_left() == 8);
-    g_t += 7900;
+    CHECK(hv_seconds_left() == HV_CONFIRM_MS / 1000);
+    g_t += HV_CONFIRM_MS - 100;
     CHECK(hv_tick() == HV_CONFIRM_TICK && hv_state()->pending);       // 7.9 s: still asking
     CHECK(hv_keep() && !hv_state()->pending && g_saved_hdmi == VID_HDMI_720P && g_stores == 1 && hv_state()->hdmi == VID_HDMI_720P);
     CHECK(!hv_keep());                                                // nothing to keep any more
@@ -332,15 +332,15 @@ static void q7(void)
     // no key: back after 8 s, nothing stored
     int st0 = g_stores;
     CHECK(hv_user_set(VID_HDMI_480_576, why, sizeof(why)));
-    g_t += 8000;
+    g_t += HV_CONFIRM_MS;
     CHECK(hv_tick() == HV_REVERTED);
     CHECK(!hv_state()->pending && hv_state()->hdmi == VID_HDMI_720P && g_last_row == 1 && g_stores == st0 && g_saved_hdmi == VID_HDMI_720P);
     // a second change during the question: the timer restarts, the way back is still the confirmed mode
     CHECK(hv_user_set(VID_HDMI_480_576, why, sizeof(why)));
     g_t += 5000;
     CHECK(hv_user_set(VID_HDMI_1080P, why, sizeof(why)));
-    CHECK(hv_seconds_left() == 8);
-    g_t += 8000;
+    CHECK(hv_seconds_left() == HV_CONFIRM_MS / 1000);
+    g_t += HV_CONFIRM_MS;
     CHECK(hv_tick() == HV_REVERTED && hv_state()->hdmi == VID_HDMI_720P && g_stores == st0);
     // from the screen as the choice: the best row, stored as -1
     CHECK(hv_user_set(-1, why, sizeof(why)) && hv_state()->hdmi == VID_HDMI_1080P);

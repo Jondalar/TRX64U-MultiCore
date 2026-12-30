@@ -9,7 +9,7 @@
 //                        the screen names no row of it, the other family is taken silently.
 //   D11b                 about every 500 ms the hot-plug line and the EDID are looked at; a screen that does not name the running mode
 //                        gets the default (if it names it) or the best fitting row, once. The same EDID again applies nothing.
-//   Q7                   a change by the user (F8, V, the web page) is kept after any key and goes back to the confirmed mode after 8 s
+//   Q7                   a change by the user (F8, V, the web page) is kept after any key and goes back to the confirmed mode after 12 s
 //                        otherwise. Only with the mode-request gateware (a screen that refuses it cannot show the question otherwise).
 //   boot.cfg             `video=` is read once: the first start that finds a choice there and none in host.cfg moves it over and clears it.
 #ifndef HOSTVIDEO_H
@@ -20,7 +20,7 @@
 #include "edid.h"
 
 #define HV_POLL_MS    500           // D11b: the cadence of the hot-plug and EDID look
-#define HV_CONFIRM_MS 8000          // Q7
+#define HV_CONFIRM_MS 12000         // Q7
 #define HV_SETTLE_MS  2000          // how long a request may take until the transmitter and the screen's clock are up
 #define HV_GAP_STEP_MS 30          // T395 D1: the pause of a mode change is held by asking for the row again this often (later than the 14 ms of the synthesizer's writes, before the 56 ms the gap lasts)
 #define HV_ACK_MS     500           // how long the request register may take to answer at all

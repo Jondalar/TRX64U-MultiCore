@@ -213,7 +213,7 @@ static bool g_wiz_pass;                       // T299: a coach step hands a key 
 int hc_ui_ctx(void)
 {
     if (hv_state()->pending) {
-        return HCX_PICTURE;                   // the 8 s question first: a picture changed while the overlay is open is kept or reverted by a key, and reverts by itself otherwise
+        return HCX_PICTURE;                   // the 12 s question first: a picture changed while the overlay is open is kept or reverted by a key, and reverts by itself otherwise
     }
     if (hc_find_open()) {
         return HCX_FIND;                      // T192.4: the overlay owns every key
@@ -1640,7 +1640,7 @@ void hc_ui_input(int k, HcUiResult *res)
         g_web_arg = WEB_ARG_NONE;
         bool pic = g_env.picture_set && g_env.picture_set(g_env.ctx, arg, "from the network");
         if (g_env.web_result) {
-            g_env.web_result(g_env.ctx, pic ? (hv_state()->pending ? "picture changed, kept after a key on the host within 8 s" : "picture changed")
+            g_env.web_result(g_env.ctx, pic ? (hv_state()->pending ? "picture changed, kept after a key on the host within 12 s" : "picture changed")
                                             : "picture not changed: the screen does not list it");
         }
         res->redraw = true;

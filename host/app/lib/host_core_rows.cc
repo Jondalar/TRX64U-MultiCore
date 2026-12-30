@@ -1231,7 +1231,7 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         } else {
             snprintf(v, sizeof(v), "%s (not offered, %s up)", video_hdmi_name(hs->def_hdmi), up < 0 ? "?" : video_hdmi_name(up));
         }
-        help = "Only the modes the screen names are offered. A change asks for a key within 8 s, else it goes back. RETURN or V opens the modes.";
+        help = "Only the modes the screen names are offered. A change asks for a key within 12 s, else it goes back. RETURN or V opens the modes.";
         break;
     }
     case SK_AV:
