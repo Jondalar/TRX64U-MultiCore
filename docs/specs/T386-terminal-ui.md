@@ -124,7 +124,7 @@ The computer's client links the same file. (T192 D19(c): the menu's own command 
   **Not taken:** the emulator, its window and sound, the fixed lists of commands, the parsing. Both projects are GPLv3 (read in both `LICENSE` and `Cargo.toml`), so the code may be used; the file headers name where it came from.
 - **D11 Connection:** `trx64mc <address>`. HTTP for calls and lists, the WebSocket for events, as the page (T360). The first time it asks for the web PIN or the access key; the key is kept in the user's configuration folder, readable by the user only, one per board. The same
   key works in the host and in every core (T360 D15). The connection is not encrypted; the client says so before a WiFi password.
-- **D12 The terminal beside the page.** T360 D16 (Alex): "Always only 1 web UI connection, please." A terminal is not a page, but it is a second connection. So this is the open question of §6. The client names itself `terminal` when it connects. With yes it stands beside the
+- **D12 The terminal beside the page.** T360 D16 (Alex): "Always only 1 web UI connection, please." A terminal is not a page, but it is a second connection. Alex allows it (2026-12-30, §6). The client names itself `terminal` when it connects. With yes it stands beside the
   page and a second terminal replaces the first; with no it takes the page's place, as a second page does today. It is one condition in the host. The terminal **on the board** uses no connection and is not affected. A core has no such rule today; it lets in as many as it has slots. With two browser tabs open in a core, the terminal is refused; the manual says: "Close one of the two pages, then connect again."
   - **Room for requests.** A core has three slots, and open event connections may take all three (`restsrv.h:10`, `restsrv.cc:183-184`); then every call is refused after 3 s (`nettransport.cc:393`). `ws_max` becomes 2, so one slot always stays for calls. That is one number and
     costs no memory. Calls then wait for each other briefly. The host has four slots and keeps two free already (`webui.cc:474-475`).
@@ -222,9 +222,9 @@ Decided earlier by Alex: no telnet and no SSH (T192 D6). Proposals, each to be d
 Decided by Alex, 2026-12-30 (translated): "Yes. I want both. So a cli tool for the Mac (that may become a separate repo please! Gladly in Rust) and the app on the board with TUI / shell looks." So the terminal is on both;
 the client is in Rust in its own repository; the Mac is the system it has to run on, Linux and Windows are taken along where they cost nothing. T192.5 is replaced by this (coordinator, it follows from it).
 
-Open:
+One terminal may be connected beside the one page (Alex, 2026-12-30: "Ja"); T360 D16 stays for pages: a second page still takes over from the first.
 
-1. May one terminal be connected beside the page (T360 D16 allows one page)? yes/no. Suggested: yes. With no, page and terminal push each other out.
+No question is open.
 
 ### 6.1 Not established
 
