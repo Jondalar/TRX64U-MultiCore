@@ -220,6 +220,12 @@ Decided earlier by Alex: no telnet and no SSH (T192 D6). Proposals, each to be d
 **D12 is built (2026-12-30, with T389 W3).** `/v1/ui/ws?client=terminal` has a place of its own beside the page, in the host (`webnet.cc`) and in a core (`webpage.cc`; a core has had the rule of one page since T377). The host's `ws_max` is 3 of 4
 slots: with 2, a second page was refused while a terminal stood beside the first. **`ws_max` = 2 in the core (D12, W4) would do the same there:** with page and terminal connected, a second page could not take over. The core keeps 3 until W4 decides.
 
+**The computer's client runs against the real host app (2026-12-30, ue2emu, MultiCore `35f86d389`).** Seen there: first PIN, login, scripts with their exit codes, put and get (identical), delete, copy, format question, cancel of a 64 MB copy.
+Only on the mock: change of machine, older core, WiFi password. Not run: a real board, 100 MB, Linux and Windows. The panels wait for T389 W5. Client in its own repository, local until it ran on a board.
+
+For Alex to see: a question never takes a single letter at once, RETURN confirms (a `y` in a line being typed would have confirmed a delete); a core cannot check an upload yet, so the client looks into the folder and asks before it overwrites; the host names no
+choices for its settings, so `Tab` cannot complete those values.
+
 ## §6 Questions for Alex
 
 Decided by Alex, 2026-12-30 (translated): "Yes. I want both. So a cli tool for the Mac (that may become a separate repo please! Gladly in Rust) and the app on the board with TUI / shell looks." So the terminal is on both;
