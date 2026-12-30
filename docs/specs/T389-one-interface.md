@@ -1,0 +1,388 @@
+# T389 — Every function of host and core is one declared operation, and every screen, page and terminal calls that one
+
+**Status:** PROPOSED (2026-12-30).
+**Repo:** trx64-mc/sdk-foundation first: it owns `coreapp/`, `uicore/`, `app/`, `host-app/`, `host/app/lib/` and `tests/coreapp/` (`tools/foundation_sync.py`). Then this repository: sync, SDK pin,
+and what stays here (3.8). Then the core repositories, with the new SDK.
+**Number:** T389 (given by the coordinating session).
+**Origin:** Alex, 2026-12-30 (translated): "Then we have broken our own design rules in the host again. Actually the agreement was that everything has to go through these
+servers, so through the same architecture. That gets straightened out in any case. Completely. I do not want a single function to hang only on the UI. With the web UI that is
+a double implementation again." And: "Ideally the core already describes everything in its TOML files. And the terminal UI client just has to be able to access it."
+**Depends on:** T192 D21 (declared once, exposure derived, no handler per function) and D23 (the local UI is a client with no path of its own); T360 D13 (board and page are
+one operation with two displays). T386 (the terminal clients) builds on this spec.
+**Milestone:** M3; release 0.4.1.
+**Architecture:** PASS (2026-12-30), findings answered in the text.
+
+---
+
+## §1 The problem
+
+**Who:** Alex at the board, a person at the web page, a person or a script on a computer.
+**What they want:** the same function, with the same words, questions and result, from wherever they sit.
+
+**What happens today** (code read on `7e8291867`; no build, no board):
+
+- **A core has a register of operations.** `GET /v1/ops` lists them with their arguments, `POST /v1/ops/<name>` calls one (`coreapp/src/rest.cc:206-227`, `:596-627`).
+  Values stand in `/v1/state` (`:229-250`). The menu calls the same register by name.
+- **The host has none.** It has a table of 102 actions and 57 rows (`host/app/lib/hostdecl.cc:15-128`, `:131-189`), but an action is a key press with a name: it changes the page, moves the
+  cursor and queues the key (`hostdomain.cc:439-493`). A list of 103 intents stands beside it (`host_core.h`, `HC_ACT_LIST`); 44 of them are not in the table, among them all of F5
+  (`download.*`), `registry.add`, `registry.remove` and `netdrive.test`. A client can reach these only by pressing keys.
+- **The page got calls of its own.** `web.*` runs before the table is looked at (`hostdomain.cc:1361-1442`, `:1446`).
+  T360 D13 says these were to be replaced. Some were; the ones in 1.3 are still there.
+- **Questions.** An answer can only be `yes` or `no` (`uicore/uic_svc.cc:157`). A name, a password, "which medium" or the page of a flow is answered by single keys (`hostdomain.cc:1675-1693`).
+- **A client cannot list the settings of a core.** The snapshot shows the rows of the open page; `settings.get` needs the key (`settings_ops.cc:386`, `:391`).
+- **One call runs unasked.** `POST /v1/powercycle` on the host switches the board off and on without a question (`webui.cc:334`, `hostui.cc` `web_pump`, case `WEB_POWERCYCLE`). The row on F8 asks. The access key is needed.
+
+**What is better than expected:** the flows of the host mostly take what they work on as an argument already: `hc_update_job(env, path)`, `hc_convert_job(env, path)`, `hc_restore_job(env, path)`,
+`hc_format_job(env, name)`, `hc_inspect_job(env, path)`, `hc_zip_job(env, path)`, `hc_roms_job(env, cm, folder, drop)`, `hc_netdrive_job(env, form, ...)` (their `host_core_flow_*.h`). What ties them to
+the screen is the way they ask: they draw a page and read keys (`host_core_job.h:23-50`, `host_core_flow.h` `HcFlowEnv`).
+
+### 1.1 Inventory of the host
+
+A *function* is something a person starts, changes or reads. Not counted: moving the cursor, changing the page, answering a question.
+**C** = a call with arguments; the board's page and cursor are not needed. **P** = it has a name, but the call works through the board's page, cursor or a dialog there.
+**K** = no name; a client can only press keys. **X** points to 1.3: board and page have separate code.
+Files are in `host/app/lib/`. `ui` = `host_core_ui.cc`, `dom` = `hostdomain.cc`, `dl` = `host_core_dl.cc`, `cfgov` = `host_core_cfgov.cc`.
+
+| # | Function | Today | Class | Double | Operation (new) |
+|---|---|---|---|---|---|
+| H1 | List the boot menu | `webnet.cc:432`, `webapi.cc:93` | C | X11 | `menu.list` |
+| H2 | Start an entry, with a config or without | `ui:1659`; `webui.cc:292`, `ui:1574` | C | X1 | `menu.start` |
+| H3 | Start with a patch | `cfgov:415`, `ui:1212` | P | | `menu.start` (`patch`) |
+| H4 | Start in safe mode | `cfgov:427`, `ui:1212` | P | | `menu.start` (`safe`) |
+| H5 | Start a stock firmware with its defaults | `cfgov:428`, `ui:1212` | P | | `menu.start` (`defaults`) |
+| H6 | Take the settings of another stock firmware | `cfgov:567`, `ui:1212` | P | | `config.take` |
+| H7 | Make an entry the auto entry | `ui:1805`; `webui.cc:323`, `ui:1602` | C | X2 | `menu.default` |
+| H8 | Move an entry | `ui:1797-1801`; `dom:1385`, `ui:1611` | C | X3 | `menu.move` |
+| H9 | Rename an entry | `ui:1815`, `:2021` | P | | `menu.rename` |
+| H10 | Remove an entry | `ui:446-454`, `:1807`; `webnet.cc:355-376` | P | X4 | `menu.remove` |
+| H11 | Check an entry | `ui:1682` | P | | `menu.check` |
+| H12 | Check all that are not ready | `ui:1687`, `host_core_flow_check.h:9` | P | | `menu.check_all` |
+| H13 | Add a file to the menu (core, firmware, patch) | `ui:401`; `dom:1408`, `ui:416` | C | X5 | `menu.add` |
+| H14 | List the configs of a core | `ui:1148`, `cfgov:333` | P | | `config.list` |
+| H15 | Make a config the auto config | `ui:1199`, `cfgov:581` | P | | `config.default` |
+| H16 | Rename a config | `ui:1207`, `cfgov:661` | P | | `config.rename` |
+| H17 | Delete a config | `ui:1202`, `cfgov:614` | P | | `config.delete` |
+| H18 | Make a config | page only: `dom:1320`, `host_core_webcfg.cc:174` | P | X6 | `config.create` |
+| H19 | Read and change the settings of a core that is not running | page only: `dom:1342-1358`, `host_core_webcfg.cc:82`, `:174` | P | X6 | `config.get`, `config.set` |
+| H20 | Choose the medium of the settings when two fit | `ui:1674` | P | | `settings.pick_medium` |
+| H21 | List the media | `host_core_nav.cc:225`; `webnet.cc:434` | C | X12 | `files.media` |
+| H22 | List a folder | `host_core_nav.cc:225`; `webapi.cc:218` | C | X12 | `files.list` |
+| H23 | Show what a file is | `hc_browse_probe`, only for the row under the cursor | P | | `files.info` |
+| H24 | Upload | page only: `webfile.cc:462` | C | | `files.upload` (stream) |
+| H25 | Download | page only: `webfile.cc:534` | C | | `files.download` (stream) |
+| H26 | Rename a file | page only: `dom:1207-1248` | P | X7 | `files.rename` |
+| H27 | New folder | page only: `dom:1207-1248` | P | X7 | `files.mkdir` |
+| H28 | Copy | `ui:1739`, `host_core_flow_fileops.cc:149` | P | | `files.copy` |
+| H29 | Move | `ui:1741`, `host_core_flow_fileops.cc:149` | P | | `files.move` |
+| H30 | Delete | `ui:291`, `host_core_flow_fileops.cc:452` | P | | `files.delete` |
+| H31 | Start a file once | `ui:1779` | P | | `files.start` |
+| H32 | Convert a firmware (a file with only an application becomes a patch, `host_core_flow_convert.cc:301`) | `ui:1747`, `host_core_flow_convert.h:32` | P | | `firmware.convert` |
+| H33 | Restore a firmware | `ui:1756`, `host_core_flow_restore.h:19` | P | | `firmware.restore` |
+| H34 | Install a `.txu` | `ui:1760`; `dom:1259`, `hostui.cc:6188` | C | X8 | `firmware.update` |
+| H35 | Unzip | `ui:1773`, `host_core_flow_zip.h:21` | P | | an application's action (T324) |
+| H36 | Use a folder as MultiCore folder | `ui:1764` | P | | `folder.use` |
+| H37 | Format a medium | `ui:1777`, `host_core_flow_format.h:26` | P | | `files.format` |
+| H38 | List the cores of the registries | `dl:748`; `dl:1244` | C | X13 | `cores.list` |
+| H39 | Install or update a core | `dl:413`, `:977` | K | X9 | `cores.install` |
+| H40 | Download only | `dl:413` | K | X9 | `cores.download` |
+| H41 | Remove an installed core | `dl:899` (question `HDQ_REMOVE`) | K | X9 | `cores.remove` |
+| H42 | Update all | `dl:490` | K | X9 | `cores.update_all` |
+| H43 | Read the registries again | `dl:342`, `:363` | K | X9 | `cores.read` |
+| H44 | List the registries | `dl:1063-1069`; `dom:1851` | C | X14 | `registry.list` |
+| H45 | Add a registry | `ui:735`, `dl:1111` | P | | `registry.add` |
+| H46 | Remove a registry | `dl:1081` | K | X9 | `registry.remove` |
+| H47 | List the network drives | `ui:845`; `dom:1851` | C | X14 | `netdrive.list` |
+| H48 | Add a network drive | `ui:824` | P | | `netdrive.add` |
+| H49 | Change a network drive | `ui:824` | K | X9 | `netdrive.set` |
+| H50 | Remove a network drive | `ui:845` | K | X9 | `netdrive.remove` |
+| H51 | Test a network drive | `ui:845` | K | X9 | `netdrive.test` |
+| H52 | List the ROMs each core needs | `host_core_cm.cc`; `host_core_web.cc:27` | C | X15 | `roms.list` |
+| H53 | Import ROMs from a folder | `ui:881`, `host_core_flow_roms.h:11` | P | | `roms.import` |
+| H54 | Import ROMs that were uploaded | page only: `dom:1284-1305` | C | X10 | `roms.import` |
+| H55 | Delete files that belong to no core | `host_core_cm.cc:344`, `host_core_flow_fileops.cc:588` | P | | `roms.clean` |
+| H56-H76 | 21 settings with a value: boot, core program, joystick in menus, picture, analogue out, A/V colour, protect flash, FTP, NTP, check the core copy; WiFi radio, DHCP, IP, mask, gateway, DNS; Ethernet DHCP, IP, mask, gateway, DNS | `host_core_model.cc:469-641`; board: `ui:466` | C | X16 | `settings.set` |
+| H77-H79 | 3 settings with a value and no `set`: application slot, backup while compacting, show test entries. `field_set` has no case for them and says "no such setting" (`host_core_model.cc:639`) | `ui:466` | P | | `settings.set` |
+| H80 | Web PIN | `ui:64`, row `webpin` | P | | `access.pin` |
+| H81 | New access key | `ui:62`, row `webkey` | P | | `access.key_new` |
+| H82 | Look into a file for the ESP32 | `ui:437`, `host_core_flow_esp.h:16` | P | | `esp.inspect` |
+| H83 | MultiCore folder: gather, move | `ui:327`, `host_core_flow_move.h:20` | P | | `folder.move` |
+| H84 | Setup | row `setup`, `host_core_wiz.cc` | P | | `setup.start` |
+| H85 | Bug report | file: row `report`; download: `webui.cc:257` | C | X17 | `diag.bug_report` |
+| H86 | Power cycle | `ui:955`; `webui.cc:334` | C | X18 | `board.power_cycle` |
+| H87 | Power off | `ui:955`, `hostui.cc:4070` | P | | `board.power_off` |
+| H88 | Format the flash drive | row `format` | P | | `flash.format` |
+| H89 | Free lost clusters | `host_core_fh.cc:569` | P | | `flash.free` |
+| H90 | Compact | `host_core_fh.cc:587` | P | | `flash.compact` |
+| H91 | Delete the core copy | `host_core_fh.cc:619` | P | | `flash.delete_copy` |
+| H92 | State of the board | `webui.cc:257`; snapshot | C | X17 | states |
+| H93 | State of the flash drive | `host_core_fh.cc:375`; `host_core_web.cc:159`, only while the board shows that tab | P | X14 | states |
+| H94 | WiFi: search | `host_core_flow_wifi.cc:826` | P | | `wifi.scan` |
+| H95 | WiFi: connect | `host_core_flow_wifi.cc:826` | P | | `wifi.join` |
+| H96 | WiFi: last access point | `host_core_flow_wifi.cc:826` | P | | `wifi.last` |
+| H97 | WiFi: disconnect | `host_core_flow_wifi.cc:826` | P | | `wifi.disconnect` |
+| H98 | WiFi: forget all | `host_core_flow_wifi.cc:893` | P | | `wifi.forget` |
+| H99 | Search over everything | `ui:1401-1445` | P | | a client searches the lists |
+| H100 | Colour test | `ui:946` | P | | `picture.test` |
+
+**Host: 100 functions. 39 with a call (C), 61 without: 52 through the page (P), 9 only by keys (K).** Of the 100, six are on the page only (H18, H19, H24-H27); H54 is the page's half of H53.
+
+### 1.2 Inventory of the core: what the base gives every core
+
+Files are in `coreapp/src/`. A single core adds its own operations, settings and slots; they come from its library and TOML and are in the register by construction.
+
+| # | Function | Today | Class | Operation (new, if other) |
+|---|---|---|---|---|
+| C1-C4 | Reset, cold reset, restart, load the ROMs again | `boot.cc:371-374` | C | |
+| C5, C6 | Power cycle, power off | `power.cc:46-47` | C | |
+| C7, C8 | Read, write memory (where the core has it) | `memops.h:46-47` | C | |
+| C9 | Back to the host | `menuctl.cc:4232` | P | `machine.to_host` |
+| C10-C15 | Mount, eject, mount a folder, new disk, write back now, state of a slot | `media_block.cc:52-56`, `newdisk.cc:320`, `writeback.cc:490`; slot states | C | |
+| C16, C17 | Save, load a config | `mediamounts.cc:1242-1243` | C | |
+| C18 | List the configs (only their number is a state, `:1245`) | menu | P | `config.list` |
+| C19 | List a folder | menu | P | `files.list` |
+| C20-C22 | Copy, move, delete: no arguments, they take the marked files (`libfiles.cc:626-628`) | menu | P | `files.copy`, `.move`, `.delete` with paths; the old `*_job` ones stay for the menu |
+| C23 | New folder: takes a name, in the folder of the menu (`libfiles.cc:636`) | menu | P | `files.mkdir`: a `name` with a `/` is a full path, without one it means what it means today |
+| C24 | Rename | `libfiles.cc:635` | C | |
+| C25 | Set the home folder: the folder of the menu (`libfiles.cc:637`) | menu | P | `files.set_home`, optional `path`; without it as today |
+| C26 | Look at a file (text, hex) | menu | P | `files.download` and the client shows it |
+| C27 | Open a file with its action | the action's operation with `path` | C | |
+| C28-C54 | 27 rows of `coreapp/base_ui.toml` | `settings_ops.cc:390` | C | |
+| C55-C58 | Save, discard, back to the host's values, load a file | `settings_ops.cc:392-400` | C | |
+| C59 | List the settings | menu | P | list `settings` |
+| C60-C68 | Map a pad, open an application, stream start and stop, WiFi on/off, save log, clear log, save EDID, bug report | `padwiz.cc:253-259`, `ops_glue.cc:58`, `netops.cc:353-366`, `diag.cc:254-257` | C | |
+| C69 | List the applications | menu | P | `app.list` |
+| C70 | State of the machine and the board | `diag.cc:259-274` | C | |
+| C71 | Search | menu | P | a client searches the lists |
+| C72 | Tour | menu | P | `tour.start` |
+
+**Core: 72 functions, 59 with a call, 13 without.** No `web.*` exists in `coreapp/src` or `uicore/`: the page of a core uses only the service.
+
+**Together 172: 98 with a call, 74 without.** The old draft (T386, 2026-12-30) said 161, 99 and 62.
+Why the host differs: it lists starts with a patch, safe mode, defaults, taking settings over, the settings of a core, network drives and
+the state of the flash drive, which the old list left out or merged; and 3 of the 24 settings have no working `set`.
+For the core the totals are the same, but not the contents: the old list had a monitor and Timewarp. The base has neither; a core brings them with a library (seen in TRX64-Ultimate, not in the
+eight core repositories looked at). It also had upload and download, which no core has today (it gets them, 3.2).
+Names that end in `.list` are lists (3.2), not operations. Helpers of the menu that stand in the core's register today (`files.nop`, `settings.noop`, `media.poll`, `pad.poll`, `menu.t64` and the like) are not functions: they get the
+mark `internal`, are not listed and not counted.
+Actions, rows, intents and settings were counted by a script; the class of each function was assigned by reading. It was not measured by calling.
+
+### 1.3 Board and page: separate code for one function
+
+| # | Function | Board | Page or network |
+|---|---|---|---|
+| X1 | Start | `ui:1659` | `POST /v1/boot` `webui.cc:292` → `hostui.cc` `web_pump` → `HCA_WEB_START` `ui:1574-1601`, with its own rules for the config |
+| X2 | Make auto | `ui:1805` | `POST /v1/default` `webui.cc:323` → `HCA_WEB_DEFAULT` `ui:1602` |
+| X3 | Move | `ui:1797-1801` | `web.menu.move` `dom:1385-1407` → `HCA_WEB_MOVE` `ui:1611-1623` |
+| X4 | Remove | `ui:446-454` | `POST /v1/menu/remove` and `/v1/answer` `webnet.cc:355-376` with a question id of their own (`:344`, `:382`) |
+| X5 | Add | `ui:401` | `web.menu.add` `dom:1408-1438` → `dom:1798` → `ui:416`; its own checks (full, double, not there) |
+| X6 | Make a config, settings of a core | none | `web.cfg.*` `dom:1314-1359`, screen `hostui.cc:4328-4470` |
+| X7 | Rename, new folder | none | `web.fs.*` `dom:1207-1248`, name by `dom:2288` |
+| X8 | Update | `ui:1760` | `web.sys.update` `dom:1259-1283` → `hostui.cc:6188` |
+| X9 | F5, registries, network drives | keys | the page presses the same keys: `ret`, `d`, `del`, `u` (`host/web/pages.js:79-84`), `r` (`app.js`, `regread`), `del` (`pages.js:157-160`) |
+| X10 | ROM import | `ui:881` | `web.sys.romdrop`, `web.sys.roms` `dom:1284-1305`, `:2008` |
+| X11 | List the menu | view of the model | `webapi.cc:93`; a third one in `/v1/status` (`webui.cc:257`) |
+| X12 | Media, folders | `host_core_nav.cc:225` | `webapi.cc` volumes, `:218` list |
+| X13 | List of F5 | `dl:748` | `dl:1244` |
+| X14 | Rows and boxes of F8 | `host_core_rows.cc:1082-1140` ff. | `dom:1851`, `host_core_web.cc:159` |
+| X15 | ROMs per core | `host_core_cm.cc` | `host_core_web.cc:27` |
+| X16 | Change a setting | step: `ui:466` | by name: `host_core_model.cc:469`; the picture a third way: `POST /v1/video` `webui.cc:280` → `HCA_WEB_VIDEO` `ui:1624` |
+| X17 | Report, status | row `report`: a file | `GET /v1/report`, `/v1/status` `webui.cc:257` |
+| X18 | Power cycle | `ui:955`, asks | `POST /v1/powercycle` `webui.cc:334`, does not ask |
+
+18 pairs. The page also builds functions from steps: a folder is opened one level at a time (`app.js` `cdTo`), a row of an overlay is found by pressing up and down (`app.js` `boardRow`).
+
+**Routes of the host that no declaration knows:** `GET /v1/status`, `/v1/report`, `/v1/ws`, `/v1/web/menu`, `/v1/web/fs/volumes`, `/v1/web/fs/list`, `/v1/web/fs/check`, `/v1/web/registry`,
+`/v1/web/roms`, `/v1/web/settings`, `/v1/web/icon` (`webnet.cc:432-456`, `:483-512`); `GET` and `PUT /v1/web/fs/file` (`webfile.cc:462`, `:534`); `POST /v1/video`, `/v1/boot`,
+`/v1/menu/remove`, `/v1/default`, `/v1/powercycle` (`webui.cc:280-334`), `/v1/answer` (`webnet.cc:360`). 19 routes.
+
+### 1.4 The ways into a core
+
+All read in `coreapp/src/`. Most already end in the register; that is the good news.
+
+| Way | Ends in | With this spec |
+|---|---|---|
+| `POST /v1/ops/<name>` | the register; what is destructive asks first (`rest.cc:613-618`) | stays |
+| Intent `op` of page and terminal | the register, in the menu's task; asks (`uiapp.cc:1038`) | stays |
+| Menu, keyboard shortcuts, volume keys | the register | stays |
+| JSON-RPC | the register; refuses what is destructive (`rpc.cc:127`) | stays |
+| The Ultimate's addresses (`restx.cc:27-71`) | the register; with the access key **without a question** (`serve_alias`, `consent`) | stays exactly so: T268 D2, Alex 2026-11-28 |
+| The Ultimate's DMA service, port 64 (`dmasvc.cc`) | the register, without a question; a switch and a password of its own (`:53`, `:160`) | stays as it is |
+| The same service: read a hardware register, read a page of the flash (`dmasvc.cc:263`, `:271`) | read and write directly | stays: part of the Ultimate's protocol, no function of ours |
+| `/v1/machine:input` (`restx.cc:645-658`) | keys for the machine, directly | stays: it is typing, not a function |
+| `/v1/apps:run_file`, `/v1/apps/<x>:run` | nothing: they only answer that it runs already, or 404 | stay |
+
+What is missing in the core is not a way in, but what lies behind it: the 13 functions of 1.2 without a call, questions that only keys can answer (`uicore/web/core.js:107-108`), and a file copy that only moves on while the menu is open.
+
+**Parts (MECE):**
+- **P1 Calls.** All 172 functions are operations, states or lists; one register class for host and core.
+- **P2 Questions.** Any client can answer any question of the base: choice, text, hidden text, file or folder.
+- **P3 Jobs.** Any client sees the progress and can cancel, also in a core with the menu closed.
+- **P4 One path.** Board, page and terminal call the operation; `web.*` and the 18 pairs are gone.
+- **P5 In step.** What is started elsewhere is seen on the board, and nothing interrupts the person there.
+- **P6 Description.** A client learns everything from the board: operations with help, settings, media, status panels.
+- **P7 Staying so.** A check is red when a function or a client leaves the path.
+
+## §2 Scenarios — what proves it is solved
+
+"unit" = a test on the Mac or in CI with the functions the board runs. Each scenario is walked once; a negative control only in S4, where something is erased.
+
+| # | Solves | Scenario | Test |
+|---|---|---|---|
+| S1 | P1 | Each of the 172 functions is there by name (operation, state or list); the test holds the list | unit, host and core |
+| S2 | P1 | `files.copy`, `cores.install`, `config.set`, `wifi.join` by a call do the same on the medium as the board's keys | unit: same start, once by keys, once by the call; media compared |
+| S3 | P2 | Copy onto an existing file asks yes, no, all; `wifi.join` without a key asks for hidden text. Answered at the board, by the page, by `curl`; a second answer gets `gone` | unit |
+| S4 | P2 | Delete, format, update, restore, everything of the flash, power off and power cycle ask, from the page, the terminal and `/v1/ops`; no answer is no. Format wants the medium's name. Not meant: the Ultimate's addresses with the key and the DMA service (1.4). Control: with the question taken out the test is red | unit |
+| S5 | P3 | An install shows its progress in the page and is cancelled there; the partial file is gone. While the flash is written, cancel is refused with a reason | unit; emulator walk |
+| S6 | P3 | **In a core, menu closed:** `curl` starts a copy; the answer is a job; the machine keeps running; the progress is read; cancel stops it | unit in `tests/coreapp`; emulator walk |
+| S7 | P1, P3 | A slow medium (every read takes a second): a folder list comes, late; a copy answers with a job at once; the board's keys still work | unit |
+| S8 | P4, P7 | The page does everything it does today, without `web.*` and without a key for a function; the board's pictures are as before, except D9. The check of D12 reports a made-up action without an operation | page tests; lint; menu simulator; UX review |
+| S9 | P5 | A copy started by `curl` shows its bar at the board. While a name is being typed at the board, a list is answered, a changing call gets `busy`, and the typed text stays | unit; emulator walk |
+| S10 | P6 | The SDK's minimal core with one `[[panel]]` and one `[[command]]`: panel, command and help come out. No shared file names the core | unit; `tools/check_d24.py` |
+| S11 | P1 | A `.u2a` built with SDK 0.10.0 that registers an operation with four arguments loads and runs unchanged | unit: the image of the SDK's example, as it was released |
+| S12 | P6 | A core built with SDK 0.10.0: the client works with operations and states and says once what is missing | unit with recorded answers |
+| S13 | P1 | While a core runs, a file goes up and comes down again with the same contents; a cut upload leaves no half file under the right name | unit in `tests/coreapp`; board, with S14 |
+| S14 | all | Board: S3, S5, S6 and S9 once, with the page in Safari and `curl` beside it | board session |
+
+## §3 Decision
+
+Proposed. The aim is few new parts: most of what is needed exists in the core already and only the host lacks it.
+
+### 3.1 One register
+
+- **D1 The host uses the core's register.** It gets an `OpRegistry` of its own. The class is part of the host already: F5 and Unzip each hold one (`regload.cc:38`, `host_core_flow_zip.cc:47`). **No file moves.** The two list functions of `rest.cc`
+  (`:206-250`) go into `svc.cc`, so that the host can use them.
+- **D2 The register does not change.** `ops.h` stays as it is, in its place, with four arguments per operation. So every `.u2a` runs as before, and no version goes up for this. (More arguments would shift the fields of `OpArgs` and break them.)
+  - The two operations that need more, a network drive (nine fields) and the fields of a patch, take one text argument `fields` with a line `name=value` for each.
+  - An argument may be left out if the description says so; the service fills in an empty text or 0 before it calls.
+- **D3 The description stands beside the register,** in a small table by operation name: title, one line of help, short word for the terminal, how many arguments may be left out, and the marks `asks`, `job`, `internal`. The host and the base fill it in code.
+  A core writes `[[command]] op, title, help, word` in its TOML. An operation without a description is shown by its name.
+  - `asks` of a core is what the base knows today (`uiapp.cc:163-215`); there is no second list.
+  - The short word begins with its sign, `/start` or `!copy`; `*` marks the one operation that takes a whole line (a monitor). If two operations have the same word, the first one keeps it; the other is reached by its name.
+- **D4 Same function, same name.** The host takes the core's names: `files.rename`, `settings.set`, `diag.bug_report`, `board.power_cycle`, `board.power_off` (`power.h:15-16`). Calls that work today keep working (1.2, C20-C25).
+
+### 3.2 What a client can ask
+
+| Address | Gives |
+|---|---|
+| `GET /v1/info` | what runs. The number `api` that is there already (`rest.cc:547`) becomes 2 |
+| `GET /v1/ops`, `POST /v1/ops/<name>` | operations with their description; the call |
+| `GET /v1/state` | named values |
+| `GET /v1/list/<name>` | **new:** a list in parts, written straight into the answer as `list_ops` does it: `from` in, `next` out |
+| `/v1/ui/ws`, `/v1/ui/state`, `/v1/ui/intent` | as today: events, the open question, the running job; `answer` and `cancel` are intents already (`uic_net.cc:162`) |
+| `GET`, `PUT /v1/web/fs/file` | upload and download, as today in the host; **new in a core**, while it runs |
+
+Lists of the host: `menu`, `media`, `files`, `cores`, `registry`, `netdrives`, `roms`, `configs`, `wifi`, `settings`, `panels`. Of a core: `media`, `files`, `configs`, `apps`, `settings`, `panels`. `media` is one list: drives of the board and slots of
+the machine, told apart by a field. The writers exist for most of them (X11-X15); of each pair one stays.
+
+An operation still answers with at most a sentence (`OP_MSG_MAX`, 240 bytes) and 256 bytes of data; whoever wants more asks a list.
+The arguments of an intent grow from 320 to 640 bytes (`uicore/uic.h:93`). That is what the parser of a call holds: 640 bytes and 8 names (`coreapp/src/svcjson.h:10-12`). Two paths of the length the page allows (220, `webapi.cc`) fit. Longer calls are refused, as today.
+
+The old addresses of the host (`/v1/boot`, `/v1/default`, `/v1/video`, `/v1/powercycle`, `/v1/status`, `/v1/report`) stay as other names for the operations, because scripts may use them. `/v1/powercycle` asks from now on. `/v1/web/*` goes,
+except the file address above.
+
+### 3.3 Board, page and terminal are clients
+
+- **D5 A key becomes a call.** The board's screen turns DEL on `a.d64` into `files.delete` with the path. Page and terminal send the same. Only navigation stays with the screen: cursor, tabs, pages, scrolling.
+- **D6 `web.*` disappears:** `web_op`, `web_sys_op`, `web_cfg_op`, `web_fs_op`, the four intents `web.*`, `web_apply` and the 18 pairs of 1.3. Of each pair the board's code stays and takes arguments.
+- **D7 Three kinds of call,** because a request waits at most 3 s for the UI task (`uic_net.cc`, `uic_submit`):
+  - **States, folders and media** are read on the task that asks. They do not wait for the UI. A slow medium makes only this client wait.
+  - **Lists that read a model of the host** (`cores`, `registry`, `netdrives`, `roms`, `settings`, `menu`, `configs`, `wifi`, `panels`) keep the hand-over to the UI task that the page uses today (`hostapi_web_read`, `hostdomain.cc:1956`), with its answer "busy" after 6 s.
+  - **Short changes** (a setting, the order of the menu) run in the UI task and answer when done.
+  - **Everything that works on a medium, the network or the flash for longer** starts a job and answers `job` at once.
+  In a core, short calls run as they do today (`rest.cc:626`), so a mount works with the menu closed.
+
+### 3.4 Questions and jobs
+
+**Counted (all flows of the host read, 2026-12-30):** a person has to decide in **67** places after a start. **26** of them ask for something that becomes an argument (WiFi 4, network drive 9, folder 4, patch 2, texts 3, and four single ones). **3** belong to the
+setup. **38** are real questions and remain. "Any key returns" is not counted.
+
+- **D8 A question has a kind.** `choice` with up to six answers, a list to pick from, `text` (hidden or not), `file`, `folder`. The intent `answer` carries the id of the answer or a text, never a key. Yes and no stay valid answers, so an open page of
+  today goes on. The first answer closes the question everywhere.
+  - **Host:** the flows ask through one function of `HcFlowEnv` instead of drawing and reading keys. An argument that is given is not asked for. A few places stop and wait for a key (`confirm_full`, `start_fail` in `hostui.cc`, the bar of a copy in `fileops.cc:58-85`):
+    there the same function looks for an answer or a cancel from outside too.
+  - **Core:** the dialogs exist (`appdlg.h:25`: buttons, choose, text, pick file, pick folder). The answer sets the row or the text and confirms. The editable list (`DK_EDIT`) of an application is shown from `/v1/ui/state`, and a client passes on the person's own arrow keys and RETURN, as the page does (`uiapp.cc:575-600`, `:986`).
+- **Jobs.** One at a time, as today; a second one gets `busy`. The running job stands in `/v1/ui/state` and in the events, with step, done and total. `cancel` ends it, or says why not.
+  - **Host:** the flows are steps already (`HcJob::step`).
+  - **Core:** the copy is a chain of steps too (`job_step`, `libfiles.cc:310`), but the menu drives it. The UI service drives it from now on (`uiapp.cc`, `tick`), menu open or closed; the menu only shows it. `cancel` sets `c->job_cancel`, as the menu's key does.
+
+### 3.5 In step with the board (T360 D13)
+
+| At the board | Reading | Changing something |
+|---|---|---|
+| Menu open, nothing asked | answered, the board does not move; a list of the host's models can answer `busy` after 6 s (D7) | the board shows the page, the row or the job, as if it had been done there |
+| A question, a text field or a job is open | answered | `busy`, with the words of what is open. A client may answer the question or cancel the job. What is typed at the board stays |
+| A core runs, menu closed | answered | runs, the menu stays closed. Only a question opens it |
+
+- **D9 The board gets what only the page has:** rename and new folder in F3, new config and the settings of a core in the config list. This follows from Alex's "I do not want a single function to hang only on the UI." Upload and download stay without a key: the board has no files of its own to send.
+
+### 3.6 Status panels
+
+- **D10 A core names its panels in its `desc.toml`:**
+
+```toml
+[[panel]]
+title = "DRIVES"
+rows = [
+  { label = "Drive 8", state = "drive8.image" },
+  { label = "Speed",   setting = "CPU Speed" },
+]
+```
+
+  A row is a state or a setting. A path is shown as the file's name; `hex = 4` shows a number in hex. The order is the order in the file. Up to six panels with six rows. The list `panels` gives title, labels and values; a client asks for it about once a second. (Names in the example are drafts.)
+- **D11 The host has its own** in `host/app/panels.toml`: board, media, network, flash drive. A core without `[[panel]]` gets two from the base: MACHINE and MEDIA.
+- **What cores can deliver today:** the base has 64 state names (media, network, WiFi, streams, pads, USB, picture line, uptime), the slots of the core on top. Eight cores were looked at: each adds what is in its slots; none has CPU registers, a raster line, a drive LED or a track.
+  A core that can read such a value registers a state for it in its library, as it can today. Where the gateware gives no value, the panel has none.
+- **Old and new together.** Host and core never talk to each other; only the client sees both. `api` = 1: the client uses operations and states, shows names instead of titles, and says once `This core was built with an older SDK: lists and settings only in its menu.`
+  A host before this release: `This host needs an update for the terminal.` A new core under an old host works as today.
+
+### 3.7 The check, and the memory
+
+- **D12 `tools/check_one_interface.py`** in lint, with one list file. Red when an action or intent of the host is neither navigation nor names an operation; when `web.` stands as an operation name in the code or a page; when an address in `webnet.cc`, `webui.cc`, `rest.cc`,
+  `restx.cc`, `rpc.cc` or `dmasvc.cc` is not in the list (1.4 and 3.2). S1 does the rest.
+
+| Image | Now, bytes | Left, 50T | Left, 100T |
+|---|---|---|---|
+| Host, packed (development build of 2026-12-29) | 1,214,828 | 751,240 | 620,168 |
+| Shared core application, same day | 1,723,024 | 243,044 | 111,972 |
+
+Read with `tools/check_app_size.py` from builds that were there; "left" is calculated. More in the host: about 20-30 KB packed (**estimate**: 61 new calls, texts, minus the double code). More in the core: about 10 KB (**estimate**).
+Memory while running: about 5 KB for the host's register and 2.5 KB for the longer arguments (calculated, 8 x 320). How much the host has free is **not known**; the heap is 8 MB by default (`configTOTAL_HEAP_SIZE`), and one line in the bug report shows it after W1.
+The room of each core repository's own application was not measured; the SDK's size check is red there if it does not fit.
+
+### 3.8 Work packages, in order
+
+Every package is built and merged in trx64-mc/sdk-foundation first and comes here with `tools/foundation_sync.py`. **Only here** are: the pages (`host/web/`), the TOML files of the host (`host/app/*.toml`, `host/app/menu/`), `tests/hostapp/` and the documents.
+`tools/descrec.py` (for `[[panel]]` and `[[command]]`) and the check exist in both and are changed in both.
+
+| # | Work | Scenarios |
+|---|---|---|
+| W1 | The host's register, description, `/v1/ops`, `/v1/state`, `/v1/list` | S1 (lists), S7, S11 |
+| W2 | Questions and jobs, in the host and in the core | S3, S4, S5, S6, S9 |
+| W3 | The host's 61 functions without a call; the board's keys call operations | S1, S2, S8 (board) |
+| W4 | The page calls only operations; `web.*` and the pairs go; the check | S8 |
+| W5 | Core: the 13 functions, lists, panels, files up and down; a new SDK release | S1, S10, S12, S13 |
+| W6 | Every core in trx64-mc built with that SDK, each with its panels: application only, no gateware. TRX64-Ultimate by its own decision | S10 per core |
+| W7 | Board session, manual, SDK documents | S14 |
+
+The terminal (T386) can start after W2.
+
+## §4 Out
+
+Nothing is decided to be out. Proposals:
+- **Proposal A, out:** CPU registers where the gateware has no register for them. One ticket per core that wants it.
+- **Proposal B, out:** the method table of the C64RE runtime (`rpccontract.cc`) stays as it is.
+- **Proposal C, out:** TRX64-Ultimate and stock firmware get nothing from here by themselves (T192 D22 for the stock ones).
+
+## §5 Decisions taken while building
+
+(empty)
+
+## §6 Question for Alex
+
+1. May a script give the answer with the call (`"yes":true`), except for update, restore, format and everything on the flash? yes/no. Suggested: yes.
+
+### 6.1 Not established
+
+- Free memory of the host while it runs.
+- Whether scripts of testers use the old addresses. They stay, so it does no harm.
+- The class of each function in 1.1 and 1.2 comes from reading, not from calling.

@@ -1,6 +1,7 @@
 # T384 — The Apple IIe has a Mockingboard: programs find it in slot 4 and play their music on it
 
-**Status:** PROPOSED (2026-12-30).
+**Status:** IN PROGRESS (2026-12-30): built with its benches on branch `mockingboard`, no bitstream and no board test yet.
+**Architecture:** PASS (2026-12-30), notes answered in §16.
 **Repo:** trx64-mc/apple2 (gateware, `desc.toml`, bench); the spec lives in TRX64U-MultiCore. Nothing in the host, the SDK or the shared app.
 **Number:** T384 (registry: the table in `TODO.md`).
 **Origin:** GitHub #562, wish of FredBezies in #553. T89 Q7 (Alex, 2026-10-13): "the Mockingboard A (slot 4) is phase 2".
@@ -251,3 +252,14 @@ The speech chips, Phasor and Echo+ (D2), a choice of slot (D1), a second card, a
 ## §16 Decisions taken while building
 
 (none yet)
+
+1. **On and Off act at a cold start only**, not at every reset as §11 says: the sound row writes the same byte at once, so a waiting On or Off would otherwise act at Ctrl-Reset. `F1` > `Cold start` applies it, `Reset` does not.
+2. VIA: timers and latches run through a reset; bit 7 of IER reads 1. A flag cleared in the very cycle its timer fires stays cleared, as in the VC-20 core.
+3. AY: R7 is 0 after a reset; bits 7:6 of R7, R14 and R15 read back as on the AY-3-8913.
+4. The card's clock is its own 1 MHz tick, not the processor's step, which stops during hard disk commands.
+5. Sound: eight times the sum over 682 clocks behind a 7 Hz high pass, added to the speaker; mono is mixed behind the high pass, so switching makes no step.
+6. The register SND is 0 (no card) at power on; the application writes the stored setting, On by default.
+7. The two rows stand in `desc.toml` and in the core's own `apple2.cc`, because a descriptor compiled in wins. No shared code changed.
+
+**Bench, 2026-12-30** (`cores/apple2/sim/run_mb.sh`: 52 checks, 0 bad): S1 to S7 and S10 pass; with the card Off sound and bus are identical to 0.6.0 over 1,000,000 steps. S8 (the setting is stored) and S9 (BASIC starts) need
+the board, S12 the Vivado report of both FPGAs, S11 and S13 the board with a person who listens.
