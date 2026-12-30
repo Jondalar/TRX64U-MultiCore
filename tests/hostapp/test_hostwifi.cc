@@ -19,6 +19,7 @@
 #include <vector>
 #include <signal.h>
 #include <unistd.h>
+bool hostapi_key_local() { return true; }                     // the bench's keys are the board's own
 
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)

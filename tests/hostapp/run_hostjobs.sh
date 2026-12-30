@@ -18,7 +18,7 @@ if [ ! -f "$HS/io/flash/flash.h" ]; then
 fi
 mkdir -p "$T/txu"
 python3 "$ROOT/tests/hostapp/mktxutest.py" "$T/txu"
-INC=(-I"$H" -I"$HB" -I"$ROOT/app/video" -I"$HS/io/flash" -I"$HS/components" -I"$HS/infra" -I"$HS/system" -I"$HS/api" -I"$HS/filesystem" -I"$HS/io/c64")
+INC=(-I"$H" -I"$HB" -I"$ROOT/uicore" -I"$ROOT/app/video" -I"$HS/io/flash" -I"$HS/components" -I"$HS/infra" -I"$HS/system" -I"$HS/api" -I"$HS/filesystem" -I"$HS/io/c64")
 srcs=("${HJ_FLOW:-$H/host_core_flow.cc}" "$H/txu.cc" "$H/guard.cc" "$H/flashfw.cc" "$H/cfw.cc" "$HB/cor.cc" "$HB/handover.cc" "$H/fwconfirm.cc" "$HB/mediaui.cc" "$HB/mediasniff.cc" "$H/fwknown.cc" "$H/coremaint.cc" "$HB/descrec.cc" "$HB/fileops.cc" "$HB/overlay.cc" "$HB/bootcfg.cc")
 c++ -std=gnu++14 ${HJ_DEFS:-} -Wall -Wno-unused-function -Wno-sign-compare "${INC[@]}" -o "$T/test_hostjobs" "$ROOT/tests/hostapp/test_hostjobs.cc" "${srcs[@]}" "$T/sha256.o" 2>&1
 "$T/test_hostjobs" "$T/txu" "${HJ_GOLDEN:-$ROOT/tests/hostapp/golden/hostjobs_update.txt}" $W

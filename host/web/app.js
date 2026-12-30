@@ -170,13 +170,15 @@ function takeBoardText(f, now) {                                      // the boa
   f.value = now
   f.setSelectionRange(now.length, now.length)
 }
+const KEYHINT = { ret: ' (RETURN)', esc: ' (ESC)', y: ' (Y)', u: ' (U)' }
+const answers = d => (d.choices || []).map((c, i) => btn('ans', esc(c.label) + (KEYHINT[c.key] || ''), d.q + '\n' + c.id, i ? '' : d.destructive ? 'warn' : 'primary')).join('')      // a question's own answers
 function boardDialog() {
   const b = net.snap, sj = (b?.jobs || []).find(j => j.kind === 'start' && ['queued', 'running'].includes(j.phase))
   const m = b?.modal || (sj ? { kind: 'progress', title: sj.title || 'Starting', lines: [sj.step || ''], bar: sj.total ? Math.floor(100 * sj.done / sj.total) : 0, pct: sj.total ? Math.floor(100 * sj.done / sj.total) + ' %' : '', hint: 'RUN/STOP or ← stops the start' } : null)
   if (sj && !net.starting) starting((sj.title || '').replace(/^Starting\s*/i, ''))            // a core started from either side (the list's Start, a key at the board): the page expects the host to leave
   if (!bd) { bd = document.createElement('dialog'); bd.className = 'manager'; bd.id = 'bd'; document.body.append(bd); bd.addEventListener('cancel', e => { e.preventDefault(); const k = net.snap?.modal; board(!k || k.kind === 'overlay' ? { do: 'key', key: 'esc' } : { do: 'back' }) }) }        // an overlay owns the keys: its ESC, not the global back
   if (!m || b.hold || !net.token || net.conn !== 'online' || net.taken) { if (bd.open) bd.close(); bdSig = ''; sentTexts.clear(); ownVal = undefined; return }                 // b.hold: the board's page says the browser works on it (the editor, an upload): the page shows that itself
-  const sig = JSON.stringify([m.kind, m.title, m.lines, m.hint, m.msg, m.bar, m.pct, m.sub, m.yes, m.scroll, m.typed === undefined ? null : 1, m.kind === 'overlay' ? [m.ov, m.rows, m.first, m.total, m.footer, m.masked, m.tone] : m.kind === 'pick' ? [m.armed, m.tone, (b.items || []).map(i => i.title + i.focused + (i.badge || ''))] : ''])
+  const sig = JSON.stringify([b.dialog?.q, m.kind, m.title, m.lines, m.hint, m.msg, m.bar, m.pct, m.sub, m.yes, m.scroll, m.typed === undefined ? null : 1, m.kind === 'overlay' ? [m.ov, m.rows, m.first, m.total, m.footer, m.masked, m.tone] : m.kind === 'pick' ? [m.armed, m.tone, (b.items || []).map(i => i.title + i.focused + (i.badge || ''))] : ''])
   const typedNow = m.typed ?? ''
   if (sig === bdSig) { takeBoardText(bd.querySelector('input'), typedNow); quietToast(); return }
   bdSig = sig
@@ -208,7 +210,7 @@ function boardDialog() {
     : m.ov === 'wizard' ? btn('bkey', 'Back (LEFT)', 'left', 'start') + btn('bkey', 'Close (ESC)', 'esc', 'start') + btn('bkey', 'OK (RETURN)', 'ret', 'primary')
     : m.ov === 'search' ? btn('bkey', 'Close (ESC)', 'esc', 'start') + btn('bkey', 'OK (RETURN)', 'ret', 'primary')
     : btn('bkey', 'Close (ESC)', 'esc', 'primary')}</div>`
-  else h += `<div class="tools">${m.kind === 'progress' ? btn('bkey', 'Cancel (ESC)', 'esc', 'start') : (m.scroll ? btn('bkey', '▲', 'pgup', 'start') + btn('bkey', '▼', 'pgdn', 'start') : '') + btn('bkey', (m.typed !== undefined || m.kind === 'pick' ? 'OK' : m.yes || 'Yes') + ' (RETURN)', 'ret', 'primary') + (m.yes === 'Close' ? '' : btn('bback', m.kind === 'pick' || m.typed !== undefined || !b.dialog ? 'Cancel (ESC)' : 'No', '', 'start'))}</div>`
+  else h += `<div class="tools">${m.kind === 'progress' ? btn('bkey', 'Cancel (ESC)', 'esc', 'start') : (m.scroll ? btn('bkey', '▲', 'pgup', 'start') + btn('bkey', '▼', 'pgdn', 'start') : '') + (m.kind === 'page' && b.dialog?.kind === 'choice' && b.dialog.choices?.length ? answers(b.dialog) : btn('bkey', (m.typed !== undefined || m.kind === 'pick' ? 'OK' : m.yes || 'Yes') + ' (RETURN)', 'ret', 'primary') + (m.yes === 'Close' ? '' : btn('bback', m.kind === 'pick' || m.typed !== undefined || !b.dialog ? 'Cancel (ESC)' : 'No', '', 'start')))}</div>`
   const old = bd.querySelector('input')?.value
   bd.innerHTML = h
   if (!bd.open) bd.showModal()
@@ -348,7 +350,7 @@ function filesView() {
 function banner() {
   const s = net.snap, d = s?.dialog, jobs = (s?.jobs || []).filter(j => j.kind !== 'start').filter(j => j.phase < 3 || j.phase === 'running' || ['queued', 'running', 'asking'].includes(j.phase))
   let h = ''
-  if (d) h += `<section class="panel q" role="alert"><b>${esc(d.text)}</b><div class="tools">${btn('yes', 'Yes', d.q, d.destructive ? 'warn' : 'primary')}${btn('no', 'No', d.q)}</div></section>`
+  if (d?.kind === 'choice' && !s.modal && !(s.screen === 'download' && s.dl?.ask)) h += `<section class="panel q" role="alert"><b>${esc(d.text)}</b><div class="tools">${answers(d)}</div></section>`      // what a dialog or F5 shows already is not said twice
   const dl = s?.dl
   if (s?.screen === 'download' && dl) {
     if (dl.ask === 'ask') h += `<section class="panel q" role="alert"><b>${esc(dl.note)}</b><div class="tools">${btn('dlkey', 'Yes', 'ret', 'warn')}${btn('dlkey', 'No', 'esc')}</div></section>`
@@ -436,7 +438,7 @@ async function action(a, n, el) {
     case 'retry': probe().then(refresh); return
     case 'usehere': useHere(); return
     case 'expand': S.expanded = !S.expanded; return render()
-    case 'yes': case 'no': return board({ do: 'answer', q: n, choice: a })
+    case 'ans': { const [q, choice] = n.split('\n'); return board({ do: 'answer', q, choice }) }
     case 'cancel': return board({ do: 'cancel', job: n })
     case 'start': S.sel = n; return start(e)
     case 'configs': return openConfigs(n)

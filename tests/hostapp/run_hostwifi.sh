@@ -16,7 +16,7 @@ if [ ! -f "$HS/io/flash/flash.h" ]; then
   echo "SKIPPED test_hostwifi: vendor/gideon/software is missing (tools/gideon_sources.sh)"
   exit 0
 fi
-INC=(${HJ_INC:+-I"$HJ_INC"} -I"$H" -I"$HB" -I"$ROOT/app/video" -I"$ROOT/app/edit" -I"$HS/io/flash" -I"$HS/components" -I"$HS/infra" -I"$HS/system" -I"$HS/api" -I"$HS/filesystem" -I"$HS/io/c64")
+INC=(${HJ_INC:+-I"$HJ_INC"} -I"$H" -I"$HB" -I"$ROOT/uicore" -I"$ROOT/app/video" -I"$ROOT/app/edit" -I"$HS/io/flash" -I"$HS/components" -I"$HS/infra" -I"$HS/system" -I"$HS/api" -I"$HS/filesystem" -I"$HS/io/c64")
 srcs=("${HJ_WIFI:-$H/host_core_flow_wifi.cc}" "${HJ_FLOW:-$H/host_core_flow.cc}" "$H/txu.cc" "$H/guard.cc" "$H/flashfw.cc" "$H/cfw.cc" "$HB/cor.cc" "$HB/handover.cc" "$H/fwconfirm.cc" "$HB/mediaui.cc" "$HB/mediasniff.cc"
       "$H/fwknown.cc" "$H/coremaint.cc" "$HB/descrec.cc" "$HB/fileops.cc" "$HB/overlay.cc" "$HB/bootcfg.cc" "$ROOT/app/edit/lineedit.cc")
 c++ -std=gnu++14 ${HJ_DEFS:-} -Wall -Wno-unused-function -Wno-sign-compare "${INC[@]}" -o "$T/test_hostwifi" "$ROOT/tests/hostapp/test_hostwifi.cc" "${srcs[@]}" "$T/sha256.o" 2>&1

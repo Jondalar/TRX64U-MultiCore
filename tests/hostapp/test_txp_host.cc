@@ -274,6 +274,29 @@ int HcJob::poll_key_nowait()
     if (!in_used_ && in_.key >= 0) { in_used_ = true; return in_.key; }
     return env.getch_nowait(env.ctx);
 }
+void hp_choice(HcPage *pg, const char *id, const char *label, int key)
+{
+    if (pg->nchoice < HC_CHOICES) {
+        HcChoice &c = pg->choice[pg->nchoice++];
+        snprintf(c.id, sizeof(c.id), "%s", id);
+        snprintf(c.label, sizeof(c.label), "%s", label);
+        c.key = key;
+    }
+}
+
+void hp_ok(HcPage *pg, const char *label)
+{
+    pg->nchoice = 0;
+    hp_choice(pg, "ok", label, KEY_RETURN);
+}
+
+void hp_yesno(HcPage *pg, const char *yes, int yes_key, const char *no)
+{
+    pg->nchoice = 0;
+    hp_choice(pg, "yes", yes, yes_key);
+    hp_choice(pg, "no", no, KEY_ESCAPE);
+}
+
 bool HcJob::step(const HcJobIn &in)
 {
     if (state == HCJ_DONE) return true;
@@ -391,6 +414,7 @@ static std::vector<TKey> g_tkeys;
 static bool g_tlocal = true;
 static uint32_t g_tnow;
 static HcWifiPick g_tpick;
+void hostapi_fs_touched(void) { }
 bool hostapi_key_local() { return g_tlocal; }
 static int t_getch(void *)
 {
@@ -491,7 +515,7 @@ static void take_job(void)
     // a held or doubled RETURN answers neither the list nor the question; an ignored one is the previous one of the next
     HcJob *j = open(24);
     CHECK(g_tpick.n == 24 && !strcmp(g_tpick.sub, "Copied once. The one you choose keeps its own.") && !strcmp(g_tpick.item[0].a, "Firmware 29") && !strcmp(g_tpick.item[1].a, "Firmware 6"));
-    for (uint32_t t : { 1400, 1950, 2050, 2150 }) CHECK(!press(j, t, KEY_RETURN) && !j->page.yes[0]);
+    for (uint32_t t : { 1400, 1950, 2050, 2150 }) CHECK(!press(j, t, KEY_RETURN) && !j->page.nchoice);
     CHECK(!press(j, 2400, KEY_RETURN) && !strcmp(j->page.title, "Take over these settings?") && !strcmp(j->page.line[0], "From: Firmware 29"));
     for (uint32_t t : { 2500, 3350, 3450, 3550 }) CHECK(!press(j, t, KEY_RETURN) && g_took.empty());
     // what was pressed during the copy does not act on its result

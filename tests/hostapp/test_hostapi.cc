@@ -374,6 +374,7 @@ static void coverage_reach()
             UicIntent an;
             memset(&an, 0, sizeof(an));
             an.kind = UD_ANSWER;
+            snprintf(an.q, sizeof(an.q), "%s", hostapi_service()->q_id);
             snprintf(an.choice, sizeof(an.choice), "yes");
             UicReply ar;
             uic_submit(hostapi_service(), an, &ar);
@@ -763,10 +764,10 @@ static void behaviour()
     hostapi_entry("Rename menu entry", "/SD/vic.cor", "VIC", "RETURN saves");
     hostapi_waiting();
     r = submit("{\"do\":\"op\",\"item\":\"entry.remove\",\"target\":\"@V1@\"}");
-    CHECK_S(reply_r(r), "blocked");
+    CHECK_S(reply_r(r), "busy");
     CHECK(M.log.empty() && M.tok == 0);
     r = submit("{\"do\":\"op\",\"item\":\"browse.delete\",\"target\":\"#2\"}");
-    CHECK_S(reply_r(r), "blocked");
+    CHECK_S(reply_r(r), "busy");
     CHECK(M.log.empty());
     hostapi_entry_end();
     g_in_flow = false;
@@ -796,7 +797,7 @@ static void behaviour()
     CHECK_S(std::string(hostapi_service()->dom->keys_owner()), "dialog");
     an.kind = UD_ANSWER;
     snprintf(an.choice, sizeof(an.choice), "yes");
-    an.q[0] = 0;
+    snprintf(an.q, sizeof(an.q), "%s", hostapi_service()->q_id);
     uic_submit(hostapi_service(), an, &ar);
     hostapi_waiting();
     ks = popped();
@@ -989,6 +990,7 @@ static void behaviour()
     hostapi_waiting();
     s = snap();
     CHECK(has(s, "Delete these 3 entries? Press Y."));
+    snprintf(an.q, sizeof(an.q), "%s", hostapi_service()->q_id);
     snprintf(an.choice, sizeof(an.choice), "yes");
     uic_submit(hostapi_service(), an, &ar);
     hostapi_waiting();

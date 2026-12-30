@@ -75,7 +75,9 @@ void wifi_net_rescan(void) { g_w_rescan++; }
 bool wifi_net_radio(bool on) { g_w_radio_n++; g_w_radio_last = on; return g_ws.state != WN_NO_MODULE; }
 int wifi_net_aps(WifiNetAp *out, int max) { int n = g_naps < max ? g_naps : max; for (int i = 0; i < n; i++) out[i] = g_aps[i]; return n; }
 static bool job_start(int &n) { n++; if (g_w_busy_refuse) return false; g_ws.busy = true; g_ws.last = 1; return true; }       // the driver sets busy before its task runs
-bool wifi_net_connect(const char *, const char *, uint8_t, bool) { return job_start(g_w_conn); }
+static char g_w_ssid[34], g_w_key[66];
+static int g_w_auth;
+bool wifi_net_connect(const char *s, const char *k, uint8_t a, bool) { snprintf(g_w_ssid, sizeof(g_w_ssid), "%s", s); snprintf(g_w_key, sizeof(g_w_key), "%s", k); g_w_auth = a; return job_start(g_w_conn); }
 bool wifi_net_autoconnect(void) { return job_start(g_w_last); }
 bool wifi_net_disconnect(void) { return job_start(g_w_disc); }
 bool wifi_net_forget(void) { return job_start(g_w_forget); }
@@ -216,7 +218,8 @@ static char g_load_path[256];
 static int kbq[64], kbn;
 static void kb_push(int k) { if (kbn < 64) kbq[kbn++] = k; }
 static void kb_type(const char *s) { for (; *s; s++) kb_push((unsigned char)*s); }
-int UsbKb::getch() { if (!kbn) return -1; int k = kbq[0]; memmove(kbq, kbq + 1, sizeof(int) * --kbn); g_bench_ticks += g_key_gap_ms / 5; return k; }
+static void (*g_kb_hook)(void);                         // the bench looks each time the keys are asked
+int UsbKb::getch() { if (g_kb_hook) g_kb_hook(); if (!kbn) return -1; int k = kbq[0]; memmove(kbq, kbq + 1, sizeof(int) * --kbn); g_bench_ticks += g_key_gap_ms / 5; return k; }
 
 static void fpath(char *out, size_t n, const char *p) { snprintf(out, n, "%s%s", g_root, p); }
 

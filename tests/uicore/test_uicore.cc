@@ -551,6 +551,7 @@ static void t_jobs()
 }
 
 // M3: a question that the screen replaces by another (the two steps of Cores and ROMs, a page that changes under an open question) is a new question with a new id
+static UicReply answer_open(const char *choice) { return send(("{\"do\":\"answer\",\"q\":\"" + std::string(S.q_id) + "\",\"choice\":\"" + choice + "\"}").c_str()); }
 static void t_two_step()
 {
     printf("two-step questions\n");
@@ -560,12 +561,14 @@ static void t_two_step()
     CHECK(S.q_open);
     std::string id1 = S.q_id;
     UicReply r = send("{\"do\":\"answer\",\"choice\":\"yes\"}");
+    CHECK(r.r == UR_BAD && strstr(r.why, "names it") && S.q_open && D.acts.empty());   // it writes or erases: an answer without its id is refused
+    r = answer_open("yes");
     CHECK(r.r == UR_TAKEN);
     ui_pass();                                                      // the screen now asks the second question
     CHECK(S.q_open && std::string(S.q_id) != id1 && std::string(S.q.text) == "Run step2?");
     r = send(("{\"do\":\"answer\",\"q\":\"" + id1 + "\",\"choice\":\"yes\"}").c_str());
     CHECK(r.r == UR_GONE);                                          // the old id is closed
-    r = send("{\"do\":\"answer\",\"choice\":\"yes\"}");
+    r = answer_open("yes");
     CHECK(r.r == UR_TAKEN);
     ui_pass();
     CHECK(!S.q_open);
@@ -575,7 +578,7 @@ static void t_two_step()
     D.two_step = false; D.asking = true; D.asked_item = "same";
     ui_pass();
     std::string idA = S.q_id;
-    send("{\"do\":\"answer\",\"choice\":\"yes\"}");
+    answer_open("yes");
     D.asking = true; D.asked_item = "same";                          // not cleared yet
     ui_pass();
     CHECK(!S.q_open);

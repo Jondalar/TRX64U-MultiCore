@@ -15,6 +15,7 @@
 #include "host_core_job.h"
 #include "keyboard.h"
 #include "coretouch.h"
+bool hostapi_key_local() { return true; }                     // the bench's keys are the board's own
 
 extern "C" int app_main(const LibApi *api, AppCtx *ctx);               // apps/unzip/glue.cc, compiled for the Mac
 
