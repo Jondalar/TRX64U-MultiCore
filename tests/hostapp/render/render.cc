@@ -3621,7 +3621,7 @@ static void scenarios_t328(const char *out)
     // S4, S5, S8, S9, S10: the tabs
     {
         hostui_test_key(KEY_F8);
-        static const int want_n[HC_SET_TABS] = { 11, 7, 9, 3, 1 };   // tab 2 with Web PIN and Access key (T360), tab 3 with MultiCore folder (T358) and Check the core copy (T297 D17)
+        static const int want_n[HC_SET_TABS] = { 14, 7, 9, 3, 1 };   // tab 2 with Web PIN and Access key (T360), tab 3 with MultiCore folder (T358) and Check the core copy (T297 D17)
         bool strip = true, rows = true, sel = true, nogap = true, info = true;
         for (int tab = 1; tab <= HC_SET_TABS; tab++) {
             hostui_test_key('0' + tab);
@@ -3647,7 +3647,7 @@ static void scenarios_t328(const char *out)
         t328("S4", strip, "the four tabs 1 Host menu, 2 Network, 3 Flash, 4 Registries; the digit marks its tab");
         t328("S5", nogap, "the first row or data box starts under the strip with no title or line between (gap <= 24 px)");
         t328("S8", info, "the info line has the selected row's help on every tab that has rows");
-        t328("S4", rows && sel, "rows per tab 11, 7, 9 (8 without the lock) and 3; the selection index stays inside the shown rows");
+        t328("S4", rows && sel, "rows per tab 14, 7, 9 (8 without the lock) and 3; the selection index stays inside the shown rows");
     }
     // T360 D17: the row Access key: the key in full, in one piece, RETURN asks first and a held RETURN is no answer; the note names no key
     {
@@ -3692,7 +3692,7 @@ static void scenarios_t328(const char *out)
         std::string tab1 = d.substr(t1, t2 - t1);
         bool order = tab1.find("settings.cores|") < tab1.find("settings.report|") && tab1.find("settings.report|") < tab1.find("settings.power_cycle|") && tab1.find("settings.power_cycle|") < tab1.find("settings.power_off|");
         bool div = tab1.find("settings.report|") != std::string::npos && tab1.find("|DIV ", tab1.find("settings.report|")) != std::string::npos && tab1.find("DIV ") < tab1.find("settings.power_cycle|");
-        t328("S6", order && div && hc_set_divider(0) == 8, "tab 1: Bug report, Power cycle, Power off are the last rows, the divider stands before Bug report (index 8)");
+        t328("S6", order && div && hc_set_divider(0) == 11, "tab 1: Bug report, Power cycle, Power off are the last rows, the divider stands before Bug report (index 11)");
     }
     // S7: RETURN and the letter do the same
     {
@@ -4378,9 +4378,9 @@ static void modes_pages(const char *out)
             page(tn);
             int x1, y1, x2, y2, px1, py1, px2, py2, nrows = 0, last_y2 = 0, first_y1 = 0, second_y1 = 0;
 #if HOSTAPP_FLASH_LOCK
-            const int want_rows[HC_SET_TABS] = { 11, 7, 9, 3, 1 };   // tab 2 with Web PIN and Access key (T360), tab 3 with MultiCore folder (T358) and Check the core copy (T297 D17)
+            const int want_rows[HC_SET_TABS] = { 14, 7, 9, 3, 1 };   // tab 2 with Web PIN and Access key (T360), tab 3 with MultiCore folder (T358) and Check the core copy (T297 D17)
 #else
-            const int want_rows[HC_SET_TABS] = { 11, 7, 8, 3, 1 };
+            const int want_rows[HC_SET_TABS] = { 14, 7, 8, 3, 1 };
 #endif
             MCHECK(hostui_test_set_geo(-3, &px1, &py1, &px2, &py2));
             if (tab == 1) {                                               // the Boot behaviour note is up: it stands in place of the info text, not over it
@@ -4395,10 +4395,10 @@ static void modes_pages(const char *out)
                 second_y1 = y1;
                 const int pitch = second_y1 - first_y1;
                 printf("T53 F8 tab %d row pitch %-8s %d\n", tab, md.name, pitch);
-                {   // measured with the eleven rows of tab 1, the seven of tab 2 and the nine of tab 3 (0.4.0); tabs 1 to 3 have a pitch of their own under their data boxes,
+                {   // measured with the fourteen rows of tab 1 (T385), the seven of tab 2 and the nine of tab 3 (0.4.0); tabs 1 to 3 have a pitch of their own under their data boxes,
                     // tab 4 has the pitch of the longest tab without a data box
-                    static const struct { const char *mode; int t1, t2, t3, t4; } want_p[] = { { "1080p", 23, 22, 21, 40 }, { "720p", 23, 22, 21, 40 }, { "800x600", 29, 29, 29, 37 },
-                                                                                          { "1024x768", 23, 22, 21, 40 }, { "576p", 25, 27, 24, 37 }, { "480p", 20, 19, 19, 32 } };
+                    static const struct { const char *mode; int t1, t2, t3, t4; } want_p[] = { { "1080p", 20, 22, 21, 40 }, { "720p", 20, 22, 21, 40 }, { "800x600", 26, 29, 29, 37 },
+                                                                                          { "1024x768", 20, 22, 21, 40 }, { "576p", 21, 27, 24, 37 }, { "480p", 19, 19, 19, 32 } };
                     for (auto &wp : want_p)
                         if (!strcmp(wp.mode, md.name)) MCHECK(pitch == (tab == 1 ? wp.t1 : tab == 2 ? wp.t2 : tab == 3 ? wp.t3 : wp.t4));
                 }
