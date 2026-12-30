@@ -46,3 +46,8 @@
 
 - 2026-12-30, architect: PASS with notes, all taken over above. Nothing in host or Amiga depends on the old place of VSync. CTA-861-G (figures 2 and 14) draws both VSync edges on the leading edge of HSync; the VESA rows were not checked.
 - Known, not changed: 576p with a 312-line screen can fall back to the table row for about 36 frames (0.7 s) after the menu or a reset (1 of 7 phases in the architect's model, not in the bench); it heals itself.
+- 2026-12-30, board, Alex, Amiga test build d64b9c7 through an old Elgato Game Capture HD (USB ID `004e`): with `Frame follow` on the screen went black once for a moment, not in the recording, then it stayed stable. S5 stays open for
+  rsn8887's NZXT card, S6 (a monitor without a capture device) is not tested yet.
+- After `Frame follow` is switched on the follower needs about 1300 frames (26 s) until the longer lines lie in the blanking: judge the picture after about 30 s.
+- 2026-12-30, the same Elgato, measured with its driver: the host test build and the Commodore firmware 1.2.1 at 1080p50 give the same readings of the device's format registers (`b6d7 bb72`) and both are recorded. The device does not tell
+  them apart, so it says nothing about the black picture of the HD60+ (S3).

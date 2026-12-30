@@ -53,3 +53,5 @@
   size: the capture's own macOS driver measures the format only when it starts (repository `elgato-gchd`, changed the same day, not proven yet). S0 (a monitor connected directly) is still open.
 - 2026-12-30, Alex: "with the capture devices there is a lag in the app, so it would be better to wait 10 or 12 seconds instead of 8" (translated). The question `Keep this picture?` waits 12 s: `HV_CONFIRM_MS` in the host (in the test
   build), and for the release also `PICTURE_CONFIRM_MS` in the cores, the texts of the host and the manual (3.6.2, 8.4, 11, 15, 16).
+- 2026-12-30, the capture driver, measured without OBS: 576p, 720p and 1080p of the host are recorded. Its own faults were the format measured only at the start, 576p refused because of a wrong rate, and the OBS player kept over
+  the change; all three are changed in `elgato-gchd`. 1080p to 720p and back then followed by themselves (Alex); 576p in OBS is not proven yet.
