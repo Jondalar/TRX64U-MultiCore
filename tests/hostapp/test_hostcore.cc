@@ -39,7 +39,7 @@ static int g_fail = 0, g_pass = 0;
 static void legends()
 {
     CHECK_S(hc_foot(HCF_MENU), "UP/DOWN select    RETURN start    RIGHT configs    R check entry    SHIFT R check not ready    V picture");
-    CHECK_S(hc_foot(HCF_BROWSE), "UP/DOWN select    SPACE mark    RETURN open    A add    S start    RIGHT configs    C copy    M move    DEL twice deletes    LEFT up    V picture");
+    CHECK_S(hc_foot(HCF_BROWSE), "UP/DOWN select    SPACE mark    RETURN open    A add    S start    RIGHT configs    C copy    M move    DEL DEL deletes    V picture");
     CHECK_S(hc_foot(HCF_EDIT), "UP/DOWN select    +/- move    A auto    C rename    RIGHT configs    DEL twice removes");
     CHECK_S(hc_foot(HCF_DOWNLOAD), "UP/DOWN select    RETURN or I install or update    D download    DEL remove    U update all    R read again    V picture");   // T328 D15, D16, D21; T239.4.2 D10: R
     CHECK_S(hc_foot(HCF_DL_NOU), "UP/DOWN select    RETURN or I install or update    D download    DEL remove    R read again    V picture");                   // D21: no row marked update
@@ -49,7 +49,7 @@ static void legends()
     CHECK_S(hc_foot(HCF_BR_MEDIA), "UP/DOWN select    RETURN open    F format as exFAT    V picture");
     CHECK_S(hc_foot(HCF_BR_PLAIN), "UP/DOWN select    RETURN open folder    LEFT up a folder    V picture");
     CHECK_S(hc_foot(HCF_BR_FILE), "UP/DOWN select    SPACE mark    RETURN open folder    C copy    M move    DEL twice deletes    LEFT up a folder    V picture");
-    CHECK_S(hc_foot(HCF_BR_DIR), "UP/DOWN select    SPACE mark    RETURN open    C copy    M move    DEL twice deletes    H MultiCore folder    LEFT up a folder    V picture");
+    CHECK_S(hc_foot(HCF_BR_DIR), "UP/DOWN select    SPACE mark    RETURN open    C copy    M move    DEL twice deletes    H MultiCore    V picture");
     CHECK_S(hc_foot(HCF_BR_MARKS), "UP/DOWN select    SPACE mark    C= A all    C= N none    C copy    M move    DEL twice deletes    LEFT up a folder    V picture");      // T393
     CHECK_S(hc_foot(HCF_BR_PICK_COPY), "UP/DOWN select    RETURN opens a folder    LEFT up a folder    RETURN on .. or a file copies here    <- cancels");
     CHECK_S(hc_foot(HCF_BR_PICK_MOVE), "UP/DOWN select    RETURN opens a folder    LEFT up a folder    RETURN on .. or a file moves here    <- cancels");
@@ -61,7 +61,7 @@ static void legends()
     CHECK_S(hc_foot(HCF_BR_BACKUP), "UP/DOWN select    SPACE mark    A add    S start    R restore    C copy    M move    DEL twice deletes    LEFT up    V picture");
     CHECK_S(hc_foot(HCF_BR_TXU), "UP/DOWN select    SPACE mark    U update    C copy    M move    DEL twice deletes    LEFT up a folder    V picture");
     CHECK_S(hc_foot(HCF_BR_INSPECT), "UP/DOWN select    RIGHT open folder    LEFT up a folder    RETURN inspects a .cfw/.ue2    <- back");
-    CHECK_S(hc_foot(HCF_BR_CFW), "UP/DOWN select    SPACE mark    A add    S start    P package    R restore    C copy    M move    DEL twice deletes    LEFT up    V picture");
+    CHECK_S(hc_foot(HCF_BR_CFW), "UP/DOWN select    SPACE mark    A add    S start    P package    R restore    C copy    M move    DEL twice deletes    V picture");
     CHECK_S(hc_foot(HCF_CM_LIST), "UP/DOWN scroll    I import ROMs    DEL delete the files of no core    <- back");
     CHECK_S(hc_foot(HCF_CM_ASK1), "Y continues    RETURN or any other key cancels (No)");
     CHECK_S(hc_foot(HCF_CM_ASK2), "Y deletes the entries listed    RETURN or any other key cancels (No)");

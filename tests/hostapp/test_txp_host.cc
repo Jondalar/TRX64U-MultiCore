@@ -1249,7 +1249,8 @@ int main(int argc, char **argv)
     vfs.put("/Usb0/inbox/moved.cor", std::vector<uint8_t>(3000, 0x5a));
     g_touched.clear();
     CHECK(hc_fo_pick_start(g_fo, true, false, "/Usb0/inbox/moved.cor", "/Usb0/inbox", 0));
-    hc_fo_copy_to(g_fo, hc_fo_pick_move(), hc_fo_pick_src(), "/SD/cores");
+    CHECK(hc_fo_copy_to(g_fo, hc_fo_pick_move(), hc_fo_pick_src(), "/SD/cores"));      // T393 D4: the screen then runs the job
+    CHECK(hc_job_run(hc_fo_job(g_fo)));
     CHECK(vfs.files.count("/SD/cores/moved.cor") && !vfs.files.count("/Usb0/inbox/moved.cor"));
     CHECK(g_touched.size() == 2 && g_touched[0] == "/SD/cores/moved.cor" && g_touched[1] == "/Usb0/inbox/moved.cor");
     printf("T319 S4: move named %d paths: %s, %s\n", (int)g_touched.size(), g_touched.size() > 0 ? g_touched[0].c_str() : "-", g_touched.size() > 1 ? g_touched[1].c_str() : "-");

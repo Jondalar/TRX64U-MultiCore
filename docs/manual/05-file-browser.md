@@ -62,11 +62,11 @@ Every footer starts with `UP/DOWN select` and ends with `V picture`; below the f
 | Selection | Footer between the two |
 |---|---|
 | A medium | `RETURN open    F format as exFAT` (a network drive: `RETURN open`, it has no format) |
-| A folder | `RETURN open    C copy    M move    DEL twice deletes    H MultiCore folder    LEFT up a folder` |
+| A folder | `RETURN open    C copy    M move    DEL twice deletes    H MultiCore` (**LEFT** goes up; the line has no room to say so) |
 | Marked rows (any selection) | `C= A all    C= N none    C copy    M move    DEL twice deletes    LEFT up a folder` |
 | `..` | `RETURN open folder    LEFT up a folder` |
-| A `.cor` | `RETURN open    A add    S start    C copy    M move    DEL twice deletes    LEFT up`. With configs: `RIGHT configs` after `S start` |
-| A `.cfw` or `.ue2` | `A add    S start    P package    R restore    C copy    M move    DEL twice deletes    LEFT up` |
+| A `.cor` | `RETURN open    A add    S start    C copy    M move    DEL twice deletes    LEFT up`. With configs: `RIGHT configs` after `S start`, and the line ends `DEL DEL deletes` |
+| A `.cfw` or `.ue2` | `A add    S start    P package    R restore    C copy    M move    DEL twice deletes` |
 | A backup `.cor` | `A add    S start    R restore    C copy    M move    DEL twice deletes    LEFT up` |
 | A `.txu` | `U update    C copy    M move    DEL twice deletes    LEFT up a folder` |
 | A `.zip` | `Z unzip    C copy    M move    DEL twice deletes    LEFT up a folder` |

@@ -1179,7 +1179,7 @@ static void api_asked_review(void)
     CHECK(!open_question() && api_answer("yes").r == UR_GONE);
     hostui_test_api_pass();
     CHECK(hostui_test_cfg_n() == 3 && g_saves == 0);
-    // 3. the arm bails: '..', a folder with files - refused with the screen's words, no question open, no key queued
+    // 3. the arm bails: '..' is refused; a folder with files asks with its own words (T393 D9), and a no leaves it
     mkd("/Usb0/t192/full");
     put("/Usb0/t192/full/x.bin", 10, 3);
     hostui_test_init(CFG3);
@@ -1192,20 +1192,14 @@ static void api_asked_review(void)
         char js[120];
         snprintf(js, sizeof(js), "{\"do\":\"op\",\"item\":\"browse.delete\",\"target\":\"#%d\"}", i);
         r = api_try(js);
-        if (r.r == UR_REFUSED && strstr(r.why, "not empty")) dir_row = i;
         if (r.r == UR_ASKED) {
+            hostui_test_api_pass();
+            if (has("DEL again deletes full and the 1 file in it.")) dir_row = i;
             api_answer("no");
             hostui_test_api_pass();
         }
     }
-    CHECK(dir_row >= 0 && !open_question() && hostapi_pop_key() < 0);
-    {
-        char js[120];
-        snprintf(js, sizeof(js), "{\"do\":\"op\",\"item\":\"browse.delete\",\"target\":\"#%d\"}", dir_row);
-        CHECK(api_try(js).r == UR_REFUSED);
-        hostui_test_api_pass();
-        CHECK(has("note='The folder is not empty: only empty folders are deleted'") && fsize("/Usb0/t192/full/x.bin") == 10);
-    }
+    CHECK(dir_row >= 0 && !open_question() && hostapi_pop_key() < 0 && fsize("/Usb0/t192/full/x.bin") == 10);
     r = api_try("{\"do\":\"op\",\"item\":\"browse.delete\",\"target\":\"#99\"}");
     CHECK(r.r == UR_GONE && !open_question());
     // after the refusals the slot is free: the next ask works
@@ -1504,7 +1498,7 @@ static void scenarios_t139(const char *out)
     put("/Usb0/t139/dst/in.bin", 10, 3);
     hostui_test_browse_keep("/Usb0/t139");
     hostui_test_key(KEY_DOWN);                                           // dst
-    CHECK(has("foot='UP/DOWN select    SPACE mark    RETURN open    C copy    M move    DEL twice deletes    H MultiCore folder    LEFT up a folder    V picture'"));
+    CHECK(has("foot='UP/DOWN select    SPACE mark    RETURN open    C copy    M move    DEL twice deletes    H MultiCore    V picture'"));
     hostui_test_key(KEY_DELETE);
     CHECK(has("note='DEL again deletes dst and the 1 file in it. Any other key cancels.'") && fsize("/Usb0/t139/dst/in.bin") == 10);
     hostui_test_key(KEY_UP);
@@ -2794,7 +2788,7 @@ static void scenarios_t137(const char *out)
     printf("t137 rows: %s\n", rows);
     CHECK(strstr(rows, "gideon.cfw|") && strstr(rows, "vendor.ue2|") && strstr(rows, "ours.cor|"));
     hostui_test_key(KEY_DOWN);                                               // gideon.cfw
-    CHECK(has("foot='UP/DOWN select    SPACE mark    A add    S start    P package    R restore    C copy    M move    DEL twice deletes    LEFT up    V picture'"));
+    CHECK(has("foot='UP/DOWN select    SPACE mark    A add    S start    P package    R restore    C copy    M move    DEL twice deletes    V picture'"));
     browse_right_rested(rp, sizeof(rp));
     CHECK(strstr(rp, "P packages it as a .cor in the cores folder"));
     hostui_test_key('t');                                                    // T was the key of an earlier version: it does nothing now
