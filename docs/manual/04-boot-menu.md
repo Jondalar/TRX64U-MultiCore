@@ -290,7 +290,7 @@ about 550 of the 576 lines, so all 540 fit), **480p** (640 x 480) and **800 x 60
 | **S** | The settings of the core (4.11.2a). On `No config` and on a config, for a core that describes its settings |
 | **LEFT**, **<-** | Close the list |
 
-4.11.2a **S** opens `<name> - settings` in place of the list: the settings of the core that is not running, those of the config under the cursor, on `No config` the saved settings of the core. **UP** and **DOWN** pick a row, **+** and **-** page, **LEFT**, **RIGHT** and **RETURN** change a choice, **RETURN** on a text opens the text field, **<-** goes back to the list. Each change is written at once. A row that cannot be changed here says why.
+4.11.2a **S** opens `<name> - settings` in place of the list: the settings of the core that is not running, those of the config under the cursor, on `No config` the saved settings of the core. **UP** and **DOWN** pick a row, **LEFT**, **RIGHT** and **RETURN** change a choice, **RETURN** on a text opens the text field, **<-** goes back to the list. Each change is written at once. A row that cannot be changed here says why.
 
 ![The list of configs of the VIC-20 entry: No config and three configs, the footer with the keys of a config](img/host-config-overlay.png)
 

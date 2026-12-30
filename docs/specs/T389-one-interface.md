@@ -446,7 +446,7 @@ Nothing is decided to be out. Proposals:
 - **F3:** `E` rename (a file or folder), `N` new folder (in the folder shown). `R` is restore and `C` copy there, so rename has a letter of its own. `SPACE`, `C= A`, `C= N` stay for T393.
 - **Config list:** `N` new config (from the saved settings, as the page's), `S` settings (on `No config`: the saved settings; on a config: its own). Intents `browse.rename`, `browse.mkdir`, `config.create`, `config.settings`.
 - **One path:** the board's name field calls `files.rename`, `files.mkdir`, `config.create`; the settings list writes through `config.set`. The second path to rename and new folder (`hostapi_name_commit` called by the screen) is gone.
-- **What was there and is used:** the name field and the settings overlay, which nothing opened since W4. The overlay pages with `+`/`-` now and its legend says `<-`.
+- **What was there and is used:** the name field and the settings overlay, which nothing opened since W4. Its legend says `<-` instead of ESC.
 - **Foot:** the File Browser's keys no longer fit one line at 960 (they did not with `+/- page` before either): a foot wider than the line takes two, inside the same bar. While a name is typed the foot says `RETURN saves    <- cancels`.
 - Upload and download stay without a key (D9).
 
