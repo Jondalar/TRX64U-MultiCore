@@ -1,4 +1,4 @@
-// The page's F5 (the registry), F8 (the host's rows) and the details of F1 (T360 B). What the host knows comes from /v1/web/registry, /roms and /settings; every change is an intent.
+// The page's F5 (the registry), F8 (the host's rows) and the details of F1 (T360 B). What the host knows comes from the lists cores, roms, settings and f8; every change is an operation (T389).
 // `h` is the view helpers of app.js: esc, btn, row, size, S, act, modal, toast, get, call.
 const when = t => t ? new Date(t * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : ''
 const markName = { '': 'New', installed: 'Installed', update: 'Update', test: 'Test', 'host update': 'Host update', 'not newer': 'Not newer', 'no source': 'No source', 'needs fw': 'Needs firmware', 'no fit': 'Does not fit' }
@@ -73,20 +73,17 @@ export function regView(h) {
 const net_jobs = h => (h.net.snap?.jobs || []).filter(j => ['queued', 'running', 'asking'].includes(j.phase))
 export const regTools = h => `<select aria-label="Filter" id="regfilter">${[['', 'All'], ['new', 'New'], ['update', 'Updates'], ['installed', 'Installed']].map(([v, t]) => `<option value="${v}" ${v === (h.S.regFilter || '') ? 'selected' : ''}>${t}</option>`).join('')}</select>`
 
-// F5 is the board's own: the page moves the board's cursor to the row and presses the board's key (RETURN installs or updates, D downloads only, DEL removes, U updates all). Its questions
-// (the drive for new cores, remove, update all) and its progress come back in the board's state and show on both sides.
-export async function regAct(h, a, id) {
-  const sel = id ? await h.board({ do: 'select', item: 'reg:' + id }) : true
-  if (!sel) return
-  if (a === 'reginstall') return h.board({ do: 'key', key: 'ret' })
-  if (a === 'regdown') return h.board({ do: 'key', key: 'd' })
-  if (a === 'regremove') return h.board({ do: 'key', key: 'del' })
-  if (a === 'regall') return h.board({ do: 'key', key: 'u' })
+// F5: the operations on a row of the list cores. Their questions and progress come back in the board's state and show on both sides.
+export function regAct(h, a, id) {
+  if (a === 'regall') return h.act('cores.update_all', {})
+  return h.act({ reginstall: 'cores.install', regdown: 'cores.download', regremove: 'cores.remove' }[a], { id })
 }
 
 // ---- F8 ------------------------------------------------------------------------------------------------------------
-// The rows are the board's own, on the board's five tabs (X.tabs, and `tab` of each row from hc_set_kinds_of_tab). A toggle flips; a choice has a left and a right arrow when the board steps it
-// to the left too (`prev`), else one button that steps on; a button runs the board's action (the ones with a question ask on the board and here).
+// The rows are the board's own, on the board's five tabs (X.tabs, and `tab` of each row from hc_set_kinds_of_tab). A toggle flips; a choice is picked from its values (`choices` of
+// the list settings); a button calls its operation (the ones with a question ask on the board and here).
+const OPS = { 'settings.mcfolder': ['folder.move', { path: '' }], 'settings.setup': ['setup.start'], 'settings.format': ['flash.format'], 'settings.freelost': ['flash.free'], 'settings.compact': ['flash.compact'],
+  'settings.delcopy': ['flash.delete_copy'], 'settings.power_cycle': ['board.power_cycle'], 'settings.power_off': ['board.power_off'], 'settings.webkey': ['access.key_new'] }
 const direct = { 'settings.report': 'report' }                       // the page's own download of the board's report; every other row is the board's own action
 // The board's own sub pages of F8 (WiFi, Ethernet, Cores and ROMs): drawn from the board's snapshot (the rows it shows, the actions it offers there), every control is the board's own.
 const SUB = { 'settings/wifi': ['WiFi', 'wifi.'], 'settings/eth': ['Ethernet', 'eth.'], 'settings/cores': ['Cores and ROMs', 'cores.'] }
@@ -97,7 +94,7 @@ function subView(h) {
     const v = esc(it.value || ''), ti = esc(it.title)
     if (it.kind === 'toggle') return row(ti, btn('setgo', it.on ? 'On' : 'Off', it.id, 'start', !it.enabled))
     if (it.kind === 'text' || it.kind === 'value') return row(ti, `<span class="tools"><span>${v || '—'}</span>${btn('setval', 'Change', it.id, 'start', !it.enabled)}</span>`)
-    if (it.kind === 'choice') return row(ti, btn('setgo', (v || '—') + ' ▸', it.id, 'start', !it.enabled))
+    if (it.kind === 'choice') return row(ti, btn('setgo', (v || '—') + ' ▸', it.id, 'start', !it.enabled))        // a list of the board opens (WiFi, its pick)
     return row(ti, `<span>${v || '—'}</span>`)
   }
   const ops = (s.ops || []).filter(o => o.id.startsWith(pre) && !s.items?.some(i => i.act === o.id && ['toggle', 'choice', 'text', 'value'].includes(i.kind)))      // a row that has the action itself is its button
@@ -120,7 +117,10 @@ export function sysView(h) {
     if (it.id === 'settings.webkey') return row(t, `<span class="tools"><span class="akey">${v || '—'}</span>${btn('setgo', 'New key', it.id, 'start', !it.enabled)}</span>`)      // T360 D17: the board asks, here and there
     if (it.kind === 0) return row(t, `<span>${v || '—'}</span>`)
     if (it.kind === 1) return row(t, btn('setgo', it.on ? 'On' : 'Off', it.id, 'start', !it.enabled))
-    if ((it.kind === 3 || it.kind === 2) && it.prev && it.id !== 'settings.hdmi') return row(t, `<span class="tools">${btn('setprev', '◂', it.prev, 'start', !it.enabled)}<span>${v || '—'}</span>${btn('setgo', '▸', it.id, 'start', !it.enabled)}</span>`)
+    if (it.choices) {
+      const now = it.choices.find(c => c.toLowerCase() === it.value.toLowerCase()) ?? it.choices.find(c => it.value.toLowerCase().startsWith(c.toLowerCase()))
+      return row(t, `<select data-set="${esc(it.id)}" aria-label="${t}" ${it.enabled ? '' : 'disabled'}>${now === undefined ? `<option selected disabled>${v}</option>` : ''}${it.choices.map(c => `<option ${c === now ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>`)
+    }
     if (it.kind === 3) return row(t, btn('setgo', (v || '—') + ' ▸', it.id, 'start', !it.enabled))
     if (it.kind === 2 || it.kind === 4) return row(t, `<span class="tools"><span>${v || '—'}</span>${btn('setval', 'Change', it.id, 'start', !it.enabled)}</span>`)
     return row(t, it.action ? btn('setgo', 'Run', it.id, 'start', !it.enabled) : '')
@@ -149,23 +149,54 @@ export function sysView(h) {
   return tabs + body + (hp ? `<p class="meta">${esc(hp)}</p>` : '')
 }
 
+// Network drive: the fields of netdrive.add, one name=value a line
+const DRIVE = [['name', 'Name'], ['type', 'Type (smb or nfs)', 'smb'], ['server', 'Server'], ['path', 'Path'], ['user', 'User'], ['password', 'Password', '', 'password']]
+function addDrive(h) {
+  h.ask('Add a network drive', DRIVE.map(([, l, v, t]) => [l, v || '', t]), 'Add', (name, ...rest) =>
+    h.act('netdrive.add', { name, fields: rest.map((v, i) => [DRIVE[i + 1][0], v]).filter(([, v]) => v).map(([k, v]) => k + '=' + v).join('\n') }))
+}
+// the access points the radio found: a click joins (the board asks for the key)
+async function scan(h) {
+  if (!await h.act('wifi.scan', {})) return
+  await new Promise(f => setTimeout(f, 5000))
+  try {
+    const L = await h.get('/v1/list/wifi')
+    h.S.aps = L.items
+    h.modal('Access points', L.items.map((x, i) => h.btn('joinap', h.esc(x.name) + ' <small>' + h.esc(x.auth) + '</small>', String(i), 'start')).join('') || '<p class="meta">None found.</p>', 'Close', () => {})
+  } catch (e) { h.fail(e) }
+}
+
 export async function sysAct(h, a, id) {
   const { S, modal, esc } = h
   const it = S.set?.items.find(x => x.id === id) || h.net.snap?.items?.find(x => x.id === id)
+  const set = async value => { if (await h.act('settings.set', { name: id, value }, 'Saved')) await h.after() }
   switch (a) {
     case 'systab': return h.board({ do: 'key', key: String(+id + 1) })
-    case 'regrm': {                                                 // the board's own remove: the cursor goes to the row, then DEL; the board asks and the question shows on both
-      if (!await h.board({ do: 'select', item: id })) return
-      for (let t0 = Date.now(); h.net.snap?.sel !== id; await new Promise(f => setTimeout(f, 80))) if (Date.now() - t0 > 3000) return     // never DEL on another row
-      return h.board({ do: 'key', key: 'del' })
+    case 'regrm': {
+      const name = S.set.order.flatMap(t => t.rows).find(r => r.id === id)?.name
+      return h.act('registry.remove', { name })                    // the board asks; the question shows on both
     }
     case 'report': return h.download('/v1/report', 'trx64-report.txt')
     case 'hostupdate': return document.querySelector('#txu').click()
-    case 'setprev': { if (await h.board({ do: 'op', item: id })) await h.after(); return }
-    case 'setgo': { if (await h.board({ do: 'activate', item: id })) await h.after(); return }
-    case 'bop': return h.board({ do: 'op', item: id })
-    case 'setval': return modal(it.title, `<input aria-label="${esc(it.title)}" value="${esc(it.value)}">`, 'Save', async v => {
-      if (await h.board({ do: 'set', item: id, value: v }, 'Saved')) await h.after()
-    })
+    case 'joinap': document.querySelector('dialog').close(); return h.act('wifi.join', { ssid: S.aps[+id].name })
+    case 'setgo': {
+      if (OPS[id]) return h.act(...OPS[id].length > 1 ? OPS[id] : [OPS[id][0], {}])
+      if (it?.kind === 'toggle' || it?.kind === 1) return set(it.on ? 'off' : 'on')
+      const open = { 'settings.wifi': 'settings/wifi', 'settings.eth': 'settings/eth', 'settings.cores': 'settings/cores' }[id]
+      if (open) return h.board({ do: 'open', target: open })
+      if (id === 'settings.esp') return h.pick('esp')
+      if (id === 'settings.webpin') return h.ask('Web PIN', [['Four digits', '']], 'Save', v => h.act('access.pin', { pin: v }))
+      if (id === 'settings.regadd') return h.ask('Add a registry', [['URL of its repository', '']], 'Add', v => h.act('registry.add', { url: v }))
+      if (id === 'settings.ndadd') return addDrive(h)
+      if (await h.board({ do: 'activate', item: id })) await h.after()          // a list of the board (its pick is an answer)
+      return
+    }
+    case 'bop': {
+      if (id === 'wifi.scan') return scan(h)
+      if (id === 'wifi.manual') return h.ask('Enter an access point', [['Name', ''], ['Key', '', 'password']], 'Join', (ssid, key) => h.act('wifi.join', { ssid, key }))
+      if (id === 'cores.import') return h.pick('roms')
+      return h.act(id === 'cores.delete' ? 'roms.clean' : id, {})
+    }
+    case 'setval': return modal(it.title, `<input aria-label="${esc(it.title)}" value="${esc(it.value)}">`, 'Save', set)
   }
 }

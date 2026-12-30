@@ -175,15 +175,7 @@ static bool fs_icon(const char *path, uint8_t *out, uint32_t *tag)
     for (int i = 0; i < 2048; i++) out[i] = (uint8_t)(i * 5);
     return true;
 }
-static bool g_model_busy;
-static bool fs_model(int kind, const char *query, char *out, int cap, int *status, int *n)
-{
-    if (g_model_busy) { *status = 503; return false; }
-    *status = 200;
-    *n = snprintf(out, cap, "{\"kind\":%d,\"q\":\"%s\"}", kind, query);
-    return true;
-}
-static const WebFs g_webfs = { fs_media, fs_page, fs_why, fs_model, fs_icon, 0 };
+static const WebFs g_webfs = { fs_media, fs_page, fs_why, fs_icon, 0 };
 
 // ---- the UI service behind /v1/ui/ (T192 D21): a minimal domain, the real uicore ------------------------------------------------------------------
 static uint32_t u_t = 100;
@@ -207,8 +199,9 @@ struct UDom : UicDomain {
     const char *keys_owner() override { return "menu"; }
     void snapshot(UicW &w) override { w.ks("screen", "menu"); }
     void intent(const UicIntent &in, UicReply *r) override {
-        if (in.kind == UD_OP && !strcmp(in.item, "entry.remove")) {          // the host's destructive op: asks, the answer runs it (hostdomain.cc does the same)
-            row = atoi(in.target + 1);
+        if (in.kind == UD_OP && !strcmp(in.item, "menu.remove")) {           // the host's destructive operation: asks, the answer runs it (hostdomain.cc does the same)
+            const char *e = strstr(in.args, "{\"entry\":\"e");         // the address /v1/menu/remove names the row, the operation the entry's id
+            row = e ? atoi(e + 11) : -1;
             UicQuestion q;
             memset(&q, 0, sizeof(q));
             snprintf(q.text, sizeof(q.text), "Remove this entry from the boot menu? Row %d", row);
@@ -620,15 +613,10 @@ int main(void)
     // T360 B/3: the page's reads need the token and are the host's facts
     {
         webapi_set_fs(&g_webfs);
-        Resp r = ask(gett("/v1/web/menu"));
-        CHECK(r.status == 200 && r.hdr("Content-Type") == "application/json" && r.hdr("Cache-Control") == "no-store");
+        // the list itself is read on the real models in test_hostops
         char id0[16], id1[16];
         webapi_make_id(0, s.path[0], id0);
         webapi_make_id(1, s.path[1], id1);
-        CHECK(r.body.find("\"rev\":" + std::to_string(webapi_snap_rev(&s)) + ",") != std::string::npos);
-        CHECK(r.body.find(std::string("\"id\":\"") + id0 + "\",\"file\":\"trx64.cor\",\"name\":\"TRX64 Ultimate <C64>\"") != std::string::npos);
-        CHECK(r.body.find(std::string("\"id\":\"") + id1 + "\",\"file\":\"atari800.cor\"") != std::string::npos && r.body.find("\"startable\":false") != std::string::npos);
-        CHECK(r.body.find("\"boot\":\"auto\",\"def\":\"" + std::string(id0) + "\"") != std::string::npos);
         BootCfg bc;
         memset(&bc, 0, sizeof(bc));
         bc.n = 2; bc.def = s.def; bc.boot = s.boot;
@@ -646,6 +634,7 @@ int main(void)
             CHECK(r0 != r1 && r1 != r2 && r2 != r3);
             delete t;
         }
+        Resp r;
         // icons: 2048 bytes with an ETag; the same ETag in If-None-Match answers 304 without a body; an entry without an icon part and an unknown id are 404
         r = ask(gett(std::string("/v1/web/icon?id=") + id0));
         CHECK(r.status == 200 && r.body.size() == 2048 && (uint8_t)r.body[3] == 15 && r.hdr("ETag") == "\"abcd1234\"" && r.hdr("Cache-Control") == "private, no-cache");
@@ -655,37 +644,13 @@ int main(void)
         CHECK(r.status == 200 && r.body.size() == 2048);
         CHECK(ask(gett(std::string("/v1/web/icon?id=") + id1)).status == 404);
         CHECK(ask(gett("/v1/web/icon?id=e0-0000")).status == 404 && ask(gett("/v1/web/icon?id=e7-0000")).status == 404 && ask(gett("/v1/web/icon")).status == 404);
-        // the host's own models through the UI task: the registry (the query goes on), a core's ROM needs (the entry's path goes on), F8's rows; a busy board is 503
-        r = ask(gett("/v1/web/registry?read=1"));
-        CHECK(r.status == 200 && r.body == "{\"kind\":1,\"q\":\"read=1\"}" && r.hdr("Cache-Control") == "no-store");
-        r = ask(gett(std::string("/v1/web/roms?id=") + id0));
-        CHECK(r.status == 200 && r.body == "{\"kind\":2,\"q\":\"/Usb1/cores/trx64.cor\"}");
-        CHECK(ask(gett("/v1/web/roms?id=e0-0000")).status == 404 && ask(gett("/v1/web/roms")).status == 404 && ask(gett("/v1/web/roms?id=e9-1234")).status == 404);
-        r = ask(gett("/v1/web/settings"));
-        CHECK(r.status == 200 && r.body.find("\"kind\":3") != std::string::npos);
-        g_model_busy = true;
-        CHECK(ask(gett("/v1/web/registry")).status == 503 && ask(gett("/v1/web/settings")).status == 503);
-        g_model_busy = false;
-        r = ask(gett("/v1/web/fs/volumes"));
-        CHECK(r.status == 200 && r.body == "{\"volumes\":[{\"name\":\"SD\",\"path\":\"/SD\"},{\"name\":\"Flash\",\"path\":\"/Flash\"}]}");
-        r = ask(gett("/v1/web/fs/list?path=%2FSD%2Fcores&n=3"));
-        CHECK(r.status == 200 && r.body.find("\"total\":1000,\"items\":[{\"n\":\"f0000.bin\",\"dir\":true,\"size\":0},{\"n\":\"f0001.bin\"") != std::string::npos);
-        CHECK(r.body.find("\"cut\"") == std::string::npos);
-        r = ask(gett("/v1/web/fs/list?path=/SD/damaged"));                     // T358 review: what was read, and that it is not all
-        CHECK(r.status == 200 && r.body.find("\"total\":1,\"cut\":true,\"items\":[{\"n\":\"ok.prg\"") != std::string::npos);
-        r = ask(gett("/v1/web/fs/list?path=/SD/&after=f0499.bin&n=2"));        // the page after the entry the client holds: any depth in a folder, no walk cap
-        CHECK(r.status == 200 && r.body.find("\"path\":\"/SD\"") != std::string::npos && r.body.find("\"items\":[{\"n\":\"f0500.bin\"") != std::string::npos && r.body.find("f0502") == std::string::npos);
-        r = ask(gett("/v1/web/fs/list?path=/SD&after=f0998.bin&n=100"));
-        CHECK(r.status == 200 && r.body.find("f0999.bin") != std::string::npos && r.body.find("f0998") == std::string::npos);
-        CHECK(ask(gett("/v1/web/fs/list?path=/SD/../Flash")).status == 400 && ask(gett("/v1/web/fs/list?path=/SD//x")).status == 400 && ask(gett("/v1/web/fs/list?path=SD")).status == 400);
-        CHECK(ask(gett("/v1/web/fs/list")).status == 400 && ask(gett("/v1/web/fs/list?path=/SD&n=0")).status == 400 && ask(gett("/v1/web/fs/list?path=/SD&after=")).status == 400);
-        r = ask(gett("/v1/web/fs/list?path=/Usb1"));
-        CHECK(r.status == 503 && r.body.find("Nothing there.") != std::string::npos);
-        CHECK(ask(gett("/v1/web/nothing")).status == 404);
+        // T389: the page's old reads are gone; the lists are the one way (test_hostops reads them on the real models)
+        for (const char *w : { "/v1/web/menu", "/v1/web/fs/volumes", "/v1/web/fs/list?path=/SD", "/v1/web/registry", "/v1/web/roms", "/v1/web/settings" }) {
+            CHECK(ask(gett(w)).status == 404);
+        }
         char o[16];
         CHECK(webapi_path_ok("/", o, sizeof(o)) && !strcmp(o, "/") && webapi_path_ok("/SD/a.b/", o, sizeof(o)) && !strcmp(o, "/SD/a.b") && !webapi_path_ok("/SD/./x", o, sizeof(o)) && !webapi_path_ok("/SD/x\\y", o, sizeof(o)));
         webapi_set_fs(0);
-        CHECK(ask(gett("/v1/web/fs/volumes")).status == 503);
     }
     // GET /v1/status: the JSON of web_json
     {

@@ -175,14 +175,14 @@ static void lists(void)
     Resp o = GETR("/v1/ops");
     CHECK(o.status == 200);
     const OpRegistry *r = ops_of(hostops_ctx());
-    CHECK(r->nops() == 61 && r->nstates() == 16);
+    CHECK(r->nops() == 62 && r->nstates() == 16);
     for (int i = 0; i < r->nops(); i++) {                                     // S1: every operation is described
         const Resp one = GETR(std::string("/v1/ops/") + r->op_at(i)->name);
         CHECK(one.status == 200 && in(o, r->op_at(i)->name) && in(one, "\"title\":\"") && in(one, "\"help\":\"") && (in(one, "\"word\":\"/") || in(one, "\"word\":\"!")));
     }
     CHECK(GETR("/v1/ops/no.such").status == 404 && OP("no.such").status == 404);
     o = GETR("/v1/info");
-    CHECK(o.status == 200 && in(o, "\"api\":2") && in(o, "\"app\":\"host\"") && in(o, "\"ops\":61"));
+    CHECK(o.status == 200 && in(o, "\"api\":2") && in(o, "\"app\":\"host\"") && in(o, "\"ops\":62"));
 
     o = GETR("/v1/state");
     CHECK(o.status == 200 && in(o, "host.version") && in(o, "\"menu.entries\"") && in(o, "question.open"));
@@ -201,12 +201,12 @@ static void lists(void)
 
     // S1: one writer: what a list has is, byte for byte, in the page's own address
     o = GETR("/v1/list/menu");
-    CHECK(o.status == 200 && count(items(o), "\"id\":") == hostui_test_cfg_n() && in(GETR("/v1/web/menu"), items(o).c_str()) && in(o, ("\"auto\":\"" + id_of(0) + "\"").c_str()));
+    CHECK(o.status == 200 && count(items(o), "\"id\":") == hostui_test_cfg_n() && in(o, ("\"auto\":\"" + id_of(0) + "\"").c_str()));
     CHECK(count(items(GETR("/v1/list/menu?from=2")), "\"id\":") == 1);
     o = GETR("/v1/list/media");
-    CHECK(o.status == 200 && in(o, "SD") && in(GETR("/v1/web/fs/volumes"), items(o).c_str()));
+    CHECK(o.status == 200 && in(o, "SD"));
     o = GETR("/v1/list/files?path=/Usb0/many");
-    CHECK(o.status == 200 && in(o, "m1.cor") && in(GETR("/v1/web/fs/list?path=/Usb0/many"), items(o).c_str()));
+    CHECK(o.status == 200 && in(o, "m1.cor"));
     CHECK(GETR("/v1/list/files?path=/Usb0/nowhere").status == 404 && GETR("/v1/list/files").status == 400);
     {                                                                         // more than one page of 100: the walk by `next` gives every file once
         for (int i = 0; i < 130; i++) { char p[60]; snprintf(p, sizeof(p), "/Usb0/lots/f%03d.txt", i); put(p, 3, 1); }
@@ -221,7 +221,7 @@ static void lists(void)
         CHECK(calls >= 1 && count(all, "f0") + count(all, "f1") == 130 && count(all, "f129.txt") == 1 && count(all, "f100.txt") == 1);
     }
     o = GETR("/v1/list/cores");
-    CHECK(o.status == 200 && in(o, "\"state\":\"") && in(GETR("/v1/web/registry"), items(o).c_str()));
+    CHECK(o.status == 200 && in(o, "\"state\":\""));
     o = GETR("/v1/list/registry");
     CHECK(o.status == 200 && count(items(o), "\"url\":") >= 1 && in(o, "\"official\":true"));
     o = GETR("/v1/list/netdrives");
@@ -240,7 +240,7 @@ static void lists(void)
     CHECK(o.status == 200 && in(o, "home \\\"net\\\"") && in(o, "\"rssi\":-50") && in(o, "WPA2 PSK"));
     g_naps = 0;
     o = GETR("/v1/list/settings");
-    CHECK(o.status == 200 && in(o, "\"settings.boot\"") && in(GETR("/v1/web/settings"), items(o).c_str()));
+    CHECK(o.status == 200 && in(o, "\"settings.boot\""));
 }
 
 static void operations(void)
@@ -282,6 +282,39 @@ static void operations(void)
     kb_push(KEY_RETURN);
     loop();
     CHECK(hostui_test_cfg_n() == 1 && !hostui_test_job_active() && !in(GETR("/v1/state/question.open"), "Remove"));
+
+    // T389 W4: every value the list settings offers for a setting is one settings.set takes (the page's selects)
+    fresh();
+    const std::string set = items(GETR("/v1/list/settings"));
+    for (size_t at = 0; (at = set.find("{\"id\":\"", at)) != std::string::npos;) {
+        const std::string id = set.substr(at + 7, set.find('"', at + 7) - at - 7);
+        const size_t next = set.find("{\"id\":\"", at + 7);
+        const std::string row = set.substr(at, next == std::string::npos ? next : next - at);
+        at += 7;
+        size_t c = row.find("\"choices\":[");
+        if (c == std::string::npos || row.find("\"enabled\":true") == std::string::npos) {
+            continue;
+        }
+        const std::string all = row.substr(c + 11, row.find(']', c) - c - 11);
+        for (size_t q = 0; (q = all.find('"', q)) != std::string::npos;) {
+            const size_t e = all.find('"', q + 1);
+            const std::string v = all.substr(q + 1, e - q - 1);
+            q = e + 1;
+            const Resp r2 = OP("settings.set", "{\"name\":\"" + id + "\",\"value\":\"" + v + "\"}");
+            CHECK(r2.status == 200 || (printf("choice %s=%s\n", id.c_str(), v.c_str()), false));
+        }
+    }
+
+    // T389 §6: the answer comes with the call, and does not count for the flash
+    fresh();
+    r = OP("menu.remove", entry(2, ",\"yes\":true"));
+    CHECK(!in(r, "\"q\":\""));
+    loop();
+    CHECK(hostui_test_cfg_n() == 2 && !hostui_test_job_active());
+    r = OP("flash.format", "{\"yes\":true}");
+    CHECK(r.status == 202 && in(r, "\"q\":\""));
+    answer("no");
+    loop();
 
     // settings, the three without a set before among them
     fresh();
@@ -825,7 +858,7 @@ static void w3(void)
     for (const char *n : { "menu.rename", "menu.check", "menu.check_all", "config.default", "config.rename", "config.delete", "config.create", "config.get", "config.set", "config.take",
                            "settings.pick_medium", "files.info", "files.rename", "files.mkdir", "files.start", "files.unzip", "firmware.convert", "folder.use", "folder.move", "cores.download",
                            "cores.remove", "cores.update_all", "cores.read", "registry.add", "registry.remove", "netdrive.add", "netdrive.set", "netdrive.remove", "netdrive.test", "roms.clean",
-                           "access.pin", "access.key_new", "esp.inspect", "setup.start", "picture.test", "wifi.scan", "wifi.last", "wifi.disconnect", "wifi.forget" }) {
+                           "access.pin", "access.key_new", "roms.drop", "esp.inspect", "setup.start", "picture.test", "wifi.scan", "wifi.last", "wifi.disconnect", "wifi.forget" }) {
         const OpDesc *d = svc_desc(n);
         CHECK(ops_of(hostops_ctx())->find_op(n) && d && d->title[0] && d->help[0] && d->word[0]);
     }
@@ -1390,7 +1423,7 @@ int main(int argc, char **argv)
     if (argc < 3) return 2;
     snprintf(g_root, sizeof(g_root), "%s", argv[2]);
     g_bodies = fopen((std::string(argv[1]) + "/bodies.txt").c_str(), "wb");
-    static const WebFs fs = { hostfs_media, slow_page, hostfs_why, hostapi_web_read, 0, 0 };
+    static const WebFs fs = { hostfs_media, slow_page, hostfs_why, 0, 0 };
     webapi_set_fs(&fs);
     static const WebFileEnv fenv = { hostfs_fo(), no_private, nop, nop, 0, 0 };
     webfile_set_env(&fenv);

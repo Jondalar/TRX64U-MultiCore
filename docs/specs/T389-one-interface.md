@@ -1,6 +1,6 @@
 # T389 — Every function of host and core is one declared operation, and every screen, page and terminal calls that one
 
-**Status:** in progress: W1 and W2 built (2026-12-30), two reviews, tests, board build and emulator scripts green, not on a board; W3 built (2026-12-30) without D9, tests green, no board build yet; W4 to W7 open.
+**Status:** in progress: W1 and W2 built (2026-12-30), two reviews, tests, board build and emulator scripts green, not on a board; W3 built (2026-12-30) without D9, tests green, no board build yet; W4 built (2026-12-30), not on a board, no emulator pictures; W5 to W7 open.
 **Repo:** trx64-mc/sdk-foundation first: it owns `coreapp/`, `uicore/`, `app/`, `host-app/`, `host/app/lib/` and `tests/coreapp/` (`tools/foundation_sync.py`). Then this repository: sync, SDK pin,
 and what stays here (3.8). Then the core repositories, with the new SDK.
 **Number:** T389 (given by the coordinating session).
@@ -449,6 +449,22 @@ Nothing is decided to be out. Proposals:
 - **Texts:** a question holds 200 characters, a longer file name loses its beginning; the name of an access point is not cut at a slash.
 - **A job that can no longer be cancelled** says so with an event of its own. An operation or a state too long for a page stands there by its name with `"cut":true`, and the list goes on.
 - **Tests:** `test_jobs389.cc` (control `fj_inplace`), `test_lists389.cc`, `test_uicore.cc`, `test_hostops.cc` (control `hostops_clock`: the repair page waits for minutes, for an update and a restore).
+
+**W4 (2026-12-30): the page calls only operations** (decided while building, for Alex to see).
+
+- **Reads:** the page takes the lists. `/v1/web/menu`, `/v1/web/fs/volumes`, `/v1/web/fs/list`, `/v1/web/registry`, `/v1/web/roms` and `/v1/web/settings` are gone (404): each was a second way to what `menu`, `media`, `files`,
+  `cores`, `roms`, `settings` and the new list `f8` (F8's tabs, order and boxes) say. Three stay, because no list can say them: `/v1/web/icon`, `/v1/web/fs/check`, `/v1/web/fs/file`. `/v1/boot`, `/default`, `/video`,
+  `/powercycle`, `/status`, `/report`, `/v1/menu/remove` and `/v1/answer` answer as before (`/v1/menu/remove` calls `menu.remove`).
+- **Lists say more, for the page and every other client:** `menu` `boot`; `cores` the state of the read, its step, the gate and the sources; `configs` `safe`, `stock` and `from` (whose settings can be taken over);
+  `settings` the `choices` of every setting that is picked from a list.
+- **New operation `roms.drop {path: <drive>}`** (the empty folder dropped ROM files are uploaded into); `roms.import` of that folder removes it, as the page's own command did.
+- **What the board's screen did for the page, the page does itself now** with its own dialogs: rename (menu entry, config, file), new folder, new config, a core's settings, copy and move (folder chosen in the page),
+  ROM import and ESP32 inspect from F3. These no longer open on the board's screen; questions (delete, remove) and jobs still show on both.
+- **Still mirrored from the board** (they are screens, not functions): the cursor and the tabs, a config list the board opened (pick is an answer; `Manage` closes it and opens the page's dialog), a pick the board started, the
+  setup wizard, the picture modes, the colours, the search.
+- **`"yes":true`** (§6): a member of the call's arguments (`POST /v1/ops/<name>`, the intent `op`, RPC on host and core) or `"yes":true` beside them. It answers only the confirmation of the call. It does not count for
+  `firmware.*`, `flash.*`, `files.format` and any call that names a path on the flash (`/Flash`): the question opens as before. A question of a job is never answered by it.
+- **The check:** `tools/check_one_interface.py`, list `tools/one_interface.txt`, in lint (group `sdk`).
 
 **W5, the core (2026-12-30, built; not on a board).** In trx64-mc/sdk-foundation, here by the sync; the host's `panels.toml` is made here.
 

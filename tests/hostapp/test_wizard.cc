@@ -196,7 +196,7 @@ int main(int argc, char **argv)
         CHECK(fl.nwarn == 6);
         for (int i = 0; i < fl.nwarn; i++) printf("T299 S13 line %d: %s; the step runs without it\n", fl.warn[i].line, fl.warn[i].why);
         static const char *const deny[] = { "entry.start", "entry.remove", "browse.delete", "browse.format", "browse.update", "browse.restore", "browse.convert", "cores.delete",
-                                            "web.start", "web.default", "web.video" };
+                                            "start.later" };
         for (unsigned i = 0; i < sizeof(deny) / sizeof(deny[0]); i++) {
             char w[48];
             CHECK(!wz_host_app().intent(deny[i], w, sizeof(w)) && !strcmp(w, "costs data or starts a machine"));

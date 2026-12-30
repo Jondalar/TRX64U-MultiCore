@@ -1,4 +1,5 @@
-// The view of the host's web page (T360 C). What the board knows comes from client.js: /v1/web/* for lists, intents of the UI service for every change. The page keeps no
+// The view of the host's web page (T360 C). What the board knows comes from client.js: /v1/list/<name> for lists, the operations every client calls for every change (T389 D5:
+// only the cursor, the tabs and the screens are the board's intents, and the answers to what it asks). The page keeps no
 // copy of the menu that it treats as the truth: after every change and every revision the board announces it reads the list again.
 import { net, on, useHere, call, get, op, answer, upload, signIn, keyView, probe, starting, openWs, queued } from './client.js'
 import * as P from './pages.js'
@@ -16,7 +17,7 @@ const size = n => n >= 1048576 ? (n / 1048576).toFixed(2) + ' MB' : n >= 1024 ? 
 const entry = id => S.menu?.entries.find(e => e.id === id)
 const index = id => S.menu?.entries.findIndex(e => e.id === id)
 
-const H = { S, net, esc, btn, row, size, op, call, get, toast, fail, act, modal: (...a) => modal(...a), download: saveAs, after: () => refresh(), render: () => render(), board: (...a) => board(...a) }
+const H = { S, net, esc, btn, row, size, op, call, get, toast, fail, act, modal: (...a) => modal(...a), ask: (...a) => ask(...a), pick: v => pickFor(v), download: saveAs, after: () => refresh(), render: () => render(), board: (...a) => board(...a) }
 
 // ---- icons: 32x32 RGB565 from the core's bundle, read once per file --------------------------------------------------
 const icons = new Map()
@@ -65,10 +66,26 @@ async function act(item, args, ok) {
   try {
     const r = await op(item, args)
     if (ok) toast(ok)
+    else if (r?.r === 'taken' && r.why) toast(r.why)
     follow(item)
     return r
   } catch (e) { notDone(e) }
   return null
+}
+// GET /v1/list/<name>, every part of it: the members beside the items and all items
+async function list(name, query = '') {
+  let from = 0, all = null
+  do {
+    const x = await get('/v1/list/' + name + '?' + query + (from ? '&from=' + from : ''))
+    all = all ? { ...x, items: all.items.concat(x.items) } : x
+    from = x.next
+  } while (from)
+  return all
+}
+const q = v => encodeURIComponent(v)
+// one line of text, or several (`fields`: [label, value, type])
+function ask(heading, fields, okLabel, done) {
+  modal(heading, fields.map(([l, v, t]) => `<label>${esc(l)}<input type="${t || 'text'}" aria-label="${esc(l)}" value="${esc(v)}"></label>`).join(''), okLabel, (_, all) => done(...all))
 }
 // The board refused an intent, or nobody knows whether it got it: what the page showed in advance is dropped and the board's state is shown at once. A row the board does not know (gone) or a
 // refusal of its content means that the page's list is old: it is read again.
@@ -87,7 +104,7 @@ function settleLater() { clearTimeout(settleT); settleT = setTimeout(() => { if 
 let waitFor = null, followT
 function follow(item) {
   clearTimeout(followT)
-  waitFor = { t: Date.now(), rev: lastRev, menu: /^web\.menu\.(move|rename|default|boot|remove|add)$/.test(item) && S.menu ? S.menu.rev : null }
+  waitFor = { t: Date.now(), rev: lastRev, menu: /^menu\.(move|rename|default|remove|add)$/.test(item) && S.menu ? S.menu.rev : null }
   followStep()
 }
 async function followStep() {
@@ -160,7 +177,6 @@ function selectRow(kind, id, extra) {                               // a click o
   return board(extra)
 }
 // The dialogs of the board in the page's look: its pages (with progress), its text entry, its pick list. Either side answers; the first answer closes both (the board's state is what is drawn).
-const SPECIAL_ROW = /^(No config|Boot safe graphics mode|Start with default settings|Start with its settings|Take over settings from \.\.\.)$/
 const TAKE_ROW = 'Take over settings from ...'                                                                     // T382: the one row of a config list that opens a list and starts nothing
 let bd, bdSig = ''
 let typing = false, sendBusy = false, ownVal
@@ -198,11 +214,9 @@ function boardDialog() {
     if (m.msg) h += `<p class="ovmsg ${tone(m.tone, 'meta')}">${esc(m.msg)}</p>`
   }
   if (m.kind === 'pick') h += (b.items || []).map(i => {
-    const special = SPECIAL_ROW.test(i.title) || /patch/i.test(i.badge || '') || (i.badge && i.badge !== 'auto'), cfgRow = m.cfg && !special && !/^(No config)$/.test(i.title)
-    const tools = !m.cfg ? btn('bpick', i.focused ? 'Chosen' : 'Choose', i.id, i.focused ? 'primary' : 'start')
-      : btn('bpick', i.title === TAKE_ROW ? 'Choose' : '▶ Start', i.id, 'start') + (cfgRow ? btn('bcfg', i.badge === 'auto' ? 'Clear auto' : 'Make auto', i.id + '\na', 'start') + btn('bcfg', 'Rename', i.id + '\nr', 'start') + btn('bcfg', i.focused && m.armed ? 'Delete: press again' : 'Delete', i.id + '\ndel', 'start warn') + btn('bcfgset', 'Settings', i.title, 'start') : '')
+    const tools = !m.cfg ? btn('bpick', i.focused ? 'Chosen' : 'Choose', i.id, i.focused ? 'primary' : 'start') : btn('bpick', i.title === TAKE_ROW ? 'Choose' : '▶ Start', i.id, 'start')
     return `<div class="row ovr ${i.focused ? 'selected' : ''}" data-pickrow="${esc(i.id)}" data-pickgo="${m.cfg ? '' : '1'}"><span class="nm">${esc(i.title)}${i.badge ? ` <small>${esc(i.badge)}</small>` : ''}</span><div class="tools">${tools}</div></div>`
-  }).join('') + (m.cfg ? `<div class="row ovr"><span class="nm">Saved settings of the core</span><div class="tools">${btn('bcfgset', 'Settings', '', 'start')}${btn('bnewcfg', 'New config', '', 'start')}</div></div>` : '')
+  }).join('') + (m.cfg ? `<div class="row ovr"><span class="nm">Rename, delete, settings, new config</span><div class="tools">${btn('bmanage', 'Manage', '', 'start')}</div></div>` : '')
   if (m.hint) h += `<p class="meta">${esc(m.hint)}</p>`
   if (m.kind === 'overlay') h += `<div class="tools">${m.ov === 'settings' ? btn('bkey', 'Close (ESC)', 'esc', 'primary')
     : m.ov === 'picmodes' ? btn('bkey', 'Back (ESC)', 'esc', 'start') + btn('bkey', 'Use this mode (RETURN)', 'ret', 'primary')
@@ -254,23 +268,25 @@ async function refresh() {
   try {
     if (S.tab === 'F1' || S.tab === 'F7') {
       S.menuStale = false
-      S.menu = await get('/v1/web/menu')
+      const m = await list('menu')
+      S.menu = { rev: m.rev, boot: m.boot, def: m.auto, entries: m.items }
       const bi = focusIndex()
       if (bi >= 0 && S.menu.entries[bi]) S.sel = S.menu.entries[bi].id
       else if (!entry(S.sel)) S.sel = S.menu.def && entry(S.menu.def) ? S.menu.def : S.menu.entries[0]?.id || ''
     }
-    if (S.tab === 'F1' || S.tab === 'F7') S.reg = await get('/v1/web/registry').catch(e => ({ error: true, why: e.why }))
+    if (S.tab === 'F1' || S.tab === 'F7') S.reg = await cores().catch(e => ({ error: true, why: e.why }))
     if (S.tab === 'F5') {
-      const old = S.reg, r = await get('/v1/web/registry').catch(e => ({ error: true, why: e.why }))
+      const old = S.reg, r = await cores().catch(e => ({ error: true, why: e.why }))
       S.reg = r.state === 'list' && !r.rows ? { ...old, state: old?.rows ? 'list' : 'reading', busy: r.busy, note: r.note } : r      // while the board installs it sends no rows: the last ones stay
       poll()
     }
     if (S.tab === 'F8') {
-      S.set = await get('/v1/web/settings')
+      const [items, f8] = await Promise.all([list('settings'), list('f8')])
+      S.set = { ...f8, items: items.items }
     }
     if (S.tab === 'F3') {
-      if (!S.vols) S.vols = (await get('/v1/web/fs/volumes')).volumes
-      if (S.path && S.path !== '/') S.list = await get('/v1/web/fs/list?path=' + encodeURIComponent(S.path) + '&n=100')
+      if (!S.vols) S.vols = (await list('media')).items
+      if (S.path && S.path !== '/') S.list = await get('/v1/list/files?path=' + q(S.path))
     }
     if (mine !== loading) return
     S.error = null
@@ -279,6 +295,11 @@ async function refresh() {
     S.error = e
   }
   render()
+}
+// The cores of the registries; while the board installs, the list has no rows
+async function cores() {
+  const x = await list('cores')
+  return { ...x, rows: x.items.length || !x.busy ? x.items : undefined }
 }
 let pollT
 function poll() {                                               // the registry reads and downloads on their own: look again while it works
@@ -316,7 +337,7 @@ function menuView() {
  ${!m.entries.length ? '<section>The boot menu is empty. Add a core on the board with F5 or F7.</section>' : !list.length ? '<section>No matching machines.</section>' : ''}</div>${aside}</div>`
 }
 function wantRoms(n) {
-  if (!(n.id in S.roms)) { S.roms[n.id] = null; get('/v1/web/roms?id=' + encodeURIComponent(n.id)).catch(e => ({ error: true, why: e.why })).then(x => { S.roms[n.id] = x; if (!dialog.open) render() }) }
+  if (!(n.id in S.roms)) { S.roms[n.id] = null; list('roms', 'entry=' + q(n.id)).then(x => { const need = x.items.filter(r => r.required); return { ...x, rows: x.items, need: need.length, have: need.filter(r => r.present).length } }).catch(e => ({ error: true, why: e.why })).then(x => { S.roms[n.id] = x; if (!dialog.open) render() }) }
   return ''
 }
 function editor(n) {
@@ -329,18 +350,21 @@ function editor(n) {
 function filesView() {
   const crumbs = S.path.split('/').filter(Boolean)
   const nav = `<section class="meta">${crumbs.map((c, i) => btn('cd', esc(c), '/' + crumbs.slice(0, i + 1).join('/'), 'plain')).join(' / ') || '/'}</section>`
-  const L = S.list, pick = ['pick', 'inspect'].includes(net.snap?.mode)          // in a pick the rows' own actions are not offered, as on the board
+  const L = S.list, pick = !!S.pick || ['pick', 'inspect'].includes(net.snap?.mode)          // in a pick the rows' own actions are not offered, as on the board
   const media = S.path === '/' ? board_rows().rows.map(r => `<div class="row pad ${r.focused ? 'selected' : ''}"><span>${btn('cdmedia', '📁 ' + esc(r.title), r.title, 'plain')}</span></div>`).join('') : ''
   const items = L ? L.items.map(f => {
     const p = S.path.replace(/\/$/, '') + '/' + f.n
-    return `<div class="row pad ${f.n === S.selFile ? 'selected' : ''}" data-file="${esc(f.n)}"><span>${f.dir ? btn('cd', '📁 ' + esc(f.n), p, 'plain') : esc(f.n) + ' <small>' + size(f.size) + '</small>'}</span>${pick ? '' : `<div class="tools">
+    return `<div class="row pad ${f.n === S.selFile ? 'selected' : ''}" data-file="${esc(f.n)}"><span>${f.dir ? btn('cd', '📁 ' + esc(f.n), p, 'plain') : esc(f.n) + ' <small>' + size(f.size) + '</small>'}</span>${S.pick?.verb === 'esp' && !f.dir && /\.(cfw|ue2)$/i.test(f.n) ? btn('pickfile', 'Inspect', p, 'primary') : ''}${pick ? '' : `<div class="tools">
  ${f.dir ? '' : btn('get', 'Download', p, 'start')}${/\.(cor|cfw|ue2)$/i.test(f.n) ? btn('addmenu', 'Add to boot menu', p, 'start') : ''}
  ${btn('rename', 'Rename', p, 'start')}${btn('copy', 'Copy', p, 'start')}${btn('move', 'Move', p, 'start')}${btn('delete', 'Delete', p, 'start warn')}</div>`}</div>`
   }).join('') : ''
   const ups = S.ups.map((u, i) => `<div class="row pad"><span>${esc(u.name)}</span><span class="tools"><span class="meta">${u.err ? esc(u.err) : u.done ? 'Done' : Math.floor(100 * u.sent / Math.max(1, u.total)) + ' %'}</span>${u.err || u.done ? '' : btn('upcancel', 'Cancel', String(i), 'start')}</span></div>`).join('')
+  const VERB = { copy: 'Copy', move: 'Move', roms: 'Import ROMs', esp: 'Inspect for the ESP32' }, P2 = S.pick
+  const pp = !P2 ? '' : P2.verb === 'esp' ? `<section class="panel q"><b>Choose the .cfw or .ue2 file to inspect.</b><div class="tools">${btn('nopick', 'Cancel', '', 'start')}</div></section>`
+    : `<section class="panel q"><b>${VERB[P2.verb]}${P2.from ? ' ' + esc(base(P2.from)) : ''}: open the folder, then use it.</b><div class="tools">${btn('usefolder', 'Use this folder', '', 'primary', S.path === '/')}${btn('nopick', 'Cancel', '', 'start')}</div></section>`
   const pk = net.snap?.mode === 'pick' ? `<section class="panel q"><b>Choose the folder in the list, then use it.</b><div class="tools">${btn('pickhere', 'Use this folder', '', 'primary')}${btn('pickcancel', 'Cancel', '', 'start')}</div></section>` : ''
-  const ins = net.snap?.mode === 'inspect' ? `<section class="panel q"><b>${esc(net.snap?.status?.text || 'Pick a .cfw or .ue2 file and inspect it.')}</b><div class="tools">${btn('bkey', 'Inspect the selected file (RETURN)', 'ret', 'primary')}${btn('bkey', 'Back (ESC)', 'esc', 'start')}</div></section>` : ''
-  return `${pk}${ins}<div class="drop">Drop files here to upload to ${esc(S.path || '/')} or <button data-a="upload">Choose files</button><input id="upload" type="file" multiple hidden></div>
+  const ins = net.snap?.mode === 'inspect' ? `<section class="panel q"><b>${esc(net.snap?.status?.text || 'Pick a .cfw or .ue2 file and inspect it.')}</b><div class="tools">${btn('pickboard', 'Inspect the selected file', '', 'primary')}${btn('bkey', 'Back (ESC)', 'esc', 'start')}</div></section>` : ''
+  return `${pp}${pk}${ins}<div class="drop">Drop files here to upload to ${esc(S.path || '/')} or <button data-a="upload">Choose files</button><input id="upload" type="file" multiple hidden></div>
  ${ups ? `<div class="panel">${ups}</div><p></p>` : ''}
  <div class="panel">${nav}${media || items || (L ? '<section>No files here.</section>' : '<section>Loading…</section>')}
  ${L?.cut ? '<section class="warn">The folder could not be read to its end. This is what was read.</section>' : ''}${L && L.items.length < L.total ? `<section>${btn('more', 'Load more (' + (L.total - L.items.length) + ' left)')}</section>` : ''}</div>
@@ -350,13 +374,11 @@ function filesView() {
 function banner() {
   const s = net.snap, d = s?.dialog, jobs = (s?.jobs || []).filter(j => j.kind !== 'start').filter(j => j.phase < 3 || j.phase === 'running' || ['queued', 'running', 'asking'].includes(j.phase))
   let h = ''
-  if (d?.kind === 'choice' && !s.modal && !(s.screen === 'download' && s.dl?.ask)) h += `<section class="panel q" role="alert"><b>${esc(d.text)}</b><div class="tools">${answers(d)}</div></section>`      // what a dialog or F5 shows already is not said twice
+  if (d?.kind === 'choice' && !s.modal) h += `<section class="panel q" role="alert"><b>${esc(d.text)}</b><div class="tools">${answers(d)}</div></section>`      // what a dialog or F5 shows already is not said twice
   const dl = s?.dl
   if (s?.screen === 'download' && dl) {
-    if (dl.ask === 'ask') h += `<section class="panel q" role="alert"><b>${esc(dl.note)}</b><div class="tools">${btn('dlkey', 'Yes', 'ret', 'warn')}${btn('dlkey', 'No', 'esc')}</div></section>`
-    else if (dl.ask === 'home') h += `<section class="panel q" role="alert"><b>${esc(dl.note)}</b><div class="tools">${btn('dlkey', '◂', 'left', 'start')}${btn('dlkey', '▸', 'right', 'start')}${btn('dlkey', 'Use this drive', 'ret', 'primary')}${btn('dlkey', 'Cancel', 'esc')}</div></section>`
-    else if (dl.note && !dl.busy && !dl.reading) h += `<section class="panel q"><span>${esc(dl.note)}</span></section>`
-    else if (dl.busy || dl.reading) h += `<section class="panel q"><span>${esc([dl.title || (dl.reading ? 'Reading the registries' : 'Working'), dl.step, dl.what, dl.bytes].filter(Boolean).join(' · '))}</span> <progress ${dl.pct ? `value="${parseInt(dl.pct)}" max="100"` : ''}></progress>${btn('dlkey', 'Cancel', 'esc', 'start')}</section>`
+    if (dl.note && !dl.ask && !dl.busy && !dl.reading) h += `<section class="panel q"><span>${esc(dl.note)}</span></section>`
+    else if (dl.busy || dl.reading) h += `<section class="panel q"><span>${esc([dl.title || (dl.reading ? 'Reading the registries' : 'Working'), dl.step, dl.what, dl.bytes].filter(Boolean).join(' · '))}</span> <progress ${dl.pct ? `value="${parseInt(dl.pct)}" max="100"` : ''}></progress>${btn('bkey', 'Cancel', 'esc', 'start')}</section>`
   }
   for (const j of jobs) {
     h += `<section class="panel q"><span>${esc(j.title || j.kind)} · ${esc(j.step || j.phase)}</span> <progress ${j.total ? `value="${j.done}" max="${j.total}"` : ''}></progress>${j.cancelable ? btn('cancel', 'Cancel', j.id, 'start') : ''}</section>`
@@ -406,29 +428,78 @@ function render() {
 function modal(heading, body, okLabel, done) {
   dialog.innerHTML = `<form><h2>${esc(heading)}</h2>${body}<div class="tools"><button type="button" data-a="close">Cancel</button><button class="primary">${okLabel}</button></div></form>`
   dialog.className = ''
-  dialog.querySelector('form').onsubmit = e => { e.preventDefault(); const f = dialog.querySelector('input'); const v = f ? f.value : ''; dialog.close(); done(v) }
+  dialog.querySelector('form').onsubmit = e => { e.preventDefault(); const all = [...dialog.querySelectorAll('input')].map(f => f.value); dialog.close(); done(all[0] ?? '', all) }
   if (!dialog.open) dialog.showModal()
   dialog.querySelector('input')?.focus()
 }
-dialog.addEventListener('close', () => { dialog.className = ''; render() })
+dialog.addEventListener('close', () => { if (dialog.open) return; dialog.className = ''; render() })
 
-// ---- the configs and the settings of a core are overlays of the board (boardDialog above): the page draws what the board publishes and sends the board's keys; nothing is kept here -------------
-async function start(n) {                                          // the board's own start of the entry (its auto config, or none); a choice of config is the board's overlay
-  const r = await rowOp('entry.start', n.name, index(n.id))
-  if (r) { toast('Starting ' + n.name + '…'); starting(n.name) }
+// ---- the configs and the settings of a core (lists configs and config, operations config.*) -------------------------------
+async function start(n) {                                          // its auto config, or none
+  const r = await act('menu.start', { entry: n.id })
+  if (r?.r === 'taken') { toast('Starting ' + n.name + '…'); starting(n.name) }
 }
-// The board's config overlay for an entry: its own RIGHT key, shown on both sides (boardDialog)
-function openConfigs(id) { const n = entry(id); if (n) { S.sel = id; S.cfgId = id; rowOp('config.list', n.name, index(id)) } }
-async function pickKey(id, key) {                                   // a key of the overlay for the row `id`: the cursor goes there first, then the key (the board's own order)
-  if (!(net.snap?.items || []).find(i => i.id === id)?.focused) {
-    if (!await board({ do: 'select', item: id }) || !await until(() => (net.snap?.items || []).find(i => i.id === id)?.focused)) return      // never the key on another row
+function sheet(heading, body) {                                     // a panel of the page with buttons of its own
+  if (dialog.open) dialog.close()
+  dialog.innerHTML = `<div><h2>${esc(heading)}</h2>${body}<div class="tools"><button type="button" data-a="close">Close</button></div></div>`
+  dialog.className = 'manager'
+  dialog.showModal()
+}
+async function openConfigs(id) {
+  const n = entry(id)
+  if (!n) return
+  S.sel = S.cfgId = id
+  let C
+  try { C = await list('configs', 'entry=' + q(id)) } catch (e) { return fail(e) }
+  S.cfg = C
+  const line = (name, tools) => `<div class="row ovr"><span class="nm">${name}</span><div class="tools">${tools}</div></div>`
+  const own = C.items.map((c, i) => c.patch
+    ? line(esc(c.title) + ` <small>${c.auto ? 'auto patch' : 'patch'}</small>` + (c.why ? ` <small class="warn">${esc(c.why)}</small>` : ''), btn('cfg', '▶ Start', 'patch\n' + i, 'start', !c.fits) + btn('cfg', c.auto ? 'Clear auto' : 'Make auto', 'auto\n' + i, 'start'))
+    : line(esc(c.name) + (c.auto ? ' <small>auto</small>' : ''), btn('cfg', '▶ Start', 'start\n' + i, 'start') + btn('cfg', c.auto ? 'Clear auto' : 'Make auto', 'auto\n' + i, 'start') +
+      btn('cfg', 'Rename', 'rename\n' + i, 'start') + btn('cfg', 'Delete', 'delete\n' + i, 'start warn') + btn('cfg', 'Settings', 'settings\n' + i, 'start'))).join('')
+  sheet('Configs of ' + n.name, line('No config', btn('cfg', '▶ Start', 'plain', 'start')) + own +
+    (C.safe ? line('Boot safe graphics mode', btn('cfg', '▶ Start', 'safe', 'start')) : '') + (C.stock ? line('Start with default settings', btn('cfg', '▶ Start', 'defaults', 'start')) : '') +
+    (C.from || []).map((s, i) => line('Take over settings from ' + esc(s.name), btn('cfg', 'Take over', 'take\n' + i, 'start'))).join('') +
+    line('Saved settings of the core', btn('cfg', 'Settings', 'settings', 'start') + btn('cfg', 'New config', 'new', 'start')))
+}
+async function cfgAct(n) {
+  const [what, i] = n.split('\n'), id = S.cfgId, e = entry(id), C = S.cfg, c = i === undefined ? null : C.items[+i]
+  const again = r => r && openConfigs(id)
+  const go = async args => { dialog.close(); const r = await act('menu.start', { entry: id, ...args }); if (r?.r === 'taken') { toast('Starting ' + e.name + '…'); starting(e.name) } }
+  switch (what) {
+    case 'plain': case 'safe': case 'defaults': return go({ mode: what })
+    case 'start': return go({ config: c.name })
+    case 'patch': return go({ patch: c.name })
+    case 'auto': return again(await act('config.default', { entry: id, config: c.auto ? '' : c.name }))
+    case 'rename': dialog.close(); return ask('Rename the config', [['Name', c.name]], 'Rename', async v => again(await act('config.rename', { entry: id, config: c.name, name: v })))
+    case 'delete': dialog.close(); return act('config.delete', { entry: id, config: c.name })                      // the board asks; the question shows on both
+    case 'take': dialog.close(); return act('config.take', { entry: id, from: C.from[+i].entry })
+    case 'new': dialog.close(); return ask('New config', [['Name', '']], 'Make', async v => again(await act('config.create', { entry: id, name: v })))
+    case 'settings': return coreSettings(id, c ? c.name : '')
   }
-  board({ do: 'key', key })
 }
-
+async function coreSettings(id, config) {
+  let L
+  try { L = await list('config', 'entry=' + q(id) + (config ? '&config=' + q(config) : '')) } catch (e) { return fail(e) }
+  S.cfgId = id; S.cfgName = config
+  const field = s => {
+    const a = `data-cfg="${esc(s.name)}" aria-label="${esc(s.title || s.name)}"`
+    return s.choices ? `<select ${a}>${(s.choices.includes(s.value) ? s.choices : [s.value, ...s.choices]).map(v => `<option ${v === s.value ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>` : `<input ${a} value="${esc(s.value)}">`
+  }
+  sheet((config || 'Saved settings') + ' · ' + (entry(id)?.name || ''), '<div class="ovlist">' + L.items.map(s => `<div class="row ovr"><span class="nm">${esc(s.title || s.name)}${s.note ? ` <small>${esc(s.note)}</small>` : ''}</span>${field(s)}</div>`).join('') + '</div>')
+}
 
 // ---- actions -------------------------------------------------------------------------------------------------------
 const base = p => p.slice(p.lastIndexOf('/') + 1)
+function pickFor(verb, from) { S.pick = { verb, from }; if (S.tab !== 'F3') go('F3'); else render() }
+async function pickDone(path) {
+  const { verb, from } = S.pick
+  S.pick = null
+  if (verb === 'copy' || verb === 'move') await act('files.' + verb, { from, to: path })
+  else if (verb === 'roms') await act('roms.import', { path })
+  else await act('esp.inspect', { path })
+  render()
+}
 const dir = p => p.slice(0, p.lastIndexOf('/')) || '/'
 async function action(a, n, el) {
   const e = entry(n)
@@ -442,16 +513,15 @@ async function action(a, n, el) {
     case 'cancel': return board({ do: 'cancel', job: n })
     case 'start': S.sel = n; return start(e)
     case 'configs': return openConfigs(n)
-    case 'bcfg': { const [id, k] = n.split('\n'); return pickKey(id, k) }
-    case 'bnewcfg': return act('web.cfg.create', {})                   // the board's text entry opens for the name: it shows on both displays, either side types and answers
-    case 'bcfgset': { if (!S.cfgId) S.cfgId = S.sel; if (!S.cfgId) return; return act('web.cfg.edit', { id: S.cfgId, config: n }) }          // the board closes its config list and shows the settings of the core
+    case 'cfg': return cfgAct(n)
+    case 'bmanage': { const id = S.cfgId || S.sel; await board({ do: 'back' }); await until(() => !net.snap?.modal); return openConfigs(id) }
     case 'up': case 'down': return moveTo(n, index(n) + (a === 'up' ? -1 : 1))
-    case 'rename': if (e) return rowOp('entry.rename', e.name, index(n))          // the board opens its name field; the page shows the board's, either side types
-      return act('web.fs.rename', { path: n })                       // F3: the board opens its text entry; what is typed shows on both sides
-    case 'remove': return rowOp('entry.remove', e.name, index(n))                  // the board asks; the question shows on both
-    case 'default': return rowOp('entry.default', e.name, index(n))
+    case 'rename': if (e) return ask('Rename ' + e.name, [['Name', e.name]], 'Rename', v => act('menu.rename', { entry: n, name: v }))
+      return ask('Rename ' + base(n), [['Name', base(n)]], 'Rename', v => act('files.rename', { path: n, name: v }))
+    case 'remove': return act('menu.remove', { entry: n })                  // the board asks; the question shows on both
+    case 'default': return act('menu.default', { entry: n })
     case 'cd': return cdTo(n)
-    case 'cdmedia': return board({ do: 'activate', item: '=', value: n })
+    case 'cdmedia': return board({ do: 'open', target: 'browse:/' + n })
     case 'pickhere': return board({ do: 'op', item: 'browse.pick_here' })
     case 'pickcancel': return board({ do: 'op', item: 'browse.pick_cancel' })
     case 'bkey': return board({ do: 'key', key: n })
@@ -460,20 +530,23 @@ async function action(a, n, el) {
     case 'bovstep': { const [i, k] = n.split('\n'); return boardRow(+i, false).then(on => on && board({ do: 'key', key: k })) }
     case 'bovrow': case 'bovsel': return boardRow(+n, a === 'bovrow')                  // a row of an overlay: the board's own cursor keys to it (it skips headings by itself), then for Go its RETURN
     case 'bback': return board({ do: 'back' })
+    case 'usefolder': return pickDone(S.path)
+    case 'pickboard': return board({ do: 'activate', item: '=', value: S.selFile || '' })        // the board's own pick is open: this answers it
+    case 'nopick': S.pick = null; return render()
+    case 'pickfile': return pickDone(n)
     case 'bpick': { const r = board({ do: 'activate', item: n }); if (net.snap?.modal?.cfg && net.snap.items?.find(i => i.id === n)?.title !== TAKE_ROW) r.then(ok => { if (ok) starting(entry(S.cfgId)?.name || '') }); return r }          // in the config list a pick is a start: the host is about to leave
-    case 'dlkey': return board({ do: 'key', key: n })
     case 'more': return more()
-    case 'mkdir': return act('web.fs.mkdir', { path: net.snap?.path || S.path || '/' })           // the board opens its text entry for the name
-    case 'copy': case 'move': return rowOp('browse.' + a, base(n), -1)            // the board's own pick: choose the folder in the list, then Use this folder
-    case 'delete': return rowOp('browse.delete', base(n), -1)                      // the board asks; the question shows on both
-    case 'mcuse': return rowOp('browse.mcfolder', '..', -1)                      // T358 D16: the folder that is open (the board's row ..) holds cores: the board asks
+    case 'mkdir': { const d = (net.snap?.path || S.path || '/').replace(/\/$/, ''); return ask('New folder in ' + (d || '/'), [['Name', '']], 'Make', v => act('files.mkdir', { name: d + '/' + v })) }
+    case 'copy': case 'move': return pickFor(a, n)                       // choose the folder in the list, then Use this folder
+    case 'delete': return act('files.delete', { path: n })                      // the board asks; the question shows on both
+    case 'mcuse': return act('folder.use', { path: S.path })                      // T358 D16: the folder that is open holds cores: the board asks
     case 'get': return download(n)
     case 'upload': return $('#upload').click()
-    case 'addmenu': return rowOp('browse.add', base(n), -1)
-    case 'checkall': return board({ do: 'op', item: 'entry.check_all' })
-    case 'regread': return board({ do: 'key', key: 'r' })
+    case 'addmenu': return act('menu.add', { path: n })
+    case 'checkall': return act('menu.check_all', {})
+    case 'regread': return act('cores.read', {})
     case 'reginstall': case 'regdown': case 'regremove': case 'regall': return P.regAct(H, a, n)
-    case 'report': case 'powercycle': case 'poweroff': case 'setgo': case 'setprev': case 'setval': case 'hostupdate': case 'systab': case 'bop': case 'regrm': return P.sysAct(H, a, n)
+    case 'report': case 'powercycle': case 'poweroff': case 'setgo': case 'setval': case 'hostupdate': case 'systab': case 'bop': case 'regrm': case 'joinap': return P.sysAct(H, a, n)
   }
 }
 function go(t) {
@@ -484,9 +557,6 @@ function go(t) {
   board({ do: 'open', target: OPEN[t] }).then(() => refresh())
 }
 const until = async (f, ms = 2500) => { for (const t0 = Date.now(); Date.now() - t0 < ms; await pause(80)) if (f()) return true; return false }
-// A row of the board's list by its name (and its place in it, so equal names stay apart): the board's own row action runs on it.
-const rowArgs = (name, i) => i >= 0 ? { ident: name, row: String(i) } : { ident: name }
-const rowOp = (item, name, i, ok) => board({ do: 'op', item, args: rowArgs(name, i) }, ok)
 async function boardRow(t, go) {
   const name = net.snap?.modal?.rows?.[t]?.name
   for (let g = 0; g < 40; g++) {
@@ -508,28 +578,15 @@ async function moveTo(id, to) {                                    // T360 D19: 
   if (to === i) return render()
   m.entries.splice(to, 0, m.entries.splice(i, 1)[0])
   pendSel = { id, tab: S.tab, t: Date.now() }; settleLater()
-  follow('web.menu.move'); render()
-  try { await op('web.menu.move', { ident: e.name, row: String(i), to: String(to) }) } catch (x) { waitFor = null; notDone(x); refresh() }
+  follow('menu.move'); render()
+  try { await op('menu.move', { entry: e.id, to }) } catch (x) { waitFor = null; notDone(x); refresh() }
 }
-// A folder of F3: a child is entered with the board's own open, a way back with its own parent folder; the page follows the board's path.
-async function cdTo(p) {
-  const A = (net.snap?.path || S.path).split('/').filter(Boolean), B = p.split('/').filter(Boolean)
-  let k = 0
-  while (k < A.length && k < B.length && A[k] === B[k]) k++
-  for (let d = A.length - k, n = A.length; d > 0; d--, n--) {
-    if (!await board({ do: 'op', item: 'browse.up' })) return
-    if (!await until(() => (net.snap?.path || '/').split('/').filter(Boolean).length === n - 1)) return
-  }
-  for (const name of B.slice(k)) {
-    if (!await board({ do: 'activate', item: '=', value: name })) return
-    if (!await until(() => (net.snap?.path || '/').split('/').filter(Boolean).slice(-1)[0] === name)) return
-  }
-}
+const cdTo = p => board({ do: 'open', target: 'browse:' + p })          // a folder of F3: the board's screen goes there and the page follows its path
 async function more() {
   const L = S.list
   try {
-    const x = await get('/v1/web/fs/list?path=' + encodeURIComponent(S.path) + '&after=' + encodeURIComponent(L.items[L.items.length - 1].n) + (L.items[L.items.length - 1].dir ? '&adir=1' : '') + '&n=100')
-    L.items = L.items.concat(x.items); L.total = x.total; L.cut = x.cut; render()
+    const x = await get('/v1/list/files?path=' + q(S.path) + '&from=' + L.next)
+    L.items = L.items.concat(x.items); L.total = x.total; L.cut = x.cut; L.next = x.next; render()
   } catch (e) { fail(e) }
 }
 async function saveAs(url, name) {
@@ -548,22 +605,22 @@ async function hostUpdate(f) {                                    // the .txu go
   const target = vol + '/' + f.name                                    // the drive's root: the board's text entry is not opened for a folder nobody asked for
   const u = { name: f.name, sent: 0, total: f.size, abort: {} }; S.ups.push(u); render()
   try { await upload(target, f, (a, b) => { u.sent = a; u.total = b; render() }, null, true); u.done = true; render() } catch (e) { u.err = e.why; render(); return }
-  act('web.sys.update', { path: target }, 'The board asks before it writes')
+  act('firmware.update', { path: target }, 'The board asks before it writes')
 }
 async function romDrop(files) {                                     // ROM files go into a folder of their own on a drive, then the board's import shows what each core gets
-  const vol = S.vols?.find(v => !/flash/i.test(v.name))?.path || (S.vols = (await get('/v1/web/fs/volumes').catch(() => ({}))).volumes)?.find(v => !/flash/i.test(v.name))?.path
+  const vol = S.vols?.find(v => !/flash/i.test(v.name))?.path || (S.vols = (await list('media').catch(() => ({}))).items)?.find(v => !/flash/i.test(v.name))?.path
   if (!vol) return toast('Put an SD card or a USB stick into the board first.')
-  const wait = async item => {                                     // the page Cores and ROMs may still be reading (again, after an import): wait for it, before the files and after them
+  const wait = async (item, path) => {                                     // the page Cores and ROMs may still be reading (again, after an import): wait for it, before the files and after them
     for (let t = 0; ; t++) {
-      try { return await op(item, { path: vol }) } catch (e) { if (t > 40 || !/busy/.test(e.why)) throw e }
+      try { return await op(item, { path }) } catch (e) { if (t > 40 || !/busy/.test(e.why)) throw e }
       await new Promise(ok => setTimeout(ok, 1000))
     }
   }
   try {
-    await wait('web.sys.romdrop')
+    await wait('roms.drop', vol)
     let i = 0
     for (const f of files) { toast('Sending ' + ++i + ' of ' + files.length + ': ' + f.name); await upload(vol + '/trx64-rom-drop/' + f.name, f, null, {}, true) }
-    await wait('web.sys.roms'); follow('web.sys.roms')
+    await wait('roms.import', vol + '/trx64-rom-drop'); follow('roms.import')
   } catch (e) { notDone(e) }
 }
 async function uploads(files) {
@@ -618,7 +675,9 @@ document.onchange = e => {
   if (id === 'txu') return e.target.files[0] && hostUpdate(e.target.files[0])
   if (id === 'regfilter') { S.regFilter = value; return render() }
   if (id === 'drive') return cdTo(value)
-  if (id === 'boot') return board({ do: 'set', item: 'settings.boot', value }, 'Power on: ' + value)
+  if (id === 'boot') return act('settings.set', { name: 'settings.boot', value }, 'Power on: ' + value)
+  if (e.target.dataset.set) return act('settings.set', { name: e.target.dataset.set, value }).then(() => refresh())
+  if (e.target.dataset.cfg) return act('config.set', { entry: S.cfgId, key: e.target.dataset.cfg, value, config: S.cfgName }).then(() => coreSettings(S.cfgId, S.cfgName))
 }
 document.onkeydown = e => {
   if (dialog.open) return
