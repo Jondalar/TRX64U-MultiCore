@@ -20,7 +20,8 @@ want a real terminal UI client, like the TRX64 CLI." On the panels: "The status 
 - There is no terminal for the board. A computer can use the page, or `curl` with addresses that differ between host and core (T389 1.3).
 - The TRX64 CLI cannot be pointed at a board. It links the emulator and calls it in its own process (`trx64-cli/src/engine.rs:108`); it has no network part. Its lists of commands are written into the
   client (`src/tui.rs:593-633`), and its panels are those of a C64 (`:929-1077`).
-- On the board an application can show a text screen of 80 columns in a core (`coreapp/src/screens.cc:1185-1233`). In the host it cannot (T324). The cell is fixed at 12 x 13 pixels there, which needs a picture 960 wide.
+- On the board the text screen of 80 columns with a cursor cell (`coreapp/src/screens.cc:1168-1232`) exists only for libraries a core is linked with. An application has a simpler one, in a core only: 80 columns of 8 pixels in a frame, 21 rows,
+  no cursor. The cell of the first is fixed at 12 x 13 pixels, which needs a picture 960 wide. T324 (D8) builds the text screen for applications, in host and core and for every picture width.
 - T192.5 is an older plan for text pages with a cursor, on the board and by network. Nothing of it is built.
 
 **Worked example.** Someone at a laptop wants the new VC-20 core and a disk in it. Today: open the page, enter the PIN, F5, find the core, install, F3, upload, F1, start, open the menu of the core, mount. Wanted:
@@ -143,15 +144,16 @@ The computer's client links the same file. (T192 D19(c): the menu's own command 
 | Key | Does |
 |---|---|
 | RETURN | runs the line |
-| CTRL alone; TAB on a USB keyboard | completes. The driver has CTRL alone as a key of its own (`KEY_CTRL_TAP`, `keyboard_c64.cc:363-399`); it is off by default and on in the terminal |
+| CTRL alone; TAB on a USB keyboard | completes. The driver has CTRL alone as a key of its own (`KEY_CTRL_TAP`, `keyboard_c64.cc:363-399`), but nothing in host or core switches it on today. T324 (D8) switches it on while a text screen is open |
 | up, down | history: the last 50 lines, in memory only. It is empty after a restart or a change of machine (T192 D19(d)) |
 | left, right, HOME, DEL, INST | edit |
 | SHIFT+HOME | empties the log |
 | CTRL+U, CTRL+D; PGUP, PGDN | a page of the log |
-| RUN/STOP | cancels a running job, else empties the line |
+| RUN/STOP | cancels a running job, else empties the line. Today RUN/STOP closes every application before it sees the key; T324 (D8) passes it on for a text screen |
+| F10, Scroll Lock, Menu | close the terminal, as every application |
 | `<-` on an empty line, `/exit` | back to the menu |
 
-- **Sizes** (canvas sizes from `app/video/trxcanvas.h:24-40`): always 80 columns.
+- **Sizes** (canvas sizes from `app/video/trxcanvas.h:24-40`): always 80 columns; the cells of 9 and 8 pixels are part of T324 (D8).
 
 | Picture | Canvas | Cell | Text |
 |---|---|---|---|
