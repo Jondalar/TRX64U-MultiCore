@@ -188,8 +188,24 @@ t_test_lineedit() {
 cc_block test_lineedit t_test_lineedit
 FOT="$ROOT/tests/hostapp/test_fileops.cc"
 t_test_fileops() {
-  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$T/test_fileops" "$FOT" "$HB/fileops.cc" "$HB/bootcfg.cc" "$T/sha256.o" 2>&1
-  "$T/test_fileops"
+  fb_build() { c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$1" "$FOT" "$2" "$HB/fileops.cc" "$HB/bootcfg.cc" "$T/sha256.o" 2>&1; }
+  fb_build "$T/test_fileops" "$H/fobatch.cc" && "$T/test_fileops" || return 1
+  # T393: the paths that delete and move people's data, with controls: each changed copy of the engine must fail
+  local one
+  local -a M
+  M=('s|b.host_inside = true;|b.host_inside = false;|'
+     's@|| I.bytes > fr) {@) {@'
+     's|} else if (I.dir \&\& under(to, src)) {|} else if (false) {|'
+     's|I.why = fb_refuse(src, op);|I.why = 0;|'
+     's@r = op == FB_MOVE ? fo_move(fs, plan, replace, buf, buflen, h.progress, h.ctx) : fo_copy(fs, plan, replace, buf, buflen, h.progress, h.ctx);@r = fo_copy(fs, plan, replace, buf, buflen, h.progress, h.ctx); if (op == FB_MOVE) { fs.remove(src); }@'
+     's|if (r == FO_EXISTS \&\& !all \&\& !yes) {|if (false) {|')
+  for one in "${!M[@]}"; do
+    sed "${M[$one]}" "$H/fobatch.cc" > "$T/fobatch_m$one.cc"
+    cmp -s "$T/fobatch_m$one.cc" "$H/fobatch.cc" && { echo "FAIL control $one changed nothing"; return 1; }
+    fb_build "$T/fobatch_m$one" "$T/fobatch_m$one.cc" || return 1
+    "$T/fobatch_m$one" > /dev/null 2>&1 && { echo "FAIL control fobatch $one was not noticed"; return 1; }
+    echo "control fobatch $one: fails as it must"
+  done
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block test_fileops t_test_fileops
