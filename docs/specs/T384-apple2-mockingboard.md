@@ -1,6 +1,6 @@
 # T384 — The Apple IIe has a Mockingboard: programs find it in slot 4 and play their music on it
 
-**Status:** IN PROGRESS (2026-12-30): built on branch `mockingboard`, bitstreams for both FPGAs green, board test on the 50T passed for S9 and the game of S13 (§17). Open: the music disk of S13, S11 (mouse), the release 0.7.0 with SDK 0.10.1.
+**Status:** IN PROGRESS (2026-12-30): built on branch `mockingboard`, bitstreams for both FPGAs green, board test on the 50T passed for S9 and the game of S13 (§17). Not tested, accepted by Alex: the music disk of S13, S11 (mouse). Open: the release 0.7.0 with SDK 0.10.1.
 **Architecture:** PASS (2026-12-30), notes answered in §16.
 **Repo:** trx64-mc/apple2 (gateware, `desc.toml`, bench); the spec lives in TRX64U-MultiCore. Nothing in the host, the SDK or the shared app.
 **Number:** T384 (registry: the table in `TODO.md`).
@@ -277,7 +277,9 @@ From the board test page and the chat; the core is 0.7.0 of branch `mockingboard
 | Music of a game (Ultima V, from a floppy image) | pass; Alex, translated: "music first class" |
 | Ctrl-Reset silences it at once (S9) | pass; "off at once after a reset" |
 | Card Off and On | pass |
-| Music disk (Chiptune Player), stereo and mono | open, marked "?" |
-| Mouse beside the card (S11) | open, marked "?" |
+| Music disk (Chiptune Player), stereo and mono | not tested |
+| Mouse beside the card (S11) | not tested |
 
 Found on the way: the drive LED stayed dark for floppy and hard disk. Not the card's fault: no core application switched the LED chain on (T290, §5, the T284 note); fixed in SDK 0.10.1.
+
+The two untested steps do not hold the release (Alex, 2026-12-30, translated): "I have no tools to test that with. Let us simply assume it works. Otherwise somebody will open an issue."
