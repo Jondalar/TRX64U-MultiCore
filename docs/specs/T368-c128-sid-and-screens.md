@@ -97,3 +97,5 @@ Commits b2b6b2b (benches) and 6bbe250 (application) on `sid-fix-and-screens`, no
 
 **Board, 2026-12-26 (Alex, 0.6.0-dev+738c7d47):** PASS: start and use, CTRL + D with the typing, Picture shown from the menu. FAIL: RUN/STOP + RESTORE (D9, repaired since). Two monitors and the digi level are tried by the reporters of #453 and #431.
 **Evidence for D9:** `run_key4080.sh` with KERNAL 318020-05, started in 40 and in 80 columns: `$D7`, `READY.` and the cursor follow the key every time; app unit `c128` 37716 checks, 0 failed. The start message is on the active screen only, the other one is blank (`run_escx.sh`).
+
+- 2026-12-30: #431 closed by Alex; the reporter has stopped testing for now. Nobody has listened to the digi level on a board.
