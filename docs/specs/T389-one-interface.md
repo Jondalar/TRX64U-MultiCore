@@ -459,3 +459,8 @@ Nothing is decided to be out. Proposals:
 - Free memory of the host while it runs.
 - Whether scripts of testers use the old addresses. They stay, so it does no harm.
 - The class of each function in 1.1 and 1.2 comes from reading, not from calling.
+
+**Review of W3 (2026-12-30, one review agent, read only; all five findings fixed in the same change).** F8 `MultiCore folder` did nothing: `folder.move` was called with an
+empty path, which its argument type refuses; the path is plain text now and may be empty (test in `test_hostops`). A key whose operation refuses before it made a note now
+shows the operation's sentence (`key_op` in `host_core_ui.cc`; before, the folder pick, deleting in F3 and a start from the config overlay could end without a word). The list
+`configs` names a patch as `config.default` and `menu.start` take it (`@<file>`). A start called from outside runs only when the row still holds the same entry.

@@ -1111,6 +1111,19 @@ static void by_key_and_call(void)
     drop_job();
     printf("S2 F3: MultiCore folder (H)   %s\n-- %s\n-- %s\n", pg[0] == pg[1] ? "key and call: the same page" : "DIFFERENT", pg[0].c_str(), pg[1].c_str());
     CHECK(!pg[0].empty() && pg[0] == pg[1]);
+    // folder.move without a path asks where to: F8's row calls it so
+    fresh();
+    OP("folder.move", "{}");
+    passes(20);
+    pg[0] = page_now();
+    drop_job();
+    fresh();
+    hc_ui_settings_change(SK_MCFOLDER, 1);
+    passes(20);
+    pg[1] = page_now();
+    drop_job();
+    printf("F8: MultiCore folder (RETURN)   %s\n-- %s\n-- %s\n", pg[0] == pg[1] ? "key and call: the same page" : "DIFFERENT", pg[0].c_str(), pg[1].c_str());
+    CHECK(!pg[0].empty() && pg[0] == pg[1]);
 }
 
 static HcNdRow g_nds[HC_ND_MAX];
