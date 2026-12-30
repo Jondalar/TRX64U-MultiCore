@@ -11,7 +11,6 @@
 #include "pad_api.h"
 #include "libtab.h"
 #include "libfiles.h"
-#include "diag.h"
 // diag.cc, weakly: a core app has it (run.cc names it), the host app links this file too and has its own diag.bug_report, not diag.cc
 void diag_register(OpRegistry &r) __attribute__((weak));
 #include "coretour.h"
@@ -106,7 +105,8 @@ OpRegistry *ops_of(CoreCtx *c)
             ops_record_groups(*c->ops, c->desc);
         }
         // #563: every core has the diagnostics (the bug report of F8), also one whose code registers its own operations and so takes no groups of the base
-        if (diag_register && !c->ops->find_op("diag.bug_report")) {
+        const bool groups_ran = c->desc && !c->desc->register_ops && c->desc->from_record && ops_record_groups;      // the record groups hold them already
+        if (diag_register && !groups_ran) {
             diag_register(*c->ops);
         }
     }

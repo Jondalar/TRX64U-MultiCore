@@ -97,12 +97,12 @@ int main(int argc, char **argv)
     CHECK(cor_probe(x, ci) == COR_ERR_FORMAT);
     CHECK(load(x, dir + "/libsonly.cor"));
     CHECK(cor_probe(x, ci) == COR_ERR_LARGE && ci.size[COR_PART_DESC] == 0 && ci.size[COR_PART_LIBS] > 0);
-    // T239.4.4 S1: a record type above the ones the reader knows (12) is skipped: the bundle reads as it did without it
+    // T239.4.4 S1: a record type above the ones the reader knows (13) is skipped: the bundle reads as it did without it
     CorInfo base;
     CHECK(cor_probe(s, base) == COR_ERR_LARGE);
     MemSrc t = s;
     uint32_t total = t.d.size() - 12;
-    uint8_t extra[12] = { 12, 0, 0, 0, 4, 0, 0, 0, 0xAA, 0xBB, 0xCC, 0xDD };
+    uint8_t extra[12] = { 13, 0, 0, 0, 4, 0, 0, 0, 0xAA, 0xBB, 0xCC, 0xDD };
     t.d.insert(t.d.end(), extra, extra + 12);
     total += 12;
     for (int i = 0; i < 4; i++) t.d[8 + i] = (uint8_t)(total >> (8 * i));
@@ -117,13 +117,13 @@ int main(int argc, char **argv)
     // S2: the layout still has to hold. Two unknown records of one type, the second of a lower type, a length past the end of the file
     MemSrc u = t;
     total = u.d.size() - 12 + 8;
-    uint8_t twice[8] = { 12, 0, 0, 0, 0, 0, 0, 0 };
+    uint8_t twice[8] = { 13, 0, 0, 0, 0, 0, 0, 0 };
     u.d.insert(u.d.end(), twice, twice + 8);
     for (int i = 0; i < 4; i++) u.d[8 + i] = (uint8_t)(total >> (8 * i));
     CHECK(cor_probe(u, ci) == COR_ERR_FORMAT);
     u = s;
     total = u.d.size() - 12 + 8 + 4;
-    uint8_t longer[12] = { 13, 0, 0, 0, 100, 0, 0, 0, 1, 2, 3, 4 };
+    uint8_t longer[12] = { 14, 0, 0, 0, 100, 0, 0, 0, 1, 2, 3, 4 };
     u.d.insert(u.d.end(), longer, longer + 12);
     for (int i = 0; i < 4; i++) u.d[8 + i] = (uint8_t)(total >> (8 * i));
     CHECK(cor_probe(u, ci) == COR_ERR_FORMAT);
@@ -157,7 +157,7 @@ int main(int argc, char **argv)
     {
         MemSrc many = s;
         uint32_t tot = many.d.size() - 12;
-        for (uint32_t ty = 12; ty < 12 + 30; ty++) {
+        for (uint32_t ty = 13; ty < 13 + 30; ty++) {
             uint8_t r0[8] = { (uint8_t)ty, 0, 0, 0, 0, 0, 0, 0 };
             many.d.insert(many.d.end(), r0, r0 + 8);
             tot += 8;
@@ -166,7 +166,7 @@ int main(int argc, char **argv)
         CHECK(cor_probe(many, ci) == COR_ERR_FORMAT);
         MemSrc few = s;                                          // the same with 10 of them is still read
         tot = few.d.size() - 12;
-        for (uint32_t ty = 12; ty < 22; ty++) {
+        for (uint32_t ty = 13; ty < 23; ty++) {
             uint8_t r0[8] = { (uint8_t)ty, 0, 0, 0, 0, 0, 0, 0 };
             few.d.insert(few.d.end(), r0, r0 + 8);
             tot += 8;
