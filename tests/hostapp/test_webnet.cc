@@ -391,6 +391,15 @@ static void ui_routes(void)
         n = webnet_page_next(&b, m, sizeof(m));
         CHECK(n > 0 && webnet_page_gone(&b));
         CHECK(!webnet_page_gone(&a));                                                    // a new key is made at the board: the open page ends without being told of another device
+        WebnetPage t, u;                                                                 // T386 D12: a terminal beside the page; the second terminal takes over from the first
+        webnet_page_claim(&t, http_terminal("a=1&client=terminal"));
+        CHECK(t.terminal && !http_terminal("client=terminals") && !http_terminal(""));
+        CHECK(webnet_page_next(&a, m, sizeof(m)) == 0 && !webnet_page_gone(&a));
+        webnet_page_claim(&b);
+        webnet_page_claim(&a);
+        CHECK(webnet_page_next(&b, m, sizeof(m)) > 0 && webnet_page_next(&t, m, sizeof(m)) == 0 && !webnet_page_gone(&t));
+        webnet_page_claim(&u, true);
+        CHECK(webnet_page_next(&t, m, sizeof(m)) > 0 && webnet_page_gone(&t) && !webnet_page_gone(&u) && webnet_page_next(&a, m, sizeof(m)) == 0);
         webnet_drop_pages();
         CHECK(webnet_page_next(&a, m, sizeof(m)) == 0 && webnet_page_gone(&a));
         webnet_page_claim(&a);

@@ -1,6 +1,6 @@
 # T389 — Every function of host and core is one declared operation, and every screen, page and terminal calls that one
 
-**Status:** in progress: W1 and W2 built (2026-12-30), two reviews, tests, board build and emulator scripts green, not on a board; W3 to W7 open.
+**Status:** in progress: W1 and W2 built (2026-12-30), two reviews, tests, board build and emulator scripts green, not on a board; W3 built (2026-12-30) without D9, tests green, no board build yet; W4 to W7 open.
 **Repo:** trx64-mc/sdk-foundation first: it owns `coreapp/`, `uicore/`, `app/`, `host-app/`, `host/app/lib/` and `tests/coreapp/` (`tools/foundation_sync.py`). Then this repository: sync, SDK pin,
 and what stays here (3.8). Then the core repositories, with the new SDK.
 **Number:** T389 (given by the coordinating session).
@@ -419,6 +419,27 @@ Nothing is decided to be out. Proposals:
 - **Refused by path:** one file under two spellings (`//`, letter case, a slash or a dot at the end, a FAT short name), a path with `..`, and the host's own files (`hostown.h`, now in `coreapp/src`, one rule for host and core).
 - **S11** is proven with the declarations of SDK 0.10.0 compiled against the new base, **not** with an image as it was released.
 - **`service.state` over RPC** now comes in parts, because it no longer fits one answer.
+
+**W3, the host's functions without a call (2026-12-30, built; not on a board).**
+
+- **39 more operations** in `hostops.cc`, 61 in all: the entries (`menu.rename`, `.check`, `.check_all`), `config.*`, `settings.pick_medium`, `files.info`, `.rename`, `.mkdir`, `.start`, `.unzip`, `firmware.convert`, `folder.*`,
+  `cores.download`, `.remove`, `.update_all`, `.read`, `registry.*`, `netdrive.*`, `roms.clean`, `access.*`, `esp.inspect`, `setup.start`, `picture.test`, `wifi.scan`, `.last`, `.disconnect`, `.forget`.
+- **`menu.start` and `files.start`** take `config`, `patch` or `mode` (`safe`, `defaults`, `plain` = without the auto config): an operation has four arguments (D2).
+- **Lists:** `configs` has the patches and looks for changed ones first (T392's `hc_txp_changed()`), `config` the settings of a core, `flash` the four lines of F8 > Flash (H93).
+- **A key of the board calls `hostops_board()`** (`hostkeys.h`): the same handler, without a second question; the board shows the result in its own way. This holds for the config overlay (auto, delete, rename, take over), F3 (A, C, M, H, F, P
+  on a `.txp`), F7 (rename, order), the rows of F8 and its questions, F5 (install, download, remove, update all, read), Cores and ROMs, the form of a network drive, the colour test, the setup and the choice of the settings medium.
+- **One implementation:** auto, rename and delete of a config are `hc_config_change()`; the second one in `host_core_webcfg.cc` is gone. The sentence of a changed setting comes from the setting, for the board and for a call.
+- **An operation on configs** also takes the path of a file, because the File Browser opens the overlay for a core that is not in the menu; so do the lists `configs` and `config`.
+- **`menu.add` with a `.txp`** registers the patch, as P does; a patch of that file name is asked about.
+- **`roms.clean`** looks in its job, not in the call: the reply comes at once, the question follows when something was found.
+- **`cores.read` outside F5:** the idle timer does not close the registry client while it reads, and counts from the end of the reading.
+- **S2:** `test_hostops` does the same action once by keys and once by the call and compares the media, the menu and the rows: configs, copy, move, delete, add, register, convert, unzip, F5's four, F7's five, eleven rows of F8, the form of a
+  network drive. The board's `config.set` has no key before D9. `wifi.join` is compared through the module's calls: by the call in `test_hostops`, by keys in `test_hostwifi`.
+- **Not carried out by the Mac rig:** the move behind `folder.use` and `folder.move` (only the first page is compared), the settings of a stock firmware (`config.take` ends at a stand-in), the answer of
+  `settings.pick_medium` (`test_hostcore` has it).
+- **`wifi.forget`** is the operation for an intent of that name too: its question is the operation's own (RETURN or `<-`), no longer the armed F of the WiFi page; it opens over a folder pick or Cores and ROMs, and they are there again afterwards.
+- **Not an operation:** the search again inside the WiFi page and a connection picked in its list; they end in the same functions as `wifi.scan` and `wifi.join`.
+- **Open:** the new keys of D9.
 
 **Review of W1 and W2 (2026-12-30).** Repaired, beside the points above:
 

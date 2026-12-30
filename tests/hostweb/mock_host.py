@@ -43,7 +43,8 @@ def reg_row(i, name, mark, ver, inst, flags, act, kind="patch", needs="", src=0)
             "flags": flags, "act": act, "failed": "", **({"needs": needs} if kind == "patch" else {})}
 
 
-REG_ROWS = [reg_row("hostnew", "TRX64 MultiCore host", "host", "0.4.1", "", 4, "update", "host"),
+REG_ROWS = [reg_row("hostnew", "TRX64 MultiCore host", "host update", "0.4.1", "", 4, "update", "host"),
+            reg_row("hostold", "TRX64 MultiCore host of another registry", "not newer", "0.3.0", "", 0, "", "host"),
             reg_row("p-holds", "Patch that stays", "installed", "1.3.0s2p1", "1.2.1s2p24", 1 | 32 | 64, "", needs="It does not fit yet: it needs Maker firmware 1.3.0, installed is 1.2.1."),
             reg_row("p-current", "Patch of today", "installed", "1.2.1s2p24", "1.2.1s2p24", 1 | 64, ""),
             reg_row("p-update", "Patch with an update", "update", "1.2.1s2p24", "1.2.1s2p9", 1 | 32 | 64, "update"),

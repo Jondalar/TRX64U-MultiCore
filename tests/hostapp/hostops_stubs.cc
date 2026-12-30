@@ -12,3 +12,6 @@ int hostlists_now(const char *, char *, int, int *status) { *status = 404; retur
 const HcUiEnv &hc_ui_env(void) { static HcUiEnv e; return e; }      // zeros: no screen that could ask
 void hc_ui_note(const char *, int) {}
 HcJob *hc_ask_job(const HcFlowEnv &, const char *, const char *) { return 0; }
+int hostops_board(const char *, char *, int, const char *, const char *, const char *, const char *) { return -1; }
+bool hostops_from_board(bool) { return false; }
+bool hc_dl_reading(void) { return false; }

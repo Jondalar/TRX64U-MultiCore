@@ -54,6 +54,7 @@
 #include "table.cc"                                           // the board's own core table, as the render bench takes it
 #include "own_cores.h"                                       // the cores with an app of their own (tools/menusim/run.sh): their descriptor is the library's, T239.3 V-4b
 #include "menu_rig.h"
+#include "bootroms.h"
 
 // ---- options ---------------------------------------------------------------------------------------
 struct Opts {

@@ -32,20 +32,20 @@ build_now() {
   c++ $HOST_DEFS -O1 -DHOSTAPP_FLASH_LOCK=${FLASH_LOCK:-1} ${XFLAGS:-} -I"${7:-$B}" -I"$R/stub" $HOST_INCS \
     -o "$1" "$R/render.cc" "$2" "$3" "$4" "${5:-$H/cfwicon.cc}" $HOST_SRCS "${6:-$OBJS}"/*.o -lz -lm
 }
-python3 "$R/mktree.py" "$B/tree"
 # T360 D13: the settings overlay is drawn from a real description record (the VIC-20's, as tests/hostapp/run.sh's test_webcset compiles it)
 mkdir -p "$B/setov"
 python3 -I "$ROOT/tools/descrec.py" drivers "$ROOT/coreapp/gateware/shared.toml" "$B/setov" --maps "$ROOT/app/sdkpkg/maps" > /dev/null
 python3 -I "$ROOT/tools/descrec.py" basetab "$ROOT/coreapp/gateware/shared.toml" "$B/setov" > /dev/null
 python3 -I "$ROOT/tools/descrec.py" compile "$ROOT/tests/coreapp/golden/vc20/desc.toml" "$B/setov/vc20.rec" > /dev/null
 export SETOV_REC="$B/setov/vc20.rec"
+python3 "$R/mktree.py" "$B/tree"
 # T197 P3: the image of Unzip (the real packer; hostlibslot.cc in srclist.sh; the bench's "application" asks what unzip asks), copied into the tree by the scenario that needs them
 python3 -I "$ROOT/tests/coreapp/gen_unzip.py" "$B/zipfx" "$ROOT" > /dev/null
 export ZIP_FIXDIR="$B/zipfx"
 # the benches write into the tree (reports, converted files): every unit starts from the tree as mktree.py made it (cc_block runs CC_PRE first), so
 # that what a unit finds there does not depend on which units before it were served from the cache
-for d in "$B"/tree "$B"/tree_cv "$B"/tree_dl; do [ -d "$d" ] && cp -a "$d" "$d.pristine"; done
-reset_trees() { for d in "$B"/tree "$B"/tree_cv "$B"/tree_dl; do if [ -d "$d.pristine" ]; then rm -rf "$d"; cp -a "$d.pristine" "$d"; fi; done; }
+for d in "$B"/tree "$B"/tree_cv "$B"/tree_dl "$B"/tree_desc; do [ -d "$d" ] && cp -a "$d" "$d.pristine"; done
+reset_trees() { for d in "$B"/tree "$B"/tree_cv "$B"/tree_dl "$B"/tree_desc; do if [ -d "$d.pristine" ]; then rm -rf "$d"; cp -a "$d.pristine" "$d"; fi; done; }
 CC_PRE=reset_trees
 # T137: the bench's vendor .ue2 is on the table of official firmware (a row only this build has, known_fw.h FW_TEST_SHA): the name comes from the table
 FW_SHA="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$B/tree_cv/Usb0/fw/vendor.ue2")"
@@ -185,10 +185,10 @@ hc_ctl() { cc_no_controls && return 0;
   mkdir -p "$B/out_$name"
   sed -e "$expr" "$(hp "$file")" > "$B/hc_${name}_$file"
   cmp -s "$B/hc_${name}_$file" "$(hp "$file")" && { echo "CONTROL $name: the sed changed nothing" >&2; exit 1; }
-  case "$file" in host_core.cc) export HC_SRC="$B/hc_${name}_$file" ;; host_core_flow.cc) export HCF_SRC="$B/hc_${name}_$file" ;; host_core_flow_restore.cc) export HCR_SRC="$B/hc_${name}_$file" ;; host_core_ui.cc) export HCU_SRC="$B/hc_${name}_$file" ;; host_core_rows.cc) export HCW_SRC="$B/hc_${name}_$file" ;; *) echo "CONTROL $name: unknown file $file" >&2; exit 1 ;; esac
+  case "$file" in host_core.cc) export HC_SRC="$B/hc_${name}_$file" ;; host_core_flow.cc) export HCF_SRC="$B/hc_${name}_$file" ;; host_core_flow_restore.cc) export HCR_SRC="$B/hc_${name}_$file" ;; host_core_ui.cc) export HCU_SRC="$B/hc_${name}_$file" ;; host_core_rows.cc) export HCW_SRC="$B/hc_${name}_$file" ;; host_core_model.cc) export HCM_SRC="$B/hc_${name}_$file" ;; *) echo "CONTROL $name: unknown file $file" >&2; exit 1 ;; esac
   build "$B/render_$name" "$H/hostui.cc" "$H/discover.cc" "$H/cfw.cc"
   control "$name"
-  unset HC_SRC HCF_SRC HCR_SRC HCU_SRC HCW_SRC
+  unset HC_SRC HCF_SRC HCR_SRC HCU_SRC HCW_SRC HCM_SRC
 }
 hc_ctl t137r_unknown_taken_official 's/        if (!known) {/        if (false) {/' host_core_flow_restore.cc
 hc_ctl t137r_no_equal_check 's/if (fw_flash_equals(fl, img)) {/if (false) {/' host_core_flow_restore.cc
@@ -196,7 +196,7 @@ hc_ctl t152_no_lock 's/        if (!hc_lock_flash(\&why)) {/        if (false) {
 hc_ctl t152_lock_failure_ignored 's/    if (flashprot_before_handover(\&m)) {/    if (flashprot_before_handover(\&m) || true) {/'
 hc_ctl t152_all_parts_written 's/^    parts = 0;/    parts = FW_PART_BIT | FW_PART_APP;/' host_core_flow.cc
 hc_ctl t152_equal_part_rewritten 's/    if (img.bit \&\& !fw_flash_equals_bit(fl, img)) {/    if (img.bit) {/' host_core_flow.cc
-hc_ctl t152_protect_does_not_flip 's/        hc_protect_set(!flashprot_enabled());/        hc_protect_set(true);/' host_core_ui.cc
+hc_ctl t152_protect_does_not_flip 's/                hc_protect_set(want);/                hc_protect_set(true);/' host_core_model.cc
 # T229 controls (flash/persistence only, T174 D5.4): the writer rewrites an identical file / writes while a unit is pending
 t137_ctl t229_rewrite_identical 's/if (rows_file_known \&\& rows_file_crc == crc) {/if (false) {/'
 t137_ctl t229_write_while_pending 's/bool ok = hc_cfg_loaded() \&\& cfg.n > 0 \&\& !nkeys \&\& !lazy_busy();/bool ok = hc_cfg_loaded() \&\& cfg.n > 0 \&\& !nkeys;/'

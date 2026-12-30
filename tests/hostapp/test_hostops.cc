@@ -17,6 +17,14 @@
 #include "host_core_wiz.h"
 #include "host_core_job.h"
 #include "host_core_flow_util.h"
+#include "host_core_nd.h"
+#include "host_core_cfgov.h"
+#include "host_core_txp.h"
+#include "ntpstate.h"
+#include "ftpstate.h"
+#include <algorithm>
+#include <dirent.h>
+#include <functional>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -167,14 +175,14 @@ static void lists(void)
     Resp o = GETR("/v1/ops");
     CHECK(o.status == 200);
     const OpRegistry *r = ops_of(hostops_ctx());
-    CHECK(r->nops() == 22 && r->nstates() == 16);
+    CHECK(r->nops() == 61 && r->nstates() == 16);
     for (int i = 0; i < r->nops(); i++) {                                     // S1: every operation is described
         const Resp one = GETR(std::string("/v1/ops/") + r->op_at(i)->name);
         CHECK(one.status == 200 && in(o, r->op_at(i)->name) && in(one, "\"title\":\"") && in(one, "\"help\":\"") && (in(one, "\"word\":\"/") || in(one, "\"word\":\"!")));
     }
     CHECK(GETR("/v1/ops/no.such").status == 404 && OP("no.such").status == 404);
     o = GETR("/v1/info");
-    CHECK(o.status == 200 && in(o, "\"api\":2") && in(o, "\"app\":\"host\"") && in(o, "\"ops\":22"));
+    CHECK(o.status == 200 && in(o, "\"api\":2") && in(o, "\"app\":\"host\"") && in(o, "\"ops\":61"));
 
     o = GETR("/v1/state");
     CHECK(o.status == 200 && in(o, "host.version") && in(o, "\"menu.entries\"") && in(o, "question.open"));
@@ -660,6 +668,24 @@ static void install(void)              // S5
     snprintf(g_root, sizeof(g_root), "%.390s_dl", main_root);
     fresh("default=0\ncore=/SD/cores/trx64u.cor|TRX64 Ultimate (C64)||0\ncore=/SD/cores/vc20.cor|VC-20 (PAL)||0\n");
     CHECK(OP("cores.install", "{\"id\":\"nes@0\"}").status == 409);                       // not read yet
+    {   // T391 S7: a host that is not newer than the one that runs is refused, with the same words as at the board; nothing is downloaded
+        const std::string idx = std::string(g_root) + "_reg/github.com/trx64-mc/registry/releases/download/index/index-t50.json";
+        std::string was, now;
+        { FILE *f = fopen(idx.c_str(), "rb"); CHECK(f != 0); char buf[4096]; size_t n; while (f && (n = fread(buf, 1, sizeof(buf), f)) > 0) was.append(buf, n); if (f) fclose(f); }
+        now = was;
+        const size_t at = now.find("\"version\": \"0.3.5\"");                                   // the host entry is the first of the list; the rig's host is 0.3.4
+        CHECK(at != std::string::npos);
+        if (at != std::string::npos) now.replace(at, 18, "\"version\": \"0.3.4\"");
+        { FILE *f = fopen(idx.c_str(), "wb"); if (f) { fwrite(now.data(), 1, now.size(), f); fclose(f); } }
+        hostui_test_key(KEY_F5);
+        hostui_test_key(KEY_F1);
+        const std::string list = items(GETR("/v1/list/cores"));
+        CHECK(list.find("\"kind\":\"host\",\"mark\":\"not newer\"") != std::string::npos);
+        const Resp no = OP("cores.install", "{\"id\":\"host-multicore@0\"}");
+        CHECK(no.status == 409 && in(no, "Not newer than the host that runs. D downloads it.") && !hostui_test_job_active() && !there("/SD/txu"));
+        { FILE *f = fopen(idx.c_str(), "wb"); if (f) { fwrite(was.data(), 1, was.size(), f); fclose(f); } }
+        fresh("default=0\ncore=/SD/cores/trx64u.cor|TRX64 Ultimate (C64)||0\ncore=/SD/cores/vc20.cor|VC-20 (PAL)||0\n");
+    }
     hostui_test_key(KEY_F5);
     hostui_test_key(KEY_F1);
     const std::string all = items(GETR("/v1/list/cores"));
@@ -785,6 +811,558 @@ static void beside(void)               // S9, and the main loop while a job runs
     CHECK(!hc_wiz_is_open());
 }
 
+// W3: the functions that had no call. What a medium holds is compared; what needs a module, a registry or a firmware the rig has not got answers with its reason.
+static void w3(void)
+{
+    fresh();
+    for (const char *n : { "menu.rename", "menu.check", "menu.check_all", "config.default", "config.rename", "config.delete", "config.create", "config.get", "config.set", "config.take",
+                           "settings.pick_medium", "files.info", "files.rename", "files.mkdir", "files.start", "files.unzip", "firmware.convert", "folder.use", "folder.move", "cores.download",
+                           "cores.remove", "cores.update_all", "cores.read", "registry.add", "registry.remove", "netdrive.add", "netdrive.set", "netdrive.remove", "netdrive.test", "roms.clean",
+                           "access.pin", "access.key_new", "esp.inspect", "setup.start", "picture.test", "wifi.scan", "wifi.last", "wifi.disconnect", "wifi.forget" }) {
+        const OpDesc *d = svc_desc(n);
+        CHECK(ops_of(hostops_ctx())->find_op(n) && d && d->title[0] && d->help[0] && d->word[0]);
+    }
+    OP("menu.rename", entry(1, ",\"name\":\"My VC-20\""));             // 409 here: the rig keeps no boot menu file to read back
+    CHECK(in(GETR("/v1/list/menu"), "My VC-20"));
+    CHECK(OP("files.mkdir", "{\"name\":\"/SD/w3dir\"}").status == 200 && there("/SD/w3dir"));
+    put("/SD/w3dir/a.bin", 100, 1);
+    CHECK(OP("files.info", "{\"path\":\"/SD/w3dir/a.bin\"}").status == 200);
+    CHECK(OP("files.rename", "{\"path\":\"/SD/w3dir/a.bin\",\"name\":\"b.bin\"}").status == 200 && there("/SD/w3dir/b.bin") && !there("/SD/w3dir/a.bin"));
+    CHECK(OP("files.rename", "{\"path\":\"/SD/w3dir/a.bin\",\"name\":\"c.bin\"}").status == 404);
+    CHECK(OP("menu.start", entry(0, ",\"config\":\"x\",\"mode\":\"safe\"")).status == 400 && OP("menu.start", entry(0, ",\"mode\":\"odd\"")).status == 400);
+    CHECK(OP("files.start", "{\"path\":\"/SD/w3dir/b.bin\"}").status == 409);
+    CHECK(OP("firmware.convert", "{\"path\":\"/SD/w3dir/b.bin\"}").status == 400 && OP("files.unzip", "{\"path\":\"/SD/w3dir/b.bin\"}").status == 400);
+    CHECK(GETR("/v1/list/flash").status == 200 && GETR("/v1/list/configs?entry=" + id_of(0)).status == 200);
+    printf("  config list: %s\n", GETR("/v1/list/config?entry=" + id_of(1)).body.substr(0, 200).c_str());
+    CHECK(OP("access.pin", "{\"pin\":\"12\"}").status == 400);
+    CHECK(OP("registry.remove", "{\"name\":\"nobody/here\"}").status == 404 && OP("netdrive.test", "{\"name\":\"none\"}").status == 404);
+    const Resp c = OP("menu.check", entry(1));                          // a job after the reply
+    CHECK(c.status == 200 && in(c, "\"job\":"));
+    loop();
+    CHECK(!hostui_test_job_active());
+    HcUiResult ur;                                                      // the board: the auto entry by its key in F7
+    hc_ui_go(HCV_EDIT);
+    hc_nav_set_sel(1);
+    const int def0 = hostui_test_cfg_def();
+    hc_ui_input(HC_ACT_KEY(HCA_ENTRY_DEFAULT), &ur);
+    CHECK(def0 == 0 && hostui_test_cfg_def() == 1);
+    CHECK(OP("picture.test").status == 200 && hc_nav().view == HCV_COLORS);
+}
+
+extern void (*hostui_cv_hook)(int phase, uint64_t done, uint64_t total);
+// ---- W3: what each operation does, and S2: the same action by key and by call ----------------------------------------------------------------------------------
+static void KEY(int k) { hostui_test_ui_task(true); hostui_test_key(k); hostui_test_ui_task(false); passes(100); }
+static void type_in(const char *t) { kb_push(KEY_CLEAR); for (; *t; t++) kb_push(*t); kb_push(KEY_RETURN); passes(100); }
+// Every file below a folder with its bytes
+static void walk(const std::string &dir, std::string *out)
+{
+    DIR *d = opendir((std::string(g_root) + dir).c_str());
+    if (!d) return;
+    std::vector<std::string> names;
+    while (struct dirent *e = readdir(d)) if (strcmp(e->d_name, ".") && strcmp(e->d_name, "..")) names.push_back(e->d_name);
+    closedir(d);
+    std::sort(names.begin(), names.end());
+    for (const std::string &n : names) {
+        struct stat st;
+        const std::string q = dir + "/" + n;
+        if (stat((std::string(g_root) + q).c_str(), &st)) continue;
+        if (S_ISDIR(st.st_mode)) { *out += q + "/\n"; walk(q, out); }
+        else *out += q + " " + std::to_string(st.st_size) + " " + (st.st_size < 4000000 ? std::to_string(std::hash<std::string>()(text_of(q.c_str()))) : "") + "\n";
+    }
+}
+static std::string menu_text(void)
+{
+    std::string t = "auto " + std::to_string(hc_cfg().def) + " boot " + std::to_string(hc_cfg().boot) + "\n";
+    for (int i = 0; i < hc_cfg().n; i++) t += std::string(hc_cfg().e[i].path) + "|" + hc_cfg().e[i].name + "|" + hc_cfg().e[i].defcfg + "\n";
+    return t;
+}
+static std::string g_at;                         // the folders of the case
+static std::string state_now(void) { std::string t = menu_text(); size_t a = 0; while (a < g_at.size()) { const size_t e = g_at.find(' ', a); walk(g_at.substr(a, e == std::string::npos ? e : e - a), &t); if (e == std::string::npos) break; a = e + 1; } return t; }
+static void same(const char *what, const char *dirs, void (*before)(void), void (*key)(void), void (*call)(void))
+{
+    g_at = dirs;
+    std::string at[2];
+    bool moved = true;
+    for (int w = 0; w < 2; w++) {
+        before();
+        hc_ui_go(HCV_MENU);
+        g_bench_ticks += 400;                                        // after a flow the board's keys rest for 0.8 s
+        const std::string b = state_now();
+        (w ? call : key)();
+        passes(200);
+        kbn = 0;
+        loop();                                                      // menu.add runs in the service's pass
+        if (hc_cfgov_is_open()) KEY(KEY_ESCAPE);
+        CHECK(!hostui_test_job_active());
+        at[w] = state_now();
+        moved = moved && at[w] != b;
+    }
+    const bool ok = moved && at[0] == at[1];
+    printf("S2 %-28s %s\n", what, ok ? "key and call: the same" : "DIFFERENT");
+    if (!ok) printf("-- key\n%s-- call\n%s", at[0].c_str(), at[1].c_str());
+    CHECK(ok);
+}
+static void sh(std::string c) { for (size_t p; (p = c.find("%s")) != std::string::npos;) c.replace(p, 2, g_root); if (system(c.c_str())) { } }
+static void rmtree(const char *p) { const std::string c = "rm -rf '" + std::string(g_root) + p + "'"; if (system(c.c_str())) { } }
+static void go_to(const char *dir) { hc_browse_set_path(dir); hc_browse_load(); }
+static void at_file(const char *dir, const char *name)
+{
+    KEY(KEY_F3);
+    go_to(dir);
+    bool found = false;
+    for (int i = 0; i < hc_nav().bn && !found; i++) if (!strcmp(hc_nav().bl[i].name, name)) { hc_nav_set_bsel(i); found = true; }
+    CHECK(found || (printf("  %s is not in %s\n", name, dir), false));
+}
+static void before_files(void)
+{
+    rmtree("/Usb0/s2");
+    put("/Usb0/s2/from/a.bin", 500, 1);
+    put("/Usb0/s2/to/z.bin", 9, 2);
+    fresh();
+}
+static void before_cfg(void)
+{
+    rmtree("/SD/cores/trx64");
+    put("/SD/cores/trx64/configs/Games.cfg", 40, 3);
+    put("/SD/cores/trx64/configs/Work.cfg", 40, 4);
+    fresh();
+}
+static void at_config(const char *name)
+{
+    KEY(KEY_RIGHT);
+    CHECK(hc_cfgov_is_open());
+    for (int i = 0; i < 8 && strcmp(hc_cfgov_cur_name(), name); i++) KEY(KEY_DOWN);
+    CHECK(!strcmp(hc_cfgov_cur_name(), name));
+}
+static void at_entry(int i) { KEY(KEY_F7); hc_nav_set_sel(i); }
+
+static const char DLCFG[] = "default=0\ncore=/SD/cores/trx64u.cor|TRX64 Ultimate (C64)||0\ncore=/SD/cores/vc20.cor|VC-20 (PAL)||0\n";
+static const char AMIGA[] = "{\"id\":\"amiga1200@0\"}";
+static void dl_tree(void) { sh("rm -rf '%s_dl'; cp -a '%s_dl0' '%s_dl'"); }
+static void f5_read(void)
+{
+    OP("cores.read");
+    for (int i = 0; i < 60 && (hc_dl_reading() || i < 3); i++) { hostui_test_api_pass(); passes(3); }
+}
+static void at_core(const char *id)
+{
+    KEY(KEY_F5);
+    const std::string l = items(GETR("/v1/list/cores"));
+    const size_t p = l.find(std::string("{\"id\":\"") + id);
+    CHECK(p != std::string::npos);
+    const int at = count(l.substr(0, p), "{\"id\":");
+    for (int i = 0; i < 40; i++) KEY(KEY_UP);
+    for (int i = 0; i < at; i++) KEY(KEY_DOWN);
+}
+static void say_yes(void)              // the flow's questions, by the first choice
+{
+    for (int i = 0; i < 6; i++) { passes(200); if (qid().empty()) break; ANSWER("choice", "yes"); }
+    for (int i = 0; i < 6 && hostui_test_job_active(); i++) { kb_push(KEY_RETURN); passes(200); }
+}
+static std::string val_of(const char *name)      // a setting's value as settings.set takes it
+{
+    const std::string l = items(GETR("/v1/list/settings"));
+    const size_t p = l.find(std::string("\"") + name + "\"");
+    if (p == std::string::npos) return "?";
+    const std::string row = l.substr(p, l.find("}", p) - p);
+    const size_t v = row.find("\"value\":\"");
+    if (v != std::string::npos) {                // the row shows "on, port 21", "512 clusters (2048 KiB)" and the medium's name
+        const std::string t = row.substr(v + 9, row.find_first_of("\",(", v + 9) - v - 9);
+        return !strcmp(name, "settings.fhbackup") && t != "DDR2" ? "medium" : !strcmp(name, "settings.appslot") ? t.substr(0, t.find(' ')) : t;
+    }
+    printf("  row %s\n", row.c_str());
+    return "?";
+}
+extern int hostui_test_fm_page(char *out, int max);
+static std::string page_now(void) { static char t[2048]; hostui_test_fm_page(t, sizeof(t)); return t; }
+static void drop_job(void) { for (int i = 0; i < 6 && hostui_test_job_active(); i++) { kb_push(KEY_ESCAPE); passes(200); } kbn = 0; }
+
+static void by_key_and_call(void)
+{
+    printf("-- S2 key and call\n");
+    static const char *const M = "/SD/cores/trx64";
+    same("config: auto (A)", M, before_cfg, [] { at_config("Games"); KEY('a'); }, [] { CHECK(OP("config.default", entry(0, ",\"config\":\"Games\"")).status == 200); });
+    same("config: delete (DEL)", M, before_cfg, [] { at_config("Work"); KEY(KEY_DELETE); KEY(KEY_DELETE); },
+         [] { CHECK(OP("config.delete", entry(0, ",\"config\":\"Work\"")).status == 202); passes(5); ANSWER("choice", "yes"); });
+    same("config: rename (R)", M, before_cfg, [] { at_config("Work"); hostui_test_ui_task(true); hostui_test_key('r'); hostui_test_ui_task(false); passes(5); type_in("Office"); },
+         [] { CHECK(OP("config.rename", entry(0, ",\"config\":\"Work\",\"name\":\"Office\"")).status == 200); });
+    static const char *const F = "/Usb0/s2";
+    same("F3: copy (C)", F, before_files, [] { at_file("/Usb0/s2/from", "a.bin"); KEY('c'); go_to("/Usb0/s2/to"); KEY(KEY_RETURN); },
+         [] { CHECK(OP("files.copy", "{\"from\":\"/Usb0/s2/from/a.bin\",\"to\":\"/Usb0/s2/to\"}").status == 200); });
+    same("F3: move (M)", F, before_files, [] { at_file("/Usb0/s2/from", "a.bin"); KEY('m'); go_to("/Usb0/s2/to"); KEY(KEY_RETURN); },
+         [] { CHECK(OP("files.move", "{\"from\":\"/Usb0/s2/from/a.bin\",\"to\":\"/Usb0/s2/to\"}").status == 200); });
+    same("F3: delete (DEL)", F, before_files, [] { at_file("/Usb0/s2/from", "a.bin"); KEY(KEY_DELETE); KEY(KEY_DELETE); },
+         [] { CHECK(OP("files.delete", "{\"path\":\"/Usb0/s2/from/a.bin\"}").status == 202); passes(5); ANSWER("choice", "yes"); });
+    same("F3: add (A)", "", before_files, [] { at_file("/Usb0/many", "m2.cor"); KEY('a'); }, [] { CHECK(OP("menu.add", "{\"path\":\"/Usb0/many/m2.cor\"}").status == 200); });
+    same("F7: auto (A)", "", before_files, [] { at_entry(1); KEY('a'); }, [] { CHECK(OP("menu.default", entry(1)).status == 200); });
+    same("F7: up (+)", "", before_files, [] { at_entry(2); KEY('+'); }, [] { CHECK(OP("menu.move", entry(2, ",\"to\":1")).status == 200); });
+    same("F7: down (-)", "", before_files, [] { at_entry(0); KEY('-'); }, [] { CHECK(OP("menu.move", entry(0, ",\"to\":1")).status == 200); });
+    same("F7: rename (C)", "", before_files, [] { at_entry(1); hostui_test_ui_task(true); hostui_test_key('c'); hostui_test_ui_task(false); passes(5); type_in("Vic"); },
+         [] { OP("menu.rename", entry(1, ",\"name\":\"Vic\"")); });
+    same("F7: remove (DEL)", "", before_files, [] { at_entry(2); KEY(KEY_DELETE); KEY(KEY_DELETE); }, [] { CHECK(OP("menu.remove", entry(2)).status == 202); passes(5); ANSWER("choice", "yes"); });
+
+    // P on a .txp, and menu.add for the same file
+    char main_root[400];
+    snprintf(main_root, sizeof(main_root), "%s", g_root);
+    snprintf(g_root, sizeof(g_root), "%.390s_txp", main_root);
+    static std::string pdir;
+    pdir = std::string("/SD") + (strrchr(HC_TXP_DIR, '/') ? strrchr(HC_TXP_DIR, '/') : "/patches");
+    printf("  patches: %s\n", HC_TXP_DIR);
+    static const char *const T = "Prkl_1.3.2s1p01.txp";
+    same("F3: register (P)", HC_TXP_DIR, [] { rmtree(HC_TXP_DIR); fresh(); }, [] { at_file("/Usb0/inbox", T); KEY('p'); },
+         [] { CHECK(OP("menu.add", std::string("{\"path\":\"/Usb0/inbox/") + T + "\"}").status == 200); });
+    CHECK(there((std::string(HC_TXP_DIR) + "/" + T).c_str()));
+    // F5: D, RETURN and DEL, and the three calls
+    snprintf(g_root, sizeof(g_root), "%s", main_root);
+    dl_tree();
+    snprintf(g_root, sizeof(g_root), "%.390s_dl", main_root);
+    static const char *const C = "/SD/cores /Usb0/cores";
+    static void (*const none)(void) = [] { rmtree("/SD/cores/amiga1200.cor"); rmtree("/Usb0/cores/amiga1200.cor"); fresh(DLCFG); f5_read(); };
+    static void (*const have)(void) = [] { none(); OP("cores.install", AMIGA); passes(300); };
+    same("F5: download (D)", C, none, [] { at_core("amiga1200@0"); KEY('d'); passes(300); }, [] { CHECK(OP("cores.download", AMIGA).status == 200); passes(300); });
+    same("F5: install (RETURN)", C, none, [] { at_core("amiga1200@0"); KEY(KEY_RETURN); passes(300); }, [] { CHECK(OP("cores.install", AMIGA).status == 200); passes(300); });
+    same("F5: remove (DEL)", C, have, [] { at_core("amiga1200@0"); KEY(KEY_DELETE); KEY(KEY_RETURN); passes(300); },
+         [] { CHECK(OP("cores.remove", AMIGA).status == 202); passes(5); ANSWER("choice", "yes"); });
+    sh("cp -a '%s/SD/cores' '%s_kept'");
+    same("F5: update all (U)", C, [] { sh("rm -rf '%s/SD/cores'; cp -a '%s_kept' '%s/SD/cores'"); none(); }, [] { KEY(KEY_F5); KEY('u'); KEY(KEY_RETURN); passes(600); },
+         [] { CHECK(OP("cores.update_all").status == 202); passes(5); ANSWER("choice", "yes"); passes(600); });
+
+    // P on a firmware file
+    snprintf(g_root, sizeof(g_root), "%.390s_cv", main_root);
+    same("F3: convert (P)", "/Usb0 /SD", [] { rmtree("/SD/cores"); rmtree("/Usb0/cores"); fresh(); }, [] { at_file("/Usb0/fw", "vendor.ue2"); hostui_test_ui_task(true); hostui_test_key('p'); hostui_test_ui_task(false); say_yes(); },
+         [] { CHECK(OP("firmware.convert", "{\"path\":\"/Usb0/fw/vendor.ue2\"}").status == 200); say_yes(); });
+
+    // Z on a .zip: the bench's application plays the packer, its last page is compared
+    snprintf(g_root, sizeof(g_root), "%s", main_root);
+    if (const char *fx = getenv("ZIP_FIXDIR")) {
+        std::string pg[2];
+        hostui_cv_hook = [](int phase, uint64_t, uint64_t) { if (phase < 0) kb_push(phase == -2 ? 'f' : KEY_RETURN); };
+        put("/Usb0/s2zip/set.zip", 20, 1);
+        put("/SD/cores/apps/x", 1, 1);
+        sh(std::string("cp '") + fx + "/unzip.u2a' '%s/SD/cores/apps/unzip.u2a'");
+        for (int w = 0; w < 2; w++) {
+            fresh();
+            hc_ui_go(HCV_MENU);
+            g_bench_ticks += 400;
+            at_file("/Usb0/s2zip", "set.zip");
+            if (w) CHECK(OP("files.unzip", "{\"path\":\"/Usb0/s2zip/set.zip\"}").status == 200);
+            else { hostui_test_ui_task(true); hostui_test_key('z'); hostui_test_ui_task(false); }
+            passes(200);
+            pg[w] = page_now();
+            drop_job();
+        }
+        hostui_cv_hook = 0;
+        const bool ok = pg[0] == pg[1] && pg[0].find("Extracted 3 files into /Usb0/zip/set") != std::string::npos;
+        printf("S2 F3: unzip (Z)              %s\n", ok ? "key and call: the same" : "DIFFERENT");
+        if (!ok) printf("-- key %s\n-- call %s\n", pg[0].c_str(), pg[1].c_str());
+        CHECK(ok);
+    }
+
+    // the settings of a stock firmware for another one
+    snprintf(g_root, sizeof(g_root), "%.390s_t304", main_root);
+    static const char *const TC = "default=0\ncore=/Usb0/fw/c64u-1.1.0.cor|Commodore 1.1.0||0\ncore=/Usb0/fw/c64u-1.2.1.ue2|C64 Ultimate 1.2.1||0\n";
+    fresh(TC);
+    static std::string took;                                         // the store of a stock firmware's settings is the board's (coresettings, units of its own)
+    static const HcTakeIo io = { [](char *o, int) { o[0] = 0; }, [](const char *, const char *p) { return strstr(p, "1.1.0") != 0; },
+                                 [](const char *a, const char *b, const char **) { took = std::string(a) + " > " + b; return true; } };
+    hc_cfgov_take_io(&io);
+    CHECK(OP("config.take", entry(1, ",\"from\":\"" + id_of(1) + "\"")).status == 409);
+    CHECK(OP("config.take", entry(1, ",\"from\":\"" + id_of(0) + "\"")).status == 202 && took.empty());
+    passes(5);
+    CHECK(ANSWER("choice", "yes"));
+    passes(50);
+    CHECK(took == "/Usb0/fw/c64u-1.1.0.cor > /Usb0/fw/c64u-1.2.1.ue2");
+    hc_cfgov_take_io(0);
+    snprintf(g_root, sizeof(g_root), "%s", main_root);
+
+    // F8: a row steps its value, the call names it
+    for (const char *k : { "settings.boot", "settings.coreapp", "settings.corecheck", "settings.joymenu", "settings.av", "settings.avcol", "settings.ftp", "settings.ntp", "settings.appslot", "settings.fhbackup", "settings.showtest" }) {
+        fresh();
+        KEY(KEY_F8);
+        const int kind = hc_set_kind_of(k);
+        const std::string was = val_of(k);
+        hc_nav_set_tab(hc_set_tab_of(kind));
+        int kinds[64], at = -1;
+        const int nk = hc_set_kinds(kinds);
+        for (int i = 0; i < nk; i++) if (kinds[i] == kind) at = i;
+        hc_nav_set_ssel(at);
+        KEY(KEY_RIGHT);
+        const std::string now = val_of(k), note = hc_nav().note;
+        const Resp back = OP("settings.set", std::string("{\"name\":\"") + k + "\",\"value\":\"" + was + "\"}");
+        const bool there_again = val_of(k) == was;
+        const Resp again = OP("settings.set", std::string("{\"name\":\"") + k + "\",\"value\":\"" + now + "\"}");
+        const bool ok = at >= 0 && now != was && back.status == 200 && there_again && again.status == 200 && val_of(k) == now && field(again, "msg") == note;
+        printf("S2 F8: %-21s %s (%s, %s: %s)\n", k, ok ? "key and call: the same" : "DIFFERENT", was.c_str(), now.c_str(), note.c_str());
+        CHECK(ok);
+        OP("settings.set", std::string("{\"name\":\"") + k + "\",\"value\":\"" + was + "\"}");
+    }
+
+    // the MultiCore folder: H in F3 and folder.use ask the same; the move itself needs the board's media (hostsetup.cc is a stub here)
+    fresh();
+    put("/Usb0/s2/mc/x.txt", 5, 1);
+    std::string pg[2];
+    at_file("/Usb0/s2", "mc");
+    KEY('h');
+    pg[0] = page_now();
+    drop_job();
+    printf("  %s\n", OP("folder.use", "{\"path\":\"/Usb0/s2/mc\"}").body.c_str());
+    passes(20);
+    pg[1] = page_now();
+    drop_job();
+    printf("S2 F3: MultiCore folder (H)   %s\n-- %s\n-- %s\n", pg[0] == pg[1] ? "key and call: the same page" : "DIFFERENT", pg[0].c_str(), pg[1].c_str());
+    CHECK(!pg[0].empty() && pg[0] == pg[1]);
+}
+
+static HcNdRow g_nds[HC_ND_MAX];
+static std::string g_nd_pw[HC_ND_MAX];
+static int g_ndn, g_nd_tested;
+static void netdrives(void)
+{
+    printf("-- W3 network drives\n");
+    static const HcNdAccess A = {
+        [](HcNdRow *o, int max) { int n = std::min(g_ndn, max); for (int i = 0; i < n; i++) o[i] = g_nds[i]; return n; },
+        [](const HcNdForm *f, int at, char *, int) { if (at < 0) at = g_ndn++; if (f->pw_mode != HCND_PW_KEEP) g_nd_pw[at] = f->pw_mode == HCND_PW_NEW ? f->password : ""; g_nds[at] = f->row; g_nds[at].has_password = !g_nd_pw[at].empty(); return true; },
+        [](int at, char *, int) { for (int i = at; i + 1 < g_ndn; i++) { g_nds[i] = g_nds[i + 1]; g_nd_pw[i] = g_nd_pw[i + 1]; } g_ndn--; return true; },
+        [](const HcNdForm *, int) { g_nd_tested++; return true; },
+        [](char *t, int n) { snprintf(t, (size_t)n, "Connected"); return 1; },
+    };
+    fresh();
+    hc_nd_install(&A);
+    hc_nd_refresh();
+    CHECK(OP("netdrive.add", "{\"name\":\"nas\",\"fields\":\"type=smb\\nserver=192.0.2.7\\npath=c64\\nuser=joe\\npassword=pw=1\\naccess=write\\nstart=yes\"}").status == 200);
+    CHECK(g_ndn == 1 && !strcmp(g_nds[0].name, "nas") && g_nds[0].type == HCND_SMB && !strcmp(g_nds[0].server, "192.0.2.7") && !strcmp(g_nds[0].path, "c64") && !strcmp(g_nds[0].user, "joe"));
+    CHECK(g_nd_pw[0] == "pw=1" && !g_nds[0].read_only && g_nds[0].connect_at_start);
+    CHECK(OP("netdrive.set", "{\"name\":\"nas\",\"fields\":\"path=games\\naccess=read\"}").status == 200 && !strcmp(g_nds[0].path, "games") && g_nds[0].read_only && g_nd_pw[0] == "pw=1");
+    const Resp l = GETR("/v1/list/netdrives");
+    CHECK(in(l, "\"nas\"") && !in(l, "pw=1"));
+    CHECK(OP("netdrive.test", "{\"name\":\"nas\"}").status == 200 && g_nd_tested == 1);
+    for (int i = 0; i < 5; i++) { hostui_test_api_pass(); passes(5); }
+    CHECK(OP("netdrive.remove", "{\"name\":\"nas\"}").status == 202);
+    passes(5);
+    CHECK(ANSWER("choice", "yes"));
+    passes(50);
+    CHECK(g_ndn == 0);
+    // S2: the form of the board (A on the tab, a page after the other) and the call give the same drive
+    HcNdRow by_key;
+    std::string pw;
+    hc_ui_go(HCV_MENU);
+    g_bench_ticks += 400;
+    KEY(KEY_F8);
+    hc_nav_set_tab(4);
+    hostui_test_ui_task(true); hostui_test_key('a'); hostui_test_ui_task(false);
+    for (const char *t : { "nas2", "\x01", "192.0.2.8", "Games", "joe", "a=b", "", "" }) {
+        passes(20);
+        g_bench_ticks += 200;
+        if (t[0] == 1) kb_push(KEY_DOWN); else for (; *t; t++) kb_push(*t);
+        kb_push(KEY_RETURN);
+    }
+    passes(100);
+    CHECK(!hostui_test_job_active() && g_ndn == 1);
+    by_key = g_nds[0];
+    pw = g_nd_pw[0];
+    g_ndn = 0;
+    hc_nd_refresh();
+    CHECK(OP("netdrive.add", std::string("{\"name\":\"nas2\",\"fields\":\"type=smb\\nserver=192.0.2.8\\npath=Games\\nuser=joe\\npassword=a=b\\naccess=") + (by_key.read_only ? "read" : "write") + "\\nstart=" +
+             (by_key.connect_at_start ? "yes" : "no") + "\"}").status == 200);
+    const HcNdRow &c = g_nds[0];
+    CHECK(g_ndn == 1 && by_key.type == HCND_SMB && by_key.type == c.type && !strcmp(by_key.name, c.name) && !strcmp(by_key.server, c.server) && !strcmp(by_key.path, c.path) && !strcmp(by_key.user, c.user) &&
+          by_key.read_only == c.read_only && by_key.connect_at_start == c.connect_at_start && pw == "a=b" && pw == g_nd_pw[0]);
+    printf("S2 F8: network drive (A)       %s %s %s %s\n", by_key.name, by_key.server, by_key.path, by_key.user);
+    g_ndn = 0;
+    hc_nd_refresh();
+    hc_nd_install(0);
+}
+
+static void effects(void)
+{
+    printf("-- W3 effects\n");
+    char main_root[400];
+    snprintf(main_root, sizeof(main_root), "%s", g_root);
+
+    // the settings of a core that is not running: a .cor with a description record, in a tree of its own
+    snprintf(g_root, sizeof(g_root), "%.390s_desc", main_root);
+    fresh("default=0\ncore=/Usb0/w3/desc.cor|VIC-20||0\n");
+    const Resp cl = GETR("/v1/list/config?entry=" + id_of(0));
+    CHECK(cl.status == 200 && count(items(cl), "\"name\":") > 3);
+    CHECK(OP("config.set", entry(0, ",\"key\":\"System Mode\",\"value\":\"NTSC\"")).status == 200);      // the first setting makes the core's file
+    CHECK(OP("config.create", entry(0, ",\"name\":\"Mine\"")).status == 200 && in(GETR("/v1/list/configs?entry=" + id_of(0)), "\"Mine\""));
+    CHECK(OP("config.create", entry(0, ",\"name\":\"Mine\"")).status >= 400);
+    const Resp g0 = OP("config.get", entry(0, ",\"key\":\"System Mode\",\"config\":\"Mine\""));
+    CHECK(g0.status == 200);
+    const char *want = in(g0, "NTSC") ? "PAL" : "NTSC";
+    CHECK(OP("config.set", entry(0, std::string(",\"key\":\"System Mode\",\"value\":\"") + want + "\",\"config\":\"Mine\"")).status == 200);
+    CHECK(in(OP("config.get", entry(0, ",\"key\":\"System Mode\",\"config\":\"Mine\"")), want));
+    CHECK(OP("config.default", entry(0, ",\"config\":\"Mine\"")).status == 200 && !strcmp(hc_cfg().e[0].defcfg, "Mine"));
+    CHECK(OP("config.rename", entry(0, ",\"config\":\"Mine\",\"name\":\"Yours\"")).status == 200 && !strcmp(hc_cfg().e[0].defcfg, "Yours"));      // the auto config follows
+    CHECK(in(OP("config.get", "{\"entry\":\"/Usb0/w3/desc.cor\",\"key\":\"System Mode\",\"config\":\"Yours\"}"), want));                            // a file by its path
+    CHECK(GETR("/v1/list/configs?entry=/Usb0/w3/desc.cor").status == 200 && in(GETR("/v1/list/configs?entry=/Usb0/w3/desc.cor"), "\"Yours\""));
+    CHECK(OP("config.delete", entry(0, ",\"config\":\"Yours\"")).status == 202);
+    passes(5);
+    CHECK(ANSWER("choice", "yes"));
+    passes(50);
+    CHECK(!in(GETR("/v1/list/configs?entry=" + id_of(0)), "\"Yours\"") && !hc_cfg().e[0].defcfg[0]);
+
+    // menu.start with its two modes
+    snprintf(g_root, sizeof(g_root), "%s", main_root);
+    fresh();
+    for (const char *m : { "safe", "defaults" }) {
+        const int st = g_stage_calls;
+        const Resp r = OP("menu.start", entry(0, std::string(",\"mode\":\"") + m + "\""));
+        hostui_test_api_pass();
+        passes(5);
+        CHECK(r.status == 200 ? g_stage_calls == st + 1 : r.status == 409);
+    }
+
+    // files
+    fresh();
+    put("/Usb0/w3/run.txt", 20, 1);
+    CHECK(OP("files.mkdir", "{\"name\":\"/Usb0/w3/new\"}").status == 200 && there("/Usb0/w3/new"));
+    const Resp inf = OP("files.info", "{\"path\":\"/Usb0/many/m1.cor\"}");
+    CHECK(inf.status == 200 && in(inf, "Core number 1"));
+    const int st0 = g_stage_calls;
+    CHECK(OP("files.start", "{\"path\":\"/Usb0/many/m1.cor\"}").status == 200);
+    hostui_test_api_pass();
+    CHECK(g_stage_calls == st0 + 1);
+
+    // ROMs that belong to no core: looked for in the job, asked, deleted
+    fresh();
+    put("/SD/cores/nobody/old.rom", 300, 9);
+    Resp r = OP("roms.clean");
+    CHECK(r.status == 200 && !field(r, "job").empty() && there("/SD/cores/nobody/old.rom"));
+    passes(50);
+    CHECK(in(GETR("/v1/ui/state"), "belong to no core") && ANSWER("choice", "no"));
+    passes(50);
+    CHECK(there("/SD/cores/nobody/old.rom"));
+    OP("roms.clean");
+    passes(50);
+    CHECK(ANSWER("choice", "yes"));
+    passes(50);
+    CHECK(!there("/SD/cores/nobody/old.rom") && there("/SD/cores/trx64.cor"));
+
+    // the module
+    fresh();
+    g_ws.state = WN_LINK_UP; g_ws.busy = false;
+    int n = g_w_rescan;
+    CHECK(OP("wifi.scan").status == 200 && g_w_rescan == n + 1);
+    n = g_w_last;
+    CHECK(OP("wifi.last").status == 200 && g_w_last == n + 1);
+    g_ws.busy = false;
+    for (const char *o : { "wifi.disconnect", "wifi.forget" }) {
+        int &c = !strcmp(o, "wifi.forget") ? g_w_forget : g_w_disc;
+        n = c;
+        r = OP(o);
+        if (r.status == 202) { passes(5); CHECK(c == n && ANSWER("choice", "yes")); passes(50); }
+        CHECK(c == n + 1);
+        g_ws.busy = false;
+    }
+    n = g_w_radio_n;
+    CHECK(OP("settings.set", "{\"name\":\"wifi.radio\",\"value\":\"off\"}").status == 200 && g_w_radio_n == n + 1 && g_w_radio_last == 0);
+
+    // settings by name, and the rows of F8 (S2)
+    hc_ui_go(HCV_SET);
+    CHECK(OP("settings.set", "{\"name\":\"settings.ntp\",\"value\":\"off\"}").status == 200 && !ntp_state_now());
+    CHECK(OP("settings.set", "{\"name\":\"settings.ntp\",\"value\":\"on\"}").status == 200 && ntp_state_now());
+    CHECK(OP("settings.set", "{\"name\":\"settings.ftp\",\"value\":\"off\"}").status == 200 && !ftp_state_now().on);
+    CHECK(OP("settings.set", "{\"name\":\"settings.ftp\",\"value\":\"on\"}").status == 200 && ftp_state_now().on);
+    fresh();
+    static std::string pin;                                          // the store itself is the unit of the settings file
+    hc_ui_set_pin([](const char *t) { pin = t; return true; });
+    CHECK(OP("access.pin", "{\"pin\":\"2468\"}").status == 200 && pin == "2468");
+
+    static int keys_made;
+    hc_ui_set_key([] { keys_made++; return true; });
+    CHECK(OP("access.key_new").status == 202 && !keys_made);
+    passes(5);
+    CHECK(ANSWER("choice", "yes"));
+    passes(50);
+    CHECK(keys_made == 1);
+    CHECK(OP("settings.pick_medium", "{\"medium\":1}").status == 409);         // no question is up; the answer itself is test_hostcore's
+    CHECK(OP("menu.check_all").status == 200);
+    loop();
+    drop_job();
+    CHECK(!hostui_test_job_active());
+
+    // S2 without a medium: the board's power cycle and the module's radio, by key and by call
+    g_esp_ok = true;
+    int e0 = g_esp_calls;
+    g_bench_ticks += 400;
+    KEY(KEY_F8);
+    hc_nav_set_tab(0);
+    KEY('p');
+    CHECK(g_esp_calls == e0);
+    g_bench_ticks += 400;
+    KEY(KEY_RETURN);
+    CHECK(g_esp_calls == e0 + 1);
+    CHECK(OP("board.power_cycle").status == 202);
+    passes(5);
+    CHECK(ANSWER("choice", "yes"));
+    passes(50);
+    CHECK(g_esp_calls == e0 + 2);
+
+    // what a firmware file holds for the ESP32
+    snprintf(g_root, sizeof(g_root), "%.390s_txu", main_root);
+    fresh(0);
+    std::string esp;
+    walk("/Usb0/esp", &esp);
+    esp = esp.substr(0, esp.find(' '));
+    CHECK(OP("esp.inspect", "{\"path\":\"" + esp + "\"}").status == 200);
+    passes(200);
+    CHECK((printf("  esp.inspect %s: %s\n", esp.c_str(), page_now().c_str()), page_now().find(esp.substr(esp.rfind('/') + 1)) != std::string::npos));
+    drop_job();
+
+    // registries and F5
+    snprintf(g_root, sizeof(g_root), "%s", main_root);
+    dl_tree();
+    snprintf(g_root, sizeof(g_root), "%.390s_dl", main_root);
+    fresh(DLCFG);
+    r = OP("cores.read");
+    CHECK(r.status == 200);
+    for (int i = 0; i < 60 && (hc_dl_reading() || i < 3); i++) { hostui_test_api_pass(); passes(3); }
+    CHECK(!hc_dl_reading() && count(items(GETR("/v1/list/cores")), "\"id\":") > 3);       // F5 was never opened
+    CHECK(OP("registry.add", "{\"url\":\"https://github.com/example/reg\"}").status == 200 && in(GETR("/v1/list/registry"), "example/reg"));
+    CHECK(OP("registry.remove", "{\"name\":\"https://github.com/example/reg\"}").status == 202);
+    passes(5);
+    CHECK(ANSWER("choice", "yes"));
+    passes(50);
+    CHECK(!in(GETR("/v1/list/registry"), "example/reg"));
+    const std::string all = items(GETR("/v1/list/cores"));
+    std::string id;
+    for (size_t p = 0; id.empty() && (p = all.find("{\"id\":\"", p)) != std::string::npos; p++) {
+        const std::string row = all.substr(p, all.find('}', p) - p);
+        if (row.find("\"kind\":\"core\",\"mark\":\"\"") != std::string::npos && atoi(row.c_str() + row.find("\"size\":") + 7) > 0) id = row.substr(7, row.find('"', 7) - 7);
+    }
+    printf("  a core that is not here: %s\n", id.c_str());
+    static std::string file, arg;
+    file = "/" + id.substr(0, id.find('@')) + ".cor";
+    arg = "{\"id\":\"" + id + "\"}";
+    CHECK(OP("cores.download", arg).status == 200);
+    passes(300);
+    std::string t;
+    walk("/SD", &t);
+    walk("/Usb0", &t);
+    CHECK(!hostui_test_job_active() && t.find(file) != std::string::npos && !strstr(menu_text().c_str(), file.c_str()));        // on a medium, and not in the menu
+    for (int i = 0; i < 2; i++) {                                 // the downloaded one goes, then an installed one
+        CHECK(OP("cores.remove", arg).status == 202);
+        passes(5);
+        CHECK(ANSWER("choice", "yes"));
+        passes(300);
+        t = "";
+        walk("/SD", &t);
+        walk("/Usb0", &t);
+        CHECK(t.find(file) == std::string::npos && !strstr(menu_text().c_str(), file.c_str()));
+        if (!i) {
+            OP("cores.install", arg);
+            passes(300);
+            CHECK(strstr(menu_text().c_str(), file.c_str()));
+        }
+    }
+    r = OP("cores.update_all");
+    CHECK(r.status == 202 || r.status == 200 || r.status == 409);
+    if (r.status == 202) { passes(5); CHECK(ANSWER("choice", "yes")); passes(600); CHECK(!hostui_test_job_active()); }
+    CHECK(OP("setup.start").status == 200 && hc_wiz_is_open());
+    snprintf(g_root, sizeof(g_root), "%s", main_root);
+}
+
 int main(int argc, char **argv)
 {
     test_use_part_50t();
@@ -796,7 +1374,8 @@ int main(int argc, char **argv)
     webapi_set_fs(&fs);
     static const WebFileEnv fenv = { hostfs_fo(), no_private, nop, nop, 0, 0 };
     webfile_set_env(&fenv);
-    if (argc > 3) { hostui_test_api_loop(true); if (!strcmp(argv[3], "repair")) repair(); else asking(); printf("test_hostops: %d checks, %d failed\n", checks, fails); return fails != 0; }      // the controls of S4
+    sh("rm -rf '%s_dl0'; cp -a '%s_dl' '%s_dl0'");                     // the registry's tree as it was made, for the part of W3
+    if (argc > 3) { hostui_test_api_loop(true); if (!strcmp(argv[3], "repair")) repair(); else if (!strcmp(argv[3], "w3")) { by_key_and_call(); netdrives(); effects(); } else asking(); printf("test_hostops: %d checks, %d failed\n", checks, fails); return fails != 0; }      // the controls of S4
     lists();
     operations();
     update();
@@ -808,6 +1387,10 @@ int main(int argc, char **argv)
     repair();
     install();
     beside();
+    w3();
+    by_key_and_call();
+    netdrives();
+    effects();
     fclose(g_bodies);
     printf("test_hostops: %d checks, %d failed\n", checks, fails);
     return fails != 0;

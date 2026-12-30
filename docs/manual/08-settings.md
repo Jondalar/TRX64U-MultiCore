@@ -133,7 +133,7 @@ and puts up the best mode of the screen. When a screen that names the stored mod
 puts up the stored mode if the screen names it, else the best mode. It does this once for each EDID. The note reads `The screen
 changed: Picture <mode>`.
 
-8.4.8 A change from the Picture page or the web page is not final at once. A box `Keep this picture?` shows the mode, `In <n> s <mode> comes back.` and `RETURN keeps it      LEFT or <- goes back now`. Any key but **LEFT** and **<-** keeps the mode and stores it; the key does nothing else. **LEFT** or **<-** goes back at once. If no key is pressed for 8 s, the host goes back to the last mode that was kept, and stores nothing. The question
+8.4.8 A change from the Picture page or the web page is not final at once. The box stands on the new picture before the page behind it is built, and the 8 s count from then; keys pressed before it is drawn are dropped. A box `Keep this picture?` shows the mode, `In <n> s <mode> comes back.` and `RETURN keeps it      LEFT or <- goes back now`. Any key but **LEFT** and **<-** keeps the mode and stores it; the key does nothing else. **LEFT** or **<-** goes back at once. If no key is pressed for 8 s, the host goes back to the last mode that was kept, and stores nothing. The question
 exists only on a host that drives the mode itself; on an older host the host stores the change at once.
 
 > **CAUTION** A core starts in the stored mode, or in the best mode of the screen when the choice is `from the screen`. If the screen cannot take the mode, the
@@ -511,7 +511,7 @@ When the host cannot read the drive the line reads `There is no flash drive.` or
 
 8.17.1 Tab 4 sets which registries F5 Download reads (chapter 6). It lists one row for each registry. The official registry, `trx64-mc/registry`, is the first row. It has the value `default`, the host reads it first, and it cannot be removed. You add registries by their address and remove those that you added. The host takes up to 8 registries.
 
-8.17.2 `Show test entries` (`Off` or `On`) says whether F5 Download lists the test entries of the registries, marked `test`. The row sits above the divider and changes in its row. The note reads `Show test entries: On - F5 Download lists the test entries too` or `Show test entries: Off - F5 Download lists the stable entries`. The test entries are not releases.
+8.17.2 `Show test entries` (`Off` or `On`) says whether F5 Download lists the test entries of the registries, marked `test`. With `Off` an installed test core or patch stays in the list (6.2.6). The row sits above the divider and changes in its row. The note reads `Show test entries: On - F5 Download lists the test entries too` or `Show test entries: Off - F5 Download lists the stable entries`. The test entries are not releases.
 
 8.17.3 The help text of a registry row shows its address. For the official registry it reads `<address> - the official registry, read first. It stays: it has no DEL.` For another one it reads `<address> - added by URL. DEL removes it after a question; its cores stay installed and show as no source in F5.`
 

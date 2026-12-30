@@ -1,6 +1,6 @@
 # T392 — The config overview shows only patches whose files are there
 
-**Status:** PROPOSED (2026-12-30), architect's corrections taken in.
+**Status:** BUILDING (2026-12-30): D1 built (§5); open: S5 on the board.
 **Repo:** made in trx64-mc/sdk-foundation (`host/app/lib/host_core_txp.cc`, `host_core_cfgov.cc`), copied here with the next sync; the test is in TRX64U-MultiCore (`tests/hostapp/`).
 **Number:** T392.
 **Origin:** Alex, issue #544: a patch was deleted, the config overview of its firmware (F1, RIGHT) still lists it. Decided by Alex: the overview checks when it opens whether the files are still there, however they were deleted.
@@ -46,7 +46,8 @@ The check costs one or two directory reads and also finds a patch that was added
 - A file with the same name and new content: that is not this fault.
 
 ## §5 Decisions taken while building
-(empty)
+- Built (2026-12-30): `hc_txp_changed()` in `host_core_txp.cc`, called by `hc_cfgov_open()`. The checksum is a sum of one hash per name, so the order of a listing does not count; each folder has its own start value.
+- Unit run on the Mac: `test_txp_host` 244/0 (S1-S4). S5 (board) not run.
 
 ## §6 Questions for Alex
 None. The decision is in the head.

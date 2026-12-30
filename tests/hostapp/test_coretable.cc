@@ -202,6 +202,7 @@ struct WizRun {
 };
 static WizRun g_run;
 static bool run_progress(void *, const char *what, int, int, const char *) { g_run.counted += !strcmp(what, "Reading cores"); return false; }
+int hostops_board(const char *, char *, int, const char *, const char *, const char *, const char *) { return -1; }      // nothing is deleted here
 static bool run_cm_progress(void *, const char *what, int, int, const char *) { g_run.f8 += !strcmp(what, "Reading cores"); return false; }
 static bool run_go(void *, const char *name)
 {

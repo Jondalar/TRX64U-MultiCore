@@ -216,6 +216,22 @@ static HcWifiEnv make_env()
     return e;
 }
 
+// T389: the page's keys call operations; here the same functions run without the register
+#include "hostkeys.h"
+const char *hc_wifi_field_name(int row) { static char t[2] = "0"; t[0] = (char)('0' + row); return t; }
+const char *hc_eth_field_name(int row) { return hc_wifi_field_name(row + NS_DHCP); }
+int hostops_board(const char *op, char *, int, const char *a, const char *b, const char *, const char *)
+{
+    static HcWifiEnv e;
+    char why[160];
+    e = make_env();
+    if (!strcmp(op, "settings.set")) {
+        const int row = a[0] - '0';
+        return (row >= NS_IP ? hc_wifi_set_addr(e, row, b, why, sizeof(why)) : hc_wifi_set_on(e, row, !strcmp(b, "on"), why, sizeof(why))) ? OPE_FAILED : OPE_OK;
+    }
+    return hc_wifi_action(e, !strcmp(op, "wifi.last") ? HCA_WIFI_LAST : !strcmp(op, "wifi.disconnect") ? HCA_WIFI_DISCONNECT : HCA_WIFI_FORGET, why, sizeof(why)) ? OPE_OK : OPE_FAILED;
+}
+
 // ---- the scenarios ---------------------------------------------------------------------------------------------------------------------------------------
 struct Scn {
     const char *name;

@@ -7,6 +7,11 @@ for (const [id, label, reason] of [['hostnew@0', 'Update'], ['p-holds@0', '', 'N
   ok(id + ' button: ' + act(id), act(id) === label)
   if (!label) ok(id + ' reason: ' + last(id), last(id) === reason)
 }
+// T391 D5: a host that is not newer says so and only downloads
+const old = tr('hostold@0')
+ok('hostold state: ' + old?.children[3]?.textContent, old?.children[3]?.textContent.trim() === 'Not newer')
+ok('hostold has Install: ' + act('hostold@0'), !act('hostold@0'))
+ok('hostold button: ' + last('hostold@0'), old?.querySelector('[data-a=regdown]')?.textContent === 'Download only')
 for (const e of document.querySelectorAll('tr[data-reg] .machine .nm')) ok('name column too narrow: ' + e.textContent + ' ' + e.getBoundingClientRect().width, e.getBoundingClientRect().height < 70)
 ok('the page scrolls sideways', document.documentElement.scrollWidth <= innerWidth)
 return bad

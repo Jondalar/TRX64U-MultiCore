@@ -1712,13 +1712,12 @@ int RegClient::find_cor(const char *id, char *medium)
 }
 
 // T328 D19: the rows of the installed cores no index lists. A core counts when its .cor is in <medium>/cores (the first medium that holds it, as for a
-// listed core) and its folder holds <id>.source: the client installed it. Its id is no entry of any source's index, and the source its record names is
+// listed core) and its folder holds <id>.source: the client installed it. No shown row has its id, and the source its record names is
 // not in the list, or is and was read (a source in the list that was not read cannot say whether it still lists the core: no row). A core without a
 // record that no index lists is not a row.
 void RegClient::list_loose()
 {
     nloose_ = 0;
-    const bool test = env_.show_test();
     char media[RC_MEDIA][RC_MEDIUM_MAX];
     const int nm = env_.media(media, RC_MEDIA);
     static char dirs[RC_DIRS][RC_ID_MAX];
@@ -1734,8 +1733,8 @@ void RegClient::list_loose()
             for (int j = 0; j < nloose_ && !listed; j++) {              // the same id in both folders of one medium: one row
                 listed = !strcmp(loose_[j].id, id);
             }
-            for (int i = 0; i < nent_ && !listed; i++) {                // an entry whose row is not shown (hidden, or test with the option off) lists nothing (review A6)
-                listed = ent_[i].kind == RCK_CORE && !strcmp(ent_[i].id, id) && ent_[i].listed != RCL_HIDDEN && (ent_[i].listed != RCL_TEST || test);
+            for (int i = 0; i < nrows_ && !listed; i++) {               // an entry whose row is not shown (hidden, or a test entry dropped in refresh()) lists nothing (review A6)
+                listed = rows_[i].entry >= 0 && ent_[rows_[i].entry].kind == RCK_CORE && !strcmp(ent_[rows_[i].entry].id, id);
             }
             char medium[RC_MEDIUM_MAX];
             if (listed || !find_cor(id, medium) || strcasecmp(medium, media[m])) {
@@ -1815,11 +1814,10 @@ void RegClient::refresh()
 {
     link_stop();                                                        // T347 D9: a comparison in flight ends with anything that changes rows or files
     nrows_ = 0;
-    bool test = env_.show_test();
     const char *hostv = env_.host_version();
     for (int i = 0; i < nent_; i++) {
         const RcEntry &e = ent_[i];
-        if (e.listed == RCL_HIDDEN || (e.listed == RCL_TEST && !test)) {
+        if (e.listed == RCL_HIDDEN) {
             continue;
         }
         RcRow &r = rows_[nrows_];
@@ -1881,6 +1879,30 @@ void RegClient::refresh()
             }
         }
         nrows_++;
+    }
+    // T391 D6, Show test entries off: a test entry keeps its row only for an installed core or patch. With a source record the record must name this
+    // registry. Without a record no other shown row may have the id (a core another registry lists normally would get a second row).
+    if (!env_.show_test()) {
+        int n = 0;
+        for (int i = 0; i < nrows_; i++) {
+            const RcRow &r = rows_[i];
+            const RcEntry &e = ent_[r.entry];
+            bool keep = e.listed != RCL_TEST;
+            if (!keep && (r.flags & RCF_INSTALLED) && !(r.flags & RCF_OTHER_SOURCE)) {
+                keep = r.mark != RCM_NOSOURCE;
+                if (!keep && !r.origin[0]) {                              // no record
+                    keep = true;
+                    for (int j = 0; j < nrows_ && keep; j++) {            // the rows kept so far, and the ones behind that stay in any case
+                        const bool shown = j < n || (j > i && ent_[rows_[j].entry].listed != RCL_TEST);
+                        keep = !shown || strcmp(ent_[rows_[j].entry].id, e.id);
+                    }
+                }
+            }
+            if (keep) {
+                rows_[n++] = rows_[i];
+            }
+        }
+        nrows_ = n;
     }
     list_loose();
     // the host update first, then the cores by name (T328 D16); a core no index lists after a listed one of the same name
@@ -2546,7 +2568,10 @@ void RegClient::patch_row(RcRow &r, const RcEntry &e)
         if (is_file(env_.fs(), p)) {
             r.flags |= RCF_INSTALLED;
             const char *sl = strchr(dir + 1, '/');
-            snprintf(r.medium, sizeof(r.medium), "%.*s", sl ? (int)(sl - dir - 1) : (int)strlen(dir + 1), dir + 1);
+            int mn = sl ? (int)(sl - dir - 1) : (int)strlen(dir + 1);      // no "%.*s": the board's printf has no precision
+            mn = mn < (int)sizeof(r.medium) - 1 ? mn : (int)sizeof(r.medium) - 1;
+            memcpy(r.medium, dir + 1, mn);
+            r.medium[mn] = 0;
             if (!env_.txp_info(p, r.installed, sizeof(r.installed), bits)) {
                 r.installed[0] = 0;
                 bits[0] = 0;

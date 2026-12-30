@@ -1,6 +1,6 @@
 # T391 — The small faults of 0.4.1 in the host menu, F5 and the installer are gone
 
-**Status:** PROPOSED (2026-12-30), architect's corrections taken in.
+**Status:** BUILDING (2026-12-30): D1 and D5-D9 built (§5); open: D4, the question of D3, the emulator and board scenarios.
 **Repo:** three places.
 - trx64-mc/sdk-foundation, copied here with the next sync: `coreapp/`, `app/`, `host/app/lib/` (D1, the board's part of D5) and the installer in `vendor/gideon/software/` (D8, D9).
 - TRX64U-MultiCore: `apps/registry/` (D6, D7), the web page `host/web/` (D5), the tests, the lint check, the manual, and the installer's change as a patch file in `tools/patches/gideon-app/`.
@@ -113,7 +113,12 @@ The board's part is made in sdk-foundation, the page here.
 - A setting for the size of the menu picture (overscan): only if D3 shows that the screen cannot do it.
 
 ## §5 Decisions taken while building
-(empty)
+- Built (2026-12-30), sdk-foundation and here on `host-faults-041`: D1, D5, D6, D7, D8, D9. D2: nothing to build. D3 (asking the reporter) and D4 (trx64-mc/gameboy) are open, so S6 is open too.
+- D1: the box's area is `A_ASK`. Built before the start panels, those reorder the overlay's children as for every late panel; the coach's box joined that order. The log lines of S2: `[host] picture question drawn`, `[host] page behind the question built`.
+- D5: since T389 the dispatcher's tests are `tests/hostapp/test_hostops.cc`, so the proof of `cores.install` is there and not in `test_hostapi.cc`. `Download only` stands in the row's action column and in the details.
+- D5: the page's package `webui_pkg.inc` lies in `host/app/lib/`, a synced directory: built here, committed in sdk-foundation, synced back.
+- Units run on the Mac (2026-12-30): test_hostvideo 105/0 (S1); test_regclient 546/0 (S7 row, S8, S9); test_hostops 213/0 (S7 operation); check_board_printf ok (S9); pages_dump 0 FAIL (S10, not the installer run); render bench 4294/0.
+- Not run: `tests/hostweb/check_f5.js` in a browser (S7 page); every emulator and board scenario (S2-S6, S10, S11).
 
 ## §6 Questions for Alex
 None. All points are repairs.

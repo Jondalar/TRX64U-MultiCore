@@ -11,7 +11,7 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DIRS = ["host/app", "host-app/software/io/sd_card", "coreapp"]
+DIRS = ["host/app", "host-app/software/io/sd_card", "coreapp", "apps"]
 EXT = (".cc", ".c", ".h")
 LIT = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
 BAD = re.compile(r'%(?:[-+ #0]*)(?:[0-9]*|\*)(?:\.(?:[0-9]*|\*))?(?:\*|(?:hh|h|ll|l|z|j|t|L)[diuoxXfeEgGscp])')

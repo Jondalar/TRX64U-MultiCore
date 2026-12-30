@@ -69,7 +69,7 @@ bundle, the `.cor` of the old firmware and the files that you copy. The installe
 
 2.3.3 The installer searches the media for the `.ue2` or `.cfw` of this very package (the root of each medium and up to three folder levels). It copies every `.cor`, `.cfw`
 and `.u2a` that lies in the same folder to the chosen medium (up to 256 files in all): `.cor` and `.cfw` to the cores folder, `.u2a` to `apps` in it, and a `<name>.source` record that lies beside the `.cor` it copied to the folder of that core (2.4.6). `registry.u2a` and `netdrives.u2a` go to `apps` too, also when you copy no cores; `netdrives.u2a` goes to the board's own drive as well, for cores built with an SDK before 0.9.1. It does not copy the installer itself, whatever its name is, and no file whose name starts
-with `trx64host_update`, `trx64_update` or `trxbk`. Do not put the `.cfw` installer of another version into the folder: it would be copied as a firmware.
+with `TRX64-MC-Install`, `trx64host_update`, `trx64_update` or `trxbk`.
 
 ## 2.4 Install the host
 
@@ -118,7 +118,7 @@ cannot be read to its end, holds more than 256 files or holds files whose names 
 
 *Figure 2-1b. What starts when you switch the machine on.*
 
-2.4.4 The summary **Ready to install** shows the medium, the folder, what starts at power-on, the cores and the backup. **Cancel** is selected. To install, press cursor right (**Install**) and RETURN. **F1** goes back to the questions.
+2.4.4 The summary **Ready to install** shows the medium, the folder, what starts at power-on, the cores, the backup and the FPGA of the board (`Board  XC7A50T` or `XC7A100T`). **Cancel** is selected. To install, press cursor right (**Install**) and RETURN. **F1** goes back to the questions.
 Leave the medium in its place. If it is gone when the work starts, or another one is in its place, the page `The medium that you chose is gone,` comes and nothing is written: put it in and run the file again.
 
 ![The summary](img/installer-ready.png)
