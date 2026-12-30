@@ -162,7 +162,7 @@ async function scan(h) {
   try {
     const L = await h.get('/v1/list/wifi')
     h.S.aps = L.items
-    h.modal('Access points', L.items.map((x, i) => h.btn('joinap', h.esc(x.name) + ' <small>' + h.esc(x.auth) + '</small>', String(i), 'start')).join('') || '<p class="meta">None found.</p>', 'Close', () => {})
+    h.sheet('Access points', L.items.map((x, i) => `<div class="row ovr"><span class="nm">${h.esc(x.name)} <small>${h.esc(x.auth)}</small></span><div class="tools">${h.btn('joinap', 'Join', String(i), 'start')}</div></div>`).join('') || '<p class="meta">None found.</p>')
   } catch (e) { h.fail(e) }
 }
 
