@@ -1,6 +1,6 @@
 # T387 — The ZX Spectrum Next boots from a normal folder, seen as its FAT32 SD card, and what it saves goes back into the folder without harm
 
-**Status:** PROPOSED (2026-12-30). Built on the branch `zxnext-folder-card` of trx64-mc/sinclair; not on a board, not released.
+**Status:** PROPOSED (2026-12-30). Built on the branch `zxnext-folder-card` of trx64-mc/sinclair; board test S12 passed with NextZXOS 2.09 on 2026-12-30 (50T), not released; open: a card of another distribution needs a core restart (§5).
 **Repo:** trx64-mc/sinclair, `cores/zxnext/app` only (library `fatcard`, menu rows). No change in the host, the SDK or the gateware.
 **Number:** T387 (registry: the table in `TODO.md`).
 **Origin:** GitHub #275; Alex approved building it at once as work isolated in the core.
@@ -60,7 +60,7 @@ Test = `cores/zxnext/app/tests/test_fatcard.cc` (a FAT32 driver of its own plays
 | S11 | P7 | Given the menu, when the folder and the size are chosen, then the machine starts over and the slot shows `<name> (folder)` | `test_zxnext` `folder_card()`; walk in ue2emu with pictures | green; console: `[sectors] unit 0: folder ...`, `[core] cold reset` |
 | S13 | P3, P7 | Given a mounted folder, when the restart is refused, then the card comes out, the menu says so with the reason, and no sector was served to the old system; a write that comes before the restart is refused and told | `test_zxnext` `folder_card()` | green |
 | S14 | P7 | Given a folder stored by "Persist medium mounts", when the core starts, then the machine is let go once and not restarted by the first service pass | `test_zxnext` `folder_card()` | green |
-| S12 | P1 | Given a folder with NextZXOS, when mounted, then the Next boots from it, saves, and the save is in the folder | by hand on the board (the emulator has no Next gateware) | **open** |
+| S12 | P1 | Given a folder with NextZXOS, when mounted, then the Next boots from it, saves, and the save is in the folder | by hand on the board (the emulator has no Next gateware) | **pass** 2026-12-30, 50T, folder on SD, NextZXOS 2.09 (§5) |
 
 Eleven negative controls for the write paths, each red as it must be: `fc_no_replay` (61 checks), `fc_redo_all` (34), `fc_no_outside` (4), `fc_vanished` (4), `fc_unclear` (1), `fc_no_pin` (4),
 `fc_lost` (2), `fc_late` (3), `fc_doubt` (1), `fc_unproven` (20), `fc_in_place` (1).
@@ -166,3 +166,9 @@ Proposed; each needs Alex's yes.
 - Time of the longest steps with 4,000 objects in one save, on a Mac: 3 ms with files, 15 ms with sub-folders; not measured on the board.
 - Not tested: a file within 511 bytes of 4 GB (by reading only).
 - Not measured: a real SMB or NFS server, the start with a stored folder on a share before the network is up, speed on the board, how NextZXOS orders its writes, cards over 32 GB with NextZXOS.
+- **Board test 2026-12-30 (S12; 50T, a folder on the SD card, 1 GB card):** NextZXOS 2.09 (295 entries) boots from the folder. From NextBASIC (`cores/zxnext/app/tests/board/t387_card.py`): SAVE of 8,192 bytes, MOVE, ERASE, `.mkdir`,
+  `.cp` of 300,001 bytes into the new folder, SAVE of 16 bytes: all in the folder within a minute of the mount; the renamed file, the copy and the three untouched files compared by SHA-256: equal. The firmware's own save (`config.ini`) came back too.
+- **Found on the board:** every folder was refused with "An earlier save ... cannot be finished". The board's `printf` has no `%.*s`; two paths were put together with it. Repaired (4ffe692); the Mac tests use the normal `printf` and could not see it.
+- **Open, found on the board:** after a mount of another distribution (2.10 after 2.09) the Next says `Version mismatch`: the reset did not load the ROMs of the new card (a mark written into the ROM in the DDR2 was still there after it). After a restart of the core
+  2.10 (894 entries) boots. By the code: `zxnext.vhd` enables its boot ROM at a reset only in config mode, which the firmware leaves; our reset does not set it again. `Mount SD image and reset` uses the same reset (not tried).
+- Not tested on the board: SMB, NFS, USB, the 100T, a power cut during a save.
