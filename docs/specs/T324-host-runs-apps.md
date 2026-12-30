@@ -129,7 +129,7 @@ Nothing. Anything not built is decided with Alex before the work and written her
 
 Decided while building, for Alex to see:
 
-1. **An application with screens of its own is refused in the host** ("The screens of <name> cannot be shown here yet.") until W3 draws them. Reason: a half-drawn screen would be a trap.
+1. **An application with screens of its own was refused in the host** until W3 drew them (below).
 2. **The operation `files.unzip` is gone** with the built-in flow (D11); a client calls `app.open` with `app = "unzip"`, an `action` of its `app.toml` and the file.
 3. **RETURN on a `.cor`, `.cfw`, `.ue2` or `.txu`** that no application takes does what it did. When one does, a page asks which action, with the host's own first (`Start` or `Install`).
 4. **`app.close` from a client** waits up to 10 s for the menu task, which waits up to 4 s for the application.
@@ -144,6 +144,18 @@ S12's board half (`librtos.h`) is compiled for RISC-V and runs on the board only
 
 - **The entry of D15 (decided while building, for Alex to see).** `apps_page = true`, a top-level key of `app.toml`. `u2a_pack.py` takes it out of the menu record and writes `{"apps_page":true}` into the manifest of the `.u2a`, the one part of the file a base of 0.4.0 does not look into; a new header flag or record key would make it refuse the file. The list `apps` has `apps_page` (true or false) in every item, `AppEntry.apps_page` holds it. The packer refuses the key in a library and beside `--manifest`.
   Checked: files with and without the entry load with the loader and the index of tag `v0.4.0` and of this change (scratch harness, not committed).
+
+**W3 and D8, built (2026-12-31).** Decided while building, for Alex to see:
+
+1. **The base's renderer is a block of its own** (`view`, `ui.cc`) that the host links, instead of five functions the host would answer itself (D7): the lists and prompts of an application are drawn only by `ui.cc`.
+2. **The page Apps and an application's screens are a full screen of the base**: the host's rail is not on them. A function key on the page leaves it for that view; F6 again leaves it.
+3. **The page reads the `AppIndex`**, not the JSON of the list `apps`, which has no `has_screens`.
+4. **The empty page** says "No application asks to be shown here."
+5. **No state chip in the host**: the word a core shows at the top right (RUNNING) is left out, the host has no machine.
+6. **A `[[setting]]` of an application's record makes no row on its own screens**, in the host as in a core: the record's settings go to the menu around the application, and the host has none. S9's "settings row" is a state row with an operation in the test application. Unchanged behaviour of the base.
+7. **S9 and S10 in the simulator**: `MENUSIM_APPS=<folder of tools/menusim/mk_apps.py's files> tools/menusim/run.sh --host --keys F6,...` runs two test applications with the real loader, index, application host and renderer; their code is native (`hostsim.cc`).
+
+S10's width of 640 pixels has no picture (the simulator's screen offers no mode of that width); 960 and 720 have. The UX review (S9) and the board are open.
 
 ## §6 Question for Alex
 
