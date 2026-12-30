@@ -148,3 +148,8 @@ Alex, 2026-12-30: next for the C264 (#543); the coordinator runs it on the board
 
 - **Way out.** The branch is not merged. Before a release go: `sid_probe.*`, `sidtest.toml`, `test_sid_probe.cc`, the two hooks in `sid_sockets.*`, the calls in `c264.cc`, the README note, and the
   local repair of the bug report (its place is the SDK, #563).
+
+**Run on the board, 2026-12-30 11:20** (`c264_sidtest.cor`, 0.6.0-sidtest, SIDKick pico in socket 1; started and read over the network): **result 6**. The request runs (busy 5 for one access, 83 for 16),
+the registers read back right, RESET is low when locked and high when open. Every byte read is 00: both sockets, all waits, 9 V on and off, both SID clocks, slow accesses, and also the A5/3C
+pattern. So neither the chip, its supply nor the waits are the cause; the fault is on the way from the data pins to the application. Cause open. The board has the released 0.6.0 again.
+`F8` > `Bug report` worked in this build (local repair), which confirms #563.
