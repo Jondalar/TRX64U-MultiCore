@@ -12,6 +12,8 @@
 A person puts all their Kickstart files into `cores/amiga/roms/` and leaves `Kickstart file` on `Auto (1.3 first)`.
 
 - P1 `romset_scan` keeps the first 8 files of an allowed size in the order the folder gives them (`cnt >= max`), not in the order of their names. A 1.3 behind them is not in the list, so neither `Auto` nor the person can choose it.
+- P5 A file with a name of 48 characters or more is skipped as well (`romset.cc:143`; from 56 on the folder listing cuts the name). `Kickstart v1.3 rev 34.5 (1987)(Commodore)(A500-A1000-A2000-CDTV).rom` is such a name: it is invisible even as
+  the only 1.3 there.
 - P2 Nothing says that files were left out.
 - P3 When `Auto` finds no 1.3 it takes another version. The menu still says `Auto (1.3 first)`; which file runs is only in the log.
 
@@ -25,22 +27,36 @@ What Darkuni sees is not known. Alex suspects P4 (2026-12-30, translated: "I rat
 |---|---|---|---|---|
 | S1 | P1 | 12 fitting files, the 1.3 last in the folder's order: `Auto` starts the 1.3, and all 12 are in the list by name | unit test of the ROM set | trx64-mc/amiga |
 | S2 | P1 | The same on the Amiga 1200 with a 3.1 | unit test | trx64-mc/amiga |
-| S3 | P1 | More fitting files than the list holds: the file `Auto` wants is still in the list and starts | unit test | trx64-mc/amiga |
-| S4 | P2 | As S3: the menu says how many files are not shown | unit test of the text; emulator picture | trx64-mc/amiga |
+| S3 | P5 | The only 1.3 has a name of 67 characters | depends on question 1 in §6 | trx64-mc/amiga |
+| S4 | P2 | 40 fitting files: 32 are in the list by name, the `Kickstart file` row says how many are not listed and why | unit test of the text; emulator picture | trx64-mc/amiga |
 | S5 | P3 | No 1.3 there: the menu names the file and the version that runs, for example `kick204.rom (2.04)` | unit test of the text; emulator picture, UX review | trx64-mc/amiga |
 | S7 | P4 | `Kickstart1.3.rom` holds a 2.0 and is picked by name: it starts, and the menu says 2.0 beside its name | unit test of the text; emulator picture, UX review | trx64-mc/amiga |
 | S6 | - | A stored choice of a file by name still names the same file after the update | unit test | trx64-mc/amiga |
 
+| S8 | - | A new Amiga core on host 0.4.0: its settings can still be opened from the boot menu | unit test: the record in the `.cor` is unchanged | trx64-mc/amiga |
+| S9 | - | With 3 files the setting has 4 values, no `-` to step through, and the web page still offers its list | unit test | trx64-mc/amiga |
+
 ## §3 Decision
 
-- **D1** The list holds 32 files instead of 8: `ROMSET_MAX`, `max` in both cores' `[romset]`, the host's `RI_SET_MAX`. One number, no second mechanism.
-- **D2** Behind that limit nothing is lost for `Auto`: the scan reads the version of every fitting file, and when the list is full the file `pick` prefers replaces the last one that it does not prefer.
-- **D3** The files left out are counted. The status of the ROM set says `<n> more files not shown`.
-- **D4** The menu always shows the file and the version that went into the window, read from the file and not from its name, with `Auto` and with a file picked by hand, where the ROM's state is shown today. The setting's own label stays.
+- **D1** The core app's list holds 32 files (`ROMSET_MAX`). The record in the `.cor` keeps `max = 8`: a host up to 0.4.0 refuses a record with more and could not open the core's settings. `descrec_core`, which only the core app calls, sets the
+  larger number. `descrec.py` and the `.cor` format do not change.
+- **D2** After the scan the setting has as many values as there are files plus `Auto`, set before the settings are read again, as `picture.cc` does for its row.
+- **D3** Every file of a fitting size that is not in the list is counted, whatever the reason. The count stands behind the file name, never in front of it.
+- **D4** The menu always shows the file in use and the version read from inside it, with `Auto` and with a file picked by hand: in the foot of the `Kickstart file` row (`In use: Kickstart1.3.rom (2.04)`) and in the `ROMs` row of `Status`. Both come
+  from one text, so the board and the web page get the same. `romset_put` keeps version and revision beside the name. The names of the versions (34 = 1.3, 37 = 2.04/2.05, 40 = 3.1 and so on) stand in `app/loaders/kickstart.cc`; a file
+  without a header says `version unknown`. The setting's own label stays.
+- **D5** `g_rom_gen++` in `roms_block.cc` moves behind the ROM set, else a page that asks in between keeps the old name.
 
 ## §4 Out
 
-- Choosing by the file's name instead of the version inside it.
 - Folders with more than 128 entries (`LIST_MAX`): as today.
+- A preferred file that pushes another out of a full list of 32: D3 and D4 say enough.
 
 ## §5 While building
+
+- 2026-12-30, architect: FAIL for the first version (32 in the record would lock a host up to 0.4.0 out of the core's settings; 29 empty values in the row; long names not covered). All findings are taken over above.
+
+## §6 Open
+
+1. Names of 48 characters and more: only say that they are not listed, or make them usable?
+2. The host's ROM import brings at most 8 Kickstarts per core. Proposal: it stays so, more can be copied by hand.
