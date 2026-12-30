@@ -1,0 +1,26 @@
+# T389 D11: the status panels of the host, served as the list `panels` (GET /v1/list/panels) like a core's [[panel]]s. tools/app_build.py links the text into the host app
+# (out/rec/apprec.c, app_panels[]). Every row names a state of the host (hoststates.cc).
+[[panel]]
+title = "BOARD"
+rows = [
+    { label = "Board", state = "board.name" },
+    { label = "Host", state = "host.version" },
+    { label = "Chips", state = "board.chips" },
+    { label = "Picture", state = "board.picture" },
+]
+
+[[panel]]
+title = "MEDIA"
+rows = [
+    { label = "SD", state = "media.sd" },
+    { label = "USB", state = "media.usb" },
+    { label = "Drives", state = "media.drives" },
+]
+
+[[panel]]
+title = "NETWORK"
+rows = [{ label = "Address", state = "net.ip" }]
+
+[[panel]]
+title = "FLASH DRIVE"
+rows = [{ label = "Free", state = "flash.free_run" }]

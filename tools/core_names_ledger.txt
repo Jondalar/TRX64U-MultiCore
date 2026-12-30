@@ -2,3 +2,6 @@
 # A line here is a shared file whose word is not the core of that id (`<id> <path>`, the reason in a comment). The file only shrinks.
 diag tests/coreapp/board_stubs.cc   # includes coreapp/src/diag.h, the core app's diagnostics module (diag.cc), which shares its name with the diag core
 diag tests/coreapp/srclist.sh       # NOT_HERE names coreapp/src/diag.cc, the core app's diagnostics module, which shares its name with the diag core
+diag tests/coreapp/run.sh           # the unit of the bug report (#563): diag.bug_report is the operation of the diagnostics module, not the diag core
+diag tests/coreapp/test_bugreport563.cc   # the same operation, asked for by name
+diag tests/coreapp/test_lists389.cc       # the names of the base's diag.* operations (T389 S1)
