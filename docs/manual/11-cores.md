@@ -2,7 +2,7 @@
 
 ## 11.1 General
 
-11.1.1 This chapter lists each core that is built into a release set: the machine, the ROMs it needs, the media it takes, the rows of its menu, and its state. Every core is experimental; the state of each core is in its section below and in the [core table on GitHub Discussions](https://github.com/Jondalar/TRX64U-MultiCore/discussions/66).
+11.1.1 This chapter lists each core that is built into a release set: the machine, the ROMs it needs, the media it takes, the rows of its menu, and its state. Every core is experimental; the state of each core is in its section below and in the [core table in the wiki](https://github.com/Jondalar/TRX64U-MultiCore/wiki/Cores).
 
 11.1.2 **Open the menu.** All cores, `trx64u.cor` included, use the common core menu. Open it with the Menu button on the board, with
 **F10** (not in a core that takes the whole keyboard, the Amiga cores and the C128), **Scroll Lock** or the **Menu** key of a USB keyboard, or with the menu hotkey (11.1.14). Close it with **RUN/STOP**, **F10**, **Scroll Lock**,

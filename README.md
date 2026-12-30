@@ -27,7 +27,7 @@ ColecoVision, TI-99/4A and Defender belong to their author, OldMan2525, in
 the repositories (`OldMan2525/coleco-trx64u`, `ti99-trx64u`, `defender-trx64u`). You install them from the registry with F5 Download.
 
 The C64, VIC-20, PET, C16/Plus/4, C128, SuperCPU and Amiga cores are maintained, the others are experimental. The state of each core is in the
-[core table on GitHub Discussions](https://github.com/Jondalar/TRX64U-MultiCore/discussions/66) and in
+[core table in the wiki](https://github.com/Jondalar/TRX64U-MultiCore/wiki/Cores) and in
 [manual chapter 11](docs/manual/11-cores.md). The host, the core application and each core have their own version
 number (SemVer). All version numbers are below 1.0. The boot menu shows the version of each core.
 

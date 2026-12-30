@@ -627,7 +627,7 @@ def render(a, cors, bit_len, alen, dest):
         w("- The board stays dark after an updater of another firmware (for example a firmware's own flash patch run inside a started firmware): the host recovery starts by itself at the next")
         w("  power-on, from its copy on the board's drive, the SD card or a USB stick. Put `hostrecovery.bin` in the root of a stick or the SD card, switch the power off and on, and wait")
         w("  about a minute. The host menu then says that it repaired the flash.")
-    w("- What is open in a core is in the [core overview](https://github.com/Jondalar/TRX64U-MultiCore/discussions/66) and in the README of the")
+    w("- What is open in a core is in the [core overview](https://github.com/Jondalar/TRX64U-MultiCore/wiki/Cores) and in the README of the")
     w("  core's repository (`https://github.com/trx64-mc`). The known issues of a release are in its release notes.")
     if any(c["id"] == "nes" for c in present):
         w("- The NES reads the C64's own hardware: joystick 1 and 2 give the directions and A, **space** is B")
