@@ -177,7 +177,9 @@ Proposed; each needs Alex's yes.
 
 **The question at the end is decided: `Reset` in F1 always starts from the card, as F1 of a real Next** (Alex, 2026-12-30: "Ja, darfst du so starten", to the five assumptions named before the night).
 
-**Status:** PROPOSED (2026-12-30), architect PASS with four corrections (taken in). Read from the code; nothing built, nothing run. One question for Alex at the end.
+**Status:** built 2026-12-30 (`a00f181`, 0.6.0, app only), unit test green (S34), not on a board: S32, S33, S35, S36, S37 are open. Architect PASS with four corrections (taken in).
+**Decided while building, for Alex to see:** the start program also writes `NEXTREG 0A,01` after `NEXTREG 03,07`. No reset clears the DivMMC automap bit (`zxnext.vhd:1126`, `:5196`), so it stays on after NextZXOS has used it, and the ROM loading of the firmware
+could then go into the DivMMC. `01` is the value after power-on.
 Line numbers: `rtl/zxnext.vhd`, `trx/*.v` and `app/lib/*` of `cores/zxnext`; "top" and "firmware" are the public Next sources (`zxnext_top_issue5.vhd`, `src/firmware/app/src/boot.c` of tbblue).
 
 ### Cause
