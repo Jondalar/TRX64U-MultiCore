@@ -8,7 +8,7 @@ bitstream, then IPROG. No persistent metadata updates on cache hits. ... No ESP3
 large-core architecture stays untouched." #573.
 **Depends on:** T358 (the record at the end of the slot), T327 (reserved slots). Follows #422.
 **Milestone:** M3.
-**Architecture:** FAIL (2026-12-30) on the first draft; its findings are worked in below, a short second look at §3 is due before the build.
+**Architecture:** FAIL (2026-12-30) on the first draft; PASS with notes (2026-12-31) on this one, the four notes are worked in (D1, D3, D6, D7, S3, §7).
 
 ---
 
@@ -46,7 +46,7 @@ The FPGA loads itself only from the flash, so the bitstream of a large core must
 |---|---|---|---|---|
 | S1 | P1 | Cores A and B, program on SD, started in turn ten times: after the first start of each, no sector of either slot is erased or written. | wear measurement `tests/hostapp/emu_t422_wear.sh`, extended | emulator |
 | S2 | P2 | A, B, then C: C replaces A (used longer ago), B still starts without a copy. A, B, A, then C: C replaces B. | unit test | `tests/hostapp` |
-| S3 | P2 | A, B, C in turn, 30 starts: every start copies, and no sector is erased more than 15 times. | unit test over the counted flash | `tests/hostapp` |
+| S3 | P2 | A, B, C in turn, 30 starts: every start copies, and no sector of a slot is erased more than 15 times (`boot.state` changes with every core, as today). | unit test over the counted flash | `tests/hostapp` |
 | S4 | P4 | A start from a slot causes no write that would not happen today: the written sectors of S1 are compared with 0.4.0's for the same starts. | wear measurement | emulator |
 | S5 | P4 | `boot.state` is missing, names no slot, or is wrong: the start works; at worst the wrong slot is replaced. An empty or invalid slot is always taken first. | unit test | `tests/hostapp` |
 | S6 | P1 | The power goes at any flash operation of a copy into one slot: the other slot still starts its core, the torn one is never believed. Negative controls. | unit test with cuts (as T358 S3) | `tests/hostapp` |
@@ -60,20 +60,22 @@ The FPGA loads itself only from the flash, so the bitstream of a large core must
 ## §3 Decision
 
 - **D1 Two slots, B holds a bitstream or a program (Alex's idea for the XC7A100T, "one slot with the application and one without"; the architect: one rule for both parts).** Slot A is `/Flash/legacy/fullcore.bit`. Slot B is today's
-  `/Flash/legacy/fullcore.app`; its wanted size becomes the larger of the application setting and a bitstream (536 on the XC7A50T, 935 on the XC7A100T). No new file and no fourth slot: `flashhealth`, the F8 map and the web page keep their structure.
+  `/Flash/legacy/fullcore.app`; it is made as large as a bitstream (536 clusters on the XC7A50T, 935 on the XC7A100T) where there is room, or as large as the application setting when that is more (D7). No new file and no fourth slot: `flashhealth`, the F8 map and the web page keep their structure.
   What lost: a third slot, which does not fit on the XC7A100T and needs a second set of rules.
 - **D2 What goes where.** Program from the SD card (the default for our cores): the bitstream goes into A or B. Program in the flash (a stock firmware, or `Core program = Flash`): always the bitstream in A and the program in B, as 0.4.0 does.
   *Cost:* a stock firmware and another core in turn are copied at each change, as today.
 - **D3 Each slot says what it holds.** The record of T358 D1 at the end of the slot. **Only A's record ever names a program.** Before a slot is written its own record goes, and A's record too when it names that slot as its program; the slot's own record is
-  written last. So no record can outlive the program it names, with power cuts and older hosts included: every host since 0.3.8 destroys A's record before it writes. The CRC over the first 4 KiB alone is not enough: two builds of diag have the same.
+  written last. So no record can outlive the program it names, with power cuts and older hosts included: every host since 0.3.8 destroys A's record before it writes. An older host leaves `fullcore.stm`: while that file is there, both records are zeroed before it is removed. The CRC over the first 4 KiB alone is not enough: two builds of diag have the same.
 - **D4 A hit writes nothing into the slots (Alex).** IPROG goes to the slot's address. Two writes of today stay, both outside the slots: the one-shot record of a start with the program in the flash (T297 D8), and `boot.state` when the core started last
   changes. With the settings on the SD card or stick the second is no flash write.
 - **D5 The older slot is found without a write of its own (Alex: "no persistent metadata updates on cache hits").** With two slots the least recently used one is the one not started last. `boot.state` gets the line `slot=A|B`, written together with `last=`
   or after a copy, never because of a hit alone. Every host since 0.3.8 ignores an unknown line there. A core started from the File Browser is not recorded today, so its hit can leave the line old: the cost is one copy too many, never a wrong start.
 - **D6 A miss (Alex).** A slot without a valid record first, else the older one; while A names B as its program, A is replaced. The fast-start record is cleared before the first write, as today. Every page is read back while it is written; a page that stays
-  wrong stops the start. `Check the core copy` (T297 D17) compares the whole slot in addition.
-- **D7 The large B is a wish.** B counts as a bitstream slot only when it is large enough. Without a run for the wanted size it is made at the application setting, and the board behaves as today. Nothing is compacted or deleted for it. A freshly formatted
-  drive gets both slots at once. An XC7A100T in use keeps its 512 clusters until the person runs `Delete the core copy`, `Compact` and restarts; the manual says so.
+  wrong stops the start. `Check the core copy` (T297 D17) compares the whole slot in addition; a hit whose comparison fails is written again into the same slot, never into the other one, so that no damaged slot keeps its record.
+  "A valid record" means the full test of a start (address, length, first 4 KiB), not only that a record is there.
+- **D7 The large B is a wish.** B counts as a bitstream slot only when it is large enough. The application setting stays the wanted size everywhere it is used today; the wish is one extra value, used only in `fh_ensure`: B is made last, first at
+  the wish, then at the setting, and the step that enlarges a slot uses the wish. So B never takes the recovery copy's room, and F8 never asks for more room than the setting needs. Without a run for the wish the board behaves as today. Nothing is compacted or deleted for it. A freshly formatted
+  drive gets both slots at once. An XC7A100T in use keeps its 512 clusters until the person runs `Delete the core copy`, `Compact` and restarts, with no stock firmware started in between (that makes B at 512 again); the manual says so.
 - **D8 No setting.**
 
 ## §4 Out
@@ -97,6 +99,6 @@ The FPGA loads itself only from the flash, so the bitstream of a large core must
 
 - `corecopy.cc`: `cc_have`, `cc_begin`, `cc_finish`, `cc_drop` know slot A only; they take the slot as an argument, their callers too (`make_slot`, `fh_delete_core_copy`, `fh_write_slot`, the drop after two failed checks in `legacy.cc`).
 - `make_slot` for B drops A's record only when that record names B's program; else S9 fails.
-- `legacy.cc` `write_file` and `Writer` choose the size by the file's name. `host_core_fh.cc:182,198`: "small" is measured against the application setting. The help text in `host_core_rows.cc:1377`.
-- `slot=` only in the part of `bootstate_format` with `last=`: the other part is the key of the menu picture (`hostui.cc:5868`).
+- `legacy.cc` `write_file` and `Writer` choose the size by the file's name; they and the "small" text of F8 stay as they are, because the setting stays the wanted size (D7). The help text in `host_core_rows.cc:1377`.
+- `slot=` needs a write of its own after a copy: `bootcfg_set_last` writes nothing for an unchanged or unlisted core. It goes only in the part of `bootstate_format` with `last=`: the other part is the key of the menu picture (`hostui.cc:5868`).
 - Manual 8.16.8, `docs/c64u-flash-layout.md`, `tools/release_notes_mc.py:608`.
