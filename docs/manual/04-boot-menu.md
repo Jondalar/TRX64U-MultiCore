@@ -35,7 +35,7 @@ asks for it, or when the core to start cannot start.
 
 ## 4.2 Page layout
 
-4.2.1 The page shows as many entries as fit (7 at 960 x 540, 4.10); **+** pages down and **-** pages up through a longer list. The page has the sub line `Pick a core.` The title bar shows the position (`1-5 of 12`) when the list is longer than
+4.2.1 The page shows as many entries as fit (9 at 960 x 540, 4.10); **+** pages down and **-** pages up through a longer list. The page has the sub line `Pick a core.` The title bar shows the position (`1-5 of 12`) when the list is longer than
 the window.
 
 ![The boot menu with twenty cores: the first is the auto entry and selected](img/host-boot-menu.png)
@@ -251,7 +251,7 @@ about 550 of the 576 lines, so all 540 fit), **480p** (640 x 480) and **800 x 60
 | Side bar | Narrower, with shorter names (`File Brow...`) |
 | Header | A chip that would run into the title is left out |
 | Footer | Two lines where the key list is long. The list of keys is not cut |
-| Lists | Boot menu 6 entries (480p), 7 (576p) or 9 (800 x 600), 7 at 960 x 540; File Browser 11, 13 or 15 rows, 13 at 960 x 540. Long names are cut in the middle |
+| Lists | Boot menu 6 entries (480p), 7 (576p) or 9 (800 x 600), 9 at 960 x 540; File Browser 11, 13 or 15 rows, 13 at 960 x 540. Long names are cut in the middle |
 | File Browser | The list and the panel have half of the width each. A long value ends in dots |
 | Pages (start, question, rename) | Centred in the mode |
 

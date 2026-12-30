@@ -118,7 +118,7 @@ writes. It is not the bitstream.
 
 ## 14.6 The cable
 
-14.6.1 You need a USB-Blaster. The cable is the way back when the board does not start. The board has an XC7A50T or an XC7A100T. The script `tools/board_cable.sh` reads the type from the FPGA, because the two parts have different flash maps:
+14.6.1 You need a USB-Blaster. The cable is the way back when the board does not start. The board has an XC7A50T or an XC7A100T. The script `board_cable.sh` is in `TRX64-MC-<version>-cable.zip` of the release (in the repository: `tools/board_cable.sh`); keep `trx_pkg.py` beside it. It reads the type from the FPGA, because the two parts have different flash maps:
 
 | Part | IDCODE | Bitstream | Recovery program | Application | Flash drive | Settings |
 |---|---|---|---|---|---|---|
@@ -129,10 +129,10 @@ writes. It is not the bitstream.
 
 | Command | What it does |
 |---|---|
-| `tools/board_cable.sh detect` | Shows the part and the IDCODE of the FPGA |
-| `tools/board_cable.sh load <bitstream>` | Loads a bitstream into the SRAM. The flash does not change. Power off and on to go back |
-| `tools/board_cable.sh backup <file>` | Copies the whole flash (16 MiB) to a new file. It never overwrites a file |
-| `tools/board_cable.sh restore <file>` | Writes a whole-flash backup back. You must type `RESTORE XC7A50T` or `RESTORE XC7A100T` |
+| `board_cable.sh detect` | Shows the part and the IDCODE of the FPGA |
+| `board_cable.sh load <bitstream>` | Loads a bitstream into the SRAM. The flash does not change. Power off and on to go back |
+| `board_cable.sh backup <file>` | Copies the whole flash (16 MiB) to a new file. It never overwrites a file |
+| `board_cable.sh restore <file>` | Writes a whole-flash backup back. You must type `RESTORE XC7A50T` or `RESTORE XC7A100T` |
 
 14.6.3 The script refuses a bitstream or a backup when the IDCODE inside the file is the IDCODE of the other part. It refuses before it writes anything. A backup file has exactly 16 MiB. The `TRXFL_<date>_nnn.BIN` of the installer's Test install (2.4.12) is such a file. It is the way back by cable: keep it, on a medium you can read with another computer, until the board runs for good. The `TRXBK` files of **Install** (14.3) are not for the cable.
 

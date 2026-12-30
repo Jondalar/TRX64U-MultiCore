@@ -2,7 +2,7 @@
 """The files of a host release (from 0.4.0 on). Alex, 2026-12-30: the cores come from trx64.org/mc and F5 Download; a release holds the installer, the .u2a and the diag core.
 
   tools/release_mc.sh <pre-release> --out <dir>      downloads and checks the tag's pre-release (without --publish)
-  tools/release_files.py <dir>/pkg-<pre-release> <out> --package <the pipeline's artifact `package`> [--cable <zip>]      publish the files of <out>
+  tools/release_files.py <dir>/pkg-<pre-release> <out> --package <the pipeline's artifact `package`>      publish the files of <out>
 
 <out> gets
   TRX64-MC-<version>-50T.zip, TRX64-MC-<version>-100T.zip   one archive per FPGA: the installer, the .u2a, hostrecovery.bin, INSTALL.md, the Port Diagnostics core of that
@@ -98,12 +98,20 @@ def install_md(files, version, package):
             return f.read()
 
 
+def cable():
+    """The way back with a USB-Blaster (manual 14.6): the script and the module it needs."""
+    out = {}
+    for n in ("board_cable.sh", "trx_pkg.py"):
+        with open(os.path.join(HERE, n), "rb") as f:
+            out[n] = f.read()
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("src")
     ap.add_argument("out")
     ap.add_argument("--package", required=True)
-    ap.add_argument("--cable", default="", help="a ready archive with the cable scripts, published under its own name")
     a = ap.parse_args()
     if os.path.exists(a.out):
         raise SystemExit(a.out + " exists")
@@ -125,8 +133,7 @@ def main():
         for n, b in dict(loose, **{"INSTALL.md": install}).items():
             with open(os.path.join(a.out, n), "wb") as f:
                 f.write(b)
-        if a.cable:
-            shutil.copyfile(a.cable, os.path.join(a.out, os.path.basename(a.cable)))
+        Z.write(os.path.join(a.out, "%s%s-cable.zip" % (ARCHIVE, v)), cable(), top=ARCHIVE + "cable")
         done = Z.read_dir(a.out)
         with open(os.path.join(a.out, "SHA256SUMS"), "wb") as f:
             f.write(sums(done))

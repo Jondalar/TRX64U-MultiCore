@@ -38,6 +38,8 @@ repository, the installer and a copy by hand did not. Such a core shows `no sour
 
 ## §3 Decision
 
+From 0.4.0 on (T53, 2026-12-30) the release holds no cores: the download page writes the records into its ZIP, and `release_add_cores.py` with its test is gone.
+
 - **D1 The record** is what F5 writes: `url=https://github.com/trx64-mc/registry\nname=trx64-mc/registry\n` (`regclient.cc act()` and `link_step()`). `tools/release_add_cores.py` writes `<id>.source` flat beside each `<id>.cor` it takes
   from the catalog, after the file's size and SHA-256 are the catalog's, and checks again before the files are written (`check_records`). The `.txu` carries no core, so no record. The pre-release of the pipeline holds the cores the
   pipeline built, which are no registry files, so no record there.

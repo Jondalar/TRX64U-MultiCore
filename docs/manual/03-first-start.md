@@ -127,7 +127,7 @@ does not know is left out, the step runs without it and the console names the li
 entries.
 
 3.3.3 The host refuses a partial core of 0.3.x: this host starts large cores only. The note line says why (5.4.5).
-The file cannot be added. Use the `.cor` files of the release that you installed.
+The file cannot be added. Install the core again with F5 Download.
 
 3.3.4 To get a core from the registry in place of a medium, press **F5** and use the page Download (chapter 6). An installed core is in the boot menu at once.
 

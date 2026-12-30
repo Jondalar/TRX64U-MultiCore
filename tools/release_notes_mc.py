@@ -353,7 +353,7 @@ def render(a, cors, bit_len, alen, dest):
         w("")
     w("**The XC7A100T has fewer cores for now.** %s" % ("The download page and F5 list them." if online else ("This release has these for it: %s." % core_list(cors, True)) if n100 else "This release has no core for it; the host works, and F5 lists the cores when there are some."))
     if online or any(f == "trx64u.cor" for f, _ in cors) and not any(f == "trx64u_100T.cor" for f, _ in cors):
-        w("There is no `trx64u` core for it yet. Commodore's own firmware is the C64 there: the installer keeps it as a core.")
+        w("There is no `trx64u` core for it yet. The C64 there is `trx64uk` (F5), or Commodore's own firmware, which the installer keeps as a core.")
     w("")
     w("## 2. What is in here")
     w("")

@@ -28,7 +28,7 @@ def core_of(row, repos):
     if m:
         return m.group(1)
     # this repository is linked from rows of other cores too (issues, manual), so a link to it names no core
-    return next((i for i, r in repos.items() if r != "Jondalar/TRX64U-MultiCore" and "github.com/%s/" % r in row or "github.com/%s)" % r in row), None)
+    return next((i for i, r in repos.items() if r != "Jondalar/TRX64U-MultiCore" and ("github.com/%s/" % r in row or "github.com/%s)" % r in row)), None)
 
 
 def fill(text, t50, t100):

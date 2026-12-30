@@ -9,7 +9,7 @@ TRX64U MultiCore is a firmware for the C64 Ultimate (C64U). It runs different FP
 
 ## 1. Description
 
-The package contains the host firmware and a set of cores. The host starts and shows the boot menu.
+The release contains the host firmware; the cores come from the download page or F5 Download. The host starts and shows the boot menu.
 
 A core is a complete machine in the FPGA, a whole bitstream of its own. The host starts it from a `.cor` file on a USB stick or an SD
 card. A `.cor` of 0.3.x that holds a partial bitstream is refused: install its large version.

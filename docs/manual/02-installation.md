@@ -32,7 +32,7 @@ the XC7A50T. The installer does not name the FPGA during a new installation, but
 2.1.1c The wrong archive does no harm. The installer holds the host for both FPGAs and writes the one that fits the board. It does not copy a core that is for the other
 FPGA, and says so (2.4.13). Get the right cores with **F5** Download (chapter 6) or from the download page.
 
-2.1.1d For the XC7A100T there are fewer cores for now. There is no `trx64u` core for it yet: the Commodore firmware, which the installer keeps as a core, is the C64 there.
+2.1.1d For the XC7A100T there are fewer cores for now. There is no `trx64u` core for it yet: the `trx64uk` core (F5) and the Commodore firmware, which the installer keeps as a core, are the C64 there.
 
 2.1.2 The installer writes two things to the flash. Nothing else in the flash changes.
 
@@ -52,7 +52,7 @@ file for the other FPGA.
 |---|---|---|
 | 1 | Put the `.ue2`, the `.cor` files and a medium with free space together (2.3) | The medium is ready |
 | 2 | Open the file browser of the firmware that runs on the board. Select the `.ue2`. Pick **Run Update** | The installer starts |
-| 3 | Answer the questions: medium, settings, power on, cores (2.4.3). RETURN on every page is a safe choice | The summary shows what will be done |
+| 3 | Answer the questions: medium, folder, power on, cores (2.4.3). RETURN on every page is a safe choice | The summary shows what will be done |
 | 4 | Read the summary, select **Install** with the cursor key, press RETURN (2.4.4) | The installer saves the old firmware, copies the cores and writes the flash |
 | 5 | Wait for `Installed` | The board restarts by itself |
 | 6 | Wait for the start. Does the board not restart, switch it off and on | The old firmware starts, or the boot menu if you chose it (2.6) |
@@ -125,7 +125,7 @@ Leave the medium in its place. If it is gone when the work starts, or another on
 
 *Figure 2-2. The summary. Installing possibly ends the warranty of your device.*
 
-2.4.5 The installer makes the folder `/MultiCore` on the medium with `cores` and, if you chose it for the settings, `trx`. If a folder `/cores` is already in the root of the medium and no `/MultiCore`, the installation stays in the root.
+2.4.5 The installer makes the folder you chose (`/MultiCore` as a rule) on the medium, with `cores` and `trx` in it. If a folder `/cores` is already in the root of the medium and no `/MultiCore`, the installation stays in the root.
 
 2.4.6 It writes into the cores folder (`<medium>/MultiCore/cores/`), before it writes the flash:
 
@@ -224,7 +224,7 @@ are in 4.7.
 2.7.1 The layout of a medium after the install:
 
 ```
-/MultiCore/cores/        the .cor files of the release, the backup .cor, TRXBK_*.BIN and TRXBK_*.CFW
+/MultiCore/cores/        the .cor files you chose, the backup .cor, TRXBK_*.BIN and TRXBK_*.CFW
     trx64.cor  vc20.cor  amiga.cor  ...
     apps/                unzip.u2a: the application that every core and the File Browser can start
     <name>/              one folder per core, made by the installer for every `.cor` it copies, else by the core at its first start; never part of a release
@@ -249,7 +249,7 @@ board's flash. The installer does not write them.
 
 2.7.5 **Settings.** A core keeps its settings in `<name>.cfg` in its own folder (`cores/<name>/<name>.cfg`). A config is a named copy of the settings and of the media that were mounted. It lies in `configs/` of the folder of the core.
 
-2.7.6 **Update of the cores.** Copy the `.cor` files of a new release over the old ones. The folders of the cores are not touched.
+2.7.6 **Update of the cores.** Use F5 Download (chapter 6), or copy the `.cor` files of the download page over the old ones. The folders of the cores are not touched.
 
 ## 2.8 Check the result
 

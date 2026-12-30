@@ -36,7 +36,7 @@ its name is one the core knows and its size is right. A ROM whose name is alread
 12.2.4 A core that misses a required file stays held. After about 10 seconds the screen says which file is missing and the one folder it belongs
 in, for example `char.bin is missing in /SD/cores/vc20/roms/`. Put the file there. The core looks again by itself.
 
-12.2.5 **Update.** Copy the `.cor` files of a new release over the old ones. The folders (settings, ROMs, saves) are not part of a release and
+12.2.5 **Update.** Use F5 Download, or copy the `.cor` files of the download page over the old ones. The folders (settings, ROMs, saves) are not part of a release and
 stay as they are.
 
 12.2.6 **Tidy up.** The page `Cores and ROMs` (F8 System, tab 1, 8.7) shows for every core on the media whether its folder is there, which ROMs are
