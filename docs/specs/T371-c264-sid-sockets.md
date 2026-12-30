@@ -125,3 +125,26 @@ Verdict: safe for the board with the SIDKick pico; safe by reading for a real 65
 **0.6.0 without the sockets, built (2026-12-28):** c264 branch `no-sockets-060`, 3482412, application only, the bitstreams are those of 45b6a2e. `SID card` is Off, 6581 or 8580; a stored socket value becomes Off without a notice. The application
 writes nothing to the sockets' registers (unit test), their supply stays off. Run 52359514658 green. Not checked: the board, a picture of F5 Audio.
 For #543: the empty socket 2 should answer an unanswered read with the last byte on the bus, not 00 (inference), so read back control, port lock and busy first, then write and read a pattern on the empty socket.
+
+## §8 The probe, a test build for one board session (2026-12-30)
+
+Alex, 2026-12-30: next for the C264 (#543); the coordinator runs it on the board. Branch `sid-socket-probe` of trx64-mc/c264, application only, on the bitstream of 0.6.0.
+
+- **What it does.** Once per start, before the machine runs, it looks at both sockets: port locked (control); port open 0.1, 0.3, 1 and 3 s after RESET with the supply untouched; the way
+  0.6.0-dev looked; the other SID clock; 9 V for 0.1 and 1 s; 9 V off again; slow accesses. It stops early once a chip is found. Each look also reads the request registers back and writes A5/3C to the data lines.
+- **Safety.** Off or 9 V, never 12 V; a chip that looks like a 6581 is shown and not played. After the looks everything is as before.
+- **Result and next step** (`F5` > `SID test`, row `Result`):
+
+| Result | Means | Next step |
+|---|---|---|
+| 0 | found at once, or only the old way finds it | take the rows back in as they are, look for what differed on 2026-12-28 |
+| 1 | the request does not run or does not end | the sequencer in the gateware |
+| 2 | port locked or data lines dead | the lock path in `top.v` |
+| 3 | the chip needs time or 9 V, or the old way loses it | the order and the waits in `sid_sockets.cc` |
+| 4 | only with the C64's SID clock or slow accesses | the clock at the socket during the look |
+| 5 | the lines work, no chip answers | chip select and address wires |
+| 6 | the lock opens, every read is as locked | the read path |
+| 7 | something answers without a name | the detection's list |
+
+- **Way out.** The branch is not merged. Before a release go: `sid_probe.*`, `sidtest.toml`, `test_sid_probe.cc`, the two hooks in `sid_sockets.*`, the calls in `c264.cc`, the README note, and the
+  local repair of the bug report (its place is the SDK, #563).
