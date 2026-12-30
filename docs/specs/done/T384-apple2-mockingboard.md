@@ -1,6 +1,6 @@
 # T384 — The Apple IIe has a Mockingboard: programs find it in slot 4 and play their music on it
 
-**Status:** IN PROGRESS (2026-12-30): built on branch `mockingboard`, bitstreams for both FPGAs green, board test on the 50T passed for S9 and the game of S13 (§17). Not tested, accepted by Alex: the music disk of S13, S11 (mouse). Open: the release 0.7.0 with SDK 0.10.1.
+**Status:** DONE (2026-12-30): Apple IIe 0.7.0 is in the registry for both FPGAs; board test on the 50T passed (§17). Not tested, accepted by Alex: a music disk (part of S13), the mouse beside the card (S11).
 **Architecture:** PASS (2026-12-30), notes answered in §16.
 **Repo:** trx64-mc/apple2 (gateware, `desc.toml`, bench); the spec lives in TRX64U-MultiCore. Nothing in the host, the SDK or the shared app.
 **Number:** T384 (registry: the table in `TODO.md`).
