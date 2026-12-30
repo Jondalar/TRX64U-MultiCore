@@ -1650,7 +1650,7 @@ static void scenarios_t139(const char *out)
     CHECK(has("view=4 ") && has("foot='UP/DOWN select    LEFT/RIGHT or RETURN change    1-5 tab    V picture    C colour test'"));
     char se[1024];
     hostui_test_settings(se, sizeof(se));
-    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|Setup=open|Cores and ROMs=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
+    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|LED 1=Auto|LED 2=Auto|LED 3=Auto|Setup=open|Cores and ROMs=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
           (printf("settings: %s\n", se), false));                       // T290 D8 S18: one row for the boot behaviour, no autostart rows
     g_saves = 0; g_state_saves = 0;
     hostui_test_key(KEY_RETURN);                                         // Auto -> Last
@@ -1777,7 +1777,7 @@ static void scenarios_t139(const char *out)
                 hostui_test_key(keys[i]);
                 CHECK(g_esp_calls == c0 && g_esp_off_calls == o0 && has("Not done. Nothing was changed.") && !has("RETURN = yes, <- = no"));
                 hostui_test_settings(se, sizeof(se));
-                CHECK(strstr(se, r ? "sel=10|" : "sel=9|"));                    // still on the row (T328: the three actions end tab 1)
+                CHECK(strstr(se, r ? "sel=13|" : "sel=12|"));                    // still on the row (T328: the three actions end tab 1)
             }
         }
         g_esp_ok = false;                                                  // a refusal says why
@@ -1935,7 +1935,7 @@ static void scenarios_t148(const char *out)
     hostui_test_key(KEY_F8);
     set_pick("Cores and ROMs");
     hostui_test_settings(cm, sizeof(cm));
-    CHECK(strstr(cm, "Cores and ROMs=open|") && strstr(cm, "sel=7|"));     // tab 1: the eighth row (Cores and ROMs follows Setup, T328 D5: Bug report, Power cycle and Power off come after the divider)
+    CHECK(strstr(cm, "Cores and ROMs=open|") && strstr(cm, "sel=10|"));    // tab 1: the eleventh row (Cores and ROMs follows Setup, T328 D5: Bug report, Power cycle and Power off come after the divider)
     hostui_test_key(KEY_RETURN);                                          // opens the page
     hostui_test_cm(cm, sizeof(cm));
     CHECK(strstr(cm, "mode=1 "));
@@ -4262,7 +4262,7 @@ static void nolock_scenario(const char *out)
     hostui_test_key(KEY_F8);
     char se[1024], p[512];
     hostui_test_settings(se, sizeof(se));
-    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|Setup=open|Cores and ROMs=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
+    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|LED 1=Auto|LED 2=Auto|LED 3=Auto|Setup=open|Cores and ROMs=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
           (printf("settings: %s\n", se), false));
     CHECK(!strstr(se, "Protect Flash"));
     hostui_test_key('3');                                                                       // T328, T327 S7: the flash tab without Protect

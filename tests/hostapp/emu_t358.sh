@@ -188,7 +188,7 @@ corelist() { printf 'wait 12000\nkey f8\nwait 1500\npng %s/t358-L-%s-f8.png\nqui
 lcheck() {   # NAME POINTER-TEXT EXPECTED-SETTINGS-PATH-FRAGMENT then the .cor paths that must have been read
     local n=$1 pt=$2; shift 2
     local pf; pf="$(ptr L-$n "$pt")"
-    printf 'wait 12000\nkey f8\nwait 1500\nkey down\nwait 300\nkey down\nwait 300\nkey down\nwait 300\nkey down\nwait 300\nkey down\nwait 300\nkey down\nwait 300\nkey down\nwait 300\nkey return\nwait 6000\npng %s/t358-L-%s-cores.png\nquit\n' "$out" "$n" > "$W/L-$n.ctl"
+    printf 'wait 12000\nkey f8\nwait 1500\nkey down\nwait 300\nkey down\nwait 300\nkey down\nwait 300\nkey down\nwait 300\nkey down\nwait 300\nkey down\nwait 300\nkey down\nwait 300\nkey down\nwait 300\nkey down\nwait 300\nkey down\nwait 300\nkey return\nwait 6000\npng %s/t358-L-%s-cores.png\nquit\n' "$out" "$n" > "$W/L-$n.ctl"
     run "L-$n" "$pf" "$W/L-$n.ctl" --sd "$W/L-$n.img"
 }
 lcheck old $'multicore=sd\nsettings=multicore\nserial='$SD_SER$'\n'
@@ -212,7 +212,7 @@ PP=$'multicore=sd\nsettings=multicore\nserial='$SD_SER$'\nfolder=/TRX64/MultiCor
 pcheck() {   # NAME IMAGE: boot with the pointer, the picture of the menu, the cores page (F8), then the bug report row
     local n=$1 img=$2 pf; pf="$(ptr P-$n "$PP")"
     { printf 'wait 12000\npng %s/t358-P-%s-boot.png\nkey f8\nwait 1500\n' "$out" "$n"
-      for i in 1 2 3 4 5 6 7; do printf 'key down\nwait 300\n'; done
+      for i in 1 2 3 4 5 6 7 8 9 10; do printf 'key down\nwait 300\n'; done
       printf 'key return\nwait 6000\npng %s/t358-P-%s-cores.png\nkey runstop\nwait 1000\nkey down\nwait 300\nkey return\nwait 3000\npng %s/t358-P-%s-report.png\nquit\n' "$out" "$n" "$out" "$n"; } > "$W/P-$n.ctl"
     run "P-$n" "$pf" "$W/P-$n.ctl" --sd "$img"
 }
