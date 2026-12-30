@@ -54,6 +54,7 @@ A person with an Amiga core and a hard disk image picks a folder in the menu, in
 ## §3 Decision
 
 - **D1 One driver disk.** `Install` looks at the system, not at a version: with `Devs/DOSDrivers` (and Kickstart 2.0 or later) it does what it did before. Without it, it uses a startup file.
+  The menu makes the driver disk from the running `.cor`, never from the copy on the card, which stays the old one after an update. An older driver disk on the card or in a drive is replaced.
 - **D2 The driver mounts itself; no mountlist and no `C:Mount` on the old systems.** `L/trxshare-handler` started as a command (it then has a CLI, a handler never has one) puts `SHARE:` into the system's list and
   starts itself. Weighed against an entry in the mountlist: the `C:Mount` of 1.2 (read on the disk) knows neither `FROM` nor a word that starts the handler at once, that of 1.3 and 2.04 was not at hand to be read;
   `Mount` ends with an error when the device is already there, and an error of 10 ends a startup file. The driver as a command always ends with 0, needs only the Kickstart, and the person's mountlist stays untouched.
@@ -61,7 +62,8 @@ A person with an Amiga core and a hard disk image picks a folder in the menu, in
   `;END TRX64 shared folder`, with `If EXISTS` around the command, so that a deleted driver does not stop the start.
 - **D4 At the top of the file,** behind lines that begin with a dot. At the end a `Quit`, an `EndCLI` or an `If` of the person's own could keep them from being run.
 - **D5 The file is never written in place.** The new text goes into `S/trxshare.new`, is read back and compared, gets the old file's protection bits and comment; then the old file becomes `<name>.trx-old`, the new one takes
-  the name, the old one is deleted. If the power goes between the two renames, the next Install or Remove puts the old file back. A file protected against writing or deleting is not touched. A file longer than 32 KB is not either.
+  the name, the old one is deleted. If the power goes between the two renames, the next Install or Remove puts the old file back, with `Devs/DOSDrivers` too. When both files are there and differ without our lines (the person made a new one),
+  both stay and the program says so. A startup file that is a link is refused. A file protected against writing or deleting is not touched. A file longer than 32 KB is not either.
 - **D6 A system started from a floppy disk** is refused on the old way: the driver would fit on some disks and not on others. On the way with `Devs/DOSDrivers` nothing changes: there it goes as far as there is room, as before.
 - **D7 Another machine:** the command looks for the window's name first and does nothing at all without it. With `Devs/DOSDrivers` the handler is loaded and is an empty drive, as before.
 - **D8 In 1.3 the volume says it is of the old file system** (`DOS\0`), because programs of that time know no other type.
@@ -73,6 +75,7 @@ A person with an Amiga core and a hard disk image picks a folder in the menu, in
 - Kickstart 1.2: the core has no hard disks there (T370). `Install` says so.
 - An entry in the person's mountlist (D2).
 - An installation on a floppy disk (D6).
+- Workbench 2.04 with a `Devs/DOSDrivers` drawer made by hand: nothing mounts from it at start; the README says to rename it and start `Install` again.
 
 ## §5 Decisions taken while building
 
@@ -86,3 +89,6 @@ controller for 1.3 and 2.04, not at the core's IDE port with `lide.device`. The 
 Also green: `tests/share/run.sh` (857 checks), `ci/lint.sh tree`.
 
 Not run: the core itself (gateware or board); a complete Workbench 1.3, 2.04 or 2.1; Kickstart 1.2 (the refusal); Kickstart 2.05 and 3.0; a startup file the disk has no room for after the check (S5 has it as a unit).
+
+**Review, 2026-12-30:** seven findings; six repaired (commits 86121f7, 944c296, ead806a), the drawer made by hand is a line in the README. The worst: a core updated from 0.9.0 or 0.10.0 kept the old driver disk. After it
+`startup.sh` 1788 checks with 12 controls and `run.sh` 858 checks pass. The emulator results in §2 are from before the repair; `old.sh` and `safe.sh` have to run once more.
