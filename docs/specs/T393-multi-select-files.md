@@ -97,6 +97,8 @@
 (empty)
 
 ## §6 Questions for Alex
+
+**Q1 decided: 2, folders with everything in them too** (Alex, 2026-12-30: "Ja, darfst du so starten", to the five assumptions named before the night).
 **Q1 What can be marked?**
 1 = files, and empty folders for delete, as F3 can do today.
 2 = folders with everything in them, too, for copy, move and delete (D9).

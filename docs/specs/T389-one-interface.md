@@ -452,6 +452,8 @@ Nothing is decided to be out. Proposals:
 
 ## §6 Question for Alex
 
+**Decided: yes, a call may bring `"yes":true` along, except for update, restore, format and everything on the flash** (Alex, 2026-12-30: "Ja, darfst du so starten", to the five assumptions named before the night).
+
 1. May a script give the answer with the call (`"yes":true`), except for update, restore, format and everything on the flash? yes/no. Suggested: yes.
 
 ### 6.1 Not established

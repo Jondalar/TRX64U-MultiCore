@@ -179,6 +179,8 @@ Proposed; question 3.
 
 ## §6 Questions
 
+**Question 2 decided: 2, each core takes it with its next own release** (Alex, 2026-12-30: "Ja, darfst du so starten", to the five assumptions named before the night). Questions 1 and 3 are open.
+
 One at a time, for Alex:
 
 1. **TRX64U and TRX64UK:** 1 = they get the LED functions and S/PDIF too (work in their own repository), 2 = they stay as they are.

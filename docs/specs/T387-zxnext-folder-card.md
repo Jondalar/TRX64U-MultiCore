@@ -175,6 +175,8 @@ Proposed; each needs Alex's yes.
 
 ## §6 A card with another NextZXOS version: `Version mismatch` after the mount
 
+**The question at the end is decided: `Reset` in F1 always starts from the card, as F1 of a real Next** (Alex, 2026-12-30: "Ja, darfst du so starten", to the five assumptions named before the night).
+
 **Status:** PROPOSED (2026-12-30), architect PASS with four corrections (taken in). Read from the code; nothing built, nothing run. One question for Alex at the end.
 Line numbers: `rtl/zxnext.vhd`, `trx/*.v` and `app/lib/*` of `cores/zxnext`; "top" and "firmware" are the public Next sources (`zxnext_top_issue5.vhd`, `src/firmware/app/src/boot.c` of tbblue).
 

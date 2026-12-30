@@ -123,4 +123,6 @@ Nothing. Anything not built is decided with Alex before the work and written her
 
 ## §6 Question for Alex
 
+**Decided: 1, a page `Applications` in F8, tab System** (Alex, 2026-12-30: "Ja, darfst du so starten", to the five assumptions named before the night).
+
 1. **Where does a person start an application that needs no file (the terminal)?** 1 = a page `Applications` in F8, tab System; 2 = only from the File Browser (RETURN on the `.u2a`) and from the terminal. Suggested: 1, because T386 starts the terminal from a list. No new F key in either case.
