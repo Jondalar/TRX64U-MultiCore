@@ -481,6 +481,15 @@ Nothing is decided to be out. Proposals:
   in shared tests; the tests' "unknown record" is type 13 now.
 - **Tests (2026-12-30, on a Mac and the builder, not on a board):** `dev.sh test` (fast tier) green, `test_hostops` 498 checks, `dev.sh riscv` green, the `diag` app links from the new SDK package.
 
+**W4, the page run in a browser (2026-12-31)** (decided while building, for Alex to see). Every view walked at 1440 and 390 px against the mock (`tests/hostweb/views.py`, Playwright image on the Mac, `HOSTWEB_LOCAL=1`):
+248 checks pass, no console error but the 404 of a core without an icon. The emulator scripts (`emu_web.py`, `emu_host040.py`, `emu_t379.py`) speak the new calls and were not run; `emu_web.py` no longer walks the board's
+own settings overlay (its step (k) uses the page's sheet).
+
+- Page fault: "Clear default" was offered and did nothing (`menu.default` only sets); the default entry's button now reads "Default" and is off.
+- Page fault: at 390 px the config list squeezed a config's name to one letter a line and cut off "Settings"; its buttons now wrap below the name.
+- Page fault: the access points stood side by side in a form with both "Cancel" and "Close"; they are rows with "Join" in a sheet with "Close".
+- Page fault: after a reconnect the page still asked the removed `/v1/web/fs/volumes`; it asks the list `media`.
+
 ## §6 Question for Alex
 
 **Decided: yes, a call may bring `"yes":true` along, except for update, restore, format and everything on the flash** (Alex, 2026-12-30: "Ja, darfst du so starten", to the five assumptions named before the night).
