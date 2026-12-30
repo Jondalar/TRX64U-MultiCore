@@ -7,14 +7,16 @@
 
 ## §1 The problem
 
-- P1 On a change of the picture mode the transmitters are off for about 55 ms: `cdce_mode.v` waits 10 ms and writes the synthesizer twice (about 3 ms), then `top.v` holds `gt_rst` for 2^21 clocks of 50 MHz (42 ms). A device that
-  looks for the clock less often than that does not see the gap and stays locked to the old mode. Unplugging the cable cures it. That this is the cause is a suspicion from reading the code; S1 tests it.
+- P1 A change of the picture mode takes about 56 ms, in which no new picture goes out: `cdce_mode.v` waits 10 ms and writes the synthesizer twice (4 ms), then `top.v` holds `gt_rst` for 2^21 clocks of 50 MHz (42 ms). A device that
+  looks for the clock less often than that does not see the gap and stays locked to the old mode. Unplugging the cable cures it. That this is the cause is a suspicion from reading the code. It is not even known that the pins
+  go silent: `gt_rst` only takes `TXUSERRDY` away from the generated transmitter core, the real reset comes after it and is short, and `TXINHIBIT`, `TXELECIDLE` and `TXPD` are tied to 0. S0 shows it.
 - P2 How long a device needs is not known and differs, so a fixed value is a guess for everybody else's device.
 
 ## §2 Scenarios
 
 | # | Solves | Scenario | Proof |
 |---|---|---|---|
+| S0 | P1 | With a pause of 5 s (test build only) and a normal monitor connected directly, the monitor reports that it has no signal. If it does not, the output never goes off and S1 says nothing about the length of the pause | Alex, board |
 | S1 | P1 | With the Game Capture connected, ten changes between 1080p50, 1080p60, 720p and 576p in the host menu: the picture comes back each time without touching the cable | Alex, board; the same with `Short` for comparison |
 | S2 | P2 | F8 Video, `Sync pause`: `Short`, `0.3 s`, `0.6 s`, `1 s`, `2 s`; the choice is in host.cfg and used at the next change, also after power off and on | unit test of the host's settings; Alex, board |
 | S3 | P2 | A host.cfg without the entry behaves as `0.6 s` | unit test |
@@ -26,10 +28,16 @@
 ## §3 Decision
 
 - **D1** No new gateware. An accepted request on 0x4F00 starts the sequence of P1 again (`mode_req.v`: `take && ok` raises `vm_rst`, also for the same row; `i2c_done` falls and `settle` starts from 0). So the application repeats the
-  same request every 30 ms until the chosen time is over, and the transmitters stay in reset. 30 ms lies between the end of the synthesizer's writes (about 14 ms, so none is cut) and the end of the gap (about 55 ms).
-- **D2** One function in `app/video/videomode.cc` does it, for the host's path (`coreapp/src/hostvideo.cc` `apply`) and the cores' (`video_gw_apply_io`). It gets the time as a parameter.
-- **D3** One setting, in the host: `Sync pause` in host.cfg `[Video]`, a row under the picture mode. Values as in S2, default `0.6 s`. The cores take the host's value and have no row of their own.
-- **D4** First a test build of the host app alone, on the branch `hdmi-sync`. S1 decides: if no value helps, the setting is not built into 0.4.1 and the search goes on.
+  same request every 30 ms until the chosen time is over, and `gt_rst` stays high. 30 ms lies between the end of the synthesizer's writes (14 ms, so none is cut) and the end of the gap (56 ms). A repeat that comes too
+  late gives a short blip, one that comes too early cuts a write; the last request always runs to its end and repairs both.
+- **D2** One function in `app/video/videomode.cc` does it, for the host's path (`coreapp/src/hostvideo.cc` `apply`) and the cores' (`video_gw_apply_io`). First request, wait for the answer, return at once if it is refused; then repeat until the time is over; only then the waiting
+  that is there today, with its full timeout. `Short` repeats nothing. The core waits with `vTaskDelay` like the host, and throws keys pressed during the pause away before it asks its question. `video_apply_gateware(int, int)` keeps its
+  form (the Amiga's tests define it), the time comes through a setter.
+- **D3** One setting, in the host: `Sync pause` in host.cfg `[Video]`, a row under the picture mode. Values as in S2, default `0.6 s`. The cores take the host's value and have no row of their own: they read it in
+  `read_host_choice` (`coreapp/src/picture.cc`), beside `[Video] Mode`. The list of names and times stands once, in `app/video/videomode`, for both. An old core ignores the entry, a new core on an old host takes 0.6 s. `settings.set` takes it
+  by name.
+- **D4** First a test build of the host app alone, on the branch `hdmi-sync`. S1 decides: if no value helps, the setting is not built into 0.4.1 and the search goes on. If S0 fails, the cure is gateware: `TXINHIBIT` or `TXELECIDLE` driven while the mode changes, in
+  the host and in each core's own copy. `5 s` goes before the release. The branch is not merged for this: it also holds T390's VSync, so `Short` and the other values are compared on the same bitstream.
 
 ## §4 Out
 
@@ -37,3 +45,7 @@
 - Hosts without the request register (0x4F04 does not read 0x48): they keep the old path.
 
 ## §5 While building
+
+- 2026-12-30, architect: PASS with notes for the test build of D4, all taken over above. D2 for the cores and the release wait for S0 and S1.
+- 2026-12-30, test build of the host app (branch `hdmi-sync`): `tests/hostapp/run_hostvideo.sh` 136 checks, 0 failed (S5, S6 and the length of the pause for every value).
+- To decide with Alex before the release: the Amiga's `Frame follow` (its switch does not go through this function), and the longer start of a core whose picture is not 1080p50.
