@@ -86,7 +86,7 @@ int main()
 
     pg_step(5, 9); pg_bar(5, 35); pg_head(PG_WHITE, TX_H_READY);
     pg_field(0, TX_MEDIUM, "SanDisk Ultra (/USB0)"); pg_field(1, TX_FOLDER_L, "MultiCore"); pg_field(2, TX_POWERON, "Commodore 1.2.1"); pg_field(3, TX_CORES, "22 cores, 77 MB");
-    pg_field(4, TX_BACKUP, TX_BACKUP_ALL); pg_text(6, PG_GREY, TX_KEEP_FILE); pg_text(8, PG_YELLOW, TX_WARRANTY_1); pg_text(9, PG_YELLOW, TX_WARRANTY_2);
+    pg_field(4, TX_BACKUP, TX_BACKUP_ALL); pg_field(5, TX_BOARD, "XC7A100T"); pg_text(6, PG_GREY, TX_KEEP_FILE); pg_text(8, PG_YELLOW, TX_WARRANTY_1); pg_text(9, PG_YELLOW, TX_WARRANTY_2);
     static const char *const ans[2] = { TX_CANCEL, TX_INSTALL };
     pg_buttons(11, ans, 0); pg_foot(TX_FOOT_BACK, NULL); page("5 ready");
 

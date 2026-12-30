@@ -40,6 +40,7 @@ struct Vfs : CmFs, FoFs, StartFs {
     uint32_t clock = 1000;
     std::vector<std::pair<std::string, std::vector<uint8_t>>> open_w;       // handles: the file being written
     int lists = 0;
+    int txp_opens = 0;
 
     void put(const std::string &p, const std::vector<uint8_t> &b) { files[p] = b; mtime[p] = ++clock; }
     bool put_file(const std::string &p, const std::string &real)
@@ -78,6 +79,7 @@ struct Vfs : CmFs, FoFs, StartFs {
     };
     CorSource *open(const char *path) override
     {
+        if (strstr(path, ".txp")) txp_opens++;
         auto it = files.find(path);
         if (it == files.end()) return 0;
         Src *s = new Src;
@@ -1127,6 +1129,33 @@ int main(int argc, char **argv)
     vfs.put_file("/SD/patches/good.txp", dir + "/good.txp");
     vfs.put_file("/SD/patches/good_p12.txp", dir + "/good_p12.txp");
     hc_cfgov_forget();
+    // T392 S1-S4: the overview compares the .txp names of the patch folders when it opens; a file that came or went behind the host's back (FTP, a PC) counts
+    {
+        const char *const FW = "/Usb0/fw/fw121.ue2";
+        vfs.put("/SD/patches/broken.txp", std::vector<uint8_t>(100, 0));
+        hc_cfgov_open(FW, "C64 Ultimate 1.2.1", 0);
+        hc_cfgov_close();
+        const int np = hc_entry_patch_count(0), count = hc_cfgov_count(FW), total = hc_txp_n();
+        CHECK(np >= 1 && count == np && hc_txp_find("good_p12.txp") >= 0);
+        vfs.txp_opens = 0;                                                             // S4: nothing changed: no patch file is opened, also with a broken one there
+        hc_cfgov_open(FW, "C64 Ultimate 1.2.1", 0);
+        CHECK(vfs.txp_opens == 0 && hc_cfgov().np == np);
+        hc_cfgov_close();
+        const std::vector<uint8_t> held = vfs.files["/SD/patches/good_p12.txp"];
+        vfs.remove("/SD/patches/good_p12.txp");                                        // no forget: the list is still in memory
+        CHECK(hc_txp_n() == total && hc_entry_patch_count(0) == np);
+        hc_cfgov_open(FW, "C64 Ultimate 1.2.1", 0);
+        CHECK(hc_cfgov().np == np - 1 && hc_txp_n() == total - 1 && hc_txp_find("good_p12.txp") < 0 && hc_txp_find("good.txp") >= 0);   // S1
+        CHECK(hc_cfgov_count(FW) == count - 1);                                        // S3: the count of the F1 row
+        hc_cfgov_close();
+        vfs.put("/SD/patches/good_p12.txp", held);                                     // S2: and one that came the same way is listed
+        hc_cfgov_open(FW, "C64 Ultimate 1.2.1", 0);
+        CHECK(hc_cfgov().np == np && hc_txp_find("good_p12.txp") >= 0 && hc_cfgov_count(FW) == count);
+        hc_cfgov_close();
+        vfs.remove("/SD/patches/broken.txp");
+        hc_cfgov_forget();
+    }
+
     HcEspAsk q;
     g_esp_known = true; g_esp_major = 1; g_esp_minor = 14;
     hc_patch_esp("good.txp", &q);
@@ -1220,7 +1249,7 @@ int main(int argc, char **argv)
     vfs.put("/Usb0/inbox/moved.cor", std::vector<uint8_t>(3000, 0x5a));
     g_touched.clear();
     CHECK(hc_fo_pick_start(g_fo, true, false, "/Usb0/inbox/moved.cor", "/Usb0/inbox", 0));
-    hc_fo_pick_confirm(g_fo, false, "/SD/cores");
+    hc_fo_copy_to(g_fo, hc_fo_pick_move(), hc_fo_pick_src(), "/SD/cores");
     CHECK(vfs.files.count("/SD/cores/moved.cor") && !vfs.files.count("/Usb0/inbox/moved.cor"));
     CHECK(g_touched.size() == 2 && g_touched[0] == "/SD/cores/moved.cor" && g_touched[1] == "/Usb0/inbox/moved.cor");
     printf("T319 S4: move named %d paths: %s, %s\n", (int)g_touched.size(), g_touched.size() > 0 ? g_touched[0].c_str() : "-", g_touched.size() > 1 ? g_touched[1].c_str() : "-");

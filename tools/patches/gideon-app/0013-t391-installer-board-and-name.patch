@@ -1,0 +1,35 @@
+diff --git a/software/application/update_u2p/trxtexts.h b/software/application/update_u2p/trxtexts.h
+index a4624cff5..be4cf0f61 100644
+--- a/software/application/update_u2p/trxtexts.h
++++ b/software/application/update_u2p/trxtexts.h
+@@ -65,6 +65,7 @@ static const char *const TX_POWER[6] = { "With the old firmware the machine", "s
+ #define TX_H_READY      "Ready to install"
+ #define TX_MEDIUM       "Medium"
+ #define TX_SETTINGS_L   "Settings"
++#define TX_BOARD        "Board"
+ #define TX_POWERON      "Power-on"
+ #define TX_CORES        "Cores"
+ #define TX_NONE         "none"
+diff --git a/software/application/update_u2p/update_trx.cc b/software/application/update_u2p/update_trx.cc
+index e37773a5a..59cf6a5d5 100644
+--- a/software/application/update_u2p/update_trx.cc
++++ b/software/application/update_u2p/update_trx.cc
+@@ -2235,7 +2235,7 @@ static bool is_source_name(const char *n, uint64_t size)
+ 
+ static bool is_update_name(const char *n)
+ {
+-    return !strncasecmp(n, "trx64host_update", 16) || !strncasecmp(n, "trx64_update", 12) || !strncasecmp(n, "trxbk", 5);
++    return !strncasecmp(n, "trx64host_update", 16) || !strncasecmp(n, "trx64_update", 12) || !strncasecmp(n, "trxbk", 5) || !strncasecmp(n, "TRX64-MC-Install", 16);
+ }
+ 
+ // Looks for the update file in dir and, with depth left, in the folders below it and lists the .cor and .cfw files in its folder.
+@@ -3673,6 +3673,9 @@ ask_cores:
+     pg_field(2, TX_POWERON, su.boot_menu ? TX_POWER_MENU : old_name);
+     pg_field(3, TX_CORES, su.copy ? what : TX_NONE);
+     pg_field(4, TX_BACKUP, TX_BACKUP_ALL);
++    if (fpga_name()) {
++        pg_field(5, TX_BOARD, fpga_name());                    // T391 D8: the hint row holds "F1 back" here, not the part
++    }
+     pg_text(6, PG_GREY, TX_KEEP_FILE);
+     pg_text(8, PG_YELLOW, TX_WARRANTY_1);
+     pg_text(9, PG_YELLOW, TX_WARRANTY_2);

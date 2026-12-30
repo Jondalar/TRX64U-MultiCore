@@ -807,6 +807,22 @@ static void t379()
         CHECK(offer(rc, "1.2.1s2p24n", BA, "1.2.1", P9) && row_of(rc, "mod") < 0 && rc.skip_count() == 1);                 // no version of a patch: no entry
         PASS("T379 S1, S2, S5 PASS: a patch: install, current, update (also U) by the number after p, an older one is none, DEL, a file without a record\n");
     }
+    {   // T391 S8, S9: a test patch with Show test entries off: a row only when it is installed; its medium by name
+        g_mark = fails; reset_web(); TEnv e; e.ram.dirs.insert("/SD"); e.menu_bits.insert(BA);
+        std::string idx = patch_index("1.2.1s2p24", BA, "1.2.1", P24);
+        const size_t at = idx.find("\"listed\": \"stable\"", idx.find("\"id\": \"mod\""));
+        CHECK(at != std::string::npos);
+        idx.replace(at, strlen("\"listed\": \"stable\""), "\"listed\": \"test\"");
+        serve(OFFICIAL_INDEX, idx);
+        RegClient rc(e);
+        CHECK(rc.load() == RCR_OK && row_of(rc, "mod") < 0);
+        e.ram.files[T] = P9;
+        rc.refresh();
+        CHECK(row_of(rc, "mod") >= 0 && row(rc).mark == RCM_NOSOURCE && !strcmp(row(rc).medium, "SD") && shows(rc, "1.2.1s2p24", "bind"));
+        CHECK(rc.install(row_of(rc, "mod"), &o) == RCR_OK && row_of(rc, "mod") >= 0 && row(rc).mark == RCM_INSTALLED && !strcmp(row(rc).medium, "SD"));
+        CHECK(rc.remove(row_of(rc, "mod"), &o) == RCR_OK && !e.ram.has(T) && row_of(rc, "mod") < 0);
+        PASS("T391 S8, S9 PASS: an installed test patch has its row with update and removal; the medium of a patch row is SD\n");
+    }
     {   // S3: its firmware is not there, not in the menu, another version; the maker moves on
         g_mark = fails; reset_web(); TEnv e; e.ram.dirs.insert("/SD"); e.ram.dirs.insert("/SD/cores");
         RegClient rc(e);
@@ -940,6 +956,44 @@ int main(int argc, char **argv)
         PASS("S27 S28 S29 S30 PASS: hidden never listed; test only with the option; a missing field is stable; the option is off by default and a failed store keeps it\n");
     }
 
+    // ======== T391 S8: Show test entries off, an installed test core keeps its row ========
+    {
+        g_mark = fails;
+        reset_web();
+        std::vector<Ent> v, w;
+        v.push_back(Ent("rec", "With a record", "core", "test", "0.2.0", A2));
+        v.push_back(Ent("bare", "Without a record", "core", "test", "0.2.0", A2));
+        v.push_back(Ent("absent", "Not installed", "core", "test", "0.2.0", A2));
+        v.push_back(Ent("both", "Test here", "core", "test", "0.2.0", A2));
+        v.push_back(Ent("theirs", "Test here too", "core", "test", "0.2.0", A2));
+        w.push_back(Ent("both", "Listed there", "core", "stable", "0.2.0", A2));
+        w.push_back(Ent("theirs", "Test there", "core", "test", "0.2.0", A2));
+        serve(OFFICIAL_INDEX, index_json(v));
+        serve(OTHER_INDEX, index_json(w));
+        for (const Ent &x : v) web[x.url] = A2;
+        TEnv e;
+        e.srctext = std::string(OTHER) + "\n";
+        char rec[300], other[300];
+        snprintf(rec, sizeof(rec), "url=%s\nname=trx64-mc/registry\n", OFFICIAL);
+        snprintf(other, sizeof(other), "url=%s\nname=someone/registry\n", OTHER);
+        const char *const ids[] = { "rec", "bare", "both", "theirs" };
+        for (const char *id : ids) { core_folder(e, "SD", id); e.ram.put(cor_path("SD", id), A1); }
+        e.ram.put(rec_path("SD", "rec"), rec);
+        e.ram.put(rec_path("SD", "theirs"), other);                                  // installed from the other registry, a test entry in both
+        RegClient rc(e);
+        CHECK(!rc.show_test() && rc.load() == RCR_OK && rc.count() == 4);
+        CHECK(row_of(rc, "rec") >= 0 && rc.row(row_of(rc, "rec")).mark == RCM_UPDATE && !strcmp(rc_row_act(rc.row(row_of(rc, "rec")), RCK_CORE), "update"));
+        CHECK(row_of(rc, "bare") >= 0 && rc.row(row_of(rc, "bare")).mark == RCM_NOSOURCE);
+        CHECK(row_of(rc, "absent") < 0 && loose_row(rc, "absent") < 0);
+        CHECK(row_of(rc, "both", 0) < 0 && row_of(rc, "both", 1) >= 0);              // no record, listed normally elsewhere: one row
+        CHECK(row_of(rc, "theirs", 0) < 0 && row_of(rc, "theirs", 1) >= 0 && loose_row(rc, "theirs") < 0);   // the record names the other registry: its row only
+        CHECK(rc.update_count() == 2);
+        RcOutcome o;
+        CHECK(rc.remove(row_of(rc, "bare"), &o) == RCR_OK && !e.ram.has(cor_path("SD", "bare")) && row_of(rc, "bare") < 0);
+        CHECK(rc.install(row_of(rc, "rec"), &o) == RCR_OK && e.ram.files[cor_path("SD", "rec")] == A2 && row_of(rc, "rec") >= 0);
+        PASS("T391 S8 PASS: Show test entries off: an installed test core with and without a record has its row, one not installed none, an id shown elsewhere no second row\n");
+    }
+
     // ======== S10: the marks ========
     {
         g_mark = fails;
@@ -967,8 +1021,10 @@ int main(int argc, char **argv)
         CHECK(!n.origin[0] && !strcmp(c.origin, "trx64-mc/registry") && !nw.origin[0]);       // Alex 2026-12-18: the Registry cell shows the origin ("-" for none), only an installed core has one
         CHECK(nw.mark == RCM_NONE && !(nw.flags & RCF_INSTALLED));
         CHECK(h.mark == RCM_HOST && (h.flags & RCF_HOST_NEWER));
+        CHECK(!strcmp(rc_row_act(rc.row(row_of(rc, "hst")), RCK_HOST), "update"));
         e.hostv = "0.3.5"; rc.refresh();
         CHECK(!(rc.row(row_of(rc, "hst")).flags & RCF_HOST_NEWER));
+        CHECK(!rc_row_act(rc.row(row_of(rc, "hst")), RCK_HOST)[0]);                                   // T391 S7: not newer: no install, on the board and the page
         PASS("S10 PASS: marks installed, update, no source, host (and none); the row holds no maintainer and no maintenance state; an installed core with a record names its origin, one without none\n");
     }
 
@@ -1518,13 +1574,13 @@ int main(int argc, char **argv)
         e.ram.dirs.insert("/SD/txu"); e.ram.dirs.insert("/Usb0/txu");
         e.ram.put("/SD/txu/host-x-0.3.5.txu.part", "half"); e.ram.put("/Usb0/txu/host-y-0.3.4.TXU.PART", "half"); e.ram.put("/SD/txu/host-x-0.3.4.txu", HOSTBIN);
         CHECK(rc.load() == RCR_OK && e.ram.count_suffix(".txu.part") == 0 && e.ram.count_suffix(".TXU.PART") == 0 && e.ram.has("/SD/txu/host-x-0.3.4.txu") && e.logged("a cut host download"));
-        // A6: an installed core whose entry is hidden, or test with Show test entries off, is a row without an entry (DEL reaches it); test with the option on is its entry's row
+        // A6: an installed core whose entry is hidden is a row without an entry (DEL reaches it); a test entry's installed core is its entry's row, with the option and without
         std::vector<Ent> w; w.push_back(Ent("hid", "Hid", "core", "hidden", "0.2.0", A2)); w.push_back(Ent("tst", "Tst", "core", "test", "0.2.0", A2));
         TEnv f; reset_web(); serve(OFFICIAL_INDEX, index_json(w));
         core_folder(f, "SD", "hid"); f.ram.put(cor_path("SD", "hid"), A1); f.ram.put(rec_path("SD", "hid"), rec);
         core_folder(f, "SD", "tst"); f.ram.put(cor_path("SD", "tst"), A1); f.ram.put(rec_path("SD", "tst"), rec);
         RegClient rf(f);
-        CHECK(rf.load() == RCR_OK && rf.count() == 2 && loose_row(rf, "hid") >= 0 && loose_row(rf, "tst") >= 0 && row_of(rf, "tst") < 0);
+        CHECK(rf.load() == RCR_OK && rf.count() == 2 && loose_row(rf, "hid") >= 0 && loose_row(rf, "tst") < 0 && row_of(rf, "tst") >= 0);   // T391 D6: an installed test core keeps its row
         CHECK(rf.remove(loose_row(rf, "hid"), &o) == RCR_OK && !f.ram.has(cor_path("SD", "hid")) && folder_intact(f, "SD", "hid"));
         CHECK(rf.set_show_test(true) == RCR_OK && row_of(rf, "tst") >= 0 && loose_row(rf, "tst") < 0 && rf.row(row_of(rf, "tst")).mark == RCM_UPDATE);
         // A7: U names the row it updates: two sources list "one"; the core is from the second, whose entry sorts after the first's

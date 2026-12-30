@@ -106,6 +106,12 @@ for cid in sorted(logos):
         b[i + 1000] ^= 0xFF
         put("Usb0/logos/bad_%s.cor" % cid, bytes(b))
 
+# T389 W3: a tree with a core that has a description record, for the operations config.*
+if os.environ.get("SETOV_REC"):
+    os.makedirs(root + "_desc/Usb0/w3", exist_ok=True)
+    os.makedirs(root + "_desc/SD", exist_ok=True)
+    open(root + "_desc/Usb0/w3/desc.cor", "wb").write(core("VIC-20", desc=open(os.environ["SETOV_REC"], "rb").read()))
+
 # T115: a second tree for the full-firmware scenario (<root>_fw): .cfw images of the two measured layouts, in miniature
 # (the packets are the real ones, the frame data and the application are short), one for a 100T only, and a core for contrast.
 PRE = bytes([0xDE, 0xAD, 0x15, 0x41]) + b"U64MK2"

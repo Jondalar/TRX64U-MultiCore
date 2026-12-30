@@ -1107,7 +1107,15 @@ static UicReply api_try(const char *js)
     if (uic_intent_parse(js, (int)strlen(js), &in)) uic_submit(hostapi_service(), in, &r);
     return r;
 }
+extern void hostui_test_ui_task(bool on);
+extern bool hostui_test_job_pass(void);
 static bool open_question(void) { return hostapi_service()->q_open; }
+static void api_passes(int n)                 // the UI task's passes: a question waits for its key between them
+{
+    hostui_test_ui_task(true);
+    while (n-- > 0 && hostui_test_job_pass()) { }
+    hostui_test_ui_task(false);
+}
 static void api_asked_review(void)
 {
     // 1. browse.delete asked, the API opens the Edit page, yes: nothing is removed from boot.cfg and no file is deleted; the question is gone
@@ -1205,28 +1213,30 @@ static void api_asked_review(void)
     CHECK(r.r == UR_ASKED);
     api_answer("no");
     hostui_test_api_pass();
-    // the WiFi page: forget asked; a key at the board answers; a module that is not there refuses with the page's words
+    // wifi.forget is an operation (T389): its question is answered at the board by RETURN or <-, or by a yes from outside; without a module it refuses with the page's words
     g_ws.state = WN_LINK_UP;
     int f0 = g_w_forget;
     r = api_try("{\"do\":\"op\",\"item\":\"wifi.forget\"}");
     CHECK(r.r == UR_ASKED && open_question());
-    hostui_test_api_pass();
+    api_passes(3);
     CHECK(g_w_forget == f0);
-    hostui_test_board_key('f');
-    hostui_test_api_pass();
+    g_bench_ticks += 400;
+    kb_push(KEY_RETURN);
+    api_passes(20);
     CHECK(g_w_forget == f0 + 1 && !open_question());
     g_ws.busy = false;
     r = api_try("{\"do\":\"op\",\"item\":\"wifi.forget\"}");
     CHECK(r.r == UR_ASKED);
-    hostui_test_api_pass();
-    hostui_test_board_key(KEY_DOWN);                                                          // another key: no, and nothing is forgotten
-    hostui_test_api_pass();
+    api_passes(3);
+    g_bench_ticks += 400;
+    kb_push(KEY_LEFT);
+    api_passes(20);
     CHECK(g_w_forget == f0 + 1 && !open_question());
     r = api_try("{\"do\":\"op\",\"item\":\"wifi.forget\"}");
     CHECK(r.r == UR_ASKED);
-    hostui_test_api_pass();
-    CHECK(api_answer("yes").r == UR_TAKEN);                                                   // yes over the API: the screen runs its own second F
-    hostui_test_api_pass();
+    api_passes(3);
+    CHECK(api_answer("yes").r == UR_TAKEN);
+    api_passes(20);
     CHECK(g_w_forget == f0 + 2 && !open_question());
     g_ws.busy = false;
     g_ws.state = WN_NO_MODULE;
@@ -1240,6 +1250,7 @@ static void api_asked_review(void)
 // T192 D21 review findings 1-3: an ask over the API changes nothing before the key, a pick or a question of the screen makes the ask busy (nothing touched), and the F arm does not outlive a key
 // that returns before the WiFi page's own key handler.
 extern int hostui_test_cm(char *out, int max);
+extern void hostui_test_wifi_sync(void);
 static bool set_pick(const char *name);   // T297 D16: settings rows are picked by name, not by a count of DOWN keys
 static void net_tab(void);                 // T328 D10: F8 tab 2, where the network data are (F7 showed them before)
 static void api_asked_findings(void)
@@ -1268,8 +1279,16 @@ static void api_asked_findings(void)
     g_ws.state = WN_LINK_UP;
     for (int i = 0; i < 3; i++) {
         r = api_try(js[i]);
-        hostui_test_api_pass();
-        CHECK(r.r == UR_BUSY && !open_question() && hostui_test_pick() && hostapi_pop_key() < 0);
+        if (i == 1) {                                                // an operation asks over the pick (T389); after the no the pick is there as before
+            CHECK(r.r == UR_ASKED);
+            api_passes(3);
+            CHECK(api_answer("no").r == UR_TAKEN);
+            api_passes(20);
+        } else {
+            hostui_test_api_pass();
+            CHECK(r.r == UR_BUSY);
+        }
+        CHECK(!open_question() && hostui_test_pick() && hostapi_pop_key() < 0);
     }
     CHECK(fsize("/Usb0/t192b/p.bin") == 100);
     hostui_test_key(KEY_ESCAPE);
@@ -1282,9 +1301,17 @@ static void api_asked_findings(void)
     CHECK(strstr(cm, "mode=1 "));
     for (int i = 0; i < 3; i++) {                                      // browse.delete too (review: it was not covered)
         r = api_try(js[i]);
-        hostui_test_api_pass();
+        if (i == 1) {
+            CHECK(r.r == UR_ASKED);
+            api_passes(3);
+            CHECK(api_answer("no").r == UR_TAKEN);
+            api_passes(20);
+        } else {
+            hostui_test_api_pass();
+            CHECK(r.r == UR_BUSY);
+        }
         hostui_test_cm(cm, sizeof(cm));
-        CHECK(r.r == UR_BUSY && !open_question() && strstr(cm, "mode=1 ") && hostui_test_cfg_n() == 3);
+        CHECK(!open_question() && strstr(cm, "mode=1 ") && hostui_test_cfg_n() == 3);
     }
     hostui_test_key(KEY_ESCAPE);
     // 3. wifi.forget armed over the API, the board presses V (ends the arm), then F: that is a first F again, nothing is forgotten
@@ -1294,10 +1321,16 @@ static void api_asked_findings(void)
     int f0 = g_w_forget;
     r = api_js(js[1]);
     CHECK(r.r == UR_ASKED);
-    hostui_test_api_pass();
-    hostui_test_board_key('x');                                      // any other key ends the arm (V opens the Picture page and leaves this one, T187 D5)
-    hostui_test_api_pass();
+    api_passes(3);
+    g_bench_ticks += 400;
+    kb_push(KEY_LEFT);                                               // no; the board's own F then starts from its first
+    api_passes(20);
     CHECK(!open_question());
+    g_bench_ticks += 400;
+    hostui_test_view(4);
+    set_pick("WiFi");
+    hostui_test_key(KEY_RETURN);                                     // the WiFi page: F works there
+    hostui_test_wifi_sync();
     hostui_test_board_key('f');
     hostui_test_api_pass();
     CHECK(g_w_forget == f0);
@@ -2500,12 +2533,12 @@ static void lazy_scenario(const char *out)
     hostui_test_startup(0);
     int mask = hostui_test_built();
     printf("T229 LAZY %s: first frame, areas built mask 0x%02x\n", var, mask);
-    CHECK(lazy ? mask == 0 : mask == 0xff);                                   // the first frame needs the F1 parts only
+    CHECK(lazy ? mask == 0 : mask == 0x1ff);                                  // the first frame needs the F1 parts only
     lazy_shot(out, var, "1080", "first");
     if (slices) {
         int n = hostui_test_build_steps();
         printf("T229 LAZY slices: %d main-loop passes (each within the pass budget) to build the rest, mask 0x%02x\n", n, hostui_test_built());
-        CHECK(hostui_test_built() == 0xff && n > 8);
+        CHECK(hostui_test_built() == 0x1ff && n > 8);
         hostui_test_view(0);
     }
     struct { const char *n; int sys, hdmi; } res[] = { { "480", VID_SYS_NTSC60, VID_HDMI_480_576 }, { "720", VID_SYS_PAL50, VID_HDMI_720P }, { "1080", VID_SYS_PAL50, VID_HDMI_1080P } };
@@ -2520,7 +2553,7 @@ static void lazy_scenario(const char *out)
         hostui_test_confirm_panel(true); lazy_shot(out, var, r.n, "confirm"); hostui_test_confirm_panel(false);
         printf("T229 LAZY %s %s: frames written, mask 0x%02x\n", var, r.n, hostui_test_built());
     }
-    CHECK(hostui_test_built() == 0xff);
+    CHECK((hostui_test_built() & 0xff) == 0xff);                               // the box of the picture question is built when it is asked
 }
 
 // ---- T229: a start with the row cache of the run above (S2-S6, S8). T229_CASE: cache, none, magic, format, key, crc, trunc, touch, missing, swap, remove, add, line, cfgadd, cfgdel
@@ -6048,7 +6081,7 @@ static void scenarios_ui2(const char *out)
             q8_ok = tidy_f && tidy_c && pack_c && open_c && cut_c && pend_c && lost_ok && slot_c && dmg;
         }
         // the steps of the settings and the slot's note, at the largest values
-        { char m[200]; hs_app_slot_set(960); hc_fh_app_slot_step(1, m, sizeof(m)); fit("slot step", m, nw); hs_app_slot_set(512); fh_board_set_app_clusters(512);
+        { char m[200]; hs_app_slot_set(960); hc_fh_app_slot_set(hc_fh_app_slot_next(1), m, sizeof(m)); hc_fh_app_slot_text(m, sizeof(m)); fit("slot step", m, nw); hs_app_slot_set(512); fh_board_set_app_clusters(512);
           hc_fh_backup_step(m, sizeof(m)); fit("backup step", m, nw); hc_fh_backup_step(m, sizeof(m)); fit("backup step", m, nw); hc_fh_backup_step(m, sizeof(m)); }
         // the help lines of the rows this review reworded: two lines at most, and the rows' own words
         bool help = true;

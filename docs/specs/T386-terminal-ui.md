@@ -217,7 +217,8 @@ Decided earlier by Alex: no telnet and no SSH (T192 D6). Proposals, each to be d
 
 ## §5 Decisions taken while building
 
-(empty)
+**D12 is built (2026-12-30, with T389 W3).** `/v1/ui/ws?client=terminal` has a place of its own beside the page, in the host (`webnet.cc`) and in a core (`webpage.cc`; a core has had the rule of one page since T377). The host's `ws_max` is 3 of 4
+slots: with 2, a second page was refused while a terminal stood beside the first. **`ws_max` = 2 in the core (D12, W4) would do the same there:** with page and terminal connected, a second page could not take over. The core keeps 3 until W4 decides.
 
 ## §6 Questions for Alex
 

@@ -57,9 +57,9 @@
 | `no source` | `On <medium> without a source. RETURN or I binds it to <registry>: the .cor is replaced by <version>, its folder stays.` |
 | Installed from another registry | `Installed on <medium> from another registry: <registry> does not replace it.` |
 | `host`, newer | `Host update <version>. RETURN or I downloads and checks it, then the update asks before it writes. D only downloads it.` |
-| `host`, not newer | `The host of <registry>, <version>: not newer than the host that runs. D downloads it.` |
+| `host`, not newer | `The host of <registry>, <version>: not newer than the host that runs. D downloads it.` **RETURN** and **I** install nothing and say `Not newer than the host that runs. D downloads it.` |
 
-6.2.6 A registry entry can carry the flag `hidden` or `test`. The page does not list a `hidden` entry. It lists a `test` entry only with `Show test entries` `On`.
+6.2.6 A registry entry can carry the flag `hidden` or `test`. The page does not list a `hidden` entry. It lists a `test` entry with `Show test entries` `On`. With `Off` a `test` entry has a row only when its core or patch is installed, so that it can be updated and removed: with a `.source` record the row of the registry that the record names, without a record only when no other row has that name.
 
 6.2.7 An empty list shows `The registries list no core for this board.` With `Show test entries` `Off` the line goes on: `F8, tab 4: Show test entries lists the test entries too.`
 
@@ -221,7 +221,7 @@ When a `.txu` of the matching update is on an SD card or a USB stick, the host w
 
 ## 6.8 The host update
 
-6.8.1 The first row is the host: its name, the version that the registry offers, the registry and the mark `host`. **RETURN** or **I** downloads the `.txu` file to `txu/<name>-<version>.txu` in the MultiCore folder, checks size and SHA-256 and starts the update of 9.3 on that file. The note before that reads `Host update <version> checked: <path>`. The update asks before it writes (9.2).
+6.8.1 The first row is the host: its name, the version that the registry offers, the registry and the mark `host`. **RETURN** or **I** downloads the `.txu` file to `txu/<name>-<version>.txu` in the MultiCore folder, checks size and SHA-256 and starts the update of 9.3 on that file. The note before that reads `Host update <version> checked: <path>`. The update asks before it writes (9.2). A host that is not newer than the one that runs is not installed: **RETURN**, **I**, the web page and the operation `cores.install` refuse it with `Not newer than the host that runs. D downloads it.` The web page shows it as `Not newer`, with `Download only`.
 
 6.8.2 **D** downloads and checks the `.txu` and does not start the update. The note reads `Downloaded and checked: <path>`. Install it later with **U** in the File Browser (9.3).
 

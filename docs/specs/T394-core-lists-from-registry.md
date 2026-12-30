@@ -78,3 +78,13 @@ What exists: `publish.yml` of the registry builds the index and the README on ev
 - The ROM table of manual chapter 12 and the lists of cores in the texts of `README.md` and manual 11.21: not in issue #569.
 
 ## §5 Decisions taken while building
+
+- **`notes.py` (D3).** `docs` is an `https://` address without spaces and brackets (it is a link target in a table cell). "Control character" includes the Unicode line and paragraph separators. A notes file under another path than `notes/<id>.toml` is an error.
+- **The warning (D11).** `corcheck.check` keeps its two return values and hands the count out through an optional `info` dict. The warning is a `WARN` line of the check, as the ones for unchanged tables.
+- **The tool (D5, D8, D9).** Rows are sorted by name. A version links to the `.cor` (or `.txu`) its table names. **Docs** is `docs` of the notes, else the README of the repository. The works table takes cores only; the host's text stays by hand. A registry folder without one entry is an error, so a wrong path does not empty the page.
+- **The workflow (D6).** Hourly at minute 41; it checks out this repository, the registry and the wiki.
+- **The page (D9).** The two works rows by hand stand in a table of their own above the generated one. The intro text of the page was brought in line with the new columns (no **Download** column; the version is the link).
+- **The first notes (D12).** `works` and `missing` are the wiki's rows as they were; `trx64uk` got the TRX64 row without the Protopad part. `docs` keeps the manual links of the old **Docs** column (and `NebulaSleuth/VIC-X` for VIC-X). `lynx`, `exelvision`, `msx`, `msx2` had no row: their texts come from their READMEs. Community cores got no `works` or `missing`: their maintainers write them (D4). Not stated: `ecru`, `gameboy`, `megadrive`.
+- **Order of the merges.** The notes (registry) go in before the wiki page with the markers is pushed and the workflow runs: without them the works table is empty.
+- **Website (D13).** `roms.json` got `need` (`files`, `none`, `note`, `unknown`) and `note` per core; the `.csv` value `none listed` is gone.
+

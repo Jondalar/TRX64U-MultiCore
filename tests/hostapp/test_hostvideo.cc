@@ -331,6 +331,17 @@ static void q7(void)
     g_t += 8000;
     CHECK(hv_tick() == HV_REVERTED);
     CHECK(!hv_state()->pending && hv_state()->hdmi == VID_HDMI_720P && g_last_row == 1 && g_stores == st0 && g_saved_hdmi == VID_HDMI_720P);
+    // T391 S1: the 8 s count from the moment the question stands. A build of 11 s between the switch and it uses nothing of them up.
+    CHECK(hv_user_set(VID_HDMI_480_576, why, sizeof(why)));
+    g_t += 11000;
+    hv_confirm_start();
+    CHECK(hv_seconds_left() == 8 && hv_tick() == HV_CONFIRM_TICK && hv_state()->pending);
+    g_t += 7900;
+    CHECK(hv_tick() == HV_CONFIRM_TICK);
+    g_t += 100;
+    CHECK(hv_tick() == HV_REVERTED && hv_state()->hdmi == VID_HDMI_720P && g_stores == st0);
+    hv_confirm_start();                                               // nothing is pending: nothing starts
+    CHECK(!hv_state()->pending && hv_seconds_left() == 0);
     // a second change during the question: the timer restarts, the way back is still the confirmed mode
     CHECK(hv_user_set(VID_HDMI_480_576, why, sizeof(why)));
     g_t += 5000;
