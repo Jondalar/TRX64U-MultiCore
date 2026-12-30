@@ -1249,7 +1249,9 @@ static void effects(void)
     at_config("Board");
     KEY('s');
     CHECK(hc_setov_is_open() && !hc_cfgov_is_open());
-    CHECK(hc_setov_key(KEY_RIGHT) == HC_SETOV_TAKEN);             // the first row is System Mode
+    HcSetView sv; hc_setov_view(&sv);                            // down to the row, by its name
+    for (int i = 0; i < sv.total && strcmp(sv.row[sv.sel].name, "System Mode"); i++) { hc_setov_key(KEY_DOWN); hc_setov_view(&sv); }
+    CHECK(!strcmp(sv.row[sv.sel].name, "System Mode") && hc_setov_key(KEY_RIGHT) == HC_SETOV_TAKEN);
     CHECK(hc_setov_key(KEY_ESCAPE) == HC_SETOV_CLOSED);
     hc_web_cfg_back();                                            // the screen does this: the list is there again
     CHECK(hc_cfgov_is_open() && !strcmp(hc_cfgov_cur_name(), "Board"));
