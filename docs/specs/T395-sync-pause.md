@@ -1,7 +1,7 @@
 # T395 — HDMI: how long the output stays off when the picture mode changes, as a setting
 
 **Status:** PROPOSED (2026-12-30)
-**Repo:** this one (host app); trx64-mc/sdk-foundation (`app/video`, `coreapp`), the cores with their next app build. No bitstream.
+**Repo:** this one (host app); trx64-mc/sdk-foundation (`app/video`, `coreapp`, `host/app/lib`), the cores with their next app build. No bitstream.
 **Origin:** board test of the T390 host build with a Game Capture between board and screen, Alex, 2026-12-30, translated: "It does no re-sync ... only unplugging and plugging in again helps".
 **Asked by:** Alex, 2026-12-30, translated: "Don't we simply want to make it adjustable? Short sync, defined sync with a default, and free choice?"
 
@@ -43,8 +43,10 @@
   by name.
 - **D5** The time of the question is a setting too, and the cores inherit both (Alex, 2026-12-30, translated: "Make that adjustable as well. And then the cores inherit all of it from the host."). `Confirm time` in host.cfg `[Video]`, a row
   under `Sync pause`, values as in S8. The default `12 s` is a proposal: 9 s measured plus a margin. It is built as D3 is: the list of names and times once in `app/video/videomode` for both, the cores read it in `read_host_choice` and have no
-  row of their own, `settings.set` takes it by name. `HV_CONFIRM_MS` and `PICTURE_CONFIRM_MS` go; the time is taken when the question starts, so a change of the setting does not move a question that is up. The other questions of a core that wait
-  for a picture use the same time. Texts that name 8 seconds take the number from the setting.
+  row of their own, `settings.set` takes it by name. `HV_CONFIRM_MS` and `PICTURE_CONFIRM_MS` go; the time is taken when the question starts, so a change of the setting does not move a question that is up. A core's service
+  question has a clock of its own (`coreapp/src/uiapp.cc`, `timeout_ms = 8000`, default "no"): it takes the same frozen time through a getter, never the seconds left (0 means "for ever" there). No other timer follows the setting.
+  Built on T389 and T391: both rows go through `row_set`, `hv_confirm_start` takes the time from the setting. The tab gets 13 rows, so `HC_SET_TAB_ROWS_MAX` goes to 13 (else `Power off` is not drawn); one picture at 480p in the UX check.
+  Texts that can print a number take it from the setting; the constant ones in `hostdecl.cc` name no number. A core built before this keeps 8 s, manual chapter 11 says so.
 - **D4** First a test build of the host app alone, on the branch `hdmi-sync`. S1 decides: if no value helps, the setting is not built into 0.4.1 and the search goes on. If S0 fails, the cure is gateware: `TXINHIBIT` or `TXELECIDLE` driven while the mode changes, in
   the host and in each core's own copy. `5 s` goes before the release. The branch is not merged for this: it also holds T390's VSync, so `Short` and the other values are compared on the same bitstream.
 
@@ -69,3 +71,5 @@
 - 2026-12-30, two videos of Alex compared, OBS open, the same capture device. Commodore firmware 1.2.1, 1080p to 576p: screen black 1.3 s, picture 3.5 s, black 5.2 s while the capture driver starts anew, steady after 10 s. This host, 1080p to 720p:
   black 6.2 s, picture 3.7 s, black 5 s, steady after 15 s. The host had `Sync pause=5 s`, the test value, in host.cfg: that is the whole difference. The Commodore firmware asks no question, so nothing goes back there.
 - Open, before any default is fixed: the pause was found to help while the capture driver still had its fault. With the changed driver `Short` has to be tried again; if it works, `Short` may be the better default.
+- 2026-12-30, architect on D5: PASS with notes, taken over above. Manual places that name the seconds: 3.6.2, 4.4.3, 8.1 (the two rows), 8.4.8 and its note, 11, 15 (two), 16; also `docs/generic-app-requirements.md` R61. Not checked: whether a core's menu
+  rebuild at 576p uses up part of the time, as the host's did (T391); S9 on the board shows it.
