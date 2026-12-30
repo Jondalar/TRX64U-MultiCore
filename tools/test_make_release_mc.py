@@ -121,7 +121,7 @@ class ReleaseBundleTest(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
 
     def test_registry_ships_for_the_flash_drive(self):
-        # T239.4.2 D9: registry.u2a rides beside the installer, which writes it to /Flash/trx; INSTALL.md says so and does not list it among the Unzip apps
+        # T239.4.2 D9: registry.u2a rides beside the installer, which writes it to apps in the cores folder (T383); INSTALL.md says so and does not list it among the Unzip apps
         reg = os.path.join(self.d, "registry.u2a")
         open(reg, "wb").write(b"REG" * 40)
         u2a = os.path.join(self.d, "unzip.u2a")
@@ -132,10 +132,10 @@ class ReleaseBundleTest(unittest.TestCase):
         self.assertEqual(open(os.path.join(d, "registry.u2a"), "rb").read(), b"REG" * 40)
         txt = open(os.path.join(d, "INSTALL.md"), encoding="utf-8").read()
         self.assertIn("| `registry.u2a` |", txt)
-        self.assertIn("`registry.u2a` into `/Flash/trx`", txt)
+        self.assertIn("(F5 Download): the installer writes it to `apps` in the cores folder", txt)
         self.assertNotIn("`unzip.u2a`, `registry.u2a`", txt)
         self.assertRegex(txt, r"[0-9a-f]{64}  registry\.u2a")
-        print("registry PASS: registry.u2a beside the installer, INSTALL.md names /Flash/trx")
+        print("registry PASS: registry.u2a beside the installer, INSTALL.md names apps")
 
     def _diag_inputs(self):
         # T239.5 D21: a package as ci/package.sh makes it: diag.cor next to vc20.cor and the SD/ tree the core lanes delivered (diag's, and one of another core)
@@ -344,11 +344,11 @@ class InstallNotesTest(unittest.TestCase):
         A.cor_dir = cord
         on, _ = N.render(A, [("nes.cor", meta)], 1, 1, 0)
         three_a = on.split("### 3a.")[1].split("## 4.")[0]
-        self.assertIn("copy `unzip.u2a` into `/cores/apps/`", three_a)
-        self.assertIn("every `.u2a` (Unzip) into its `apps`", on.split("## 3.")[1].split("### 3a.")[0])
+        self.assertIn("copy `unzip.u2a` into `apps` in your cores folder", three_a)
+        self.assertIn("every `.u2a` into its `apps`", on.split("## 3.")[1].split("### 3a.")[0])
         os.remove(os.path.join(cord, "unzip.u2a"))
         off, _ = N.render(A, [("nes.cor", meta)], 1, 1, 0)
-        self.assertNotIn("/cores/apps/` (create", off.split("### 3a.")[1].split("## 4.")[0])
+        self.assertNotIn("into `apps` in your cores folder (create it)", off.split("### 3a.")[1].split("## 4.")[0])
 
     def test_registry_records_are_listed_and_explained(self):
         # T512: a bundle with <core>.source beside its .cor says what the records are, where the installer puts them and what F5 does for a core without one; none, none of it

@@ -14,14 +14,16 @@ The package contains the host firmware and a set of cores. The host starts and s
 A core is a complete machine in the FPGA, a whole bitstream of its own. The host starts it from a `.cor` file on a USB stick or an SD
 card. A `.cor` of 0.3.x that holds a partial bitstream is refused: install its large version.
 
-The release contains these cores: C64 (`trx64u`, `trx64uk` with the VIC-II Kawari), VIC-20, Commodore PET, Commodore 16/Plus/4,
+**[Download: trx64.org/mc/download.html](https://trx64.org/mc/download.html)** - pick your FPGA, the installer and the cores, and get one ZIP.
+
+The cores of this project: C64 (`trx64u`, `trx64uk` with the VIC-II Kawari), VIC-20, Commodore PET, Commodore 16/Plus/4,
 Commodore 128, C64 with SuperCPU, Amiga 500, Amiga 1200, NES, Super Nintendo, Neo Geo, ZX Spectrum 48K/128K,
 ZX Spectrum Next, Amstrad CPC and one demo core from DDT. From 0.3.7 on they live in repositories of their own (most in the
-organisation [trx64-mc](https://github.com/trx64-mc), the C64 in [TRX64 Ultimate](https://github.com/Jondalar/TRX64-Ultimate)) and get their updates through the registry (F5 Download); the release carries the versions of its day.
-Many more cores come through the registry only, among them Atari 800 XL, Apple IIe, Game Boy, Game Boy Advance, TI-99/4A, ColecoVision and Vectrex.
-[trx64.org/mc](https://trx64.org/mc) lists them all and packs the ones you pick into one ZIP. The port diagnostics core is in the pre-release builds only.
+organisation [trx64-mc](https://github.com/trx64-mc), the C64 in [TRX64 Ultimate](https://github.com/Jondalar/TRX64-Ultimate)) and come through the registry: the download page and F5 Download on the board. From 0.4.0 on the release of this repository carries the host only.
+Many more cores are in the registry, among them Atari 800 XL, Apple IIe, Game Boy, Game Boy Advance, TI-99/4A, ColecoVision and Vectrex.
+The port diagnostics core is in the archives of the release.
 
-ColecoVision, TI-99/4A and Defender are not in the package from release 0.3.5 on. Their author, OldMan2525, keeps them in
+ColecoVision, TI-99/4A and Defender belong to their author, OldMan2525, in
 the repositories (`OldMan2525/coleco-trx64u`, `ti99-trx64u`, `defender-trx64u`). You install them from the registry with F5 Download.
 
 The C64, VIC-20, PET, C16/Plus/4, C128, SuperCPU and Amiga cores are maintained, the others are experimental. The state of each core is in the
@@ -37,7 +39,7 @@ The original firmware stays available. You start its `.cfw` file from the boot m
 
 The cores Amiga 500 and 1200, Commodore 128, 16/Plus/4, PET, VIC-20, C64 with SuperCPU, Amstrad CPC, Neo Geo, NES, Super Nintendo, ZX Spectrum and ZX Spectrum Next have a repository of their own in
 the organisation [trx64-mc](https://github.com/trx64-mc) (`amiga`, `c128`, `c264`, `c64scpu`, `cpc`, `neogeo`, `nintendo`, `pet`, `sinclair`, `vc20`), with their own releases and their entry in the registry
-(T336). This repository builds the host, the core application's base and the Port Diagnostics core `diag`; the release carries the other cores from the registry's snapshot.
+(T336). This repository builds the host, the core application's base and the Port Diagnostics core `diag`.
 
 The source code of the TRX64 bitstream is in the [TRX64 Ultimate project](https://github.com/Jondalar/TRX64-Ultimate).
 This repository packs the bitstream into `trx64u.cor` and `trx64uk.cor`. It also builds the core menu of `trx64u`.
@@ -60,16 +62,17 @@ the XC7A100T. It accepts only the W25Q128 flash chip. On any other FPGA or flash
 
 ## 3. Installation
 
-Download the release from [Releases](https://github.com/Jondalar/TRX64U-MultiCore/releases).
+Build your ZIP on the [download page](https://trx64.org/mc/download.html): your FPGA, the installer, the cores you want. The installer without cores is also in the
+[release](https://github.com/Jondalar/TRX64U-MultiCore/releases/latest) (`TRX64-MC-<version>-50T.zip`, `-100T.zip`); F5 then installs the cores over the network.
 
-1. Copy the installer and all `.cor` files into the same folder on a USB stick. Use the `.ue2` installer if the board
+1. Unzip everything into one folder on a USB stick. Use the `.ue2` installer if the board
    has the Commodore firmware 1.1.0. Use the `.cfw` installer if the file browser of the board takes a `.cfw`.
 2. Put the stick into the board. Switch the board on.
 3. Open the file browser of the firmware. Select the installer. Select **Run Update**.
-4. Answer the questions: where MultiCore goes, where its settings live, what starts at power-on, whether the cores are copied.
+4. Answer the questions: where MultiCore goes, which folder, what starts at power-on, whether to take the cores.
    RETURN is a safe answer on every page. On the summary select **Install** with the cursor key and press RETURN.
-5. The installer saves the old firmware, copies the cores, writes the flash and switches the board off.
-6. Switch the board on. The original firmware starts, unless you chose the boot menu: the boot behaviour is `Auto`, and the default entry is the backup of
+5. The installer saves the old firmware, copies the cores, writes the flash and restarts the board. If the screen stays dark, switch the power off and on.
+6. The original firmware starts, unless you chose the boot menu: the boot behaviour is `Auto`, and the default entry is the backup of
    the original firmware.
 7. To open the boot menu, hold **C=** while you switch the board on. To show the boot menu at every start, set
    `Boot behaviour` to `Menu` in F8 Settings ([manual 8.2](docs/manual/08-settings.md)). `Last` starts the core that was

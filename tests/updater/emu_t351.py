@@ -642,10 +642,39 @@ def s12(kind):
     return r.done()
 
 
+def s14_release():
+    """The archive people download, unpacked into the root of a stick (--release-zip). The .cfw beside the .ue2 is the installer itself: its name says nothing the installer knows (T53 D6, 2026-12-30)."""
+    import zipfile
+    r = Run("s14_release", "the archive of a release as it is: installed from its .ue2; the diag core and the applications are on the stick, the installer's own .cfw is no core")
+    with zipfile.ZipFile(A.release_zip) as z:
+        files = {n.split("/", 1)[1]: z.read(n) for n in z.namelist()}
+    ue2 = [n for n in files if n.endswith(".ue2")][0]
+    usb = image("release", fill("release", files), "1G", "5C5C0114")
+    # the browser of Commodore's firmware lists what it can open and the rest alike: the place of the .ue2 is its place in the folder
+    fa = r.emu(nav(3, list(files), ue2) + pages() + page("Installed", "", "9_installed") + 'expect-c64 "Rebooting" 30000\n', A.flash, usb=[usb])
+    after = open(fa, "rb").read()
+    r.ok(after[:0x10000] != open(A.flash, "rb").read()[:0x10000], "the flash has another bitstream than before")
+    app = files["hostrecovery.bin"]
+    r.ok(after[0x220000:0x220000 + len(app)] == app, "the application at 0x220000 is the archive's hostrecovery.bin")
+    m = emu_check.Medium(usb)
+    try:
+        c = os.path.join(m.root, "MultiCore/cores")
+        have = sorted(n for n in os.listdir(c) if os.path.isfile(os.path.join(c, n)))
+        r.ok("diag.cor" in have and open(os.path.join(c, "diag.cor"), "rb").read() == files["diag.cor"], "diag.cor is in the cores folder, byte for byte")
+        r.ok(not [n for n in have if "install" in n.lower()], "the installer did not take itself for a core: %s" % have)
+        r.ok(all(open(os.path.join(c, "apps", n), "rb").read() == files[n] for n in files if n.endswith(".u2a")), "the .u2a are in apps")
+        menu = open(os.path.join(m.root, "MultiCore/trx/menu.cfg"), errors="replace").read()
+        r.ok("diag.cor" in menu and "install" not in menu.lower() and "commodore-110.cor" in menu, "the boot menu has the old firmware and the diag core, and no installer")
+    finally:
+        m.close()
+    return r.done()
+
+
 SCENARIOS = {
     "s1_default": s1_default, "s1_long": s1_long, "s1_other": s1_other, "s2_host": s2_host, "s13_again": s13_again, "s13_edge": s13_edge, "s3_other": s3_other, "s3_folder": s3_folder, "s4_cancel": s4_cancel, "s6_noroom": s6_noroom, "s6_unplug": s6_unplug, "s6_copy": s6_copy, "s7_start": s7_start,
     "s2_gpt": s2_gpt, "s6_gone": s6_gone, "s6_nomenu": s6_nomenu, "s6_norec": s6_norec, "s7_ours": s7_ours,
     "s7_control": s7_control, "s9_many": s9_many, "s10_update": s10_update, "s10_restore": s10_restore, "s12_usbkey": lambda: s12("usbkey"), "s12_joy": lambda: s12("joy"),
+    "s14_release": s14_release,
 }
 AFTER_S1 = ("s13_again", "s2_host", "s7_ours", "s10_update", "s10_restore")
 
@@ -685,6 +714,7 @@ def main():
     for n in ("pkgs", "pkg", "vendor110", "out"):
         ap.add_argument("--" + n, required=True)
     ap.add_argument("--host-elf")
+    ap.add_argument("--release-zip", default="", help="s14_release: TRX64-MC-<version>-50T.zip")
     ap.add_argument("--only", default="")
     ap.add_argument("--jobs", type=int, default=2)
     ap.add_argument("--frames", type=int, default=150)
@@ -701,7 +731,7 @@ def main():
     A.w = os.path.join(A.out, "work")
     os.makedirs(A.w, exist_ok=True)
     prepare()
-    want = [s for s in A.only.split(",") if s] or list(SCENARIOS)
+    want = [s for s in A.only.split(",") if s] or [s for s in SCENARIOS if s != "s14_release" or A.release_zip]
     unknown = [s for s in want if s not in SCENARIOS]
     if unknown:
         sys.exit("emu_t351: unknown scenario %s" % unknown)

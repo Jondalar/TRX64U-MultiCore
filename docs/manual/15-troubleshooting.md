@@ -29,7 +29,7 @@
 | Badge `missing` | The medium or file is gone | Plug the medium in. Press **R** |
 | Badge `changed` | The file is not the one that was added | Press **R** to check it. Or remove the entry (7.4) and add it again |
 | Note: `Partial core from 0.3.x: get its large version in F5 Download.` | The `.cor` holds a partial bitstream of 0.3.x | Install its large version: F5 Download |
-| Note: `refused: routed against host <key>, this host is <key>` | The `.cor` is built against another host image | Use the `.cor` files of the release that you installed |
+| Note: `refused: routed against host <key>, this host is <key>` | The `.cor` is built against another host image | Install the core again with F5 Download |
 | Core stays held, the screen names a missing file | A required ROM is not there | Put the file in `roms/` in the folder of the core (12.2). The core starts by itself |
 | VIC-20 stays held and names the KERNAL | `roms/` holds only an NTSC KERNAL (`kernal.901486-06.bin`, `kernal-ntsc.bin`): it is no PAL KERNAL | Put the PAL KERNAL (`kernal.bin` or `kernal.901486-07.bin`) in `cores/vc20/roms/` (12.4.4) |
 | VIC-20 or C16 / Plus/4 in System Mode NTSC: the picture sits right of and below the centre, a notice names the NTSC KERNAL | The NTSC KERNAL is missing, so the PAL KERNAL runs | Put the NTSC KERNAL in the core's `roms/` and reset (11.4.1, 11.5.1) |

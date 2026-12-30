@@ -346,7 +346,7 @@ Patterns: `vc20_pixw`, `pet_boot`. Negative controls (mutants) belong only to fl
 - **Packing in the CI**: the lane's step `package` (section 8), or `ci/package.sh` for a core without an application lane. The package carries `.cor`
   files only, never a core folder (the folder is the user's).
 - **Release**: made by hand on GitHub, never by the CI (`tools/release_mc.sh`, `tools/make_release_mc.sh`). The host installer is the flash of the two
-  tested `.txu`, one per FPGA (`tools/check_release_flash.py`). `tools/release_zips.py` makes the two archives. `tools/check_package_layout.py` checks the package. Release text per core:
+  tested `.txu`, one per FPGA (`tools/check_release_flash.py`). `tools/release_files.py` makes the files of a release: the host and the diag core, no other core; `tools/release_zips.py` makes the archives of a pre-release. `tools/check_package_layout.py` checks the package. Release text per core:
   `tools/release_notes_mc.py`.
 
 ## 10. Checklist for a large core in this tree

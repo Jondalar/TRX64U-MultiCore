@@ -75,7 +75,7 @@ written, and the cable (14.6). The same page comes when the application in the f
 
 14.4.1 The updater of a vendor firmware replaces the host, if the flash is not protected (8.5, 13.2.7).
 
-14.4.2 To get the host back: run the installer of the release (`trx64host_update_<version>.ue2` on the Commodore firmware 1.1.0) with **Run Update**
+14.4.2 To get the host back: run the installer of the release (`TRX64-MC-Install-<version>.ue2` on the Commodore firmware 1.1.0) with **Run Update**
 as in chapter 2.
 
 ## 14.5 The recovery program
@@ -106,7 +106,7 @@ The host then shows the page `Host application repaired`. This takes about a min
 14.5.5 Get `hostrecovery.bin` from the release:
 
 - the latest release: [hostrecovery.bin](https://github.com/Jondalar/TRX64U-MultiCore/releases/latest/download/hostrecovery.bin);
-- an older release: the same file on its page in [the releases](https://github.com/Jondalar/TRX64U-MultiCore/releases), and in its zip.
+- an older release: the same file on its page in [the releases](https://github.com/Jondalar/TRX64U-MultiCore/releases), and in its archives.
 
 Take the file of the release that is installed. Copy it to the root of the stick or the SD card, not into a folder (the zip has a top
 folder: take the file out of it).
@@ -138,7 +138,7 @@ writes. It is not the bitstream.
 
 > **WARNING** A backup holds your settings, the WiFi password included. Keep it private. Do not publish it.
 
-14.6.4 The flash holds the bitstream at `0x000000` (the host, one flat bitstream) and the host application behind it. The release has no separate files for them: they are the two parts of the installer, `trx64host_update_<version>.ue2`. If you have no backup, write them with `openFPGALoader`. Use the addresses of your part (14.6.1):
+14.6.4 The flash holds the bitstream at `0x000000` (the host, one flat bitstream) and the host application behind it. The release has no separate files for them: they are the two parts of the installer, `TRX64-MC-Install-<version>.ue2`. If you have no backup, write them with `openFPGALoader`. Use the addresses of your part (14.6.1):
 
 ```
 openFPGALoader -c usb-blaster --fpga-part xc7a50tfgg484 -f <bitstream>

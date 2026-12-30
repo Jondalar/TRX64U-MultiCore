@@ -230,9 +230,14 @@ repository only `diag` has it. The other cores live in repositories of their own
 - The host bitstream has to end below the recovery program (0x380000). A larger one is red and is not cached.
 - Package: `c64_basic_100t.bit`, `<id>_100T.cor`, `trx64host_update_<file id>_50T.txu` and `..._100T.txu`. `tools/check_bundle.py` checks both, and that a name and the part inside agree.
 
-**Release.** The flat files, plus two archives, `trx64mc-<version>-50T.zip` and `-100T.zip` (`tools/release_zips.py`). An archive holds the installer, INSTALL.md, SHA256SUMS and the `.txu` and
+**Release, from 0.4.0 on** (Alex, 2026-12-30, translated: "We wanted to switch to the website for the download. So link the download page in the readme. Here only: ue2, cfw, u2as, diag core in the bundle. One 50T, one 100T, zip or? The updater should be called something like TRX64-MC-Install-0.4.0.ue2 or?" - "Rebuild it like that."). `tools/release_files.py` makes it from the tag's pre-release:
+`TRX64-MC-<version>-50T.zip` and `-100T.zip` (the installer, the `.u2a`, `hostrecovery.bin`, INSTALL.md, the diag core of that FPGA with `SD.zip`), and loose the installer `TRX64-MC-Install-<version>.ue2`/`.cfw` (one for both FPGAs, the bytes of
+`trx64host_update_<version>.*`), the two `.txu` under their old names (the registry's host entry names them), and what trx64.org/mc builds its ZIP from. No core lies in it. The installer knows its own `.cfw` by its content (`is_this_package`), which `emu_t351.sh --only s14_release` proves with the
+real archive. Open for the next installer: `is_update_name` in `update_trx.cc` should know `TRX64-MC-Install` too, so that the `.cfw` installer of another version in the folder is not copied as a firmware.
+
+**Pre-release (and releases before 0.4.0).** The flat files, plus two archives, `trx64mc-<version>-50T.zip` and `-100T.zip` (`tools/release_zips.py`). An archive holds the installer, INSTALL.md, SHA256SUMS and the `.txu` and
 cores of one FPGA, each core as `<id>.cor`. `tools/check_release_flash.py` compares the installer's bitstream of each part with the `.txu` of that part. Promotion (`tools/promote_package.py`,
-`tools/release_promote.py`) stamps the files of both. `tools/release_add_cores.py` takes the cores from the catalog's `boards.t50` and `boards.t100` and names each core that has no file for one of them.
+`tools/release_promote.py`) stamps the files of both.
 
 **Installer.**
 - One package for both FPGAs, without the test menu: F1 of 8.7 is lifted in `update_trx.cc`, `tools/trx_pkg.py` and `tools/trx_pkg_check.py`. `--test-menu` stays for packages to named testers. The write protection, size, IDCODE and read-back checks are the same on both. The blobs of a package with the 50T bitstream alone are byte-identical to the old packer's.

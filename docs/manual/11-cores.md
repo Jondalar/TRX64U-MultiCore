@@ -43,7 +43,7 @@ TRX64 (`trx64u.cor`) uses the same five areas with more rows and tabs (11.2.1). 
 
 11.1.5 **The file sheet.** **RETURN** on a file opens its sheet: the actions of its file type (they are listed per core below), then the actions of every file, each with a letter that runs it: `View` (**T**), `Hex View` (**H**), `Copy to...` (**C**), `Move to...` (**V**), `Copy to clipboard` (**Y**), `Cut to clipboard` (**X**), `Rename` (**N**), `Delete` (**D**). The folder rows have their own sheet (**RIGHT** on a folder): `Open`, `Create folder here`, `Paste here`, `Mark all`, `Mark none`, `Set as home folder`. **CTRL** + **A** marks all, **CTRL** + **N** none, **CTRL** + **C** and **CTRL** + **V** copy and paste. In the Library the bare **+** and **-** page the list. With `Enter home on startup` (11.1.10) the Library opens on the home directory.
 
-11.1.6 **Zip files.** A `.zip` in the Library offers `Unzip to folder`, `Unzip here` and `Extract one file`. They are done by the application `unzip.u2a`, which the release carries in `cores/apps/` beside the `.cor` files (the updater copies it; it holds the zip code itself). A core finds the applications of that folder at every start.
+11.1.6 **Zip files.** A `.zip` in the Library offers `Unzip to folder`, `Unzip here` and `Extract one file`. They are done by the application `unzip.u2a`, which the release carries (the updater copies it; it holds the zip code itself). A core finds the applications of that folder at every start.
 
 11.1.7 **ROMs.** A core that misses a required ROM stays held and says so on the screen after about 10 seconds. The
 core looks again twice a second, so you can plug the stick in late. A file of the wrong size is reported at once with
@@ -353,8 +353,8 @@ made.
 
 ## 11.18 Port Diagnostics
 
-11.18.1 The core `diag` (T175) has no machine. It measures the joystick and paddle ports with test files that are `.toml` files in the folder `tests/` of its core folder, and writes the result (`<test>_<date>.toml` and `.txt`) to `results/` there. It is for development and for testers. It is a large core (packed as a `.cor` like the other large cores) and experimental. It is not part of a release, only of the pre-release builds
-(`main-<commit>` in the builds repository). `diag.cor` does not hold `tests/`: unzip `SD.zip` of the same build at the root of the medium, beside `cores/diag.cor`;
+11.18.1 The core `diag` (T175) has no machine. It measures the joystick and paddle ports with test files that are `.toml` files in the folder `tests/` of its core folder, and writes the result (`<test>_<date>.toml` and `.txt`) to `results/` there. It is for development and for testers. It is a large core (packed as a `.cor` like the other large cores) and experimental. It is in the archives of the release
+(`TRX64-MC-<version>-50T.zip`, `-100T.zip`), not in F5. `diag.cor` does not hold `tests/`: unzip `SD.zip` of the same archive in the folder whose `cores/` holds `diag.cor` (`/MultiCore` in a new installation);
 it writes `cores/diag/tests/` (#373).
 
 11.18.2 Library: a `.toml` has `Run test` and `Load A/V preset`. Tasks (11.1.3): `Pick a test and run it`, `Write the example tests` (writes the example tests into `tests/`), `Save A/V preset` (asks a name). Home slots: `Port 1`, `Port 2`, `Comparators`, `Last test`. The settings of **F5** (tab `DIAG`) are those of the A/V test picture, all live: `Standard` (`PAL 50 Hz`, `NTSC 60 Hz`, `PAL 60 Hz`, `NTSC 50 Hz`), `Groups`, `Bits A`, `Bits B`, `Bits C`, `V sign`, `Subcarrier trim`, `Burst start`, `Burst end`, `Burst level`, `Chroma gain`, `Sync level`, `Blank level`, `White level`, `Equalizing`, `Vsync length`, `Vsync position`, `Lines 60 Hz`.
@@ -382,7 +382,7 @@ it writes `cores/diag/tests/` (#373).
 
 ## 11.20 C64 with SuperCPU
 
-11.20.1 The core `c64scpu` is part of the release from version `0.2.0` on. It is experimental. It needs your own SuperCPU ROM and the C64 ROMs in `cores/c64scpu/roms/`: `scpu64.rom` (131,072, 65,536 or 262,144 bytes; also `scpu.rom`, `supercpu.rom`, `scpu64-v2.04.rom`), `basic-901226-01.bin` (8,192), `kernal-901227-03.bin` (8,192), `chargen-901225-01.bin` (4,096); optional the 1541 ROM, the 1581 ROM and the JiffyDOS 1541 and 1581 ROMs (12.2.7).
+11.20.1 The core `c64scpu` is experimental. It needs your own SuperCPU ROM and the C64 ROMs in `cores/c64scpu/roms/`: `scpu64.rom` (131,072, 65,536 or 262,144 bytes; also `scpu.rom`, `supercpu.rom`, `scpu64-v2.04.rom`), `basic-901226-01.bin` (8,192), `kernal-901227-03.bin` (8,192), `chargen-901225-01.bin` (4,096); optional the 1541 ROM, the 1581 ROM and the JiffyDOS 1541 and 1581 ROMs (12.2.7).
 
 11.20.2 Library: `.prg` and `.p00` (**Load**, **Load + run**: into the 65816's own RAM), `.d64`, `.g64`, `.d81` as in 11.1.16, `.rom` (**Set as 1541 ROM**). Settings (F5): `SuperCPU speed` (`20 MHz`, `1 MHz`; default `20 MHz`), `JiffyDOS` (`Off`, `On`; default `Off`), `Joystick ports`, `System Mode` (`PAL`, `NTSC`, `PAL-60`, `NTSC-50`; default the host's `System`, 8.4.1, else `PAL`) and the drive rows. The SuperCPU has no datasette. F7: `Reset`, `Reload ROMs, reset` and the drive tasks.
 
