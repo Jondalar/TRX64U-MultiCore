@@ -7,6 +7,7 @@
 nav.menu nav
 nav.browse nav
 nav.download nav
+nav.apps nav
 nav.edit nav
 nav.net nav
 nav.settings nav
