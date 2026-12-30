@@ -177,14 +177,14 @@ static void lists(void)
     Resp o = GETR("/v1/ops");
     CHECK(o.status == 200);
     const OpRegistry *r = ops_of(hostops_ctx());
-    CHECK(r->nops() == 62 && r->nstates() == 16);
+    CHECK(r->nops() == 63 && r->nstates() == 16);
     for (int i = 0; i < r->nops(); i++) {                                     // S1: every operation is described
         const Resp one = GETR(std::string("/v1/ops/") + r->op_at(i)->name);
         CHECK(one.status == 200 && in(o, r->op_at(i)->name) && in(one, "\"title\":\"") && in(one, "\"help\":\"") && (in(one, "\"word\":\"/") || in(one, "\"word\":\"!")));
     }
     CHECK(GETR("/v1/ops/no.such").status == 404 && OP("no.such").status == 404);
     o = GETR("/v1/info");
-    CHECK(o.status == 200 && in(o, "\"api\":2") && in(o, "\"app\":\"host\"") && in(o, "\"ops\":62"));
+    CHECK(o.status == 200 && in(o, "\"api\":2") && in(o, "\"app\":\"host\"") && in(o, "\"ops\":63"));
 
     o = GETR("/v1/state");
     CHECK(o.status == 200 && in(o, "host.version") && in(o, "\"menu.entries\"") && in(o, "question.open"));
@@ -1242,15 +1242,20 @@ static void effects(void)
     KEY('n');
     type_in("Board");
     CHECK(hc_cfgov_is_open() && !strcmp(hc_cfgov_cur_name(), "Board") && in(GETR("/v1/list/configs?entry=" + id_of(0)), "\"Board\""));
-    const std::string before = OP("config.get", entry(0, ",\"key\":\"System Mode\",\"config\":\"Board\"")).body;
+    KEY(KEY_ESCAPE);                                              // a call gets `busy` while a list is open: read with the list closed
+    const std::string get = entry(0, ",\"key\":\"System Mode\",\"config\":\"Board\"");
+    const Resp before = OP("config.get", get);
+    CHECK(before.status == 200);
+    at_config("Board");
     KEY('s');
     CHECK(hc_setov_is_open() && !hc_cfgov_is_open());
     CHECK(hc_setov_key(KEY_RIGHT) == HC_SETOV_TAKEN);             // the first row is System Mode
-    CHECK(OP("config.get", entry(0, ",\"key\":\"System Mode\",\"config\":\"Board\"")).body != before);
     CHECK(hc_setov_key(KEY_ESCAPE) == HC_SETOV_CLOSED);
     hc_web_cfg_back();                                            // the screen does this: the list is there again
     CHECK(hc_cfgov_is_open() && !strcmp(hc_cfgov_cur_name(), "Board"));
     KEY(KEY_ESCAPE);
+    const Resp after = OP("config.get", get);
+    CHECK(after.status == 200 && after.body != before.body);
 
     // menu.start with its two modes
     snprintf(g_root, sizeof(g_root), "%s", main_root);
