@@ -179,3 +179,6 @@ Open: a second fault may hide behind this one; no byte of a chip has been read b
 **Built, 2026-12-30** (branch `sid-result-memory`, 7a41c9d): `res_m` is one register of 128 bits with DONT_TOUCH, not an array with a RAM style, because for that form the manuals say how start value and
 protection work together. The check in `build_mono.tcl` stops the build for missing cells, a missing way from a pad or to a reader, and a clock enable tied to 0; an enable tied to 1 and an unexpected name of
 the reader only warn, as both can be harmless. The probe reads A5 A5 when nothing was stored, 00 is now a real 00. Benches pass; Vivado is running.
+
+**F1 proven, 2026-12-30** (run 52733621212 of trx64-mc/c264, commit 7a41c9d): both Vivado logs say `=== #543: SID sockets: 128 flip-flops res_m_reg, 28 cells seq_m_reg`, no `WARNING: #543`. 50T: all timing constraints met, WNS 0.157 ns,
+20,054 LUTs (61.5 %), 72.5 of 75 block RAMs. Next is F2, the test build on the board with this bitstream.

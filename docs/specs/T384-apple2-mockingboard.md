@@ -263,3 +263,6 @@ The speech chips, Phasor and Echo+ (D2), a choice of slot (D1), a second card, a
 
 **Bench, 2026-12-30** (`cores/apple2/sim/run_mb.sh`: 52 checks, 0 bad): S1 to S7 and S10 pass; with the card Off sound and bus are identical to 0.6.0 over 1,000,000 steps. S8 (the setting is stored) and S9 (BASIC starts) need
 the board, S12 the Vivado report of both FPGAs, S11 and S13 the board with a person who listens.
+
+**S12 proven, 2026-12-30** (run 52733294958 of trx64-mc/apple2, commit 51f98dc0): fully routed, all timing constraints met. 50T: WNS 0.120 ns, 18,013 LUTs (55.3 %), 61 of 75 block RAMs, 33 of 120 DSPs. 100T: WNS 0.255 ns,
+18,059 LUTs (28.5 %), 61 of 135 block RAMs.
