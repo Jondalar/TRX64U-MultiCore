@@ -6,7 +6,7 @@
 **Origin:** issue #549.
 **Depends on:** nothing. Order of the two merges: §3 D4.
 **Milestone:** M3, release 0.4.1.
-**Architecture:** open.
+**Architecture:** PASS (2026-12-30), the findings answered in §1, §2 and §3 D3.
 
 ---
 

@@ -6,7 +6,7 @@
 **Origin:** issue #517; the open part of [T378](T378-rom-checksums.md) (D8).
 **Depends on:** SDK 0.10.0 (the field; every core repository pins 0.10.0 or 0.10.1), T391 D4 (the `[[rom]]` row of `gba`).
 **Milestone:** M3, release 0.4.1; a core's users get it with that core's next release.
-**Architecture:** open.
+**Architecture:** PASS (2026-12-30), the findings answered in §1, §3 D6, §4 and §6.
 
 ---
 
@@ -22,7 +22,8 @@ The comment on #517 says MSX and MSX2 have checksums. Their descriptions have no
 reads the machine's ROM pack (`cores/msx2/app/lib/msxpack.cc`), which the import does not use.
 
 No core of this repository has a `[[rom]]` row. The rows are in: amiga (`amiga`, `amiga1200`), apple2, atari800, c128, c264, c64scpu, cpc,
-exelvision, gameboy (`gba`), lynx, neogeo, pet, sinclair (`zx`), vc20.
+exelvision, gameboy (`gba`), lynx, neogeo, pet, sinclair (`zx`), vc20. The `gba` row exists only on the branch `fleet-gba` of trx64-mc/gameboy;
+its checksum goes in with or after T391 D4.
 
 ## §2 Scenarios
 
@@ -50,7 +51,8 @@ exelvision, gameboy (`gba`), lynx, neogeo, pet, sinclair (`zx`), vc20.
 - **D5 Labels** are those of §6, at most 23 characters, the preferred dump first. Where a core has a name for that version the first word of
   the label is in it (T378 D5).
 - **D6** [T378-sha1-rows.md](T378-sha1-rows.md) gives way to §6 (one list): it is removed when this is built. Its values were looked up again
-  in the four sources on 2026-12-30: all found.
+  in the four sources on 2026-12-30: all found. The commit that removes it also changes the two links to it in
+  [T378-rom-checksums.md](T378-rom-checksums.md) (D8 and §4).
 - **D7 The field's limits** (`tools/descrec.py`, the same in the SDK): a list in a `[[rom]]` or the `[romset]`; each entry 40 hex digits and, if
   wanted, a blank and a label of 1 to 23 printable ASCII characters; no sum twice in one list; 128 per core (the most here: `pet`, 24). The sums
   go into record 11 of the `.cor`; record 6 stays byte for byte.
@@ -77,6 +79,9 @@ Roles that get no sum, because no list named in D2 states one for that file:
 Single versions left out: `sp-s1.sp1` of `neogeo` (MAME 0280 has no file of that name); the 64 KiB zoom table; Atari BASIC rev A and the XL OS
 that MAME marks "Rev. 3B ?"; the PET editor `edit-4-40-b-60Hz.ts.bin`; the joined 1571 ROM `318047-02`.
 
+The 1571CR ROMs (`318047-01` and its JiffyDOS 6.01) get no sum: that ROM stays out until it was tried on the board (T289 §4,
+[T289](done/T289-vice-rom-names.md) lines 49-50).
+
 Also out: ROMs that a core's code loads without a row (the SNES DSP chips, the MSX machine pack, the Game Boy boot ROMs); community cores
 outside trx64-mc; a release of any core only for this.
 
@@ -101,7 +106,6 @@ outside trx64-mc; a release of any core only for this.
 | c264 | 1541 drive | 251968-01 1541C | `8e893932de8cce244117fcea4c46b7c39c6a7765` | M c1541.cpp:261 |
 | c264 | 1571 drive | 310654-05 | `f1be619c106641a685f6609e4d43d6fc9eac1e70` | M c1571.cpp:86; R 3438 |
 | c264 | 1571 drive | 310654-03 | `e649ef4419d65829d2afd65e07d31f3ce147d6eb` | M c1571.cpp:84 |
-| c264 | 1571 drive | 318047-01 1571CR | `14ee7a0fb7e1c59c51fbf781f944387037daa3ee` | M c1571.cpp:110; R 3449 |
 | c264 | 1581 drive | 318045-02 | `01228eae6f066bd9b7b2b6a7fa3f667e41dad393` | M c1581.cpp:55; R 3460 |
 | c264 | 1581 drive | 318045-01 | `3fc088349ab83e8f5948b7670c866a3c954e6164` | M c1581.cpp:53 |
 | amiga | Kickstart (romset) | 1.3 (34.5) A500/A2000 | `891e9a547772fe0c6c19b610baf8bc4ea7fcb785` | M amiga.cpp:2413; W 152; L 111 |
@@ -147,7 +151,6 @@ outside trx64-mc; a release of any core only for this.
 | vc20 | JiffyDOS 1541 ROM | JiffyDOS 6.01 SX-64 | `36ccb9ff60328c4460b68522443ecdb7f002a234` | M c1541.cpp:315 |
 | vc20 | 1571 drive | 310654-05 | `f1be619c106641a685f6609e4d43d6fc9eac1e70` | M c1571.cpp:86; R 3438 |
 | vc20 | 1571 drive | 310654-03 | `e649ef4419d65829d2afd65e07d31f3ce147d6eb` | M c1571.cpp:84 |
-| vc20 | 1571 drive | 318047-01 1571CR | `14ee7a0fb7e1c59c51fbf781f944387037daa3ee` | M c1571.cpp:110; R 3449 |
 | vc20 | 1581 drive | 318045-02 | `01228eae6f066bd9b7b2b6a7fa3f667e41dad393` | M c1581.cpp:55; R 3460 |
 | vc20 | 1581 drive | 318045-01 | `3fc088349ab83e8f5948b7670c866a3c954e6164` | M c1581.cpp:53 |
 | pet | BASIC | 901465-23-20-21 BASIC 4 | `d70bec479e1e3a0d0908a4897066e9959bbc11c8` | R 2043 |
@@ -182,9 +185,7 @@ outside trx64-mc; a release of any core only for this.
 | c128 | 1581 drive | 318045-01 | `3fc088349ab83e8f5948b7670c866a3c954e6164` | M c1581.cpp:53 |
 | c128 | 1571 drive | 310654-05 | `f1be619c106641a685f6609e4d43d6fc9eac1e70` | M c1571.cpp:86; R 3438 |
 | c128 | 1571 drive | 310654-03 | `e649ef4419d65829d2afd65e07d31f3ce147d6eb` | M c1571.cpp:84 |
-| c128 | 1571 drive | 318047-01 1571CR | `14ee7a0fb7e1c59c51fbf781f944387037daa3ee` | M c1571.cpp:110; R 3449 |
 | c128 | JiffyDOS 1571 drive | JiffyDOS 6.01 1571 | `d4b79b60cf1eaa399d0932200eb7811e00455249` | M c1571.cpp:88; L 125 |
-| c128 | JiffyDOS 1571 drive | JiffyDOS 6.01 1571CR | `823b178561302b403e6bfd8dd741d757efef3958` | M c1571.cpp:112 |
 | c128 | C64 BASIC | 901226-01 | `79015323128650c742a3694c9429aa91f355905e` | M c64.cpp:1928; R 148 |
 | c128 | C64 KERNAL | 901227-03 | `1d503e56df85a62fee696e7618dc5b4e781df1bb` | M c64.cpp:1937; R 208 |
 | c128 | C128 editor and KERNAL | 318020-05 | `ceb6e1a1bf7e08eb9cbc651afa29e26adccf38ab` | M c128.cpp:2019; R 1165 |
@@ -211,7 +212,6 @@ outside trx64-mc; a release of any core only for this.
 | c64scpu | JiffyDOS 1581 ROM | JiffyDOS 6.01 1581 | `65bbf2be7bcd5bdcbff609d6c66471ffb9d04bfe` | M c1581.cpp:57; L 126 |
 | c64scpu | 1571 drive | 310654-05 | `f1be619c106641a685f6609e4d43d6fc9eac1e70` | M c1571.cpp:86; R 3438 |
 | c64scpu | 1571 drive | 310654-03 | `e649ef4419d65829d2afd65e07d31f3ce147d6eb` | M c1571.cpp:84 |
-| c64scpu | 1571 drive | 318047-01 1571CR | `14ee7a0fb7e1c59c51fbf781f944387037daa3ee` | M c1571.cpp:110; R 3449 |
 | lynx | Lynx boot ROM (512 bytes) | lynxboot | `e4ed47fae31693e016b081c6bda48da5b70d7ccb` | M lynx.cpp:140 (BAD_DUMP); L 88; lynx README:15 |
 | gba | GBA BIOS | gba_bios | `300c20df6731a33952ded8c436f7f186d25d3492` | M gba.cpp:1489; L 353 |
 | atari800 | XL OS | ATARIXL rev 2 | `ae4f523ba08b6fd59f3cae515a2b2410bbd98f55` | M atari400.cpp:2371; L 70 |
