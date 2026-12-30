@@ -363,7 +363,7 @@ Every package is built and merged in trx64-mc/sdk-foundation first and comes her
 | W3 | The host's 61 functions without a call; the board's keys call operations; the list `configs` gets the patches, through the check of T392 | S1, S2, S8 (board) |
 | W4 | The page calls only operations; `web.*` and the pairs go; the check | S8 |
 | W5 | Core: the 13 functions, lists, panels, files up and down; a new SDK release | S1, S10, S12, S13 |
-| W6 | Every core in trx64-mc built with that SDK, each with its panels: application only, no gateware. TRX64-Ultimate by its own decision | S10 per core |
+| W6 | Every core in trx64-mc built with that SDK, each with its panels: application only, no gateware; the copies of `test_uicover.cc` in the core repositories take the case of the internal operations from `cores/diag/app/tests` (built 12-30), and `units.sh` links `appdlg.cc`. TRX64-Ultimate by its own decision | S10 per core |
 | W7 | Board session, manual, SDK documents | S14 |
 
 The terminal (T386) can start after W2.
