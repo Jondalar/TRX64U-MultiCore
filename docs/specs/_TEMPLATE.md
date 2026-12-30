@@ -6,6 +6,7 @@
 **Origin:** who asked, when, in their words if there are any (Alex's quotes translated).
 **Depends on:** specs, decisions or releases this needs, or "nothing".
 **Milestone:** M1 | M2 | M3.
+**Architecture:** open | PASS (YYYY-MM-DD), <n> findings answered in §<x> (skill `architecture-review`; no code before the PASS).
 
 ---
 

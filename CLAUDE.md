@@ -52,6 +52,12 @@ A spec whose status is DONE moves to `docs/specs/done/` in the same commit (Alex
 should go into the DONE folder too"); `tools/check_todo.py` is red for a DONE spec outside it.
 No code for a change that has no spec section to point at; a one-line fix points at the section it repairs.
 
+**Architecture review before the code** (Alex, 2026-12-30, translated: "Everything that is built has to be reviewed once by this architect
+before code is written."): a separate agent (`architect`, skill `.claude/skills/architecture-review/SKILL.md`) reads the spec against the
+standing decisions and the code. Order: spec, architect, Alex's open questions, build, review before the push. No agent gets a build order
+for a spec whose head has no `**Architecture:** PASS` line; a fix gets the short form; a design that changes while building goes back to the
+architect. The rule it guards first: every function of host and core goes through the one interface, no function hangs on one UI.
+
 ## Git and CI
 - **Home (T239.1):** GitHub `Jondalar/TRX64U-MultiCore`. Branches `feature` → `integration` → `main` (D15). Only Alex merges into
   `integration` and `main`, and only he creates, moves or deletes a tag (D28). A session pushes its own feature branches without
