@@ -47,7 +47,7 @@ The test applications live under `tests/` and are not shipped. Pictures come fro
 | S2 | P1 | A `.u2a` opened in the File Browser starts. A file that is no application says "This is not an application file." | `tests/hostapp` unit | apptests |
 | S3 | P1 | Unzip's three `.zip` actions come from its `app.toml`; `ZIP_APP` and `BROWSE_UNZIP` are gone. The same files are written as before, and unpacked cores are in the list at once | `tests/hostapp` unit (`test_hostzip.cc`) | apptests |
 | S4 | P1 | A client calls `app.open`, reads the list `apps`, calls `app.close`: same effect as the keys, in host and core. `app.close` with nothing open says so | unit, host and core | apptests |
-| S5 | P1 | An application without a file is started from the host's list (question 1). The list has name and version. Unzip, `registry.u2a` and `netdrives.u2a` are not in it. One that cannot run here is refused with the loader's sentence | `tests/hostapp` unit; menusim picture | apptests |
+| S5 | P1 | F6 opens `Apps`; an application that asks to be shown is started there, one that does not ask is not in it (D15). The list has name and version. Unzip, `registry.u2a` and `netdrives.u2a` are not in it. One that cannot run here is refused with the loader's sentence | `tests/hostapp` unit; menusim picture | apptests |
 | S6 | P2 | The test application asks a message, a choice, a text, a file, and shows progress. Each is answered with keys and by a client. Closing with a question open answers "cancelled" and frees the image | `tests/hostapp` unit; menusim pictures | apptests |
 | S7 | P2 | A second application while one is open: "Close <name> first." An application that is open without a question or progress does not block another operation of the host | `tests/hostapp` unit | apptests |
 | S8 | P2 | A core is started while an application is open and does not answer: after 4 s the core starts. While a job of the application runs, the start is refused with a sentence | `tests/hostapp` unit | apptests |
@@ -77,7 +77,7 @@ The test applications live under `tests/` and are not shipped. Pictures come fro
 
   What is refused stays as today: `needs base` too new, a cartridge or a program the application needs. api.md 3.2.12 (and 4.1.10.3) and the comments in `libload.h` and `host_core_flow_zip.cc` are corrected in the same commit.
 - **D4 Operations (P1).** `app.open` (app, action, file), `app.close` and the list `apps`, declared once in the base, in host and core. New are `app.close` and the host's side. The File Browser, the list of question 1, the web page and the terminal call these.
-  - The list has only files with screens (`AppEntry.has_screens`), in host and core. The file has no text about what it does, so the list shows name and version.
+  - The list `apps` marks which files ask to be shown on the page `Apps` (D15); the page shows only those with screens (`AppEntry.has_screens`) that ask for it. The file has no text about what it does, so the list shows name and version.
   - `registry.u2a` and `netdrives.u2a` lie in the applications folder too (T383), but have no screens, so they do not appear. They count toward the 8 files of `APPS_MAX`; a file too many leaves a line in the log.
   - RETURN on a file the host has an action for itself (`.cor`, `.txu`) keeps that one first.
 - **D5 Open is a state, not a job (P2).** The host's loop calls `AppHost::service()` on each pass, as a core's does. An open application does not take T389's one job. Only its open question counts as T389's question (the same four kinds, answered through `AppDlg::answer`) and only its progress as T389's job.
@@ -103,13 +103,18 @@ The test applications live under `tests/` and are not shipped. Pictures come fro
 - **D13 Old and new.** Applications of today run in the new host unchanged. A file that needs base 4.7 is refused in an older core with the loader's sentence; the rest of that core's menu is not affected.
 - **D14 Size.** Not measured in the host. The objects of a core build (`menuctl`, `screens`, `contrib`, `libsvc`, `apphost`, `appdlg`) are 192 KB of code before packing, and they pull in more (file manager, settings). The host's slot has 620 KB left, packed, on the XC7A100T (T389). `screens` and `contrib` also take 114 KB of RAM. W1 links them first and writes the figures here.
 
+- **D15 `Apps` on F6.** F6 opens a page `Apps` in the host (the name is a placeholder; F6 had no function in host or core). It lists the applications that ask for it, with name and version; RETURN starts one.
+  - The application says it itself, with one entry in its `app.toml` that the packer writes into the `.u2a`. Without the entry it is not shown, so a file of today stays out until its author adds it. It still starts from the File Browser. A loader that does not know the entry must still load the file.
+  - The page is one piece of the base that takes the list `apps`, with nothing of the host in it, so a core can show the same page on its F6 later. What a core shows today stays as it is until Alex decides that.
+  - Nothing about it is in F8. The web page and the terminal get the same list and the same mark through `apps`.
+
 **Order.** One after the other; the release has all of them (no part moves without Alex's decision).
 
 | # | Work | Scenarios |
 |---|---|---|
 | W1 | D2, D3, link and size (D14) | S11, S12 |
 | W2 | D1, D4, D5, D6, D9, D11 | S1-S8, S13 |
-| W3 | D7 | S9 |
+| W3 | D7, the page of D15 (the entry in the `.u2a` and the mark in the list are W2) | S5, S9 |
 | W4 | D8, D10 | S10, S14 |
 | W5 | D12, api.md, manual, UX review, board | S15, S16 |
 
@@ -123,6 +128,7 @@ Nothing. Anything not built is decided with Alex before the work and written her
 
 ## §6 Question for Alex
 
-**Decided: 1, a page `Applications` in F8, tab System** (Alex, 2026-12-30: "Ja, darfst du so starten", to the five assumptions named before the night).
+**Decided (Alex, 2026-12-30, translated): "No, the application should not be startable from F8. I want you to build it so that we have Apps under F6. Whatever we call it. The placeholder can be Apps for now. And then we have to look again. Later it should be able to
+work in the core just the same. And the U2A application should say itself whether it wants to show up there or not."** This replaces the assumption of the same evening (a page in F8). See D15.
 
 1. **Where does a person start an application that needs no file (the terminal)?** 1 = a page `Applications` in F8, tab System; 2 = only from the File Browser (RETURN on the `.u2a`) and from the terminal. Suggested: 1, because T386 starts the terminal from a list. No new F key in either case.
