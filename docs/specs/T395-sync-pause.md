@@ -49,3 +49,7 @@
 - 2026-12-30, architect: PASS with notes for the test build of D4, all taken over above. D2 for the cores and the release wait for S0 and S1.
 - 2026-12-30, test build of the host app (branch `hdmi-sync`): `tests/hostapp/run_hostvideo.sh` 136 checks, 0 failed (S5, S6 and the length of the pause for every value).
 - To decide with Alex before the release: the Amiga's `Frame follow` (its switch does not go through this function), and the longer start of a core whose picture is not 1080p50.
+- 2026-12-30, Alex on the board with an old Game Capture HD and `5 s`: the picture comes back by itself ("The pause does help, before I had to restart OBS to see a picture again", translated). It then came in the wrong
+  size: the capture's own macOS driver measures the format only when it starts (repository `elgato-gchd`, changed the same day, not proven yet). S0 (a monitor connected directly) is still open.
+- 2026-12-30, Alex: "with the capture devices there is a lag in the app, so it would be better to wait 10 or 12 seconds instead of 8" (translated). The question `Keep this picture?` waits 12 s: `HV_CONFIRM_MS` in the host (in the test
+  build), and for the release also `PICTURE_CONFIRM_MS` in the cores, the texts of the host and the manual (3.6.2, 8.4, 11, 15, 16).
