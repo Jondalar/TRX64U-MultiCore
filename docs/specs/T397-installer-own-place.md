@@ -35,7 +35,7 @@ Who uses the folder (searched on 2026-12-30 in both trees; `integration` at `ae6
 | MultiCore | `tools/check_host_marker.py` (lint, and every host link in `ci/lib.sh`) | reads `update_trx.cc` |
 | MultiCore | `tests/hostapp/run.sh` (`installer_pages`, `ourfw.h` compare), `tests/hostapp/run_hostcfg.sh` (`cfgfile.*` compare), `tests/updater/pages_dump.cc`, `test_w25q_protected.sh` | compile or compare |
 | MultiCore | `tools/gideon_app.list`, `tools/vendor_gideon_app.sh`, `tools/patches/gideon-app/*.patch` | renew the copy from the 1541ultimate checkout |
-| foundation | `tools/check_host_marker.py` | reads `update_trx.cc`; nothing in the foundation calls this script |
+| foundation | `tools/check_host_marker.py` | reads `update_trx.cc`; `link_host_app` in `ci/lib.sh` calls it, reached from `ci/lane.sh` (host build) and `ci/trxapps.sh` |
 | foundation | `PROVENANCE.md` §5, `vendor/gideon/VENDOR.md` | name the installer in text |
 | foundation | `tools/sdk_pack.sh`, every `Makefile`, `#include` and test | none: `sha256.c`, `cfgfile.*`, `ourfw.h` that the apps compile are their own copies in `coreapp/src` and `host/app/lib` |
 
@@ -45,7 +45,7 @@ Who uses the folder (searched on 2026-12-30 in both trees; `integration` at `ae6
 |---|---|---|---|---|
 | S1 | P1 | With the foundation commit that still holds the folder, the sync neither writes nor deletes a file of it | `tools/foundation_sync.py --check` against that commit after a local one-line change of `trxtexts.h`: the file is not listed (the change is taken back) | by hand, once |
 | S2 | P1 | With the foundation commit that no longer holds the folder, the sync deletes nothing here | `foundation_sync.py <commit> --foundation <tree>`: the only line is `FOUNDATION` | by hand, once |
-| S3 | P2 | The foundation is complete without the folder | `git grep update_u2p` finds text only; `ci/lint.sh sdk` | native |
+| S3 | P2 | The foundation is complete without the folder | `git grep update_u2p` finds text only; the foundation has no `ci/lint.sh`, so its own SDK run: `ci/lane.sh sdk unit\|build\|test\|package` | native, build image |
 | S4 | P1 | The installer's readers here work as before | `ci/lint.sh host`, units `installer_pages` and `hostcfg`; `git diff` of both installer folders is empty | native |
 
 ## §3 Decision
@@ -57,7 +57,8 @@ Who uses the folder (searched on 2026-12-30 in both trees; `integration` at `ae6
   updater's `Makefile`, `make_update.sh`, six tools and tests, `gideon_app.list` and eight patches of `tools/patches/gideon-app`
   (they apply relative to `vendor/gideon`), and the renewal from the Gideon checkout would copy the upstream files back to the old
   place. It gives a person nothing over D1.
-- **D3 In the foundation:** delete the folder and `tools/check_host_marker.py`; correct the sentence in `PROVENANCE.md` §5.
+- **D3 In the foundation:** delete the folder, `tools/check_host_marker.py` and the line of `link_host_app` (`ci/lib.sh`) that calls it (the
+  check stays here, where the updater is); correct the sentence in `PROVENANCE.md` §5.
   `FOUNDATION` here moves with the next sync.
 - **D4 Order:** D1 is merged here before the foundation's pull request. The other way round, the next sync with today's tool deletes
   the installer (git has it back, but the run is red).
