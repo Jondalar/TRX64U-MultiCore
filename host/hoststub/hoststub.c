@@ -294,7 +294,7 @@ static int check_out(const struct desc *d, const uint8_t *out)
 
 /* The core has no fence.i, and the cache (8 KB, direct mapped, lines of 16 bytes, host/cache_cfg_pkg.vhd) is not told about stores. 2048 nops of the stub's own text, run once,
    put a line of the stub (tags of the stub's address, never those of the application's link range) into every line of the cache: no line of an earlier run's code stays at the
-   application's addresses. The way the repository does it elsewhere (hostzip_board.cc host_icache_sweep): code that is in the image already, no instruction written first. */
+   application's addresses. The way the repository does it elsewhere (hostapps_board.cc, the image sync): code that is in the image already, no instruction written first. */
 extern void hpk_sweep(void);
 __asm__(".section .text.sweep,\"ax\",@progbits\n"
         ".balign 16\n"

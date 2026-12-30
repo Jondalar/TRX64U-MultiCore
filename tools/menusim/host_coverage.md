@@ -83,7 +83,7 @@ modal title, status text); the pictures were looked at for the rows marked (P).
 
 | Screen / state | Why |
 |---|---|
-| Unzip flow and its one-file picker (Z on a .zip) | No tree of `mktree.py` has a .zip; Z on another file is played (browse:unzip_not_zip). The flow's screens are for the ue2emu stage. |
+| Applications (RETURN on a file, their questions and progress) | No tree of `mktree.py` has an application in `cores/apps`; the pages are proven by `tests/hostapp` (test_hostapps.cc, test_hostzip.cc) and need pictures from the ue2emu stage. |
 | Recovery guard / repair flow (T265) | hostsim's `guard_info()` reports a start by something else (no guard block from the boot ROM): the flow never opens. |
 | The writing pages of restore, .txu update and ESP32 flashing (erase, program, verify, result) | The simulator has no flash chip: the flows stop at "This board: none" / the refusal page. ue2emu stage. |
 | Direct start text ("Starting <name> - hold C= for the menu") | Drawn on the hardware text layer (app/video/ovtext.cc, SDK base), not into the LVGL frame, and only by the power-on direct phase, which `hostui_test_init` does not run. |

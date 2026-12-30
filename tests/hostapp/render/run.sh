@@ -39,9 +39,6 @@ python3 -I "$ROOT/tools/descrec.py" basetab "$ROOT/coreapp/gateware/shared.toml"
 python3 -I "$ROOT/tools/descrec.py" compile "$ROOT/tests/coreapp/golden/vc20/desc.toml" "$B/setov/vc20.rec" > /dev/null
 export SETOV_REC="$B/setov/vc20.rec"
 python3 "$R/mktree.py" "$B/tree"
-# T197 P3: the image of Unzip (the real packer; hostlibslot.cc in srclist.sh; the bench's "application" asks what unzip asks), copied into the tree by the scenario that needs them
-python3 -I "$ROOT/tests/coreapp/gen_unzip.py" "$B/zipfx" "$ROOT" > /dev/null
-export ZIP_FIXDIR="$B/zipfx"
 # the benches write into the tree (reports, converted files): every unit starts from the tree as mktree.py made it (cc_block runs CC_PRE first), so
 # that what a unit finds there does not depend on which units before it were served from the cache
 for d in "$B"/tree "$B"/tree_cv "$B"/tree_dl "$B"/tree_desc; do [ -d "$d" ] && cp -a "$d" "$d.pristine"; done
