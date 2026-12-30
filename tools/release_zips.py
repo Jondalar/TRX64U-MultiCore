@@ -81,8 +81,8 @@ def zip_name(rid, part):
     return "trx64mc-%s-%s.zip" % (rid, part)
 
 
-def write(path, files):
-    top = os.path.basename(path)[:-4]
+def write(path, files, top=""):
+    top = top or os.path.basename(path)[:-4]
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         for n, b in sorted(files.items()):
             zi = zipfile.ZipInfo("%s/%s" % (top, n), date_time=(2026, 1, 1, 0, 0, 0))

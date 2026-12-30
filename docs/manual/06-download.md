@@ -28,7 +28,7 @@
 
 ![F5 Download: the host row first, then the cores of the registry; the footer names the keys](img/host-download-list.png)
 
-*Figure 6-1. F5 Download. The first row is the host, set apart from the core rows. `no source` marks two cores that were copied by hand. The help line names what **D** does on the selected row.*
+*Figure 6-1. F5 Download. The first row is the host, set apart from the core rows. `installed` marks the cores that are on the medium. The help line names what **D** does on the selected row.*
 
 6.2.2 The time in the sub line is the time at which the host read the list. After a restart the page shows the list that the host read last (6.9.2) and reads the registries again behind it (6.6.1).
 
@@ -160,7 +160,7 @@
 
 6.5.11 The earlier files. The list of a registry names, for each core, the size and the SHA-256 of the earlier files of the core (up to 8 of them, the newest first), beside the file of the entry. An older host skips that part of the list. The registry's own list is kept at 64 KiB or less: when it would be longer, the oldest earlier files of the cores with most of them go first. The cores of a release bundle need none of this: the bundle carries a record for each core (6.5.12).
 
-6.5.12 The records of a release bundle. The release bundle holds a `<core>.source` file beside every `.cor`: two lines, the registry's address and name, as F5 writes them when it installs. The installer copies it to `<core>/<core>.source` in the cores folder of the medium (2.4.6); a record that is there stays when the `.cor` on the card was the same file already, and is replaced together with a `.cor` that was another file. The record is made only for a `.cor` that is the file of the registry's list (size and SHA-256 checked when the bundle is made), so it never stands for another file. A core copied by hand from the bundle has no record until F5 compares it (6.5.10) or you copy the `.source` file into the core's folder.
+6.5.12 **The records of the download page.** The ZIP of [trx64.org/mc/download.html](https://trx64.org/mc/download.html) holds a `<core>.source` file beside every `.cor`: two lines, the registry's address and name, as F5 writes them when it installs. The installer copies it to `<core>/<core>.source` in the cores folder of the medium (2.4.6); a record that is there stays when the `.cor` on the card was the same file already, and is replaced together with a `.cor` that was another file. A core copied by hand has no record until F5 compares it (6.5.10) or you copy the `.source` file into the core's folder.
 
 ## 6.6 Read the registries
 

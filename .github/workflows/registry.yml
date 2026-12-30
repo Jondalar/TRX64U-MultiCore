@@ -84,7 +84,7 @@ jobs:
       release-repository: Jondalar/TRX64U-MultiCore
       project: Jondalar/TRX64U-MultiCore
       maintainer: Jondalar
-      # The release carries these cores as the registry has them; their own repositories publish them (T336, T337). ddt_mandel has not changed (T338).
+      # From 0.4.0 on the release holds no loose .cor (tools/release_files.py), so its entry is the host. Older releases carry these cores; their own repositories publish them (T336, T337).
       skip: trx64u trx64uk ddt_mandel amiga amiga1200 c128 c264 c64scpu cpc neogeo nes pet snes vc20 zx zxnext
       maintained: ${{ needs.settings.outputs.maintained }}
       host-id: host-multicore
