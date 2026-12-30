@@ -1,6 +1,6 @@
 # T371 — The C264 core plays the real SIDs in the board's two sockets
 
-**Status:** NOT IN 0.6.0, next C264 round (Alex, 2026-12-28, §7; ticket #543). Built 2026-12-26, reviewed (below), lint and benches green but one check of `tb_c264_sid`, corrected and not run again (§6); pipeline green on 3801d19b, WNS 0.176 ns (S12). Open: board (S13).
+**Status:** BUILT for 0.7.0 of the C264 core (2026-12-30): the fault of 0.6.0 is found and repaired (§9), the SIDKick pico is recognised on the board (F2). Open: F3, a tune through the chip, with Alex (S13). Ticket #543.
 **Repo:** trx64-mc/c264, branch `sid-sockets` (from `28a1f24` of `reseed-sid`, `ac66358` and `72968ce` merged), commits `7b0b2f0` to the head. Nothing in TRX64U-MultiCore.
 **Number:** T371.
 **Origin:** Alex, 2026-12-26 (translated): the sockets go into 0.6.0, "it works great in trx64u, so it can be copied from there"; as on a real C64: choose, detect the right SID, in the socket and so on.
@@ -182,3 +182,7 @@ the reader only warn, as both can be harmless. The probe reads A5 A5 when nothin
 
 **F1 proven, 2026-12-30** (run 52733621212 of trx64-mc/c264, commit 7a41c9d): both Vivado logs say `=== #543: SID sockets: 128 flip-flops res_m_reg, 28 cells seq_m_reg`, no `WARNING: #543`. 50T: all timing constraints met, WNS 0.157 ns,
 20,054 LUTs (61.5 %), 72.5 of 75 block RAMs. Next is F2, the test build on the board with this bitstream.
+
+**F2 PASS, 2026-12-30 12:28** (board, started and read over the network, the bitstream of 7a41c9d): result 0. Socket 1 answers `53 4B 10 09 03 0F` in every look (supply untouched, 9 V, supply off, the other SID clock, slow accesses)
+and the detection says `SIDKick Pico`, the unchanged one of 0.6.0 too. Socket 2 stays `None`: its bytes are 00. With the lock closed every read is FF. No second fault in the read path. The core's own branch has the socket rows
+back and is 0.7.0; the bitstream stays the same. Next is F3 with Alex: does it play?
