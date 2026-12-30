@@ -15,6 +15,8 @@ Change both sides together.
                                       hex digits), fpga; JSON-serialisable; a refused file raises CorError
   cor_pack.KIND_LARGE, cor_pack.CorError
   cor_pack.scan_config(data)          (idcode or None, axss or None)
+  cor_pack.descrec.parse_desc(recs[6])  a dict of the description, record 6 of cor_pack.parse's records; `rom` a list and `romset` a dict, each absent
+                                      without one (T394 D11: the registry counts the ROM rows)
   cor_pack.pack_large(cid, name, version, bit, app, fpga=, desc=, pre=, post=)   bytes
   the container the registry reads itself (its tools/corhooks.py): b"TRXCOR01", u32 length, records (u32 type, u32 length, bytes) in rising order; record 1
   the manifest first, 9 the pre hook, 10 the post hook, announced as pre_size, pre_sha256, post_size, post_sha256
@@ -122,6 +124,23 @@ class RegistryContract(unittest.TestCase):
             C.IDCODE_XC7A50T = saved
         self.assertEqual(m2, m)
         print("PASS T321 M3: pack_large and parse know both parts; the registry's constant for the call changes nothing")
+
+    def test_parse_desc_of_the_records_gives_the_rom_rows(self):
+        golden = os.path.join(os.path.dirname(HERE), "tests", "coreapp", "golden")
+        seen = set()
+        for f in ("desc_romsums.toml", "desc_sections.toml"):
+            with open(os.path.join(golden, f), encoding="utf-8") as h:
+                doc = descrec.toml_loads(h.read())
+            blob = C.pack_large("demo", doc["core"]["name"], "1.0.0", TC.full_bit(T50), APP, fpga="xc7a50t", desc=descrec.compile_desc(doc))
+            d = C.descrec.parse_desc(C.parse(blob)[1][6])
+            self.assertIsInstance(d, dict)
+            self.assertEqual(len(d.get("rom") or []), len(doc.get("rom", [])), f)
+            self.assertEqual("romset" in d, "romset" in doc, f)
+            seen |= {k for k in ("rom", "romset") if k in d}
+            if "romset" in d:
+                self.assertIsInstance(d["romset"], dict)
+        self.assertEqual(seen, {"rom", "romset"})
+        print("PASS T394 D11: descrec.parse_desc of record 6 gives `rom` as a list and `romset` as a dict, absent without one")
 
     def test_scan_config(self):
         got = C.scan_config(TC.full_bit(T100, axss=0x553525D3))         # the registry passes a whole .bit (the host part of a .txu)

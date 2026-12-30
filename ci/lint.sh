@@ -84,6 +84,7 @@ gcheck host "every file of the host app has one place, no shared source branches
 gcheck sdk "cor_pack test" python3 tools/test_cor_pack.py
 # T321 M3: the surface of cor_pack.py and descrec.py the registry runs from every SDK release (its tools/sdkchild.py); red here before an SDK release carries a break
 gcheck sdk "registry contract of cor_pack and descrec (T321 M3)" python3 -I tools/test_registry_contract.py
+check "wiki core tables (T394 S1-S3: tools/wiki_cores.py)" python3 -I tools/test_wiki_cores.py
 gcheck sdk "txp_pack test (T271 S1: the packer, the checker and its refusals)" python3 tools/test_txp_pack.py
 gcheck rtlchk "rtl_check test (T239.3 D30; T264 S3: an optional tool, its group runs only when tools/rtl_check.py or tests/rtl_check change; the c64_basic case needs a TRX64-Ultimate checkout, P1-7 runs it in that lint)" python3 -I tests/rtl_check/test_rtl_check.py
 gcheck sdk "reverse lint: no literal I/O address in a library or base source (T239.3 D30, P2-6)" python3 -I tools/rtl_check.py lint-src app/lib app/sdkpkg/example coreapp/src --allow wsproto.cc:0x10325476u --allow sha256.c:0x106aa070   # P2-6: coreapp/src too; the literals are a hash initial word and a SHA-256 round constant
