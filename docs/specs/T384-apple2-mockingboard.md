@@ -253,7 +253,7 @@ The speech chips, Phasor and Echo+ (D2), a choice of slot (D1), a second card, a
 
 (none yet)
 
-1. **On and Off act at a cold start only**, not at every reset as §11 says: the sound row writes the same byte at once, so a waiting On or Off would otherwise act at Ctrl-Reset. `F1` > `Cold start` applies it, `Reset` does not.
+1. **On and Off act at a cold start only**, not at every reset as §11 says: the sound row writes the same byte at once, so a waiting On or Off would otherwise act at Ctrl-Reset. `F1` > `Cold start` applies it, `Reset` does not; the row is named `Mockingboard (cold start)` for that.
 2. VIA: timers and latches run through a reset; bit 7 of IER reads 1. A flag cleared in the very cycle its timer fires stays cleared, as in the VC-20 core.
 3. AY: R7 is 0 after a reset; bits 7:6 of R7, R14 and R15 read back as on the AY-3-8913.
 4. The card's clock is its own 1 MHz tick, not the processor's step, which stops during hard disk commands.
