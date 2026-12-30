@@ -83,7 +83,7 @@ t_hostops_ctl() {   # NAME PART SED
   [ "$rc" = 1 ] && grep -q '^FAIL' "$B/$name/log" || { echo "CONTROL $name: rc $rc, it has to fail by a check" >&2; tail -5 "$B/$name/log" >&2; exit 1; }
   echo "control $name: fails as it must ($(grep -c '^FAIL' "$B/$name/log") check(s) red)"
 }
-cc_block hostops_noask t_hostops_ctl build_now need_objs -- noask asking 's/^    if (g_op_yes) {  .*$/    if (true) {/'
+cc_block hostops_noask t_hostops_ctl build_now need_objs -- noask asking 's/^    if (g_op_yes || g_op_call_yes) {  .*$/    if (true) {/'
 cc_block hostops_clock t_hostops_ctl build_now need_objs -- clock repair 's/ \&\& !p\.late) {/) {/'
 
 # T174 D5.4: the negative controls of this bench remain only for what writes the flash (the update at the UI), further below.

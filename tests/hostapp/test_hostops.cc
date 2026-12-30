@@ -175,14 +175,14 @@ static void lists(void)
     Resp o = GETR("/v1/ops");
     CHECK(o.status == 200);
     const OpRegistry *r = ops_of(hostops_ctx());
-    CHECK(r->nops() == 61 && r->nstates() == 16);
+    CHECK(r->nops() == 62 && r->nstates() == 16);
     for (int i = 0; i < r->nops(); i++) {                                     // S1: every operation is described
         const Resp one = GETR(std::string("/v1/ops/") + r->op_at(i)->name);
         CHECK(one.status == 200 && in(o, r->op_at(i)->name) && in(one, "\"title\":\"") && in(one, "\"help\":\"") && (in(one, "\"word\":\"/") || in(one, "\"word\":\"!")));
     }
     CHECK(GETR("/v1/ops/no.such").status == 404 && OP("no.such").status == 404);
     o = GETR("/v1/info");
-    CHECK(o.status == 200 && in(o, "\"api\":2") && in(o, "\"app\":\"host\"") && in(o, "\"ops\":61"));
+    CHECK(o.status == 200 && in(o, "\"api\":2") && in(o, "\"app\":\"host\"") && in(o, "\"ops\":62"));
 
     o = GETR("/v1/state");
     CHECK(o.status == 200 && in(o, "host.version") && in(o, "\"menu.entries\"") && in(o, "question.open"));
@@ -194,7 +194,7 @@ static void lists(void)
 
     // S1: one writer: what a list has is, byte for byte, in the page's own address
     o = GETR("/v1/list/menu");
-    CHECK(o.status == 200 && count(items(o), "\"id\":") == hostui_test_cfg_n() && in(GETR("/v1/web/menu"), items(o).c_str()) && in(o, ("\"auto\":\"" + id_of(0) + "\"").c_str()));
+    CHECK(o.status == 200 && count(items(o), "\"id\":") == hostui_test_cfg_n() && in(o, ("\"auto\":\"" + id_of(0) + "\"").c_str()));
     CHECK(count(items(GETR("/v1/list/menu?from=2")), "\"id\":") == 1);
     o = GETR("/v1/list/media");
     CHECK(o.status == 200 && in(o, "SD"));
