@@ -3,7 +3,7 @@
 // first, lane 3 is the TMDS clock), finds the pixels the way a sink does (the rising edge of the clock lane starts a pixel of 10 * gear line
 // bits, a symbol bit is the middle one of its `gear` repetitions, lane 2 carries channel 0 inverted: the board's swapped pair) and decodes the
 // symbols: control periods, video preamble / guard bands / pixels, TERC4 data islands. For the first complete frame after the anchor it checks:
-//   - the frame geometry (the vsync edge anchors the position; preamble, guards, island and control periods sit where the mode says)
+//   - the frame geometry (the vsync edge names the line, the start of its data island preamble the pixel; preamble, guards, island and control periods sit where the mode says)
 //   - every video pixel against the picture the sources draw (1080p: the VIC window of the pattern pix = px ^ py through the Colodore palette,
 //     1600 x 1080 centred, black bars; 576p: a 640 x 480 RGB565 picture from DDR2 at (40, 48), black around it)
 //   - every data island: BCH parity, AVI InfoFrame (checksum, PR = 0, VIC, picture aspect), ACR (N = 6144, CTS against the pixel clock), audio sample
@@ -199,8 +199,8 @@ module tb;
     function hs_at(input integer x);
         hs_at = (x >= HFP && x < HFP + HSYN) ? HPOL : ~HPOL;
     endfunction
-    function vs_at(input integer y);
-        vs_at = (y >= VFP && y < VFP + VSYN) ? VPOL : ~VPOL;
+    function vs_at(input integer x, input integer y);       // T390 D1: changes where hsync starts
+        vs_at = (y * HTOT + x >= VFP * HTOT + HFP && y * HTOT + x < (VFP + VSYN) * HTOT + HFP) ? VPOL : ~VPOL;
     endfunction
 
     // ---- failures: the first 3 of every kind are printed
@@ -311,7 +311,8 @@ module tb;
     // ---- the sink: serialise the lane words, find the pixels by the clock lane, take the middle bit of each group of `gear`
     reg        mon_en = 1'b0;
     reg [49:0] sh0 = 0, sh1 = 0, sh2 = 0, shc = 0;
-    integer    o = 0, lat = 0;
+    integer    o = 0, lat = 0, o_pre = 0;               // o_pre: the last start of a data island preamble (pixel 4 of its line)
+    reg        pre_q = 1'b0;
     reg        lat_set = 1'b0, cvs_known = 1'b0, cvs = 1'b0;
     integer    st = 0, isl_n = 0, isl_x0 = 0, gcount = 0, bi, k_in, x, y, fr, i;
     reg [9:0]  s0, s1, s2;
@@ -330,9 +331,13 @@ module tb;
             s0 = t0; s1 = t1; s2 = t2;
             if (!lat_set) begin
                 cd = ctl_dec(s0);
+                if (cd[2] && s1 == C01 && s2 == C01) begin
+                    if (!pre_q) o_pre = o;
+                    pre_q = 1'b1;
+                end else pre_q = 1'b0;
                 if (cd[2] && s1 == C00 && s2 == C00) begin
                     if (cvs_known && cvs != VPOL && cd[1] == VPOL) begin
-                        lat = o - VFP * HTOT; lat_set = 1'b1;
+                        lat = o_pre - 4 - VFP * HTOT; lat_set = 1'b1;
                     end
                     cvs = cd[1]; cvs_known = 1'b1;
                 end
@@ -343,7 +348,7 @@ module tb;
                 if (fr == CHK) begin
                     if (st == 1) begin
                         if (s1 == DG12 && s2 == DG12) begin
-                            if (s0 != dg0_sym({vs_at(y), hs_at(x)})) fail("trailing guard ch0", x, 0);
+                            if (s0 != dg0_sym({vs_at(x, y), hs_at(x)})) fail("trailing guard ch0", x, 0);
                             process_island(isl_x0, isl_n, x);
                             st = 2;
                         end else begin
@@ -352,7 +357,7 @@ module tb;
                                 fail("island: not a terc4 symbol", x, y); st = 0; gcount = 0;
                             end else begin
                                 n0[isl_n] = d0[3:0]; n1[isl_n] = d1[3:0]; n2[isl_n] = d2[3:0];
-                                if (d0[1:0] != {vs_at(y), hs_at(x)}) fail("island: sync bits", x, y);
+                                if (d0[1:0] != {vs_at(x, y), hs_at(x)}) fail("island: sync bits", x, y);
                                 isl_n = isl_n + 1;
                             end
                         end
@@ -361,13 +366,13 @@ module tb;
                         st = 0; gcount = 0;
                     end else if (s1 == DG12 && s2 == DG12 && x < B - 10) begin
                         if (gcount == 0) begin
-                            if (s0 != dg0_sym({vs_at(y), hs_at(x)})) fail("leading guard ch0", x, 0);
+                            if (s0 != dg0_sym({vs_at(x, y), hs_at(x)})) fail("leading guard ch0", x, 0);
                             isl_x0 = x; gcount = 1;
                         end else begin st = 1; isl_n = 0; gcount = 0; end
                     end else begin
                         gcount = 0;
                         if (y >= BV && x >= B - 10 && x < B - 2) begin
-                            if (s1 != C01 || s2 != C00 || s0 != ctl_sym({vs_at(y), hs_at(x)})) fail("video preamble", x, y);
+                            if (s1 != C01 || s2 != C00 || s0 != ctl_sym({vs_at(x, y), hs_at(x)})) fail("video preamble", x, y);
                         end else if (y >= BV && x >= B - 2 && x < B) begin
                             if (s0 != VG0 || s1 != VG1 || s2 != VG0) fail("video guard band", x, y);
                         end else if (y >= BV && x >= B) begin
@@ -381,9 +386,9 @@ module tb;
                                 fail("video pixel", x - B, y - BV);
                             end
                         end else if (x >= 4 && x < 12) begin
-                            if (s1 != C01 || s2 != C01 || s0 != ctl_sym({vs_at(y), hs_at(x)})) fail("data island preamble", x, y);
+                            if (s1 != C01 || s2 != C01 || s0 != ctl_sym({vs_at(x, y), hs_at(x)})) fail("data island preamble", x, y);
                         end else if (x < 4 || x >= 14 + 32 * MAXP + 2) begin
-                            if (s1 != C00 || s2 != C00 || s0 != ctl_sym({vs_at(y), hs_at(x)})) fail("control period", x, y);
+                            if (s1 != C00 || s2 != C00 || s0 != ctl_sym({vs_at(x, y), hs_at(x)})) fail("control period", x, y);
                         end
                     end
                 end
