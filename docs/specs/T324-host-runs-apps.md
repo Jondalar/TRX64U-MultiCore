@@ -8,7 +8,7 @@ them. Translated: "Then a spec for that too, because I think we will take u2a ap
 with 0.4.0 please."
 **Depends on:** T389 (operations, lists, questions, one job). T239.3 (application API), T239.6 (host on SDK blocks), T383 D3 (the MultiCore folder). T386 builds on this spec; the shape of `svc` is T386 D16.
 **Milestone:** M3; release 0.4.1.
-**Architecture:** FAIL (2026-12-30), 7 findings; answered in §3 (D2-D11). A second look is open.
+**Architecture:** PASS with notes (2026-12-30, second look); the first review's 7 findings are answered in §3 (D2-D11), the notes in D2, D4, D6 and D7.
 
 Paths are those of sdk-foundation.
 
@@ -54,7 +54,7 @@ The test applications live under `tests/` and are not shipped. Pictures come fro
 | S9 | P3 | A test application with a list, a settings row and two tabs is drawn in the host and walked with the keys. `<-` goes back, closing frees it | menusim key run; UX review with ue2emu | apptests; review |
 | S10 | P4 | Text screen: type a line, move the cursor, RUN/STOP, CTRL alone and TAB arrive as keys; F10 closes. At 960, 720 and 640 pixels width, in host and core. An application of today still closes with RUN/STOP | unit; menusim pictures | apptests |
 | S11 | P5 | An application of today that uses settings, ctx, overlay, wb and screen, and tests `io`, runs in the host: each call answers "not there", nothing crashes | `tests/hostapp` unit | apptests |
-| S12 | P5 | Two tasks use two loaders at the same time (F5 or a network drive, and an application): each reaches its own, before, during and after | unit with two tasks | apptests |
+| S12 | P5 | Two tasks use two loaders at the same time (F5 or a network drive, and an application): each reaches its own, before, during and after; the second loader is made inside a `Use` | unit with two tasks | apptests |
 | S13 | P6 | 20 times open and close: the free heap is where it was. One that does not fit is refused: "Not enough memory for <name> (needs ... KB, ... KB free)." | `tests/hostapp` unit | apptests |
 | S14 | P7 | The test application gets the same answer from `svc->request` as the network gives for the same call, and sees the event of a change; host and core. In an older core the file is refused by `needs base` | unit, host and core | apptests |
 | S15 | P8 | The example builds from the unpacked SDK package and runs in a core's menu (ue2emu) and in the host (menusim) | `tools/sdk_check.sh` and the two runs | sdk lane |
@@ -65,6 +65,7 @@ The test applications live under `tests/` and are not shipped. Pictures come fro
 - **D1 One path.** The host links the base's `AppHost` and `AppIndex` and writes no second copy. They get the host's context `hostops_ctx()` (`host/app/lib/hostops.cc`), which already holds the host's operations; the base's `ops_of` finds them there. (The second `ops_of` in `hostops.cc`, which the review found, is gone since `d6762fc9d`.)
   Host and cores read the same folder `cores/apps`.
 - **D2 A loader per task (P5).** `s_ld` stays as the default: the application's loader. `Use` holds for the calling task only: a small table of task and loader beside `s_ld`; `self()` looks there first, a nested `Use` puts the former entry back. The callers of `Use` do not change.
+  A loader made inside a `Use` goes into that task's entry; only the application's loader sets the default (today the constructor writes `s_ld`, and nothing would put it back).
   The table by task and the real mutexes exist in `libboard.cc` (`task_scope`, `:75-165`). That code moves to where `HostLibHost` (`hostzip_board.cc:14`) uses it too; today the host has one scope for all tasks and a mutex that waits for nothing.
 - **D3 Services (P5).** The host calls `add_services()`. No group is null but `io`, exactly as in a core without `io`; api.md already tells authors to test `io`. No list of groups in the file, no new check.
 
@@ -77,14 +78,17 @@ The test applications live under `tests/` and are not shipped. Pictures come fro
   What is refused stays as today: `needs base` too new, a cartridge or a program the application needs. api.md 3.2.12 (and 4.1.10.3) and the comments in `libload.h` and `host_core_flow_zip.cc` are corrected in the same commit.
 - **D4 Operations (P1).** `app.open` (app, action, file), `app.close` and the list `apps`, declared once in the base, in host and core. New are `app.close` and the host's side. The File Browser, the list of question 1, the web page and the terminal call these.
   - The list has only files with screens (`AppEntry.has_screens`), in host and core. The file has no text about what it does, so the list shows name and version.
-  - `registry.u2a` and `netdrives.u2a` lie in the flash's `trx` folder, not in the applications folder, so they do not appear.
+  - `registry.u2a` and `netdrives.u2a` lie in the applications folder too (T383), but have no screens, so they do not appear. They count toward the 8 files of `APPS_MAX`; a file too many leaves a line in the log.
+  - RETURN on a file the host has an action for itself (`.cor`, `.txu`) keeps that one first.
 - **D5 Open is a state, not a job (P2).** The host's loop calls `AppHost::service()` on each pass, as a core's does. An open application does not take T389's one job. Only its open question counts as T389's question (the same four kinds, answered through `AppDlg::answer`) and only its progress as T389's job.
-- **D6 A core start (P2)** uses `AppHost::leave_app`: ask the application to stop, wait at most 4 s, then go on: the FPGA is loaded anew anyway. Exception: while a job of the application runs, the start is refused with a sentence, because it may be writing. `leave_app` answers both cases alike today, so the caller asks `jobs_running`.
+- **D6 A core start (P2)** uses `AppHost::leave_app`: ask the application to stop, wait at most 4 s, then go on: the FPGA is loaded anew anyway. Exception: while a job of the application runs or its progress bar is open (Unzip writes in its main task, not in a job), the start is refused with a sentence, because it may be writing. `leave_app` answers both cases alike today, so the caller asks `jobs_running`.
+  `app.close` also asks an application without a screen to stop and waits 4 s, else "still working"; today `close_session` says "closed" at once when there is no screen.
 - **D7 Who draws (P3).** `MenuCtl` and `screens_render` of the base, on the host's LVGL screen, with an empty descriptor (no settings, tasks, media). The host's own screens stay as they are; while an application is open, its screen has the picture and the keys. To do for it:
   - `AppHost` asks `ui_available()` of `ui.cc`, which the host does not link. The host gives this and the four other small functions the drawing needs (`ui_menu_forget_rows`, `ui_live_key`, `ui_still_under`, `ui_shell_tab`) itself.
-  - The empty descriptor goes into `hostops_ctx()`; `AppIndex` and `build_session` read it.
+  - The empty descriptor goes into `hostops_ctx()`; `AppIndex` and `build_session` read it. The context also gets `fs` and a small `io` with the clock, which `AppHost` uses; `menu_first = true` in the descriptor keeps the group `io` null for applications (D3).
   - `core_menu_` is null in the host. `apphost.cc:376` uses it without a check; its sentence goes to the host's note line.
 - **D8 Text screen for applications (P4),** in the base, so host and core get it:
+  - The application hands the grid over through `lib_register`'s `export_list`, not through `APP_EXPORTS`, which packer and loader take for libraries only; api.md says so.
   1. An application hands over its `TextGrid` (`textgrid.h`) as a linked library does, in the exports of `lib_register`. The base looks at the open application first, and draws, enters and ticks the grid for it too (`screens.cc:1816`, `menuctl.cc:520`, `:3750`).
   2. The cell follows the canvas: 12 pixels wide at 960, 9 at 720, 8 at 640; always 80 columns.
   3. On such a screen RUN/STOP goes to the application. F10, Scroll Lock and Menu still close it. Everywhere else RUN/STOP closes as today.
