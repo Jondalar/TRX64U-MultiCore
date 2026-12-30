@@ -28,4 +28,4 @@ RARGS="$BUN/app" diagapp run diag_descgen test_descgen.cc compiled_table.cc libf
 diagapp run diag_hotkeys test_hotkeys.cc $DIAGD
 # every key of its menu against its golden (golden/keywalk_diag.txt, ids_diag.txt) and its declaration over the API (diag_uicover), TEST_APP_DIAG
 diagapp run diag_keywalk test_keywalk.cc libfiles.cc instfiles.cc instcore.cc $DIAGD
-diagapp run diag_uicover test_uicover.cc uiapp.cc libfiles.cc $SVC $DIAGD
+diagapp run diag_uicover test_uicover.cc uiapp.cc appdlg.cc libfiles.cc $SVC $DIAGD

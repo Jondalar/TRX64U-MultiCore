@@ -5,7 +5,7 @@
 //     row can be selected by its id (a row that takes no focus says so);
 //   - every setting of the descriptor can be set by `set` with every one of its values (never `gone`);
 //   - every operation of the registry is reachable by the `op` intent: a probe with an argument no operation has is refused (never run) or, for a destructive
-//     one, asked and answered no; none answers `gone`, none runs;
+//     one, asked and answered no; none runs. A helper of the menu (svc_internal, T389 D3) is not offered to a client: it answers `gone`, and only it does;
 //   - every operation and state the declaration names (tasks, settings' apply, file actions, media eject, contributed nodes) is in the registry, so the walk
 //     above saw it.
 // A core that adds a row, setting, task or operation is covered with no line here; one that names an operation it never registers fails here.
@@ -19,6 +19,7 @@
 #include "keyboard.h"
 #include "ops_glue.h"
 #include "rest.h"
+#include "svc.h"
 #include "uiapp.h"
 #include "uic.h"
 
@@ -195,7 +196,10 @@ int main()
             const OpDef *od = reg->op_at(i);
             cv.ops++;
             UicReply r = send("{\"do\":\"op\",\"item\":" + jstr(od->name) + ",\"args\":{\"zz_probe\":1}}");
-            if (r.r == UR_ASKED) {                                                     // destructive: the question stands, the answer is no
+            if (svc_internal(od->name)) {                                              // T389 D3: no transport calls it
+                if (r.r == UR_GONE) { cv.ops_reach++; }
+                else { printf("FAIL %s: the internal op %s answered %s %s (a client must not reach it)\n", cv.core.c_str(), od->name, uic_r_name(r.r), r.why); g_fails++; }
+            } else if (r.r == UR_ASKED) {                                                     // destructive: the question stands, the answer is no
                 std::string q = r.q;
                 UicReply a = send("{\"do\":\"answer\",\"q\":" + jstr(q) + ",\"choice\":\"no\"}");
                 CHECK(a.r == UR_TAKEN);
