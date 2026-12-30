@@ -50,9 +50,13 @@ What Darkuni sees is not known. Alex suspects P4 (2026-12-30, translated: "I rat
 - **D6** Files with long names work like any other (Alex, 2026-12-30: "1" to the question whether they work or are only reported). Names up to 127 characters are listed, compared, stored in the `.cfg`, opened and shown; the menu cuts a long one in
   the middle, so its version and its end stay readable. Only a longer one is left out and counted (D3).
 
+- **D7** The documentation says it, in the same change: the manual of this repository (the ROM import, chapter 11 Amiga) and the READMEs of the Amiga cores name both limits, 32 files in the core's list and 8 from one import, and what the
+  version behind the file name means.
+
 ## §4 Out
 
 - Folders with more than 128 entries (`LIST_MAX`): as today.
+- The host's ROM import brings at most 8 Kickstarts per core, as today; more are copied by hand (Alex, 2026-12-30: "8 ROMs? Yes, but it must be in the docs!!!", translated).
 - A preferred file that pushes another out of a full list of 32: D3 and D4 say enough.
 
 ## §5 While building
@@ -62,4 +66,4 @@ What Darkuni sees is not known. Alex suspects P4 (2026-12-30, translated: "I rat
 ## §6 Open
 
 1. Decided: D6.
-2. The host's ROM import brings at most 8 Kickstarts per core. Proposal: it stays so, more can be copied by hand.
+2. Decided: see §4.
