@@ -1,7 +1,8 @@
 """T360 D13: the page's browser (Playwright, in a throwaway container on the builder) driven from this Mac one call at a time, so that ONE page session stays open and is clicked.
 The host (the mock, or ue2emu's network) is reached by the browser through an ssh reverse tunnel, the driver's control port by a forward tunnel; nothing is installed, the container is
 removed with --rm: PW(port).stop() ends it.   pw = PW(<port of the host on this Mac>); pw.open("A", 1440, token); pw.click("A", "button[data-a=bnewcfg]"); png = pw.shot("A").
-It uses ssh, so it refuses to start without HOSTWEB_SSH=1 in the environment (T377)."""
+It uses ssh, so it refuses to start without HOSTWEB_SSH=1 in the environment (T377).
+HOSTWEB_LOCAL=1 instead: the caller already runs inside the Playwright image (node and the module playwright, NODE_PATH), so the driver starts here and there is no ssh."""
 import base64, json, os, random, socket, subprocess, sys, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -17,6 +18,10 @@ def free_port():
 
 class PW:
     def __init__(self, host_port, builder_ctl=None):
+        if os.environ.get("HOSTWEB_LOCAL") == "1":
+            self.host_port, self.cport, self.rd = host_port, free_port(), None
+            self.p = subprocess.Popen(["node", os.path.join(HERE, "driver.js"), "http://127.0.0.1:%d" % host_port, str(self.cport)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            return self.wait()
         if os.environ.get("HOSTWEB_SSH") != "1":
             sys.exit("pwrig.py: this browser runs on the builder and is reached over ssh, so it starts only when a person asks for it: HOSTWEB_SSH=1. Without it: python3 tests/hostweb/mock_host.py 8377 "
                      "and open http://127.0.0.1:8377/ in a browser of this machine.")
@@ -30,6 +35,9 @@ class PW:
         cmd = ["ssh", "-o", "ExitOnForwardFailure=yes", "-R", "127.0.0.1:%d:127.0.0.1:%d" % (host_port, host_port), "-L", "127.0.0.1:%d:127.0.0.1:%d" % (self.cport, self.bport), "builder",
                "docker run --rm --name hostweb-pw-%d --network host -u $(id -u):$(id -g) -e HOME=/tmp -v %s:/w mcr.microsoft.com/playwright:v1.49.1-noble bash -c '%s'" % (os.getpid(), self.rd, inner)]
         self.p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.wait()
+
+    def wait(self):
         for _ in range(240):
             try:
                 self.rpc("-", "log")
@@ -78,6 +86,7 @@ class PW:
 
     def stop(self):
         try:
-            subprocess.call(["ssh", "builder", "docker rm -f hostweb-pw-%d >/dev/null 2>&1; rm -rf %s" % (os.getpid(), self.rd)])
+            if self.rd:
+                subprocess.call(["ssh", "builder", "docker rm -f hostweb-pw-%d >/dev/null 2>&1; rm -rf %s" % (os.getpid(), self.rd)])
         finally:
             self.p.terminate()

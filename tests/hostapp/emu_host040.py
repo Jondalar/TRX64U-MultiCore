@@ -509,7 +509,7 @@ def f_damaged(scr, page, fl0):
     sh(PTR + ["cutdir", img, "DAMAGED"])
     shutil.copy(fl0, f)
     b = Board("damaged", scr, f, ["--sd", img], page)
-    j = b.e.js("GET", "/v1/web/fs/list?path=/SD/DAMAGED&n=100")[1]
+    j = b.e.js("GET", "/v1/list/files?path=/SD/DAMAGED")[1]
     row(scr + " T358 review 2: the page's list says that it was cut", j.get("cut") is True and 0 < j.get("total", 0) < 400 and j["items"], "total %s" % j.get("total"))
     b.e.intent({"do": "open", "target": "browse"})
     time.sleep(1.5)
@@ -569,7 +569,7 @@ def f_fw(b):
     b.pic("f5-fw-done", True)
     row(s + "S2 download, unpacking, conversion under one bar, then installed", len(seen) == 3 and "registry: fw-commodore" in b.e.text(), "%s; %s" % (list(seen), json.dumps(b.e.st().get("dl"))[:500]))
     b.e.keys("f1", "clr")
-    row(s + "S2 the .cor is in the boot menu", "ommodore" in json.dumps(b.e.js("GET", "/v1/web/menu")[1]), "")
+    row(s + "S2 the .cor is in the boot menu", "ommodore" in json.dumps(b.e.js("GET", "/v1/list/menu")[1]), "")
 
 
 def f_tab3(b):
@@ -717,7 +717,7 @@ def f_moves(scr, page, fl0, im):
     tr = tree(o2["sd"])
     row(s + "review 4: cores.new and the note are gone, the old folder is whole", not [k for k in tr if "cores.new" in k] and fl(f2, "trx/settings.move") == "NONE\n" and cores_of(o2["u0"], "/cores/") == before, str(sorted(tr)[:6]))
     b = Board("aftercut", scr, f, med(o))
-    n = len([i for i in b.e.js("GET", "/v1/web/menu")[1].get("entries", []) if "vc20.cor" in json.dumps(i)])
+    n = len([i for i in b.e.menu() if "vc20.cor" in json.dumps(i)])
     row(s + "S12 the power went at %s %%: the old place counts, the menu is there" % pct, "no pointer" in "".join(mcstate(b)) and n == 1, "; ".join(mcstate(b))[:400])
     b.pic("mc-aftercut-f1")
     q = move(b, (1, 0))
@@ -728,7 +728,7 @@ def f_moves(scr, page, fl0, im):
     diff = [k for k in before if a.get(k) != before[k] and not k.endswith(".cfg")]
     row(s + "S12 every file is on the card with the same bytes, the old folder is whole", not diff and cores_of(o["u0"], "/cores/") == before, "%d files; different: %s" % (len(before), diff[:5]))
     b = Board("moved", scr, f, med(o))
-    e = b.e.js("GET", "/v1/web/menu")[1].get("entries", [])
+    e = b.e.menu()
     row(s + "S12 the next start uses the card", "there on /SD" in "".join(mcstate(b)) and "/SD/MultiCore/cores" in json.dumps(e) and "Usb0" not in json.dumps(e), "; ".join(mcstate(b))[:300])
     b.tab(3)
     b.pic("f8-tab3-moved")
@@ -747,7 +747,7 @@ def f_moves(scr, page, fl0, im):
     tr = tree(o["sd"])
     row(s + "S7 the settings are in the folder, the old ones deleted", "/MultiCore/trx/host.cfg" in tr and "/MultiCore/trx/menu.cfg" in tr and fl(f, "trx/host.cfg") == "NONE\n", "%s %s" % (t[:200], [k for k in tr if "/trx/" in k][:12]))
     b = Board("infolder", scr, f, med(o))
-    row(s + "S7 the next start reads them there", "settings on it" in "".join(mcstate(b)) and len(b.e.js("GET", "/v1/web/menu")[1].get("entries", [])) == 25, "; ".join(mcstate(b))[:300])
+    row(s + "S7 the next start reads them there", "settings on it" in "".join(mcstate(b)) and len(b.e.menu()) == 25, "; ".join(mcstate(b))[:300])
     # the card is taken out: the row and the page say it
     b.end()
     nocard = {"u0": o["u0"]}
@@ -791,7 +791,7 @@ def f_moves(scr, page, fl0, im):
     row(s + "T383 patch and update of the card went into the folder on the stick, the other file stays on the card", "/MultiCore/patches/zz.txp" in tr and "/MultiCore/txu/zz.txu" in tr and "/patches/zz.txp" not in ts and "/patches/mine.doc" in ts,
         "in the folder: %s" % [k for k in tr if k.startswith("/MultiCore/") and not k.startswith("/MultiCore/cores/")])
     b = Board("onefolder2", scr, f, med(o))
-    e = b.e.js("GET", "/v1/web/menu")[1].get("entries", [])
+    e = b.e.menu()
     row(s + "S13 the next start: the menu's entries are found", "/MultiCore/cores/vc20.cor" in json.dumps(e), "; ".join(mcstate(b))[:300])
     b.e.key("f5", 0)                                                                     # T383 S2: the registry app lies in the folder only (the row above: none in the flash)
     b.e.ctl("wait 15000", 60)
@@ -806,7 +806,7 @@ def f_moves(scr, page, fl0, im):
     left = [k for k in tree(o["u0"]) if "MultiCore" in k]
     row(s + "S12 moved to the card, the old copy deleted", not left and not set(before) - set(cores_of(o["sd"], "/MultiCore/cores/")), "left: %s; %s" % (left[:5], t[:300]))
     b = Board("deleted", scr, f, med(o))
-    row(s + "S12 the start after it", "/SD/MultiCore/cores" in json.dumps(b.e.js("GET", "/v1/web/menu")[1]), "; ".join(mcstate(b))[:300])
+    row(s + "S12 the start after it", "/SD/MultiCore/cores" in json.dumps(b.e.js("GET", "/v1/list/menu")[1]), "; ".join(mcstate(b))[:300])
     b.end()
 
     # the power went between the new name of the cores folder and the pointer: the start finishes the move before the menu is read
@@ -822,11 +822,11 @@ def f_moves(scr, page, fl0, im):
     open(jn, "wb").write(note + b"check=%08X\n" % zlib.crc32(note))
     sh(FAT + ["put", f, "trx/settings.move", jn])
     b = Board("named", scr, f, med(o))
-    e = json.dumps(b.e.js("GET", "/v1/web/menu")[1].get("entries", []))
+    e = json.dumps(b.e.menu())
     row(s + "S13 the power went after the new name: the start finishes it, the menu is right at once", "an unfinished move of the MultiCore folder: finished" in b.e.text() and "/MultiCore/cores/vc20.cor" in e and "/Usb0/cores" not in e, "; ".join(mcstate(b))[:300])
     b.end()
     b = Board("named2", scr, f, med(o))
-    row(s + "S13 ... once: the next start has nothing to finish", "an unfinished move" not in b.e.text() and fl(f, "trx/settings.move") == "NONE\n" and "/MultiCore/cores/vc20.cor" in json.dumps(b.e.js("GET", "/v1/web/menu")[1]), "; ".join(mcstate(b))[:300])
+    row(s + "S13 ... once: the next start has nothing to finish", "an unfinished move" not in b.e.text() and fl(f, "trx/settings.move") == "NONE\n" and "/MultiCore/cores/vc20.cor" in json.dumps(b.e.js("GET", "/v1/list/menu")[1]), "; ".join(mcstate(b))[:300])
     b.end()
 
     # S15: a folder two levels deep on the third partition of a card, named with H
@@ -940,7 +940,7 @@ def f_ask(scr, page, fl0):
     b, sd = board("ask-yes", card, f)
     b.e.ctl("wait 3000", 60)
     b.pic("ask-5-next-start")
-    row(s + "yes: the next start reads them there and asks nothing", "settings on it" in "".join(mcstate(b)) and not b.e.modal() and len(b.e.js("GET", "/v1/web/menu")[1].get("entries", [])) == 2, "; ".join(mcstate(b))[:300])
+    row(s + "yes: the next start reads them there and asks nothing", "settings on it" in "".join(mcstate(b)) and not b.e.modal() and len(b.e.menu()) == 2, "; ".join(mcstate(b))[:300])
     b.tab(3)
     b.pic("ask-6-f8")
     b.end()
