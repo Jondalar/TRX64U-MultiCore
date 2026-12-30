@@ -27,7 +27,7 @@ What Darkuni sees is not known. Alex suspects P4 (2026-12-30, translated: "I rat
 |---|---|---|---|---|
 | S1 | P1 | 12 fitting files, the 1.3 last in the folder's order: `Auto` starts the 1.3, and all 12 are in the list by name | unit test of the ROM set | trx64-mc/amiga |
 | S2 | P1 | The same on the Amiga 1200 with a 3.1 | unit test | trx64-mc/amiga |
-| S3 | P5 | The only 1.3 has a name of 67 characters | depends on question 1 in §6 | trx64-mc/amiga |
+| S3 | P5 | The only 1.3 has a name of 67 characters and lies beside a 2.0 with a short name: `Auto` starts the 1.3; picked by hand it starts too, and the choice is still there after a restart; the menu shows the name cut in the middle | unit test; emulator picture | trx64-mc/amiga |
 | S4 | P2 | 40 fitting files: 32 are in the list by name, the `Kickstart file` row says how many are not listed and why | unit test of the text; emulator picture | trx64-mc/amiga |
 | S5 | P3 | No 1.3 there: the menu names the file and the version that runs, for example `kick204.rom (2.04)` | unit test of the text; emulator picture, UX review | trx64-mc/amiga |
 | S7 | P4 | `Kickstart1.3.rom` holds a 2.0 and is picked by name: it starts, and the menu says 2.0 beside its name | unit test of the text; emulator picture, UX review | trx64-mc/amiga |
@@ -47,6 +47,9 @@ What Darkuni sees is not known. Alex suspects P4 (2026-12-30, translated: "I rat
   without a header says `version unknown`. The setting's own label stays.
 - **D5** `g_rom_gen++` in `roms_block.cc` moves behind the ROM set, else a page that asks in between keeps the old name.
 
+- **D6** Files with long names work like any other (Alex, 2026-12-30: "1" to the question whether they work or are only reported). Names up to 127 characters are listed, compared, stored in the `.cfg`, opened and shown; the menu cuts a long one in
+  the middle, so its version and its end stay readable. Only a longer one is left out and counted (D3).
+
 ## §4 Out
 
 - Folders with more than 128 entries (`LIST_MAX`): as today.
@@ -58,5 +61,5 @@ What Darkuni sees is not known. Alex suspects P4 (2026-12-30, translated: "I rat
 
 ## §6 Open
 
-1. Names of 48 characters and more: only say that they are not listed, or make them usable?
+1. Decided: D6.
 2. The host's ROM import brings at most 8 Kickstarts per core. Proposal: it stays so, more can be copied by hand.
