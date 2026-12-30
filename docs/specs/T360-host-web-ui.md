@@ -1,6 +1,6 @@
 # T360 — The host has a web UI of its own, in the design of trx64.org
 
-**Status:** DESIGN SELECTED (2026-12-25); part B in work on branch t360-web-ui (state in §5.2).
+**Status:** IN PROGRESS (2026-12-30): released with host 0.4.0, board PASS; open: the finding of 2026-12-30 (F5 of the page and an older host). State in §5.2.
 **Repo:** TRX64U-MultiCore: the design and prototype in `docs/host-web-ui/` (part A), the page's files and the host's routes in `host/` (part B).
 **Number:** T360 (registry: `TODO.md`).
 **Origin:** Alex, 2026-12-25 (translated): "Host web UI (not such a copy of Gideon's)", and: "Codex made the design of the website, so let it do the

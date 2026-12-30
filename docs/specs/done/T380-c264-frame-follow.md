@@ -1,6 +1,6 @@
 # T380 — C264: Frame follow
 
-**Status:** IN PROGRESS (2026-12-28, #426, for C264 0.6.0): built, pipeline green, on the board for the test. Alex, 2026-12-28, translated: "Frame follow in as well, yes, in 0.6.0 for the C264".
+**Status:** DONE (2026-12-30): C264 0.6.0, board PASS, #426 closed. The state before the release is in §5.
 **Repo:** trx64-mc/c264.
 **Depends on:** T370 (the Amiga's Frame follow that holds the monitor).
 

@@ -1,6 +1,6 @@
 # T379 — A patch (.txp) in the registry: install and update prkl with F5
 
-**Status:** IN PROGRESS (2026-12-28, #531, for 0.4.0; built, listed by its author and passed on the board 2026-12-29; open: the release). Alex, 2026-12-28, translated: "Candidates without the 0.4.0 label ... all into 0.4.0". The author (jusii) agreed in principle on 2026-12-27.
+**Status:** DONE (2026-12-30): host 0.4.0, board PASS, #531 closed. The state before the release is in §5.
 **Repo:** trx64-mc/registry (entry, workflow, index), TRX64U-MultiCore (registry app, F5).
 **Depends on:** T374 (the makers' firmware in F5), T271 (`.txp`).
 

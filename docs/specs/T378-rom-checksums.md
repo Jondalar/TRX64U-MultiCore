@@ -1,6 +1,6 @@
 # T378 — Optional checksums for the ROMs in a core's description
 
-**Status:** IN PROGRESS (2026-12-28, #517, for 0.4.0). Alex, 2026-12-28, translated: "Candidates without the 0.4.0 label ... all into 0.4.0".
+**Status:** IN PROGRESS (2026-12-30): released with host 0.4.0 and SDK 0.10.0; open: the sha1 rows into our cores. For 0.4.0 (Alex, 2026-12-28, translated: "Candidates without the 0.4.0 label ... all into 0.4.0").
 **Repo:** trx64-mc/sdk-foundation (`desc.toml`, record, menu), TRX64U-MultiCore (the ROM import, T373).
 **Depends on:** T373.
 

@@ -1,6 +1,6 @@
 # T374: F5 offers the current firmware of Commodore and of Gideon
 
-**Status:** IN PROGRESS (2026-12-26, #508, for 0.4.0). Built, units and emulator pass done (2026-12-27); open: the registry's branch, the board (S7: the `.cor` starts).
+**Status:** DONE (2026-12-30): host 0.4.0, board PASS 12-28, #508 closed. The state before the release is in §5.
 **Repo:** `trx64-mc/registry` (the list) and TRX64U-MultiCore: the registry app, the host's F5.
 **Origin:** Alex, #508, 2026-12-25.
 **Depends on:** T239.4.2 (F5), T137 (P's converter), T355 (the packed host application).

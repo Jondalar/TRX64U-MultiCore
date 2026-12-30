@@ -1,6 +1,6 @@
 # T383 — Everything of MultiCore lies in the MultiCore folder; the flash drive keeps the pointer, the recovery copy and the fast-start copy
 
-**Status:** IN PROGRESS (2026-12-28), for 0.4.0 (D6).
+**Status:** IN PROGRESS (2026-12-30): released with host 0.4.0 (D6), moved on Alex's board; open: a board look at the bar (D10).
 **Repo:** TRX64U-MultiCore: SDK (`coreapp/src/setloc*.h`, `netlib_board.cc`, `corereport.*`), host (`host/app/lib`), `apps/registry`, installer (`vendor/gideon/.../update_u2p`).
 **Number:** T383.
 **Origin:** Alex, 2026-12-28 (translated): "My point is that MultiCore should largely need only one main folder" and "Only the pointer, the recovery app and the placeholder for the fast boot. Everything else only in

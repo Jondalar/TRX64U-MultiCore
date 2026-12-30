@@ -1,6 +1,6 @@
 # T376 — A sector read that a USB stick calls incomplete is not taken for data
 
-**Status:** BUILT (2026-12-28), units pass, board PASS (Alex, 2026-12-28); D3 (the FTP answer) built, unit passes. **It is not the fix of #540** (§1).
+**Status:** DONE (2026-12-30): host 0.4.0, board PASS 12-28. The state before the release is in §5.
 **Repo:** TRX64U-MultiCore, `vendor/gideon/software/io/usb` and its copy `host-app/software/io/usb`; the same files in trx64-mc/sdk-foundation (cores).
 **Number:** T376 (registry: the table in `TODO.md`).
 **Origin:** #540 (M4RCCR4FT, 2026-12-28, host 0.3.10): after an FTP upload into `/USB0/cores` only the uploaded file was left in the folder. Alex, 2026-12-28,

@@ -1,6 +1,6 @@
 # T382 — The settings of one stock firmware are taken over into another one
 
-**Status:** IN PROGRESS (2026-12-28)
+**Status:** DONE (2026-12-30): host 0.4.0, board PASS, #545 closed. The state before the release is in §5.
 **Repo:** TRX64U-MultiCore, host application.
 **Number:** T382.
 **Origin:** Alex, 2026-12-28 (translated): "Copying the user settings with the C= and Gideon cores has 2 catches. When I want the same settings on purpose, how do I do that? How do I take the settings of the 1.1.0 over into the 1.2.1?

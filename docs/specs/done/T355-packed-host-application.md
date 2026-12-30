@@ -1,6 +1,6 @@
 # T355 — The host application lies packed in the flash and unpacks itself at the start
 
-**Status:** IN PROGRESS (2026-12-23): built on branch t355-packed-host, proven in the emulator; board numbers and the decision whether to pack are open (5.5).
+**Status:** DONE (2026-12-30): packed in host 0.4.0, board PASS, #497 closed. The state before the release is in §5.
 **Repo:** TRX64U-MultiCore (host application, packing tools, CI).
 **Number:** T355.
 **Origin:** Alex, 2026-12-23 (translated): "Does the host app have to fit into Gideon's limit?" and, after the answer: "We have time. Then start lz4 in parallel now. How fast it is we have to measure. So speed vs space." Issue #497.

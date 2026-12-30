@@ -1,6 +1,6 @@
 # T373: import ROMs from a folder
 
-**Status:** IN PROGRESS (2026-12-27): built on `host-features-040`, units and emulator pass done; board PASS 2026-12-28 with D6's repair (step `h1_roms`). Open: merge.
+**Status:** DONE (2026-12-30): host 0.4.0, board PASS, #516 closed. The state before the release is in §5.
 **Repo:** TRX64U-MultiCore: host application and its web page.
 **Number:** T373 (registry: `TODO.md`).
 **Origin:** #516 (host 0.4.0).
@@ -46,7 +46,7 @@
 
 ## §4 Out
 
-Files with unknown names, found by their checksum: #517, built in [T378](T378-rom-checksums.md).
+Files with unknown names, found by their checksum: #517, built in [T378](../T378-rom-checksums.md).
 
 ## §5 Built
 

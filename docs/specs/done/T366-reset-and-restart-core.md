@@ -1,6 +1,6 @@
 # T366 — Every core has the same two actions: Reset, and Restart Core, which starts the whole unit again
 
-**Status:** IN PROGRESS (2026-12-27): D4 built; D1 to D3 and D5 being built for the next SDK.
+**Status:** DONE (2026-12-30): in every core with SDK 0.10.0, board PASS with the A1200, #429 closed. The state before the release is in §5.
 **Repo:** trx64-mc/sdk-foundation (core app base: menu, `boot.cc`), then every core with the SDK that carries it; the manual here.
 **Number:** T366.
 **Origin:** Alex, 2026-12-26 (translated): "I think we need Reset, Restart Core (reloads roms, full unit) as options in general. Then the restart core option in F8

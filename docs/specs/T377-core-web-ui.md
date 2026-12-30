@@ -1,6 +1,6 @@
 # T377 — Every core has the web UI, in the design of the host's
 
-**Status:** IN PROGRESS (2026-12-28, #515, for 0.4.0). Alex, 2026-12-28, translated: "Candidates without the 0.4.0 label ... all into 0.4.0".
+**Status:** IN PROGRESS (2026-12-30): released with SDK 0.10.0, in all 22 core versions of 2026-12-30; open: S1 on the board. For 0.4.0 (Alex, 2026-12-28, translated: "Candidates without the 0.4.0 label ... all into 0.4.0").
 **Repo:** trx64-mc/sdk-foundation (the block), TRX64U-MultiCore (the page's shared parts).
 **Depends on:** T360 (the host's page), T192 (the UI service), T366 (Reset, Restart Core). One access for the whole board (#519) is in SDK 0.9.0 already.
 

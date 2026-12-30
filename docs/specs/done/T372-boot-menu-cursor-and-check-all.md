@@ -1,6 +1,6 @@
 # T372: the boot menu opens on the core started last, and SHIFT R checks all cores that are not ready
 
-**Status:** IN PROGRESS (2026-12-27): built on `host-features-040`, units and emulator pass done; open: the board.
+**Status:** DONE (2026-12-30): host 0.4.0, board PASS, #510 and #380 closed. The state before the release is in §5.
 **Repo:** TRX64U-MultiCore: host application, one line of the web page.
 **Number:** T372 (registry: `TODO.md`).
 **Origin:** #510 (host 0.4.0) and #380 (tester dabbler77: "Can we have a \"Check all\" option").

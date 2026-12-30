@@ -1,6 +1,6 @@
 # T381 — The Amiga cores run at full speed in a busy game: the machine waits less for the DDR2
 
-**Status:** IN PROGRESS (2026-12-28)
+**Status:** DONE (2026-12-30): Amiga 0.10.0, board PASS. The state before the release is in §5.
 **Repo:** trx64-mc/amiga (both cores' `amiga_mem`).
 **Number:** T381.
 **Origin:** Alex, 2026-12-28, board, Pinball Fantasies on the A1200 core: it still stutters and the music wavers at times.
