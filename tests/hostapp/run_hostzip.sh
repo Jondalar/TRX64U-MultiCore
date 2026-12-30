@@ -31,6 +31,6 @@ for f in "$SRC"/*.cc "$ROOT"/uicore/*.cc "$ROOT/app/edit/lineedit.cc" "$ROOT/app
   c++ "${CXXF[@]}" "${INC[@]}" -c "$f" -o "$T/base/$(basename "$f" .cc).o" 2> "$T/base/$(basename "$f" .cc).err" || rm -f "$T/base/$(basename "$f" .cc).o"
 done
 rm -f "$T/libbase.a"; ar -rcs "$T/libbase.a" "$T"/base/*.o
-c++ "${CXXF[@]}" "${INC[@]}" -o "$T/test_hostzip" "$ROOT/tests/hostapp/test_hostzip.cc" "$ROOT/tests/hostapp/hostapps_stubs.cc" "$ROOT/tests/hostapp/appmenu_stub.cc" "$H/hostapps.cc" "$ROOT/tests/hostapp/opsglue_stub.cc" \
+c++ "${CXXF[@]}" "${INC[@]}" -o "$T/test_hostzip" "$ROOT/tests/hostapp/test_hostzip.cc" "$ROOT/tests/hostapp/hostapps_stubs.cc" "$ROOT/tests/hostapp/screens_stub.cc" "$H/hostapps.cc" "$ROOT/tests/hostapp/opsglue_stub.cc" \
     "$ROOT/tests/hostapp/hostlibslot.cc" "$ROOT/apps/miniz/miniz_lib.cc" "$ROOT/apps/unzip/glue.cc" "${objs[@]}" "$T/libbase.a" "$T/sha256.o" 2>&1
 "$T/test_hostzip" "$T/fx"

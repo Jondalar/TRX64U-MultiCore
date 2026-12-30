@@ -172,6 +172,7 @@ int main(int argc, char **argv)
     FakeFs fs;
     fs.put("/SD/cores/apps/tapp.u2a", slurp(dir + "/tapp.u2a"));
     fs.put("/SD/cores/apps/other.u2a", slurp(dir + "/other.u2a"));
+    fs.put("/SD/cores/apps/scr.u2a", slurp(dir + "/scr.u2a"));
     fs.put_text("/SD/games/a.txt", "x");
     Host host;
     HostOs os;
@@ -323,5 +324,24 @@ int main(int argc, char **argv)
 
     hostapps_reset();
     os.join_all();
+    // ---- S5: the page Apps (F6) has the application that asks, RETURN starts it, its screens have the keys and F10 closes them
+    hostapps_open_page();
+    CHECK(hostapps_screen() && !hostapps_apphost()->session());
+    CHECK(hostapps_key(KEY_RETURN));
+    CHECK(pump([] { return hostapps_apphost()->session() != 0; }));
+    CHECK(hostapps_screen() == hostapps_apphost()->session());
+    CHECK_STR(hostapps_apphost()->open_name(), "scr");
+    CHECK(!hostapps_page(&g_pg));
+    CHECK(hostapps_key(KEY_F10));
+    CHECK(pump(closed));
+    CHECK(!hostapps_screen());
+    // a function key leaves the page for the host's area; F6 itself only leaves it
+    hostapps_open_page();
+    CHECK(!hostapps_key(KEY_F3));
+    CHECK(!hostapps_screen());
+    hostapps_open_page();
+    CHECK(hostapps_key(KEY_F6));
+    CHECK(!hostapps_screen());
+
     DONE("test_hostapps");
 }
