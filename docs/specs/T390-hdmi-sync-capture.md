@@ -51,3 +51,6 @@
 - After `Frame follow` is switched on the follower needs about 1300 frames (26 s) until the longer lines lie in the blanking: judge the picture after about 30 s.
 - 2026-12-30, the same Elgato, measured with its driver: the host test build and the Commodore firmware 1.2.1 at 1080p50 give the same readings of the device's format registers (`b6d7 bb72`) and both are recorded. The device does not tell
   them apart, so it says nothing about the black picture of the HD60+ (S3).
+- 2026-12-30, MiSTer's `vsync_adjust`, read in `video.cpp` and `sys/pll_hdmi_adj.vhd`: 1 computes the pixel clock from the measured frame time, totals unchanged; 2 also keeps one buffer and trims the fractional PLL while it runs. D2 is close
+  to 1; what is left is the single longer pixel in the blanking. If rsn8887's card still refuses that, the next step is trimming the clock.
+- 2026-12-30, Alex: yes to the testers. Pre-release `0.4.1-hdmi-test1` (host 50T with D1 and T395, both Amiga cores 50T and 100T), asked in discussion #557 (S3) and in #524 (S5).
