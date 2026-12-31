@@ -15,7 +15,7 @@ if [ "${GITHUB_REF_TYPE:-}" = tag ]; then mode=tag; branch="${GITHUB_REF_NAME:?G
 v() { GITHUB_REF_TYPE=tag "$HERE/version.sh" "$1"; }
 rm -rf "$ws/out" "$ws/.update/out"
 mkdir -p "$ws/.update"
-python3 -I "$ROOT/tools/promote_package.py" --mode "$mode" --sha "$sha" --branch "$branch" --root "$ROOT" \
+python3 -I "$ROOT/tools/promote_package.py" --mode "$mode" --sha "$sha" --branch "$branch" \
   --package "$CI_PROMOTE_IN/package" --update "$CI_PROMOTE_IN/update" --out-package "$ws/out" --out-update "$ws/.update/out" \
   --expect "bundle=$(v bundle)" "host=$(v host)" "hostapp=$(v hostapp)" "coreapp=$(v coreapp)"
 if [ "$mode" = tag ]; then

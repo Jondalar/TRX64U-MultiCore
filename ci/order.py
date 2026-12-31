@@ -12,7 +12,7 @@
          MC_BUILDS_REPO   default from ci/pkg.env; BUILDS_API default https://api.github.com
          ORDER_SHA        the commit of the run (default: HEAD of the checkout)
          PROMOTE          true: a run that takes a package over (T276): no key is computed, the work order and entry-names.txt are empty
-         ENTRY_NAMES_OUT  T276 P2: where entry-names.txt goes: every entry name of this tree and the imports', one per line, the names ci/keys.sh and ci/imports.py print. The
+         ENTRY_NAMES_OUT  T276 P2: where entry-names.txt goes: every entry name of this tree, one per line, the names ci/keys.sh prints. The
                           dispatcher uploads it as the artifact entry-names; every later job reads it (FETCH_KEYS, CI_ENTRY_NAMES) and runs no ci/keys.sh of its own.
          VIVADO_HOST      T278 D12: where Vivado runs, the repository variable of that name: empty or hetzner = a rented Hetzner server builds what is missing (the
                           jobs hz_start, hz_vivado, hz_publish); builder = the builder does, as before. Any other value is an error.
@@ -23,8 +23,8 @@
          ORDER_PARITY     the parity file (default ci/ephemeral/parity.txt, on a branch hw/<name> only: T278 D7)
 
 With hetzner the work order is empty, so the builder has nothing to do, and host_missing, bits_missing and collect_missing are false: no job waits at the environment
-`bitstreams`. GITHUB_OUTPUT gets vivado_host (hetzner | builder | none), hz_lanes ({lane: [missing entries]}), hz_entries (the entries and imports hz_publish publishes, with the
-imports in hz_imports), hz_publish and hz_server (true when there is something to publish / a server is needed). Something missing on a ref the environment
+`bitstreams`. GITHUB_OUTPUT gets vivado_host (hetzner | builder | none), hz_lanes ({lane: [missing entries]}), hz_entries (the entries hz_publish publishes),
+hz_publish and hz_server (true when there is something to publish / a server is needed). Something missing on a ref the environment
 hetzner does not take, or before HETZNER_READY, or an entry the trusted key code names differently, ends the dispatcher red with what to do; nothing missing needs none of it.
 
 The entries are the cache entry names ci/keys.sh prints (host-<H>, aux-<A>, mono-<id>-<K>); the release of an entry is `bit-<entry>` (D19). An entry is
@@ -100,16 +100,6 @@ def needed(names, children, cor_targets):
     return [n for n in names if group_of(n) in want]
 
 
-def import_names():
-    """The imports the job collect fetches beside the entries (ci/fetch_bits.py entry_names takes the same list); ORDER_IMPORTS: a file with the names (tests)."""
-    if os.environ.get("ORDER_IMPORTS") is not None:
-        return [l.strip() for l in open(os.environ["ORDER_IMPORTS"]).read().splitlines() if l.strip()]
-    r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "imports.py"), "names"], capture_output=True, text=True)
-    if r.returncode != 0:
-        raise OrderError("ci/imports.py names failed: " + r.stderr.strip()[-300:])
-    return [l.strip() for l in r.stdout.splitlines() if l.strip()]
-
-
 def job_missing(names, gone, cores, host_job):
     """T239.5 D28: (host_missing, bits_missing). The job host-bits fetches the entries of the target host, the job bits of a core those of large:<id> (a core with
     no mono entry fetches none); a job waits at the environment bitstreams only when one of them is not published. The same rule as the work order: `gone` is its test."""
@@ -151,11 +141,10 @@ def trusted_names():
     return set(text.split())
 
 
-def hetzner(missing, imports, parity):
+def hetzner(missing, parity):
     """T278 D12: the Hetzner jobs' outputs, after the checks that would otherwise fail a rented server an hour later."""
-    entries = missing + imports
-    if entries or parity:
-        what = "not published yet and to be built now: %s. " % (" ".join(entries) or "the parity build")
+    if missing or parity:
+        what = "not published yet and to be built now: %s. " % (" ".join(missing) or "the parity build")
         ref = os.environ.get("RUN_REF", "")
         if not HZ_REFS.match(ref):
             name = re.sub(r"[^A-Za-z0-9._-]+", "-", re.sub(r"^refs/(heads|tags)/", "", ref)).strip("-.") or "<name>"
@@ -169,7 +158,7 @@ def hetzner(missing, imports, parity):
         if drift:
             raise OrderError("the key code of the branch %s does not give the name %s: this commit changes the key code. Merge the key code first, or set the repository variable "
                              "KEYCODE_REF to this branch" % (os.environ.get("KEYCODE_REF") or "integration", " ".join(drift)))
-    return {"hz_lanes": lanes_with(missing), "hz_entries": entries, "hz_imports": imports, "hz_publish": bool(entries), "hz_server": bool(missing or parity)}
+    return {"hz_lanes": lanes_with(missing), "hz_entries": missing, "hz_publish": bool(missing), "hz_server": bool(missing or parity)}
 
 
 class Releases:
@@ -219,7 +208,7 @@ def main():
         every = entry_names()
     if os.environ.get("ENTRY_NAMES_OUT"):       # T276 P2: the one place a run computes the names (about 3 min); the later jobs read this file
         with open(os.environ["ENTRY_NAMES_OUT"], "w") as f:
-            f.write("".join(n + "\n" for n in (every + import_names() if every else [])))
+            f.write("".join(n + "\n" for n in every))
     names = needed(every, children, cors)
     rel = Releases(os.environ.get("BUILDS_API", "https://api.github.com"), repo, os.environ.get("GH_TOKEN", ""))
     known = {}
@@ -239,18 +228,14 @@ def main():
     with open(out, "w") as f:
         json.dump({"version": 1, "sha": sha, "lanes": list(lanes_with(order)), "entries": order}, f, indent=2)
     print("work order: %d of %d needed entries are missing: %s" % (len(missing), len(names), " ".join(missing) or "none"))
-    imports = []
-    if host != "builder" and every and (children is None or "package" in children or "update" in children):       # what the job collect fetches
-        imports = [n for n in import_names() if gone(n)]
-    absent = missing + imports
     say = {"hetzner": "Hetzner (a rented server)", "builder": "the builder", "none": "nowhere"}[host]
-    print("Vivado: %s; missing: %s" % (say, " ".join(absent) or "nothing, no Vivado in this run"))
-    if host == "none" and absent:
+    print("Vivado: %s; missing: %s" % (say, " ".join(missing) or "nothing, no Vivado in this run"))
+    if host == "none" and missing:
         print("A fork's pull request builds no bitstream: the jobs that fetch one are red until the maintainer has pushed this commit to a branch of the repository.")
     parity = host == "hetzner" and os.path.exists(os.environ.get("ORDER_PARITY") or os.path.join(HERE, "ephemeral", "parity.txt"))
-    hz = {"hz_lanes": {}, "hz_entries": [], "hz_imports": [], "hz_publish": False, "hz_server": False}
+    hz = {"hz_lanes": {}, "hz_entries": [], "hz_publish": False, "hz_server": False}
     if host == "hetzner":
-        hz = hetzner(missing, imports, parity)
+        hz = hetzner(missing, parity)
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as f:
             f.write("vivado_host=%s\n" % host)
@@ -265,9 +250,7 @@ def main():
             host_missing, bits_missing = job_missing(every, gone, json.loads(os.environ.get("CORES") or "[]") + json.loads(os.environ.get("BITS_T100") or "[]"), os.environ.get("HOST_BITS") == "true")
             f.write("host_missing=%s\n" % ("true" if host_missing else "false"))
             f.write("bits_missing=%s\n" % json.dumps(bits_missing, separators=(",", ":")))
-            # the job collect also fetches the imports (trx64u.cor, trx64uk.cor: release/imports/*.pin, ci/imports.py), which the work order does not name;
-            # it waits for the builder when one of its entries or one import is not published
-            f.write("collect_missing=%s\n" % ("true" if missing or (every and any(gone(n) for n in import_names())) else "false"))
+            f.write("collect_missing=%s\n" % ("true" if missing else "false"))     # the job collect fetches every needed entry
     return 0
 
 

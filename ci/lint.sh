@@ -42,8 +42,6 @@ run_check() {
 check "bash -n" bash -c 'for f in $(git ls-files -- "ci/*.sh" "tools/*.sh" "vivado/*.sh" "designs/*/sim/*/*.sh"); do bash -n "$f" || exit 1; done'
 check "shellcheck" bash -c 'git ls-files -- "ci/*.sh" "tools/*.sh" "vivado/*.sh" "designs/*/sim/*/*.sh" | xargs shellcheck -S error'
 
-check "package names (T171)" python3 ci/check_pkg.py
-check "package names selftest" python3 ci/check_pkg.py --selftest
 
 check "python compile" bash -c 'git ls-files -- "*.py" | xargs python3 -m py_compile'
 check "ruff" bash -c 'git ls-files -- "*.py" | xargs ruff check --no-cache --select E9,F63,F7,F82'
@@ -88,8 +86,6 @@ check "wiki core tables (T394 S1-S3: tools/wiki_cores.py)" python3 -I tools/test
 gcheck sdk "txp_pack test (T271 S1: the packer, the checker and its refusals)" python3 tools/test_txp_pack.py
 gcheck rtlchk "rtl_check test (T239.3 D30; T264 S3: an optional tool, its group runs only when tools/rtl_check.py or tests/rtl_check change; the c64_basic case needs a TRX64-Ultimate checkout, P1-7 runs it in that lint)" python3 -I tests/rtl_check/test_rtl_check.py
 gcheck sdk "reverse lint: no literal I/O address in a library or base source (T239.3 D30, P2-6)" python3 -I tools/rtl_check.py lint-src app/lib app/sdkpkg/example coreapp/src --allow wsproto.cc:0x10325476u --allow sha256.c:0x106aa070   # P2-6: coreapp/src too; the literals are a hash initial word and a SHA-256 round constant
-# T104.2: the pinned TRX64 bitstream is packed with the generic application, any other file is refused (the control must fail)
-check "import .cor pack test" bash -c 'tools/test_pack_import_cor.sh && ! tools/test_pack_import_cor.sh --control >/dev/null 2>&1'
 gcheck sdk "descrec test" python3 tools/test_descrec.py
 gcheck sdk "libtab test" python3 tools/test_libtab.py
 gcheck sdk "app_build test (T239.3 D31: the maxima per core, the split of the base)" python3 tools/test_app_build.py
@@ -201,10 +197,9 @@ check "children table and workflows (D4, S6)" python3 ci/orchestrate.py check
 check "children table: graph, outputs, check (S6)" python3 -I ci/test_orchestrate.py
 check "version-only push (T293 S1)" python3 -I ci/test_plan_version.py
 check "a tree tested green, or a clean merge of two, is not tested again (T300 S6, T325)" python3 -I ci/test_dispatch_green.py
-# T239.1 S6: no call of the Gitea API in ci/ or tools/ (releases and statuses are GitHub's now). The named exceptions are the Gitea read of the .cor import on the
-# Mac (D22) and the builder's fetch of a pinned finished .cor (ci/imports.py fetch, T239.3 D45: its URL comes from the builder's environment, not from a file). This file and the scanner's own selftest strings are not calls.
+# T239.1 S6: no call of the Gitea API in ci/ or tools/ (releases and statuses are GitHub's now). This file's own search strings are not calls.
 check "no Gitea API calls (T239.1 S6)" bash -c '
-  hits=$(git ls-files -- ci tools | grep -vE "^(tools/pack_import_cor\.sh|ci/lint\.sh|ci/check_pkg\.py)$" \
+  hits=$(git ls-files -- ci tools | grep -vE "^ci/lint\.sh$" \
     | xargs grep -nE "/api/v1|/api/packages" 2>/dev/null || true)
   [ -z "$hits" ] || { echo "$hits"; exit 1; }'
 check "emulator kit (T239.1 D23)" ci/test_emu_kit.sh
@@ -212,7 +207,6 @@ check "core round in the emulator (T239.5 D18)" ci/test_core_round.sh
 check "public-tree checker unit tests (T239.1 D24)" python3 -I tools/test_check_public_tree.py
 check "pre-push path rule (T239.1 D24)" ci/test_pre_push.sh
 check "pre-release staging (T239.1 D1, D42)" ci/test_prerelease.sh
-check "import entries (T239.1 D43)" python3 -W ignore ci/test_imports.py
 # T239.1 D13, D19, D1: the work order, the bitstream fetch and the pre-release publication, each against a fake builds repository (ci/fakegh.py, no network)
 check "work order (T239.1 D13, S15)" python3 -W ignore ci/test_order.py
 check "dev loop: what goes to the public repository (T278 D13)" python3 -W ignore tools/test_dev_sh.py

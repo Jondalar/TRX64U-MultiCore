@@ -9,12 +9,12 @@ sys.path.insert(0, HERE)
 import release_files as R  # noqa: E402
 
 V = "1.2.3"
-U2A = ("registry.u2a", "netdrives.u2a", "trex_crt.u2a", "unzip.u2a")
+U2A = ("registry.u2a", "netdrives.u2a", "unzip.u2a")
 
 
 class ReleaseFilesTest(unittest.TestCase):
     def setUp(self):
-        names = ["trx64host_update_%s%s" % (V, x) for x in (".ue2", ".cfw", "_50T.txu", "_100T.txu")] + ["hostrecovery.bin", "ROMS.txt", "trx64u.cor", "SHA256SUMS", "INSTALL.md"] + list(U2A)
+        names = ["trx64host_update_%s%s" % (V, x) for x in (".ue2", ".cfw", "_50T.txu", "_100T.txu")] + ["hostrecovery.bin", "ROMS.txt", "vc20.cor", "SHA256SUMS", "INSTALL.md"] + list(U2A)
         self.src = {n: n.encode() for n in names}
         self.part_of = R.Z.part_of_cor
         R.Z.part_of_cor = lambda n, b: b.decode()

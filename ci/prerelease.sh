@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # T239.1 D1, D42, D43, gap 25: the last job of a push to main, t239.1 or a v* tag. Its pre-release of the builds repository holds what a release holds (D42,
-# as v0.2.0): the bundle of tools/make_release_mc.sh - every .cor of the package (trx64u.cor and trx64uk.cor as well when the package has them, D43, T285), the update
+# as v0.2.0): the bundle of tools/make_release_mc.sh - every .cor of the package, the update
 # files .cfw and .ue2 (artifact `update`), the package's .txu, the .u2a apps the updater copies into <cores>/apps, registry.u2a (it writes it to /Flash/trx), INSTALL.md, ROMS.txt and SHA256SUMS - and
 # the zip of that bundle (plus SD.zip, the package's SD/ tree, T239.5 D21). No report, log, bitstream or ELF goes in: the bit-<entry> releases hold those. publish_files of ci/lib.sh publishes it
 # (ci/publish_release.py: a draft release of the builds repository, env BUILDS_TOKEN, published when every digest matches).

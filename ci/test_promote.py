@@ -177,7 +177,7 @@ class Dispatch(unittest.TestCase):
         self.assertEqual(out["promote"], "true")
         wo, names, gho = (os.path.join(tmp, n) for n in ("wo.json", "entry-names.txt", "out"))
         env = {"PATH": os.environ["PATH"], "PROMOTE": "true", "PLAN_JSON_FILE": plan, "WORK_ORDER_OUT": wo, "ENTRY_NAMES_OUT": names, "GITHUB_OUTPUT": gho,
-               "ORDER_SHA": "a" * 40, "ORDER_KEYS": "/nonexistent", "ORDER_IMPORTS": "/nonexistent", "MC_BUILDS_REPO": "o/b", "BUILDS_API": "http://127.0.0.1:1"}
+               "ORDER_SHA": "a" * 40, "ORDER_KEYS": "/nonexistent", "MC_BUILDS_REPO": "o/b", "BUILDS_API": "http://127.0.0.1:1"}
         r = subprocess.run([sys.executable, os.path.join(HERE, "order.py")], env=env, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(json.load(open(wo)), {"version": 1, "sha": "a" * 40, "lanes": [], "entries": []})

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """T276 S1: tools/promote_package.py on a fixture package. A package of a dev build is promoted to a tag (X.Y.Z) and to main (another commit's -dev+<sha8>); the result is
 then unstamped again with the source's own version strings, and every file must equal the source byte for byte (the files that are made again from the stamped parts - .txu,
-.cfw, .ue2 - are made again from the unstamped parts and must equal the source's). The pinned import stays byte for byte, trx64uk.cor shows X.Y.Z on a tag (T276 P3), and the
+.cfw, .ue2 - are made again from the unstamped parts and must equal the source's). The
 gate (tools/check_bundle.py) passes. Unit and happy path."""
 import hashlib
 import json
@@ -37,8 +37,6 @@ class PromoteTest(unittest.TestCase):
     def setUp(self):
         self.W = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.W, True)
-        self.root = os.path.join(self.W, "root")           # the tree the pins and the policy are read from
-        os.makedirs(os.path.join(self.root, "release", "imports"))
         self.dv = lambda base, sha=SHA_A: "%s-dev+%s" % (base, sha[:8])
         self.src, self.upd = self.make_source()
 
@@ -66,7 +64,7 @@ class PromoteTest(unittest.TestCase):
         capp = S.stamp(blank(b"TRXVSTAMP") + b"\x33" * 700, dv("0.3.0"))[0]
         open(os.path.join(pkg, "coreapp.bin"), "wb").write(capp)
         open(os.path.join(pkg, "coreapp.elf"), "wb").write(S.stamp(b"E" + blank(b"TRXVSTAMP") + b"\x22" * 50, dv("0.3.0"))[0])
-        # cores: one of this build, one of the base's package (an older commit), the two imports
+        # cores: one of this build, one of the base's package (an older commit)
         part = TC.full_bit(frames=40)
 
         def cor(name, version, app_img):
@@ -76,16 +74,6 @@ class PromoteTest(unittest.TestCase):
             C.pack_large("vc20", "VC20", dv("0.9.0"), TC.full_bit(idcode=C.IDCODE_XC7A100T, frames=41), capp, fpga="xc7a100t"))
         old_app = S.stamp(blank(b"TRXVSTAMP") + b"\x44" * 700, dv("0.3.0", SHA_OLD))[0]
         open(os.path.join(pkg, "zx_next.cor"), "wb").write(cor("ZX", dv("0.4.0", SHA_OLD), old_app))
-        plain = b"\x55" * 800
-        u = cor("TRX64U", "u18", plain)
-        g = cor("TRX64UK", dv("0.3.1", "82fe1b90" + "0" * 32), plain + b"g")
-        open(os.path.join(pkg, "trx64u.cor"), "wb").write(u)
-        open(os.path.join(pkg, "trx64uk.cor"), "wb").write(g)
-        for cid, b in (("trx64u", u), ("trx64uk", g)):
-            open(os.path.join(self.root, "release", "imports", cid + ".pin"), "w").write(
-                "ID=%s\nPACKAGE=fw-package\nVERSION=u18\nCOR_FILE=%s.cor\nCOR_SHA256=%s\nCOR_SIZE=%d\n" % (cid, cid, hashlib.sha256(b).hexdigest(), len(b)))
-        self.policy = os.path.join(self.root, "release", "imports", "release.txt")
-        open(self.policy, "w").write("# T276 P3\ntrx64u keep\ntrx64uk strip\n")
         # the files that are not touched
         os.makedirs(os.path.join(pkg, "SD", "cores", "vc20"))
         open(os.path.join(pkg, "SD", "cores", "vc20", "rom.txt"), "wb").write(b"sd file")
@@ -101,7 +89,7 @@ class PromoteTest(unittest.TestCase):
         rec = struct.pack("<III", P.RECORD_LOAD, len(img), P.RECORD_LOAD) + img
         open(os.path.join(upd, "trx64host_update_%s_20261130.cfw" % sha8), "wb").write(P.PRE_FINGERPRINT + b"U64MK2".ljust(16, b"\0") + b"\0" * 16 + rec)
         open(os.path.join(upd, "trx64host_update_%s_20261130.ue2" % sha8), "wb").write(rec)
-        man["parts"]["cores"] = {c: C.parse(open(os.path.join(pkg, c + ".cor"), "rb").read())[0]["version"] for c in ("vc20", "zx_next", "trx64u", "trx64uk")}
+        man["parts"]["cores"] = {c: C.parse(open(os.path.join(pkg, c + ".cor"), "rb").read())[0]["version"] for c in ("vc20", "zx_next")}
         PP.Promoter  # (the names list below is made by the promoter's own rule: every file but manifest.json and SHA256SUMS)
         names = sorted(f for f in os.listdir(pkg) if f != "manifest.json" and os.path.isfile(os.path.join(pkg, f)))
         names += sorted(os.path.relpath(os.path.join(r, x), pkg) for r, _, xs in os.walk(os.path.join(pkg, "SD")) for x in xs)
@@ -111,10 +99,10 @@ class PromoteTest(unittest.TestCase):
         return pkg, upd
 
     def promote(self, mode, sha, branch, expect=None):
-        pr = PP.Promoter(mode, sha, branch, "20261201", self.policy, self.root)
+        pr = PP.Promoter(mode, sha, branch, "20261201")
         out, outu = os.path.join(self.W, "out-package-" + mode), os.path.join(self.W, "out-update-" + mode)
         r = pr.promote(self.src, self.upd, out, outu)
-        self.assertEqual(PP.gate(pr, out, outu, expect or {}, self.root), [])
+        self.assertEqual(PP.gate(pr, out, outu, expect or {}), [])
         return pr, out, outu, r
 
     # ---- the inverse: the stamps of the source put back, every file compared with the source -------------------------------------------------
@@ -135,10 +123,7 @@ class PromoteTest(unittest.TestCase):
             if not f.endswith(".cor"):
                 continue
             sm, srecs = C.parse(sp(f))
-            if f in ("trx64u.cor", "trx64uk.cor"):
-                res[f] = C.retag(op(f), sm["version"])
-            else:
-                res[f] = C.retag(op(f), sm["version"], lambda a: S.stamp(a, S.read(srecs[C.T_APP])[0])[0])
+            res[f] = C.retag(op(f), sm["version"], lambda a: S.stamp(a, S.read(srecs[C.T_APP])[0])[0])
         # the files made again from the stamped parts: made again from the source's parts they equal the source's
         sm = json.load(open(os.path.join(self.src, "manifest.json")))
         sha8 = SHA_A[:8]
@@ -177,7 +162,7 @@ class PromoteTest(unittest.TestCase):
         self.check_equal_to_source(out, outu, "tag")
         man = json.load(open(os.path.join(out, "manifest.json")))
         self.assertEqual((man["version"], man["branch"], man["trx64_commit"]), ("0.3.0", "v0.3.0", SHA_A))
-        self.assertEqual(man["parts"]["cores"], {"vc20": "0.9.0", "zx_next": "0.4.0", "trx64u": "u18", "trx64uk": "0.3.1"})
+        self.assertEqual(man["parts"]["cores"], {"vc20": "0.9.0", "zx_next": "0.4.0"})
         self.assertEqual(sorted(os.listdir(outu)), ["trx64host_update_0.3.0.cfw", "trx64host_update_0.3.0.ue2"])
         self.assertEqual(sorted(f for f in os.listdir(out) if f.endswith(".txu")), ["trx64host_update_0.3.0_100T.txu", "trx64host_update_0.3.0_50T.txu"])
         self.assertEqual(C.parse(open(os.path.join(out, "vc20_100T.cor"), "rb").read())[0]["version"], "0.9.0")
@@ -188,9 +173,6 @@ class PromoteTest(unittest.TestCase):
         HP.check_image(pk)
         for mk in (b"TRXVSTAMP:", b"TRXHSTAMP:", b"TRXBSTAMP:"):
             self.assertEqual(S.read(HP.unpack(pk), mk), ["0.3.0"], mk)
-        # P3: the pinned trx64u.cor is the file of its pin; trx64uk.cor shows its own X.Y.Z
-        self.assertEqual(open(os.path.join(out, "trx64u.cor"), "rb").read(), open(os.path.join(self.src, "trx64u.cor"), "rb").read())
-        self.assertEqual(C.parse(open(os.path.join(out, "trx64uk.cor"), "rb").read())[0]["version"], "0.3.1")
         # every file of SHA256SUMS and manifest.json matches the file
         for line in open(os.path.join(out, "SHA256SUMS")):
             h, n = line.rstrip("\n").split("  ", 1)
@@ -204,26 +186,12 @@ class PromoteTest(unittest.TestCase):
         self.assertEqual((man["branch"], man["trx64_commit"]), ("main", SHA_B))
         self.assertEqual(man["parts"]["cores"]["zx_next"], "0.4.0-dev+" + SHA_B[:8])
         self.assertEqual(sorted(os.listdir(outu)), ["trx64host_update_%s_20261201.cfw" % SHA_B[:8], "trx64host_update_%s_20261201.ue2" % SHA_B[:8]])
-        # the imports are not ours: main leaves both as they are, even trx64uk (the policy `strip` is the tag's)
-        for n in ("trx64u.cor", "trx64uk.cor"):
-            self.assertEqual(open(os.path.join(out, n), "rb").read(), open(os.path.join(self.src, n), "rb").read())
         # the .cor bit/app commit fields keep the commit they were built from
         m = C.parse(open(os.path.join(out, "vc20.cor"), "rb").read())[0]
         self.assertEqual(m, {**m, "version": "0.9.0-dev+" + SHA_B[:8]})
 
-    def test_an_import_the_policy_does_not_name_keeps_its_bytes_on_a_tag(self):        # S6, P3: the default is keep
-        open(self.policy, "w").write("trx64u keep\n")
-        pr, out, outu, r = self.promote("tag", SHA_A, "v0.3.0")
-        for n in ("trx64u.cor", "trx64uk.cor"):
-            self.assertEqual(open(os.path.join(out, n), "rb").read(), open(os.path.join(self.src, n), "rb").read())
-
-    def test_the_policy_file_of_the_repository(self):                                   # S6, P3
-        pol = PP.read_policy(os.path.join(os.path.dirname(HERE), "release", "imports", "release.txt"))
-        self.assertEqual(pol, {"trx64u": "keep", "trx64uk": "keep"})
-        self.assertEqual(set(pol), {cid for cid, _, _ in PP.import_pins(os.path.dirname(HERE))})      # every import is named, every name is an import
-
     def test_a_tag_of_another_commit_is_refused(self):
-        pr = PP.Promoter("tag", SHA_B, "v0.3.0", None, self.policy, self.root)
+        pr = PP.Promoter("tag", SHA_B, "v0.3.0")
         with self.assertRaises(PP.PromoteError):
             pr.promote(self.src, self.upd, os.path.join(self.W, "o1"), os.path.join(self.W, "o2"))
 

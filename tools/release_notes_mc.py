@@ -352,7 +352,7 @@ def render(a, cors, bit_len, alen, dest):
         w("**With cores:** build your ZIP on %s instead. It has the same installer and the cores you pick." % DOWNLOAD)
         w("")
     w("**The XC7A100T has fewer cores for now.** %s" % ("The download page and F5 list them." if online else ("This release has these for it: %s." % core_list(cors, True)) if n100 else "This release has no core for it; the host works, and F5 lists the cores when there are some."))
-    if online or any(f == "trx64u.cor" for f, _ in cors) and not any(f == "trx64u_100T.cor" for f, _ in cors):
+    if online:
         w("There is no `trx64u` core for it yet. The C64 there is `trx64uk` (F5), or Commodore's own firmware, which the installer keeps as a core.")
     w("")
     w("## 2. What is in here")
@@ -389,7 +389,7 @@ def render(a, cors, bit_len, alen, dest):
     reg = os.path.exists(os.path.join(a.cor_dir, "registry.u2a"))   # T239.4.2 D9: the host's own app, for the flash drive
     ndl = os.path.exists(os.path.join(a.cor_dir, "netdrives.u2a"))  # T352 D1: the library of the network drives, the same way
     for f in u2as:
-        w("| `%s` | %s |" % (f, "an application of `trx64u`: it reads and writes a real cartridge" if f == "trex_crt.u2a" else "an application for every core: **Unzip here** on a `.zip` in the F3 browser (section 4)"))
+        w("| `%s` | an application for every core: **Unzip here** on a `.zip` in the F3 browser (section 4) |" % f)
     if reg:
         w("| `registry.u2a` | the host's registry client (F5 Download): the installer writes it to `apps` in the cores folder; the `.txu` carries it too |")
     if ndl:
@@ -474,7 +474,7 @@ def render(a, cors, bit_len, alen, dest):
         w("")
     w("```")
     w("/MultiCore/cores/            the .cor files, and any .cfw full firmware (/cores/ on a medium with an older installation)")
-    w("    trx64u.cor  trx64uk.cor  vc20.cor  amiga.cor  ...")
+    w("    vc20.cor  amiga.cor  ...")
     if u2as:
         w("    apps/                    applications every core reads (T180 D9), never a core's folder:")
         w("        unzip.u2a            Unzip here / Unzip to folder / Extract one file, on a .zip in the F3 browser")
