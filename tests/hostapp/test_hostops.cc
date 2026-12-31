@@ -20,6 +20,8 @@
 #include "host_core_flow_util.h"
 #include "host_core_nd.h"
 #include "host_core_cfgov.h"
+#include "host_core_webcfg.h"
+#include "host_core_setov.h"
 #include "host_core_txp.h"
 #include "ntpstate.h"
 #include "ftpstate.h"
@@ -175,15 +177,14 @@ static void lists(void)
     Resp o = GETR("/v1/ops");
     CHECK(o.status == 200);
     const OpRegistry *r = ops_of(hostops_ctx());
-    if (r->nops() != 62) printf("  nops %d nstates %d\n", r->nops(), r->nstates());
-    CHECK(r->nops() == 62 && r->nstates() == 16);
+    CHECK(r->nops() == 63 && r->nstates() == 16);
     for (int i = 0; i < r->nops(); i++) {                                     // S1: every operation is described
         const Resp one = GETR(std::string("/v1/ops/") + r->op_at(i)->name);
         CHECK(one.status == 200 && in(o, r->op_at(i)->name) && in(one, "\"title\":\"") && in(one, "\"help\":\"") && (in(one, "\"word\":\"/") || in(one, "\"word\":\"!")));
     }
     CHECK(GETR("/v1/ops/no.such").status == 404 && OP("no.such").status == 404);
     o = GETR("/v1/info");
-    CHECK(o.status == 200 && in(o, "\"api\":2") && in(o, "\"app\":\"host\"") && in(o, "\"ops\":62"));
+    CHECK(o.status == 200 && in(o, "\"api\":2") && in(o, "\"app\":\"host\"") && in(o, "\"ops\":63"));
 
     o = GETR("/v1/state");
     CHECK(o.status == 200 && in(o, "host.version") && in(o, "\"menu.entries\"") && in(o, "question.open"));
@@ -1037,6 +1038,10 @@ static void by_key_and_call(void)
          [] { CHECK(OP("files.move", "{\"from\":\"/Usb0/s2/from/a.bin\",\"to\":\"/Usb0/s2/to\"}").status == 200); });
     same("F3: delete (DEL)", F, before_files, [] { at_file("/Usb0/s2/from", "a.bin"); KEY(KEY_DELETE); KEY(KEY_DELETE); },
          [] { CHECK(OP("files.delete", "{\"path\":\"/Usb0/s2/from/a.bin\"}").status == 202); passes(5); ANSWER("choice", "yes"); });
+    same("F3: rename (E)", F, before_files, [] { at_file("/Usb0/s2/from", "a.bin"); KEY('e'); type_in("b.bin"); CHECK(!strcmp(hc_nav().bl[hc_nav().bsel].name, "b.bin")); },     // T389 D9
+         [] { CHECK(OP("files.rename", "{\"path\":\"/Usb0/s2/from/a.bin\",\"name\":\"b.bin\"}").status == 200); });
+    same("F3: new folder (N)", F, before_files, [] { at_file("/Usb0/s2/from", "a.bin"); KEY('n'); type_in("work"); CHECK(!strcmp(hc_nav().bl[hc_nav().bsel].name, "work")); },
+         [] { CHECK(OP("files.mkdir", "{\"name\":\"/Usb0/s2/from/work\"}").status == 200); });
     same("F3: add (A)", "", before_files, [] { at_file("/Usb0/many", "m2.cor"); KEY('a'); }, [] { CHECK(OP("menu.add", "{\"path\":\"/Usb0/many/m2.cor\"}").status == 200); });
     same("F7: auto (A)", "", before_files, [] { at_entry(1); KEY('a'); }, [] { CHECK(OP("menu.default", entry(1)).status == 200); });
     same("F7: up (+)", "", before_files, [] { at_entry(2); KEY('+'); }, [] { CHECK(OP("menu.move", entry(2, ",\"to\":1")).status == 200); });
@@ -1232,6 +1237,30 @@ static void effects(void)
     CHECK(ANSWER("choice", "yes"));
     passes(50);
     CHECK(!in(GETR("/v1/list/configs?entry=" + id_of(0)), "\"Yours\"") && !hc_cfg().e[0].defcfg[0]);
+
+    // T389 D9: the same from the board: N makes a config in the list, S opens the settings of the core and they are written by config.set
+    KEY(KEY_F1);
+    KEY(KEY_RIGHT);
+    CHECK(hc_cfgov_is_open());
+    KEY('n');
+    type_in("Board");
+    CHECK(hc_cfgov_is_open() && !strcmp(hc_cfgov_cur_name(), "Board") && in(GETR("/v1/list/configs?entry=" + id_of(0)), "\"Board\""));
+    KEY(KEY_ESCAPE);                                              // a call gets `busy` while a list is open: read with the list closed
+    const std::string get = entry(0, ",\"key\":\"System Mode\",\"config\":\"Board\"");
+    const Resp before = OP("config.get", get);
+    CHECK(before.status == 200);
+    at_config("Board");
+    KEY('s');
+    CHECK(hc_setov_is_open() && !hc_cfgov_is_open());
+    HcSetView sv; hc_setov_view(&sv);                            // down to the row, by its name
+    for (int i = 0; i < sv.total && strcmp(sv.row[sv.sel].name, "System Mode"); i++) { hc_setov_key(KEY_DOWN); hc_setov_view(&sv); }
+    CHECK(!strcmp(sv.row[sv.sel].name, "System Mode") && hc_setov_key(KEY_RIGHT) == HC_SETOV_TAKEN);
+    CHECK(hc_setov_key(KEY_ESCAPE) == HC_SETOV_CLOSED);
+    hc_web_cfg_back();                                            // the screen does this: the list is there again
+    CHECK(hc_cfgov_is_open() && !strcmp(hc_cfgov_cur_name(), "Board"));
+    KEY(KEY_ESCAPE);
+    const Resp after = OP("config.get", get);
+    CHECK(after.status == 200 && after.body != before.body);
 
     // menu.start with its two modes
     snprintf(g_root, sizeof(g_root), "%s", main_root);

@@ -17,7 +17,7 @@ const size = n => n >= 1048576 ? (n / 1048576).toFixed(2) + ' MB' : n >= 1024 ? 
 const entry = id => S.menu?.entries.find(e => e.id === id)
 const index = id => S.menu?.entries.findIndex(e => e.id === id)
 
-const H = { S, net, esc, btn, row, size, op, call, get, toast, fail, act, modal: (...a) => modal(...a), ask: (...a) => ask(...a), pick: v => pickFor(v), download: saveAs, after: () => refresh(), render: () => render(), board: (...a) => board(...a) }
+const H = { S, net, esc, btn, row, size, op, call, get, toast, fail, act, modal: (...a) => modal(...a), sheet: (...a) => sheet(...a), ask: (...a) => ask(...a), pick: v => pickFor(v), download: saveAs, after: () => refresh(), render: () => render(), board: (...a) => board(...a) }
 
 // ---- icons: 32x32 RGB565 from the core's bundle, read once per file --------------------------------------------------
 const icons = new Map()
@@ -350,7 +350,7 @@ function editor(n) {
   const i = index(n.id)
   return `<div class="tools">${btn('configs', 'Configs and settings', n.id)}</div>
  <div class="tools">${btn('rename', 'Rename', n.id)}${btn('up', '↑ Up', n.id, '', i <= 0)}${btn('down', '↓ Down', n.id, '', i === S.menu.entries.length - 1)}</div>
- <div class="tools">${btn('default', S.menu.def === n.id ? 'Clear default' : 'Set as default', n.id)}${btn('remove', 'Remove', n.id, 'warn')}</div>`
+ <div class="tools">${btn('default', S.menu.def === n.id ? 'Default' : 'Set as default', n.id, '', S.menu.def === n.id)}${btn('remove', 'Remove', n.id, 'warn')}</div>`
 }
 
 function filesView() {

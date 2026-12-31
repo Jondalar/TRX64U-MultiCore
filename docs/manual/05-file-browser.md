@@ -45,6 +45,8 @@ with **RETURN**.
 | **S** | `.cor`, `.cfw`, `.ue2` | Start the file once, without adding it (5.5) |
 | **C** | A file or a folder, or the marked rows | Copy (5.6) |
 | **M** | A file or a folder, or the marked rows | Move (5.6) |
+| **E** | A file or a folder (not `..`, not a medium) | Rename (5.7a) |
+| **N** | Any row inside a medium, an empty folder too | New folder in the folder shown (5.7a) |
 | **DEL**, **DEL** | A file or a folder, or the marked rows | Delete (5.7) |
 | **F** | A medium (first level) | Format as exFAT (5.8) |
 | **P** | `.cfw`, `.ue2` | Package as a `.cor` (9.5) |
@@ -55,22 +57,19 @@ with **RETURN**.
 
 5.2.3 The footer line shows the keys that work for the selection:
 
-| Selection | Footer |
-|---|---|
-Every footer starts with `UP/DOWN select` and ends with `V picture`; below the first level the next words are `SPACE mark`. A list longer than its window adds `+/- PAGE`, and `SHIFT +/- 4 pages` where the line has room for it (it adds no line). The panel on the right, the file's foot and its config count are read when the keys have rested for a moment: while you hold a key down the panel shows the name and the size, and no file is opened. A letter key pressed right after a move acts on the selected file at once.
+Every footer starts with `UP/DOWN select` and ends with `V picture`; on a file or a folder the next words are `SPACE mark`. A list longer than its window adds `+/- PAGE`, and `SHIFT +/- 4 pages` where the line has room for it (it adds no line). A footer that is wider than one line takes two. The panel on the right, the file's foot and its config count are read when the keys have rested for a moment: while you hold a key down the panel shows the name and the size, and no file is opened. A letter key pressed right after a move acts on the selected file at once.
 
 | Selection | Footer between the two |
 |---|---|
 | A medium | `RETURN open    F format as exFAT` (a network drive: `RETURN open`, it has no format) |
-| A folder | `RETURN open    C copy    M move    DEL twice deletes    H MultiCore` (**LEFT** goes up; the line has no room to say so) |
+| A folder | `RETURN open    C copy    M move    DEL twice deletes    E rename    N new folder    H MultiCore folder    LEFT up a folder` |
 | Marked rows (any selection) | `C= A all    C= N none    C copy    M move    DEL twice deletes    LEFT up a folder` |
-| `..` | `RETURN open folder    LEFT up a folder` |
-| A `.cor` | `RETURN open    A add    S start    C copy    M move    DEL twice deletes    LEFT up`. With configs: `RIGHT config` after `S start`, and the line reads `DEL DEL delete` |
-| A `.cfw` or `.ue2` | `A add    S start    P package    R restore    C copy    M move    DEL twice deletes` |
-| A backup `.cor` | `A add    S start    R restore    C copy    M move    DEL twice deletes    LEFT up` |
-| A `.txu` | `U update    C copy    M move    DEL twice deletes    LEFT up a folder` |
-| A `.zip` | `Z unzip    C copy    M move    DEL twice deletes    LEFT up a folder` |
-| Another file | `RETURN open folder    C copy    M move    DEL twice deletes    LEFT up a folder` |
+| `..` or an empty folder | `RETURN open folder    N new folder    LEFT up a folder` |
+| A `.cor` | `RETURN open    A add    S start    C copy    M move    E rename    N new folder    DEL twice deletes    LEFT up`. With configs: `RIGHT configs` after `S start` |
+| A `.cfw` or `.ue2` | `A add    S start    P package    R restore    C copy    M move    E rename    N new folder    DEL twice deletes    LEFT up` |
+| A backup `.cor` | `A add    S start    R restore    C copy    M move    E rename    N new folder    DEL twice deletes    LEFT up` |
+| A `.txu` | `U update    C copy    M move    E rename    N new folder    DEL twice deletes    LEFT up a folder` |
+| Another file | `RETURN open folder    C copy    M move    E rename    N new folder    DEL twice deletes    LEFT up a folder` |
 
 ## 5.3 Right panel
 
@@ -242,6 +241,16 @@ The recovery copy (`Flash:/trx/hostrecovery.app` and its two side files) is not 
 5.7.4 Any other key between the two **DEL** keys cancels the question.
 
 5.7.5 The web page shows a tick box per row; its marks and the board's are the same. With marks, the page's **Copy**, **Move** and **Delete** act on the marked rows.
+
+## 5.7a Rename, and a new folder
+
+5.7a.1 **E** opens the field `Rename file` with the name of the selected file or folder. Change it and press **RETURN**. **<-** leaves the name as it was.
+
+5.7a.2 **N** opens the field `New folder`. The folder is made in the folder that is shown.
+
+5.7a.3 After **RETURN** the cursor stands on the new name. A name that cannot be used (it exists already, or the file belongs to the host) is refused: the field stays open and says why.
+
+5.7a.4 These are the functions `Rename` and `New folder` of the web page.
 
 ## 5.8 Format a medium
 
