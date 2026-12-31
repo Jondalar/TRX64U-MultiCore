@@ -50,8 +50,9 @@ Read in the code of 0.4.0:
   A person who retired the stick: when the boot menu is in the flash, F7 makes another core the auto core; when the menu was on the stick, it is gone after a restart, the menu is empty and F5 asks as for a new board.
 - D6 F7 shows the place of `menu.cfg` as `setloc` knows it; `menu[40]` (`host_core_rows.h`) is too short for a long folder name. The note "The USB stick is back. Restart to use its settings and cores." comes only when the stick was missing at the start.
 - D7 The log says `USB WRITE ERROR: Sector ..` in place of `Error ..`, and one line for each recovery with its result. The last USB error (command, sector, code) and the number of recoveries are kept and stand in the bug report beside "SD counters": the log line alone rolls out.
-- D9 (Alex, 2026-12-31: "Können wir den Treiber re-initialisieren ? damit der Stick dann wieder da ist ?") Second stage: when D4's tries at 2, 4 and 8 s did not bring the stick back, the port it is on is reset (`UsbHubDriver::reset_port`; the hub's own path after a port
-  reset takes the old device away and installs it anew), as if it had been pulled and put in again. Then again at each later try of D4. Only the port of that stick; a stick that sits on no hub keeps to D4.
+- D9 (Alex, 2026-12-31: "Können wir den Treiber re-initialisieren ? damit der Stick dann wieder da ist ?") Second stage: when D4's tries at 2, 4 and 8 s did not bring the stick back, the port it is on is reset and the stick is enumerated anew. Read in `usb_hub.cc`: after a port
+  reset the hub only takes a device away that is still in `children[]`, it installs one only into an empty place, and `reset_port` does not set `reset_busy`. So the hub first gives the old device up as at a disconnect (`queueDeinstall`, `children[j] = NULL`), then resets the
+  port with the same state as at a connection (`port_in_reset`, `reset_busy`, `reset_timeout`), not while another port is in reset. It is done in the hub's `poll`, after the child's `poll` has returned, never from inside the driver that is taken away, as if it had been pulled and put in again. Then again at each later try of D4. Only the port of that stick; a stick that sits on no hub keeps to D4.
 - D8 No setting, no new screen, no change of the gateware: the bitstreams of 0.4.0 stay.
 
 ## 4. Out
