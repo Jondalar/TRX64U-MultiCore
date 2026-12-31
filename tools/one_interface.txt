@@ -241,3 +241,6 @@ route host/app/lib/webui.cc /v1/report
 route host/app/lib/webui.cc /v1/status
 route host/app/lib/webui.cc /v1/ui/ws
 route host/app/lib/webui.cc /v1/video
+route coreapp/src/webcore.cc /v1/web/fs/check
+route coreapp/src/webcore.cc /v1/web/fs/file
+route coreapp/src/webfile.cc /v1/web/fs/file

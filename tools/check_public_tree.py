@@ -87,7 +87,7 @@ _TEXT_ALLOW = (
     ("a struct member or variable (in.local, x.local, r.box) that has the shape of a host name", "internal host", (
         "coreapp/src/uiapp.cc", "host/app/lib/hostdomain.cc", "host/app/lib/hostui.cc",
         "host-app/software/hostapp/hostdomain.cc", "host-app/software/hostapp/hostui.cc", "tests/uicore/test_uicore.cc",
-        "uicore/uic_net.cc", "uicore/uic_svc.cc", "app/view/trxlogorow.h")),
+        "uicore/uic_net.cc", "uicore/uic_svc.cc", "app/view/trxlogorow.h", "coreapp/src/rest.cc", "host/app/lib/hostapps.cc", "host/app/lib/webnet.cc")),
     ("host names of an example URL in a unit test (nas.local; the core copies of test_corereport.cc, T239 D17) and of the lwIP sources (hostname.local, msg.ad.local)", "internal host", (
         "tests/coreapp/test_corereport.cc", "tests/netshare/test_netdrive_cfg.cc", "tests/hostapp/test_hostcore.cc",
         "tests/coreapp/test_ftp.cc", "vendor/gideon/software/lwip/src/apps/mdns/mdns_out.c",

@@ -3,7 +3,7 @@
 ## 5.1 General
 
 5.1.1 The File Browser shows the media and the files on them. It adds `.cor` bundles and full firmwares to the boot menu,
-starts them once, copies, moves and deletes files and folders (several at once, 5.6 and 5.7), formats a medium, and unpacks `.zip` files (Z), and starts the update (U), the restore (R) and the
+starts them once, copies, moves and deletes files and folders (several at once, 5.6 and 5.7), formats a medium, and unpacks `.zip` files (RETURN, 5.10), and starts the update (U), the restore (R) and the
 package (P) functions (chapter 9).
 
 5.1.2 The page has two panels. The left panel shows the path and the list: folders first, then files, each sorted as the
