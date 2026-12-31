@@ -1,6 +1,6 @@
 # T390 — HDMI: VSync starts with HSync, and the Amiga's followed rows have the standard line length
 
-**Status:** PROPOSED (2026-12-30)
+**Status:** BUILDING (D1 built in the host and all cores, 2026-12-31; before: PROPOSED) (2026-12-30)
 **Repo:** this one, branch `hdmi-sync` from `v0.4.0` (host); trx64-mc/amiga, branch `hdmi-sync` from `main` (both Amiga cores).
 **Origin:** GitHub #564 (discussion #557: Elgato HD60+, picture black, sound fine) and the comment of 2026-12-30 in #524 (NZXT Signal HD60: black as soon as `Frame follow` is on, fine with it off).
 **Asked by:** Alex, 2026-12-30, translated: "I would suggest you build it directly into a host app now, which I test and then Retroluzzer, and also into the Amiga so that rsn8887 can test it too" - "On a branch".
