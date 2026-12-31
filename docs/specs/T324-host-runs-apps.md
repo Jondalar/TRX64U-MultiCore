@@ -171,6 +171,17 @@ Decided while building, for Alex to see:
 6. **On the menu's task the call is refused** (`SVCL_E_TASK`): an intent waits for that task. `app.close` of the application itself answers after 4 s "still working", as over the network.
 7. **The host's requests take turns** (one lock over `webnet_serve`), and the files of a request are set up at the start, with or without a network.
 
+**W5 without the board and the UX review: the sample application (2026-12-31).** Decided while building, for Alex to see:
+
+1. **The folder is `app/sdkpkg/example-app/` and the application is `sample`**, not `example`: the example core's library has that name, and the loader refuses a second image of one name.
+2. **The setting is a state line with a button** ("Order" turns the list around), kept only while the application is open: a `[[setting]]` of an application's record makes no row on its screens (point 6 above), and a place to store it that exists in the host and in a core was not invented for a sample.
+3. **`svc` is called from a job**, on `GET /v1/info` (the version); from an operation the call would wait for itself.
+4. **The key codes of a text screen are written into api.md (9.6.8)**: the package ships no `keyboard.h`.
+5. `tools/sdk_check.sh` leaves `sample.u2a` beside the package, and `tools/dev.sh riscv` brings it home.
+6. **The host reads the board's menu button while an application is open** (`hostapps.cc`, as `KEY_MENU`), which D8 3 asks for and the host did not do: with the C64 keyboard alone a text screen could not be left there at all. A core did it already.
+
+The message "lib_register failed (1)" of the UX review was no fault of the host: `tools/menusim/mk_apps.py` packs the loader's fixture `testlib.at0.elf`, which is compiled for API major 3 (its first instructions compare `abi_major` with 3); the simulator never runs that code. Those two files stay for the simulator.
+
 ## §6 Question for Alex
 
 **Decided (Alex, 2026-12-30, translated): "No, the application should not be startable from F8. I want you to build it so that we have Apps under F6. Whatever we call it. The placeholder can be Apps for now. And then we have to look again. Later it should be able to

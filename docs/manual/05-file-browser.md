@@ -326,4 +326,4 @@ what is left: `Nothing was written. The medium is as it was.`, `The medium is bl
 
 5.11.2 An application that does not ask to be listed starts as before: from a file of its own kind, or with **RETURN** on its `.u2a` in the File Browser.
 
-5.11.3 The screens of an application have the picture and the keys until you close it. **<-** goes back a level, **RUN/STOP**, **F10**, **Scroll Lock** or the Menu button close it. On a text screen of an application **RUN/STOP** goes to the application; close it with **F10**, **Scroll Lock** or the Menu button.
+5.11.3 The screens of an application have the picture and the keys until you close it. **<-** goes back a level, **RUN/STOP**, **F10**, **Scroll Lock** or the Menu button close it. On a text screen of an application **RUN/STOP** goes to the application; close it with **F10**, **Scroll Lock** or the Menu button: with only the C64 keyboard it is the board's menu button.
