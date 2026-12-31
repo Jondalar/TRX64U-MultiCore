@@ -14,7 +14,7 @@ file system returns them. A folder has the mark `>`. A file has the mark `*` and
 with **RETURN**.
 
 5.1.3a **Home folder.** **O** makes the folder that is shown the home folder. A note names it, and it stays after a power cycle. F3 then opens in that folder,
-as long as no other folder has been opened in F3 since the start. `..` and **LEFT** lead up to the media as everywhere. The list of media then has the row `[Home]`
+unless F3 already shows another folder. `..` and **LEFT** lead up to the media as everywhere. The list of media then has the row `[Home]`
 behind the media: **RETURN** opens the home folder, **O** on the list of media removes it. When the home folder or its medium is not there, F3 opens on the media and
 the setting stays. A choice of a folder or a file (copy, move, import) opens where it always did. The setting is the host's alone; a core has its own home directory
 (11.1.5). On the web page the buttons are `Set as home folder` and `Clear home folder`; the operation is `files.set_home` (16.2).

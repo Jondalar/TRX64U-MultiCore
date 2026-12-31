@@ -99,7 +99,7 @@ for c in "${assets[@]}"; do
     python3 "$ROOT/tools/cor_pack.py" check "$c" > /dev/null || die "FAIL $(basename "$c") fails tools/cor_pack.py check"
     n=$((n + 1))
 done
-[ "$n" -gt 0 ] || die "pre-release $VER holds no .cor"
+# T239.4 D21: a release carries no core of its own, so n may be 0
 echo "    $n .cor checked (host of the .txu: $HOST_KEY)"
 
 # version and commit: the .txu names x.y.z-dev+<sha8> (a build of main) or x.y.z (a build of a tag); the notes of the pre-release name the full commit

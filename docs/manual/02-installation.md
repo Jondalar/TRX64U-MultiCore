@@ -14,11 +14,11 @@ The release on GitHub holds the host without cores. `<version>` is the version o
 | `hostrecovery.bin` | The host application for the recovery (14.5) |
 | `TRX64-MC-<version>-cable.zip` | The script for the USB-Blaster (14.6) |
 | `SHA256SUMS` | The checksums of the files above |
-
-`trex_crt.u2a` (cartridges in `trx64u`) is not a file of this release. It comes with the
-[TRX64U release](https://github.com/Jondalar/TRX64-Ultimate/releases).
 | `INSTALL.md` | The guide that belongs to this release |
 | `ROMS.txt` | What each core needs in its own folder and where the files can legally come from (chapter 12) |
+
+`trex_crt.u2a` (cartridges in `trx64u`) is not a file of this release. It comes with the
+TRX64U core (F5 Download, version 0.4.5 or later).
 
 2.1.1a The release also has two archives with the installer, for an installation without cores. Take the one for the FPGA of your board:
 
