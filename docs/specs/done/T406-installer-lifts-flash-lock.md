@@ -1,13 +1,13 @@
 # T406 — The installer lifts a write protection of the flash chip that software can lift, and installs
 
-**Status:** PROPOSED (2026-12-31).
+**Status:** DONE (2026-12-31; proposed the same day; merged with #582, #579 closed).
 **Repo:** TRX64U-MultiCore: the installer (`vendor/gideon/software/application/update_u2p/update_trx.cc`), its tests, the manual.
 **Number:** T406.
 **Origin:** #579 (jusii, 2026-12-31). Alex, 2026-12-31, translated: "Then his installer has to unlock before the write too. Ours must do that then as well." and "Because that has to go into 0.4.1 then."
 **Depends on:** nothing. Changes T53 8.3 F2 ("The installer lifts no protection").
 **Milestone:** 0.4.1.
 **Architecture:** FAIL on D3 (2026-12-31), reworked with the text of the review; 7 findings answered in §2-§5; no second look needed (the review says so).
-**Open (one line, as in the TODO table):** 0.4.1; emulator S1-S7 and UX pass; locked 50T board pass (jusii, test 1, 12-31); PR #582 for Alex
+**Open (one line, as in the TODO table):** Done: merged with #582, comes with 0.4.1; emulator S1-S7, UX, locked 50T board (jusii)
 
 ## §1 The problem
 
