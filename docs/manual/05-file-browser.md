@@ -13,6 +13,12 @@ file system returns them. A folder has the mark `>`. A file has the mark `*` and
 5.1.3 The first level (path `/`) lists the media that the host has mounted, for example `SD`, `Flash`, `USB0`, and the network drives of F8 tab 5 (8.18) under their own names. Open a medium
 with **RETURN**.
 
+5.1.3a **Home folder.** **O** makes the folder that is shown the home folder. A note names it, and it stays after a power cycle. F3 then opens in that folder,
+as long as no other folder has been opened in F3 since the start. `..` and **LEFT** lead up to the media as everywhere. The list of media then has the row `[Home]`
+behind the media: **RETURN** opens the home folder, **O** on the list of media removes it. When the home folder or its medium is not there, F3 opens on the media and
+the setting stays. A choice of a folder or a file (copy, move, import) opens where it always did. The setting is the host's alone; a core has its own home directory
+(11.1.5). On the web page the buttons are `Set as home folder` and `Clear home folder`; the operation is `files.set_home` (16.2).
+
 5.1.4 The File Browser lists every file. Only `.cor`, `.cfw` and `.ue2` files can be added to the boot menu or started.
 
 ![The first level of the File Browser](img/host-browser-media.png)
@@ -27,7 +33,8 @@ with **RETURN**.
 |---|---|
 | **UP**, **DOWN** | Select |
 | **RETURN** | Open the selected folder or medium |
-| **LEFT** | One folder up. No action at `/` |
+| **LEFT** | One folder up, the cursor on the folder that was left (the first row when it is gone or not listed). The same with **RETURN** on `..`. No action at `/` |
+| **O** | Make the folder that is shown the home folder (5.1.3a); on the list of media remove it |
 | **+**, **-** | One page down, one page up |
 | **SHIFT** + **+**, **SHIFT** + **-** | Four pages down, four pages up (to the last or the first row at the end). On a USB keyboard **SHIFT** with the key of **+** or **-**; the bare keys page as before |
 | **RIGHT** | Open the configs of the selected `.cor` (4.11). Only when it has configs |
@@ -61,10 +68,10 @@ Every footer starts with `UP/DOWN select` (not at 480p, where the room is for th
 
 | Selection | Footer between the two |
 |---|---|
-| A medium | `RETURN open    F format as exFAT` (a network drive: `RETURN open`, it has no format) |
+| A medium | `RETURN open    F format as exFAT    O clear home folder` (a network drive and `[Home]`: `RETURN open    O clear home folder`) |
 | A folder | `RETURN open    C copy    M move    DEL delete    E rename    N new folder    H MultiCore folder    LEFT up a folder` |
 | Marked rows (any selection) | `C= A all    C= N none    C copy    M move    DEL delete    LEFT up a folder` |
-| `..` or an empty folder | `RETURN open folder    N new folder    LEFT up a folder` |
+| `..` or an empty folder | `RETURN open folder    N new folder    O set home folder    LEFT up a folder` |
 | A `.cor` | `RETURN open    A add    S start    C copy    M move    E rename    N new folder    DEL delete    LEFT up`. With configs: `RIGHT configs` after `S start` |
 | A `.cfw` or `.ue2` | `A add    S start    P package    R restore    C copy    M move    E rename    N new folder    DEL delete    LEFT up` |
 | A backup `.cor` | `A add    S start    R restore    C copy    M move    E rename    N new folder    DEL delete    LEFT up` |
@@ -108,6 +115,8 @@ The panel then shows `A adds it to the boot menu`, `S starts once    back: power
 ![A .txu in the File Browser: the panel says what the update installs and that U installs it](img/host-browser-txu.png)
 
 *Figure 5-3. F3 File Browser with a `.txu` selected. The footer shows `U update`. The other files in the folder are test files.*
+
+5.3.5a For the row `[Home]` the panel shows `Home folder` and its path.
 
 5.3.6 For a medium the panel shows:
 

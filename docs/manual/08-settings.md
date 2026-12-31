@@ -68,7 +68,7 @@ An option changes in its row. Only the rows `Ethernet`, `WiFi`, `Picture`, `Setu
 | 4 | one row for each registry | `default` for the official registry, no value for another | none | 8.17.3 |
 | 4 | `Add registry by URL` (**A**) | none | none | 8.17.4 |
 
-8.1.6 The host stores the boot behaviour (8.2) in `Flash:/trx/boot.state` (8.9.6) and, as `direct=`, in `Flash:/boot.cfg` (8.9). It stores `Picture` (8.4), `Core program` (`[Start]`), `Joystick in menus` (`[Input]`), `LED 1` to `LED 3` (`[LED]`), `Protect Flash from updates` and `FTP service` in its own
+8.1.6 The host stores the boot behaviour (8.2) in `Flash:/trx/boot.state` (8.9.6) and, as `direct=`, in `Flash:/boot.cfg` (8.9). It stores `Picture` (8.4), `Core program` (`[Start]`), `Joystick in menus` (`[Input]`), `LED 1` to `LED 3` (`[LED]`), the home folder of the File Browser (`[File Browser]`, `Home directory`, 5.1.3a), `Protect Flash from updates` and `FTP service` in its own
 settings store, `Flash:/trx/host.cfg`, not in `boot.cfg`. `Application slot` is the item `Application slot` of the store `[Flash]` and `Show test entries` an item of `[Registry]`, both in the same file. `Analogue out` is the exception: it is the third field of the `video=` line of `boot.cfg` (`0` off, `1` RGB, `2` S-Video), and `A/V colour` the fourth (`1` NTSC, `2` PAL; Auto is not written).
 
 8.1.7 `Analogue out` (T265 D9) puts the host menu and the picture of a frame-buffer core on the A/V port as RGB with composite sync, 15 kHz, progressive, for a SCART cable. The
