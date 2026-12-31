@@ -10,12 +10,15 @@ The release on GitHub holds the host without cores. `<version>` is the version o
 | `TRX64-MC-Install-<version>.ue2` | The installer, one file for both FPGAs. Use it on a board that runs the Commodore firmware 1.1.0 |
 | `TRX64-MC-Install-<version>.cfw` | The same installer, with a pre-header. For a board whose file browser takes a `.cfw` |
 | `trx64host_update_<version>_50T.txu`, `trx64host_update_<version>_100T.txu` | The update of a host that runs already (2.1.4), one file per FPGA |
-| `unzip.u2a`, `registry.u2a`, `netdrives.u2a`, `trex_crt.u2a` | Applications: unpack a `.zip` (File Browser **RETURN**, core menus), F5 Download, network drives, cartridges in `trx64u`. The installer copies them to `apps` in the cores folder (2.4.6) |
+| `unzip.u2a`, `registry.u2a`, `netdrives.u2a` | Applications: unpack a `.zip` (File Browser **RETURN**, core menus), F5 Download, network drives. The installer copies them to `apps` in the cores folder (2.4.6) |
 | `hostrecovery.bin` | The host application for the recovery (14.5) |
 | `TRX64-MC-<version>-cable.zip` | The script for the USB-Blaster (14.6) |
 | `SHA256SUMS` | The checksums of the files above |
 | `INSTALL.md` | The guide that belongs to this release |
 | `ROMS.txt` | What each core needs in its own folder and where the files can legally come from (chapter 12) |
+
+`trex_crt.u2a` (cartridges in `trx64u`) is not a file of this release. It comes with the
+TRX64U core (F5 Download, version 0.4.5 or later).
 
 2.1.1a The release also has two archives with the installer, for an installation without cores. Take the one for the FPGA of your board:
 

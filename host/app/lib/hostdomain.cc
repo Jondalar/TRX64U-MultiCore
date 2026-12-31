@@ -210,7 +210,7 @@ int key_code(const char *name)
         { "up", KEY_UP }, { "down", KEY_DOWN }, { "left", KEY_LEFT }, { "right", KEY_RIGHT }, { "ret", KEY_RETURN }, { "return", KEY_RETURN },
         { "enter", KEY_RETURN }, { "back", KEY_ESCAPE }, { "esc", KEY_ESCAPE }, { "del", KEY_DELETE }, { "bksp", KEY_BACK }, { "runstop", KEY_BREAK },
         { "space", KEY_SPACE }, { "home", KEY_HOME }, { "pgup", KEY_PAGEUP }, { "pgdn", KEY_PAGEDOWN }, { "tab", KEY_TAB }, { "any", KEY_SPACE },
-        { "ins", KEY_INSERT }, { "clear", KEY_CLEAR }, { "end", KEY_END }, { "find", KEY_CBM_SPACE },
+        { "ins", KEY_INSERT }, { "clear", KEY_CLEAR }, { "end", KEY_END }, { "find", KEY_CBM_SPACE }, { "close", KEY_CBM_LARROW },
         { "f1", KEY_F1 }, { "f2", KEY_F2 }, { "f3", KEY_F3 }, { "f4", KEY_F4 }, { "f5", KEY_F5 }, { "f6", KEY_F6 }, { "f7", KEY_F7 }, { "f8", KEY_F8 }
     };
     for (unsigned i = 0; i < sizeof(K) / sizeof(K[0]); i++) {
@@ -1989,6 +1989,7 @@ bool hostapi_put_setting(int i, char *out, int cap, int *p)
         { "settings.boot", "[\"auto\",\"last\",\"menu\"]" }, { "settings.coreapp", "[\"sd\",\"flash\"]" }, { "settings.joymenu", "[\"off\",\"on\"]" },
         { "settings.av", "[\"off\",\"rgb\",\"s-video\"]" }, { "settings.avcol", "[\"auto\",\"ntsc\",\"pal\"]" }, { "settings.corecheck", "[\"off\",\"on\"]" },
         { "settings.led1", LED_CHOICES }, { "settings.led2", LED_CHOICES }, { "settings.led3", LED_CHOICES },
+        { "settings.syncpause", "[\"Short\",\"0.3 s\",\"0.6 s\",\"1 s\",\"2 s\"]" }, { "settings.confirmtime", "[\"8 s\",\"12 s\",\"20 s\",\"30 s\"]" },   // videomode.h's names (T395)
         { "settings.fhbackup", "[\"ddr2\",\"medium\"]" }, { "settings.showtest", "[\"off\",\"on\"]" },
         { "settings.appslot", "[\"256\",\"320\",\"384\",\"448\",\"512\",\"576\",\"640\",\"704\",\"768\",\"832\",\"896\",\"960\",\"1024\"]" },
     };

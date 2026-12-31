@@ -155,7 +155,7 @@ there (chapter 12). The core looks again and starts by itself.
 the Picture page of **F8** opens. It lists `Auto` and the modes that the screen names, or the standard television modes (576p / 480p, 1280 x 720, 1920 x 1080 and the others of the host) when the screen gives no EDID.
 The cursor starts on the mode in force. **UP** and **DOWN** move the cursor and change nothing. **RETURN** or **SPACE** puts up the mode under the cursor. Without a picture, press **V**, **DOWN**, **RETURN**.
 
-3.6.2 After a new mode comes up, the host waits 8 s for a key. Any key keeps the mode (the first key is spent on that). **LEFT**, **<-** or no key within 8 s puts the previous mode back (8.4.8).
+3.6.2 After a new mode comes up, the host waits 12 s for a key (the row `Confirm time`, 8.4.9). Any key keeps the mode (the first key is spent on that). **LEFT**, **<-** or no key within that time puts the previous mode back (8.4.8).
 
 3.6.3 A mode that you keep is stored in `/Flash/trx/host.cfg` (8.4.1). Without a stored mode, the host asks the screen what it can do (8.4.3).
 When you connect another screen, the host follows within about a second (8.4.7).

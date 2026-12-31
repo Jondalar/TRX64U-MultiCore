@@ -522,3 +522,4 @@ own settings overlay (its step (k) uses the page's sheet).
 empty path, which its argument type refuses; the path is plain text now and may be empty (test in `test_hostops`). A key whose operation refuses before it made a note now
 shows the operation's sentence (`key_op` in `host_core_ui.cc`; before, the folder pick, deleting in F3 and a start from the config overlay could end without a word). The list
 `configs` names a patch as `config.default` and `menu.start` take it (`@<file>`). A start called from outside runs only when the row still holds the same entry.
+**Board test, 2026-12-31** (Alex, host 3a095712, cores with SDK 0.11.0, XC7A50T): the bug report from F8 of a core (#563) is written and its file named: PASS. The cores start with their settings and ROMs.

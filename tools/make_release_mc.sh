@@ -67,16 +67,17 @@ NOREL=""
 if [ "$RELEASE" = 1 ]; then
     NOREL="$(python3 -I "$HERE/core_toml.py" pre-release-only)"
     keep=()
-    for c in "${CORS[@]}"; do
+    for c in ${CORS[@]+"${CORS[@]}"}; do
         if printf '%s\n' "$NOREL" | grep -qx "$(basename "${c%_100T.cor}" .cor)"; then echo "    release bundle: $(basename "$c") left out (release = false)"; else keep+=("$c"); fi
     done
     CORS=(${keep[@]+"${keep[@]}"})
 fi
-[ "${#CORS[@]}" -gt 0 ] || { echo "at least one --cor is required" >&2; exit 2; }
+# since T239.4 D21 the package holds the cores of this repository alone, and they are all release = false: a release bundle may be without a core
+[ "${#CORS[@]}" -gt 0 ] || [ "$RELEASE" = 1 ] || { echo "at least one --cor is required" >&2; exit 2; }
 if [ -n "$UPD_CFW" ] || [ -n "$UPD_UE2" ]; then
     [ -s "$UPD_CFW" ] && [ -s "$UPD_UE2" ] || { echo "--update needs both the .cfw and the .ue2" >&2; exit 2; }
 fi
-for f in "$BIT" "$APP" "${CORS[@]}" ${U2AS[@]+"${U2AS[@]}"} ${REG:+"$REG"} ${NDL:+"$NDL"} ${BIT100:+"$BIT100"}; do [ -s "$f" ] || { echo "$f: missing or empty" >&2; exit 1; }; done
+for f in "$BIT" "$APP" ${CORS[@]+"${CORS[@]}"} ${U2AS[@]+"${U2AS[@]}"} ${REG:+"$REG"} ${NDL:+"$NDL"} ${BIT100:+"$BIT100"}; do [ -s "$f" ] || { echo "$f: missing or empty" >&2; exit 1; }; done
 [ -z "$REG" ] || [ "$(basename "$REG")" = registry.u2a ] || { echo "--registry $REG: the installer takes it by the name registry.u2a" >&2; exit 2; }
 [ -z "$NDL" ] || [ "$(basename "$NDL")" = netdrives.u2a ] || { echo "--netdrives $NDL: the installer takes it by the name netdrives.u2a" >&2; exit 2; }
 for u in ${U2AS[@]+"${U2AS[@]}"}; do [ "$(basename "$u")" != registry.u2a ] && [ "$(basename "$u")" != netdrives.u2a ] || { echo "--u2a $u: registry.u2a and netdrives.u2a go with --registry and --netdrives (/Flash/trx, not /cores/apps)" >&2; exit 2; }; done
@@ -87,7 +88,7 @@ D="$OUT/trx64mc-$ID"
 rm -rf "$D"; mkdir -p "$D"
 
 echo ">>> every .cor checked (every core is a large core: a full bitstream)"
-for c in "${CORS[@]}"; do
+for c in ${CORS[@]+"${CORS[@]}"}; do
     python3 "$HERE/cor_pack.py" check "$c" > "$D/.$(basename "$c").json"
     cp "$c" "$D/$(basename "$c")"
 done

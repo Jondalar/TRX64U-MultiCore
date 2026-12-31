@@ -1,6 +1,6 @@
 # T385 — Three LEDs at the P6 header have a function chosen once in the host, and every core puts its sound on the optical S/PDIF output
 
-**Status:** BUILT (2026-12-31): gateware, host, diag and the F8 rows; not on a board, no emulator pictures or UX review yet.
+**Status:** BUILT (2026-12-31): gateware, host, diag and the F8 rows; board: the LED function `Drive` PASS (2026-12-31), the optical output not heard by anybody yet.
 **Repo:** `trx64-mc/sdk-foundation` (large-core host block, menu-host block, base app, host libraries), TRX64U-MultiCore (host, diag, benches, manual), and every core repository (its own copy of the host files).
 **Number:** T385 (registry: the table in `TODO.md`).
 **Origin:** #430 (a tester on Lemon64: LEDs at P6, a function for each) and #450 (a user on Lemon64: no S/PDIF output). Alex, 2026-12-30, on #450 (translated): "Let us just build it and then ask around who could test it."
@@ -245,3 +245,5 @@ Please report: board (C64 Ultimate or Ultimate 64 Elite II), kind of LED, pins u
 3. `Volume` 0 %: silence, and the receiver stays locked. Then back to the host and into another core: does the sound come back by itself?
 
 Please report: board, receiver model, what its display says, the answers to 2 and 3.
+
+**Board test, 2026-12-31** (Alex, host 3a095712, cores with SDK 0.11.0, XC7A50T): LED 1 on `Drive` follows drive A of the C264: PASS. S/PDIF not tested; Alex (translated): "Let us leave it like this until somebody complains."

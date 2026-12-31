@@ -1,6 +1,6 @@
 # T404: a USB stick comes back after a failed transfer (#575)
 
-Status: PROPOSED, 2026-12-31. Asked by Alex for 0.4.1 (#575): "ok, nimm das issue mit auf die 0.4.1 liste, mach einen KOmmentar was wir machen werden und das es mit 0.4.1 besser sein sollte."
+Status: BUILDING, 2026-12-31 (architect: FAIL with fixes the same day, all worked into §3; D5 decided by Alex, §6). Asked by Alex for 0.4.1 (#575): "ok, nimm das issue mit auf die 0.4.1 liste, mach einen KOmmentar was wir machen werden und das es mit 0.4.1 besser sein sollte."
 Not a hotfix of its own: Alex, the same day: "Ne lass .." / "Nicht druchdrehen wegen eines users". It is part of the normal 0.4.1, and stays small.
 The USB code is in sdk-foundation too (every core has it), so the change goes there first.
 
@@ -13,7 +13,10 @@ Read in the code of 0.4.0:
   connection (the mass-storage reset is commented out). 0.3.5 did the same.
 - P2 The retry of T376 covers only an unusable answer (-8). A lost status (-1), a stall (-4) and a short OUT end the stick at the first time. `status_transport` turns every error into -1, `bulk_out` never says stall, and after a stall in the data phase the status is not
   fetched, so the next command can be out of step.
-- P3 F5 writes more to the stick than before: `registry.idx` and `tls.sessions` follow the settings folder since 0.4.0, and the comparison of 6.5.10 reads whole cores. That makes a short failure likelier. Which transfer failed at the user's is NOT known; the bug report is asked for.
+- P3 F5 writes more to the stick than before: `registry.idx` and `tls.sessions` follow the settings folder since 0.4.0, and the comparison of 6.5.10 reads whole cores. That makes a short failure likelier. Which transfer failed at the user's is NOT known: the bug report (12-31) shows the stick still enumerated and only its
+  block device given up; the failing transfer had rolled out of the log.
+- P6 The clear-halt after a stall on IN goes to the wrong endpoint: `initialize_pipe` drops the direction bit (`usb_base.cc:404`), `usb_scsi.cc:432` and `:463` send `DevEP & 0xFF`, so 0x01 in place of 0x81. The IN endpoint stays halted. One stall on a read can
+  therefore lose the stick: a candidate for the root cause.
 - P4 F5 then asks for another medium (`RegClient::home`), as if there was no core yet, and the core lands on the SD card in `/SD/cores`.
 - P5 F7 says "Menu: on the flash disk" always, also when `menu.cfg` is in the MultiCore folder on a medium (`host_core_rows.cc`, `hostui.cc` sub title).
 
@@ -33,15 +36,23 @@ Read in the code of 0.4.0:
 
 ## 3. Decision
 
-- D1 `UsbScsiDriver::recover(lun)`: the recovery of the Bulk-Only standard: mass-storage reset (class request 0xFF to the interface), clear halt on both bulk endpoints, both toggles to 0. It runs while the driver's mutex is held.
-- D2 `read` and `write`: a transport error (lost or wrong status, stall, short OUT, command not taken) calls `recover` and repeats the SAME command, at most two more times. A write repeats the same data to the same sectors, so a repeat does no harm. A sense error keeps
-  its own way; a "unit attention" (the stick was reset) is repeated once. Only when all tries fail: `e_device_failed`, as today.
-- D3 `status_transport` gives a stall back as a stall, so that the clear-halt that is there works, and the status is read once more after it (Bulk-Only standard, figure 2). After a stall of the data phase the status is fetched too.
-- D4 `poll()`: a failed device is tried again: `recover`, then TEST UNIT READY, first after 2 s, then 4, 8, 16, at most every 30 s, each try short (one try, no long timeout). When it answers, the present path attaches the disk again.
-- D5 `RegClient::home()`: when the auto entry (or the medium most entries are on) names a medium that is not there, the result is a new one: `RCR_HOME_GONE` with the name. F5's note: `USB2 does not answer. Nothing was changed. Check the stick or restart, or make a core on another
-  medium the auto core (F7, A).` The question for a medium stays for a menu without entries.
-- D6 F7 shows the place of `menu.cfg` as `setloc` knows it.
-- D7 The log says `USB WRITE ERROR: Sector ..` in place of `Error ..`, and one line for each recovery with its result.
+- D1 `UsbScsiDriver::recover()`: the recovery of the Bulk-Only standard: mass-storage reset (class request 0xFF to the interface; it resets the whole device), clear halt on both bulk endpoints, IN with `ep | 0x80` (P6, also at the two places that are there), both toggles
+  to 0. It runs while the driver's mutex is held. `control_exchange` returns 0 even when the status stage got no answer, so a recovery is judged by the next command.
+- D2 `read` and `write`: a transport error (lost or wrong status, stall, short OUT, command not taken) calls `recover` and repeats the SAME command. One loop of three tries in total, shared with the -8 of T376. No new try after 10 s. "Unit attention" is repeated once only for
+  sense 0x29 right after our own `recover`; never for 0x28 (the medium may have changed) or 0x3A. No recover and no repeat once `device->disabled` is set (the stick was pulled). -9 (the mutex was not free) means busy: no recover, no failed state, in `test_unit_ready` too.
+  `bulk_out` gets a `retries` argument, default 5 (other callers stay as they are); tries after a `recover` use about 1 s and one retry. When all tries fail: `e_device_failed`, as today.
+- D3 left out: reading the status again after a stall. `recover` covers it for reads and writes.
+- D4 `poll()`: a failed device is tried again: `recover`, then TEST UNIT READY, short as in D2, first after 2 s, then 4, 8, 16, at most every 30 s. `c_intervals` gets the entry for `e_device_failed` (today the read is past the array). The waiting time goes back to 2 s only after
+  a minute without a failure, so that one bad sector does not make an endless change of gone and back. When a disk goes: `invalidate`, then `release_volume()`, then `detach_disk()` (as `host/app/lib/mediaglue.cc` does), or each return costs one of the ten drive slots.
+  `FileFAT::close()` skips `f_close` for an invalidated file: its old buffer and directory entry must not reach the returned or a changed medium.
+- D5 (Alex, §6) `RegClient::home()`: when the auto entry (or the medium most entries are on) names a medium that is not there, the result is `RCR_HOME_GONE` with the name: nothing is downloaded, no question for another medium. The note: `USB2 does not answer. Nothing was
+  changed. Check the stick or restart.` The question stays for a menu without entries. The new value changes the stamp of the registry application; host and application come in one update file, so nobody meets a mixed pair by the normal way.
+  A person who retired the stick: when the boot menu is in the flash, F7 makes another core the auto core; when the menu was on the stick, it is gone after a restart, the menu is empty and F5 asks as for a new board.
+- D6 F7 shows the place of `menu.cfg` as `setloc` knows it; `menu[40]` (`host_core_rows.h`) is too short for a long folder name. The note "The USB stick is back. Restart to use its settings and cores." comes only when the stick was missing at the start.
+- D7 The log says `USB WRITE ERROR: Sector ..` in place of `Error ..`, and one line for each recovery with its result. The last USB error (command, sector, code) and the number of recoveries are kept and stand in the bug report beside "SD counters": the log line alone rolls out.
+- D9 (Alex, 2026-12-31: "Können wir den Treiber re-initialisieren ? damit der Stick dann wieder da ist ?") Second stage: when D4's tries at 2, 4 and 8 s did not bring the stick back, the port it is on is reset and the stick is enumerated anew. Read in `usb_hub.cc`: after a port
+  reset the hub only takes a device away that is still in `children[]`, it installs one only into an empty place, and `reset_port` does not set `reset_busy`. So the hub first gives the old device up as at a disconnect (`queueDeinstall`, `children[j] = NULL`), then resets the
+  port with the same state as at a connection (`port_in_reset`, `reset_busy`, `reset_timeout`), not while another port is in reset. It is done in the hub's `poll`, after the child's `poll` has returned, never from inside the driver that is taken away, as if it had been pulled and put in again. Then again at each later try of D4. Only the port of that stick; a stick that sits on no hub keeps to D4.
 - D8 No setting, no new screen, no change of the gateware: the bitstreams of 0.4.0 stay.
 
 ## 4. Out
@@ -51,3 +62,14 @@ Read in the code of 0.4.0:
 - Error injection as a feature of ue2emu: asked for when the unit test is not enough.
 
 ## 5. While building
+
+- 2026-12-31: P6 checked in the code by the coordinator. Order: SDK first (0.11.1: the cores link the prebuilt base), then the sync into MultiCore; the cores take it with their next release. The vendor copy changes too, with a patch in `tools/patches/gideon-app` (as T376).
+- 2026-12-31: D1, D2, D4, D5, D6, D7, D9 built (SDK branch `t404-usb`, not on a board). Units: `test_usbrecover` 109 checks, `test_fatclose` 14, `setloc` 537, `test_regclient` (S6, S7), 0 failed; negative control `SCSI_TRIES=1` red as required.
+- 2026-12-31, review: the transfer, the reset and the repeat are right; the teardown is not: the volume and the driver could be freed under a running file call (a crash when the stick goes during a copy), and each failed enumeration kept one of the 127 USB addresses. Eleven
+  findings, being fixed before the merge. A failed TEST UNIT READY gets one reset and a second try too.
+- A real stick may hang so that no reset helps (a power dip): a return in every case is not promised.
+- The board test build that makes transfers fail on purpose is not merged.
+
+## 6. Decided
+
+F5 when the stick of the auto entry does not answer, asked with two choices (1 the question for a medium stays with a line above it, 2 F5 changes nothing and says to check the stick or restart). Alex, 2026-12-31: "Auf jeden Fall 2!"

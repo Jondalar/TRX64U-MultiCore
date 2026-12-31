@@ -61,7 +61,7 @@ case "$mode" in
   integrate) JOBS="${JOBS:-$(nproc)}" CONTROLS_ALL=1 ci/render.sh -f; lap "the native tests"; images ;;
   update)
     images
-    ci/keys.sh > "$CI_HANDOFF.names"; python3 -I ci/imports.py names >> "$CI_HANDOFF.names"
+    ci/keys.sh > "$CI_HANDOFF.names"
     export FETCH_KEYS="$CI_HANDOFF.names" CI_ENTRY_NAMES="$CI_HANDOFF.names"
     lap "the keys"
     ci/fetch_bits.sh; ci/child.sh collect; lap "the published bitstreams"

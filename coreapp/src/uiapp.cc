@@ -146,7 +146,7 @@ int key_code(const char *name)
 {
     static const struct { const char *n; int k; } K[] = {
         { "up", KEY_UP }, { "down", KEY_DOWN }, { "left", KEY_LEFT }, { "right", KEY_RIGHT }, { "ret", KEY_RETURN }, { "return", KEY_RETURN },
-        { "enter", KEY_RETURN }, { "back", KEY_ESCAPE }, { "esc", KEY_ESCAPE }, { "del", KEY_BACK }, { "runstop", KEY_BREAK }, { "space", KEY_SPACE }, { "find", KEY_CBM_SPACE },
+        { "enter", KEY_RETURN }, { "back", KEY_ESCAPE }, { "esc", KEY_ESCAPE }, { "del", KEY_BACK }, { "runstop", KEY_BREAK }, { "space", KEY_SPACE }, { "find", KEY_CBM_SPACE }, { "close", KEY_CBM_LARROW },
         { "home", KEY_HOME }, { "pgup", KEY_PAGEUP }, { "pgdn", KEY_PAGEDOWN }, { "tab", KEY_TAB }, { "any", KEY_SPACE },
         { "f1", KEY_F1 }, { "f2", KEY_F2 }, { "f3", KEY_F3 }, { "f4", KEY_F4 }, { "f5", KEY_F5 }, { "f6", KEY_F6 }, { "f7", KEY_F7 }, { "f8", KEY_F8 }
     };
@@ -1215,7 +1215,7 @@ public:
             snprintf(q->def, sizeof(q->def), "no");
             snprintf(q->yes_key, sizeof(q->yes_key), "any");
             snprintf(q->no_key, sizeof(q->no_key), "revert");
-            q->timeout_ms = 8000;
+            q->timeout_ms = picture_confirm_ms();            // T395 D5: the whole time, never the seconds left (0 is "for ever" here)
             return true;
         }
         if (dialog_up()) {                                   // an application's dialog; its editable list is no question (T389 D8)

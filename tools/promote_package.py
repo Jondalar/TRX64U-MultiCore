@@ -2,7 +2,7 @@
 """T276 P1, P1a: the package of a commit made again for another commit or a tag by stamping its version - nothing is built, nothing is fetched.
 
   tools/promote_package.py --mode main|tag --package DIR --update DIR --out-package DIR --out-update DIR --sha SHA40 --branch NAME
-                           [--date YYYYMMDD] [--expect bundle=X.Y.Z host=.. hostapp=.. coreapp=..] [--policy release/imports/release.txt] [--root DIR]
+                           [--date YYYYMMDD] [--expect bundle=X.Y.Z host=.. hostapp=.. coreapp=..]
 
   main  DIR is the package (and its update files) of the integration run of the same tree: every `X.Y.Z-dev+<old sha8>` becomes `X.Y.Z-dev+<sha8 of --sha>`, the
         update files are named after the new commit (trx64host_update_<sha8>[_<date>]), the installer id is <branch>-<sha8>.
@@ -12,13 +12,12 @@
 What is rewritten (the version is the only difference; tools/test_promote_package.py unstamps the result and compares it with the source byte for byte):
   hostapp.app/.elf     TRXVSTAMP, TRXHSTAMP, TRXBSTAMP (tools/stamp_version.py)      hostrecovery.bin   again a copy of hostapp.app (ci/prerelease.sh compares it with the .txu)
   coreapp.bin/.elf     TRXVSTAMP
-  *.cor                the manifest `version` and the application's TRXVSTAMP (tools/cor_pack.py retag); an import (release/imports/*.pin) only as the policy file says
-                       (`<id> keep|strip`, default keep = byte for byte; a tag strips the dev suffix of an import that says strip - its file is not ours, only its version string)
+  *.cor                the manifest `version` and the application's TRXVSTAMP (tools/cor_pack.py retag)
   trx64host_update_*_50T.txu, _100T.txu   again packed (tools/txu_pack.py), each from the host bitstream of its FPGA (T53 D6): version, commit; the members as they were
   trx64host_update_*.cfw/.ue2     the updater code of the source file as it is (a compile), the blobs again (tools/trx_pkg.py build_blobs, both bitstreams): the installer id, the bit commit
   manifest.json        version, branch, trx64_commit, parts, files (sha256, size)     SHA256SUMS again as ci/package.sh writes it
 What is left alone: every bitstream, report, log, the SDK package, the .u2a files, ROMS.txt, SD/, and the .cor bit/app commit fields (the commit the core was built from).
-Then the result is checked: tools/check_bundle.py over package and update files, tools/cor_pack.py check of every .cor, the pinned imports against their COR_SHA256.
+Then the result is checked: tools/check_bundle.py over package and update files, tools/cor_pack.py check of every .cor.
 """
 import argparse
 import hashlib
@@ -52,14 +51,13 @@ class PromoteError(Exception):
 
 
 class Promoter:
-    def __init__(self, mode, sha, branch, date=None, policy=None, root=ROOT):
+    def __init__(self, mode, sha, branch, date=None):
         if mode not in ("main", "tag"):
             raise PromoteError("mode is main or tag")
         if not re.match(r"^[0-9a-f]{40}$", sha):
             raise PromoteError("--sha is the 40 digit commit")
-        self.mode, self.sha, self.sha8, self.branch, self.root = mode, sha, sha[:8], branch, root
+        self.mode, self.sha, self.sha8, self.branch = mode, sha, sha[:8], branch
         self.date = date or time.strftime("%Y%m%d", time.gmtime())
-        self.policy = read_policy(policy) if policy else {}
 
     def v(self, version):
         """the version string of the new package: a dev build's `X.Y.Z-dev+<sha8>` becomes X.Y.Z (tag) or the same with this commit's sha8 (main); anything else stays"""
@@ -120,13 +118,10 @@ class Promoter:
             cid = f[:-9] if big else f[:-4]
             blob = rd(f)
             m, _ = C.parse(blob)
-            if cid in self.imports():                              # an import is not ours: byte for byte, but for the policy `strip` on a tag
-                new = C.retag(blob, DEV.sub("", m["version"])) if self.mode == "tag" and self.policy.get(cid) == "strip" else blob
-            else:
-                try:
-                    new = C.retag(blob, self.v(m["version"]), self.stamp_all_app)
-                except ValueError:                                 # no TRXVSTAMP field: not our app
-                    new = C.retag(blob, self.v(m["version"]))
+            try:
+                new = C.retag(blob, self.v(m["version"]), self.stamp_all_app)
+            except ValueError:                                     # no TRXVSTAMP field: not our app
+                new = C.retag(blob, self.v(m["version"]))
             wr(f, new)
             if not big:
                 cores[cid] = C.parse(new)[0]["version"]
@@ -173,34 +168,6 @@ class Promoter:
         """a core's application image inside its .cor: its TRXVSTAMP field in the new form"""
         return self.stamp_all(app, (b"TRXVSTAMP:",))
 
-    _imports = None
-
-    def imports(self):
-        if self._imports is None:
-            self._imports = {cid for cid, _, _ in import_pins(self.root)}
-        return self._imports
-
-
-def import_pins(root):
-    """[(id, pin file, pin)] of release/imports/*.pin of the tree `root`, read with this tree's ci/imports.py"""
-    sys.path.insert(0, os.path.join(ROOT, "ci"))
-    import imports as I   # noqa: E402
-    return I.pins(root)
-
-
-def read_policy(path):
-    """release/imports/release.txt: `<import id> keep|strip` per line, # comments; an import not named keeps its bytes"""
-    out = {}
-    for line in open(path):
-        line = line.split("#")[0].strip()
-        if not line:
-            continue
-        w = line.split()
-        if len(w) != 2 or w[1] not in ("keep", "strip"):
-            raise PromoteError("%s: %r is not `<id> keep|strip`" % (path, line))
-        out[w[0]] = w[1]
-    return out
-
 
 def pkg_commit(pkg):
     return json.load(open(os.path.join(pkg, "manifest.json")))["trx64_commit"]
@@ -217,7 +184,7 @@ def write_sums(W):
     open(os.path.join(W, "SHA256SUMS"), "w").write("".join("%s  %s\n" % (h, p) for p, h in sorted(rows)))
 
 
-def gate(pr, out_pkg, out_upd, expect, root=ROOT):
+def gate(pr, out_pkg, out_upd, expect):
     """what must hold before the promoted package is handed on: every error is one line; the list is empty when it passes"""
     errs = B.check([out_pkg, out_upd])
     man = json.load(open(os.path.join(out_pkg, "manifest.json")))
@@ -234,21 +201,6 @@ def gate(pr, out_pkg, out_upd, expect, root=ROOT):
             r = subprocess.run([sys.executable, os.path.join(HERE, "cor_pack.py"), "check", os.path.join(out_pkg, f)], capture_output=True, text=True)
             if r.returncode != 0:
                 errs.append("tools/cor_pack.py check %s: %s" % (f, (r.stdout + r.stderr).strip()[-200:]))
-    for cid, _, pin in import_pins(root):
-        p = os.path.join(out_pkg, cid + ".cor")
-        changed = pr.mode == "tag" and pr.policy.get(cid) == "strip"
-        if os.path.exists(p) and pin.get("COR_SHA256") and not changed and hashlib.sha256(open(p, "rb").read()).hexdigest() != pin["COR_SHA256"]:
-            errs.append("%s.cor is not the pinned file (COR_SHA256 of release/imports/%s.pin)" % (cid, cid))
-    return errs
-
-
-def source_check(pkg, root=ROOT):
-    """the imports of the source package are the pinned files (as ci/imports.py finish checked them)"""
-    errs = []
-    for cid, _, pin in import_pins(root):
-        p = os.path.join(pkg, cid + ".cor")
-        if os.path.exists(p) and pin.get("COR_SHA256") and hashlib.sha256(open(p, "rb").read()).hexdigest() != pin["COR_SHA256"]:
-            errs.append("the source package's %s.cor is not the pinned file" % cid)
     return errs
 
 
@@ -262,19 +214,13 @@ def main(argv):
     ap.add_argument("--sha", required=True)
     ap.add_argument("--branch", required=True, help="main, or the tag name")
     ap.add_argument("--date")
-    ap.add_argument("--policy", default=None)
-    ap.add_argument("--root", default=ROOT)
     ap.add_argument("--expect", nargs="*", default=[], help="bundle=X.Y.Z host=.. hostapp=.. coreapp=.. : ci/version.sh in its tag form")
     a = ap.parse_args(argv)
-    policy = a.policy or os.path.join(a.root, "release", "imports", "release.txt")
     expect = dict(e.split("=", 1) for e in a.expect)
     try:
-        pr = Promoter(a.mode, a.sha, a.branch, a.date, policy if os.path.exists(policy) else None, a.root)
-        errs = source_check(a.package, a.root)
-        if errs:
-            raise PromoteError("; ".join(errs))
+        pr = Promoter(a.mode, a.sha, a.branch, a.date)
         r = pr.promote(a.package, a.update, a.out_package, a.out_update)
-        errs = gate(pr, a.out_package, a.out_update, expect, a.root)
+        errs = gate(pr, a.out_package, a.out_update, expect)
     except (PromoteError, ValueError, KeyError, OSError, C.CorError, X.TxuError) as e:
         print("promote_package: %s" % e, file=sys.stderr)
         return 1

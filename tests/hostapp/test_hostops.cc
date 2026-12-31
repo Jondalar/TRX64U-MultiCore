@@ -10,6 +10,7 @@
 #include "host_rig.h"
 #include "host_core_dl.h"
 #include "host_core_nav.h"
+#include "hostsetup.h"
 #include "webnet.h"
 #include "webapi.h"
 #include "webfile.h"
@@ -192,14 +193,14 @@ static void lists(void)
     Resp o = GETR("/v1/ops");
     CHECK(o.status == 200);
     const OpRegistry *r = ops_of(hostops_ctx());
-    CHECK(r->nops() == 63 && r->nstates() == 16);
+    CHECK(r->nops() == 64 && r->nstates() == 17);
     for (int i = 0; i < r->nops(); i++) {                                     // S1: every operation is described
         const Resp one = GETR(std::string("/v1/ops/") + r->op_at(i)->name);
         CHECK(one.status == 200 && in(o, r->op_at(i)->name) && in(one, "\"title\":\"") && in(one, "\"help\":\"") && (in(one, "\"word\":\"/") || in(one, "\"word\":\"!")));
     }
     CHECK(GETR("/v1/ops/no.such").status == 404 && OP("no.such").status == 404);
     o = GETR("/v1/info");
-    CHECK(o.status == 200 && in(o, "\"api\":2") && in(o, "\"app\":\"host\"") && in(o, "\"ops\":63"));
+    CHECK(o.status == 200 && in(o, "\"api\":2") && in(o, "\"app\":\"host\"") && in(o, "\"ops\":64"));
 
     o = GETR("/v1/state");
     CHECK(o.status == 200 && in(o, "host.version") && in(o, "\"menu.entries\"") && in(o, "question.open"));
@@ -885,7 +886,7 @@ static void w3(void)
 {
     fresh();
     for (const char *n : { "menu.rename", "menu.check", "menu.check_all", "config.default", "config.rename", "config.delete", "config.create", "config.get", "config.set", "config.take",
-                           "settings.pick_medium", "files.info", "files.rename", "files.mkdir", "files.start", "app.open", "app.close", "firmware.convert", "folder.use", "folder.move", "cores.download",
+                           "settings.pick_medium", "files.info", "files.rename", "files.mkdir", "files.set_home", "files.start", "app.open", "app.close", "firmware.convert", "folder.use", "folder.move", "cores.download",
                            "cores.remove", "cores.update_all", "cores.read", "registry.add", "registry.remove", "netdrive.add", "netdrive.set", "netdrive.remove", "netdrive.test", "roms.clean",
                            "access.pin", "access.key_new", "roms.drop", "esp.inspect", "setup.start", "picture.test", "wifi.scan", "wifi.last", "wifi.disconnect", "wifi.forget" }) {
         const OpDesc *d = svc_desc(n);
@@ -1123,7 +1124,7 @@ static void by_key_and_call(void)
     snprintf(g_root, sizeof(g_root), "%s", main_root);
 
     // F8: a row steps its value, the call names it
-    for (const char *k : { "settings.boot", "settings.coreapp", "settings.corecheck", "settings.joymenu", "settings.led1", "settings.av", "settings.avcol", "settings.ftp", "settings.ntp", "settings.appslot", "settings.fhbackup", "settings.showtest" }) {
+    for (const char *k : { "settings.boot", "settings.coreapp", "settings.corecheck", "settings.joymenu", "settings.led1", "settings.av", "settings.avcol", "settings.syncpause", "settings.confirmtime", "settings.ftp", "settings.ntp", "settings.appslot", "settings.fhbackup", "settings.showtest" }) {
         fresh();
         KEY(KEY_F8);
         const int kind = hc_set_kind_of(k);
@@ -1584,6 +1585,39 @@ static void t393_review(const char *ENT)
     rmtree("/Usb0/t393");
 }
 
+// T403 S1, S5, S7: the home folder, by the operation and by the board's key
+static void t403(void)
+{
+    fresh();
+    put("/Usb0/t403/games/a.bin", 10, 1);
+    CHECK(OP("files.set_home", "{\"path\":\"/Usb0/t403/games\"}").status == 200 && !strcmp(hs_home(), "/Usb0/t403/games"));
+    CHECK(in(GETR("/v1/state/files.home"), "/Usb0/t403/games"));
+    CHECK(OP("files.set_home", "{\"path\":\"/Usb0/t403/games/a.bin\"}").status == 404);        // not a folder
+    CHECK(OP("files.set_home", "{\"path\":\"/Usb0/t403/nowhere\"}").status == 404);
+    CHECK(OP("files.set_home", "{\"path\":\"/Usb0/" + std::string(170, 'a') + "\"}").status == 400 && !strcmp(hs_home(), "/Usb0/t403/games"));
+    CHECK(OP("files.set_home", "{\"path\":\"/\"}").status == 200 && !hs_home()[0]);
+    KEY(KEY_F3);
+    go_to("/Usb0/t403");
+    CHECK(OP("files.set_home").status == 200 && !strcmp(hs_home(), "/Usb0/t403"));              // no path: the folder that is shown
+    go_to("/Usb0/t403/games");
+    KEY('o');
+    CHECK(!strcmp(hs_home(), "/Usb0/t403/games") && in(GETR("/v1/state/files.home"), "games"));
+    go_to("/");                                                                                 // S2: no folder open, F3 from another view opens there
+    KEY(KEY_F1);
+    KEY(KEY_F3);
+    CHECK(!strcmp(hc_nav().bpath, "/Usb0/t403/games"));
+    go_to("/");                                                                                 // S7: a chooser opens where it does today
+    KEY(KEY_F1);
+    hc_ui_mc_pick_start();
+    CHECK(!strcmp(hc_nav().bpath, "/"));
+    KEY(KEY_ESCAPE);                                                                            // ... and back on F8
+    KEY(KEY_F3);
+    go_to("/");                                                                                 // S4: on the list of media the key clears
+    KEY('o');
+    CHECK(!hs_home()[0]);
+    rmtree("/Usb0/t403");
+}
+
 static void t393(void)
 {
     static const char ENT[] = "default=0\ncore=/SD/cores/trx64.cor|TRX64 Ultimate (C64)||0\ncore=/Usb0/t393/from/g/sub/2.cor|In the folder||0\n";
@@ -1870,6 +1904,7 @@ int main(int argc, char **argv)
     hostui_test_api_loop(true);         // from here a request waits for the main loop's own passes
     questions();
     t393();                            // early: the later parts leave pages open (Setup)
+    t403();
     wifi();
     asking();
     repair();

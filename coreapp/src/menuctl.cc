@@ -2665,6 +2665,8 @@ bool MenuCtl::pick_key(int k, Result *out)
     case KEY_END: pick_sel_ = n - 1; *out = R_REDRAW; return true;
     case KEY_LEFT: {
         char *slash = strrchr(pick_path_, '/');
+        char left[sizeof(FsEntry::name)];                        // T403 D5: the cursor goes to the folder that is left, as in the Library
+        snprintf(left, sizeof(left), "%s", slash ? slash + 1 : "");
         if (!slash || slash == pick_path_) {
             strcpy(pick_path_, "/");
         } else {
@@ -2672,6 +2674,12 @@ bool MenuCtl::pick_key(int k, Result *out)
         }
         pick_sel_ = 0;
         load_pick();
+        for (int i = 0; i < pick_n_; i++) {
+            if (!strcmp(pick_list_[i].name, left)) {
+                pick_sel_ = pick_head() + i;
+                break;
+            }
+        }
         *out = R_REDRAW;
         return true;
     }
@@ -5929,6 +5937,9 @@ MenuCtl::Result MenuCtl::run_intent(const MenuIntent &in, bool *took)
         }
         return R_CLOSE;
     case MI_CLOSE:
+        if (in.arg == 1 && app_mode_) {                              // the menu button has put the question away; the application stays (T324)
+            return R_REDRAW;
+        }
         if (!closable()) {
             set_status(c_->desc->needs_program, false);
             return R_REDRAW;
@@ -6021,7 +6032,7 @@ MenuCtl::Result MenuCtl::run_intent(const MenuIntent &in, bool *took)
         return R_REDRAW;
     case MI_APP_CLOSE: {
         char why[100];
-        if (text_screen_key(k)) {                       // T324 D8: RUN/STOP is the application's there; F10, Scroll Lock and Menu close
+        if (text_screen_key(k)) {                       // T324 D8: RUN/STOP is the application's there; C= + left arrow, F10 and Scroll Lock close
             *took = false;
             return R_NONE;
         }

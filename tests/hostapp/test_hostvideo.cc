@@ -40,8 +40,12 @@ static bool f_edid(uint8_t *b, int max, int *len)
     return true;
 }
 static bool f_present(void) { return g_gw; }
+static int g_gap, g_confirm = 12000, g_max_step;          // T395: the pause and the question's time asked for, the longest time between two requests of one change
+static int f_gap(void) { g_max_step = 0; return g_gap; }
+static int f_confirm(void) { return g_confirm; }
 static void f_write(int row)
 {
+    if ((int)(g_t - g_req_at) > g_max_step) g_max_step = (int)(g_t - g_req_at);
     g_writes++;
     g_last_row = row;
     g_wr++;
@@ -73,6 +77,7 @@ static void f_pause(int ms) { g_t += ms; }
 static int g_av_mode = -1, g_av_std = -1, g_av_col = -1, g_av_writes = 0;
 static void f_av(int mode, int std, int col) { g_av_mode = mode; g_av_std = std; g_av_col = col; g_av_writes++; }
 static const HostVideoIo io = { f_hpd, f_edid, f_present, f_write, f_status, f_legacy, f_enable, f_ms, f_pause, f_av };
+static const HostVideoIo io_gap = { f_hpd, f_edid, f_present, f_write, f_status, f_legacy, f_enable, f_ms, f_pause, f_av, f_gap, f_confirm };
 const HostVideoIo *hostvideo_board_io(void) { return &io; }
 
 // ---- EDID builders (the same shapes as tests/coreapp/test_edid.cc) --------------------------------------------------------------
@@ -318,25 +323,25 @@ static void q7(void)
     // a key keeps it
     CHECK(hv_user_set(VID_HDMI_720P, why, sizeof(why)));
     CHECK(hv_state()->pending && hv_state()->hdmi == VID_HDMI_720P && g_stores == 0 && g_last_row == 1 && g_writes == w0 + 1);
-    CHECK(hv_seconds_left() == 8);
-    g_t += 7900;
-    CHECK(hv_tick() == HV_CONFIRM_TICK && hv_state()->pending);       // 7.9 s: still asking
+    CHECK(hv_seconds_left() == 12);
+    g_t += 11900;
+    CHECK(hv_tick() == HV_CONFIRM_TICK && hv_state()->pending);       // 11.9 s: still asking
     CHECK(hv_keep() && !hv_state()->pending && g_saved_hdmi == VID_HDMI_720P && g_stores == 1 && hv_state()->hdmi == VID_HDMI_720P);
     CHECK(!hv_keep());                                                // nothing to keep any more
     g_t += 20000;
     CHECK(hv_tick() != HV_REVERTED && hv_state()->hdmi == VID_HDMI_720P);
-    // no key: back after 8 s, nothing stored
+    // no key: back after 12 s, nothing stored
     int st0 = g_stores;
     CHECK(hv_user_set(VID_HDMI_480_576, why, sizeof(why)));
-    g_t += 8000;
+    g_t += 12000;
     CHECK(hv_tick() == HV_REVERTED);
     CHECK(!hv_state()->pending && hv_state()->hdmi == VID_HDMI_720P && g_last_row == 1 && g_stores == st0 && g_saved_hdmi == VID_HDMI_720P);
-    // T391 S1: the 8 s count from the moment the question stands. A build of 11 s between the switch and it uses nothing of them up.
+    // T391 S1: the 12 s count from the moment the question stands. A build of 11 s between the switch and it uses nothing of them up.
     CHECK(hv_user_set(VID_HDMI_480_576, why, sizeof(why)));
     g_t += 11000;
     hv_confirm_start();
-    CHECK(hv_seconds_left() == 8 && hv_tick() == HV_CONFIRM_TICK && hv_state()->pending);
-    g_t += 7900;
+    CHECK(hv_seconds_left() == 12 && hv_tick() == HV_CONFIRM_TICK && hv_state()->pending);
+    g_t += 11900;
     CHECK(hv_tick() == HV_CONFIRM_TICK);
     g_t += 100;
     CHECK(hv_tick() == HV_REVERTED && hv_state()->hdmi == VID_HDMI_720P && g_stores == st0);
@@ -346,8 +351,8 @@ static void q7(void)
     CHECK(hv_user_set(VID_HDMI_480_576, why, sizeof(why)));
     g_t += 5000;
     CHECK(hv_user_set(VID_HDMI_1080P, why, sizeof(why)));
-    CHECK(hv_seconds_left() == 8);
-    g_t += 8000;
+    CHECK(hv_seconds_left() == 12);
+    g_t += 12000;
     CHECK(hv_tick() == HV_REVERTED && hv_state()->hdmi == VID_HDMI_720P && g_stores == st0);
     // from the screen as the choice: the best row, stored as -1
     CHECK(hv_user_set(-1, why, sizeof(why)) && hv_state()->hdmi == VID_HDMI_1080P);
@@ -437,7 +442,7 @@ static void picsave(void)
     hv_load_default(-1, -1);
     hv_start(true, &s, &h);
     CHECK(hv_user_set(VID_HDMI_720P, why, sizeof(why)));
-    g_t += HV_CONFIRM_MS + 10;
+    g_t += 12010;
     CHECK(hv_tick() == HV_REVERTED && g_saved_hdmi == -1);
     power_on(&s, &h);
     CHECK(h == VID_HDMI_1080P);
@@ -517,6 +522,35 @@ int main()
         hv_start(true, &s, &h);
         CHECK(s == VID_SYS_PAL50 && g_av_std == 1);                       // a 50 Hz host: 50 Hz
         CHECK(hv_user_set(VID_HDMI_720P, 0, 0) && g_av_std == 1);
+    }
+    // T395 S4..S6: a mode change with a pause asks for the row again until the time is over; a refused row is reported at once; the question's time starts when the picture is up
+    for (int i = 0; i < VID_SYNC_PAUSE_COUNT; i++) {
+        int s, h;
+        world(); g_gw = true; tv50();
+        video_current = 0; g_wr = g_pr = 0; g_t += 100000;
+        g_gap = VID_SYNC_PAUSE[i].ms;
+        g_confirm = 12000;
+        hv_init(&io_gap);
+        hv_start(true, &s, &h);
+        int w = g_writes;
+        uint32_t t = g_t;
+        CHECK(hv_user_set(VID_HDMI_720P, 0, 0) && g_last_row == video_mode_index(VID_HDMI_720P, VID_SYS_PAL50));
+        CHECK((int)(g_req_at - t) >= g_gap && (int)(g_req_at - t) <= g_gap + 2 * VID_HOLD_STEP_MS);      // the last request: the output comes up after it
+        CHECK(g_writes - w >= 1 + g_gap / VID_HOLD_STEP_MS && (g_gap || g_writes - w == 1));
+        CHECK(g_max_step <= 56 || !g_gap);                                                               // never later than the gap of one request
+        CHECK(hv_seconds_left() == 12 && hv_state()->deadline - g_t > 11900);
+        g_confirm = 30000;                                          // S8: a change of the setting does not move a question that is up
+        g_t += 3000;
+        hv_confirm_start();
+        CHECK(hv_seconds_left() == 12);
+        g_t += 12000;
+        CHECK(hv_tick() == HV_REVERTED);
+        CHECK(hv_user_set(VID_HDMI_720P, 0, 0) && hv_seconds_left() == 30);   // ... the next question takes it
+        CHECK(hv_revert());
+        g_refuse = 1u << video_mode_index(VID_HDMI_480_576, VID_SYS_PAL50);
+        t = g_t;
+        CHECK(!hv_user_set(VID_HDMI_480_576, 0, 0) && g_t - t < 100);
+        g_refuse = 0;
     }
     printf("hostvideo: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;

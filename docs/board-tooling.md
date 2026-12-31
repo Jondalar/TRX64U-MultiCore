@@ -6,8 +6,7 @@ the restore points below. Checked on ingest: the JTAG library API this describes
 package `trx64-ultimate`. Since T239.1 (2026-11-20) this repository's CI publishes a pre-release `<branch>-<commit8>` of the public builds
 repository for a push to `main` (and for a `v*` tag): the release bundle of `tools/make_release_mc.sh` (stage `package`, stage `update`, `ci/prerelease.sh`).
 `tools/builds.sh` reads it without a token (`MC_BUILDS_REPO` in `ci/pkg.env`), `tools/load.sh` and `tools/release_mc.sh` take their files from it, and
-`tools/release_mc.sh` checks it for a release, whose files `tools/release_files.py` makes. `trx64-ultimate` (`FW_PKG`) is the firmware repository's Gitea package; we only read it,
-for the files named by `release/imports/*.pin` (`tools/pack_import_cor.sh`). `ci/lint.sh` guards that no write path names it.
+`tools/release_mc.sh` checks it for a release, whose files `tools/release_files.py` makes.
 Packages that MultiCore published into the Gitea registry before the switch stay there. `tools/load.sh <local file>` needs no pre-release at all.
 
 ## Board tooling

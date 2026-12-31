@@ -39,7 +39,9 @@ page settings|System|UP/DOWN select    LEFT/RIGHT or RETURN change    1-5 tab   
   tab 1|Host menu|SHOWN
     settings.boot|Boot behaviour|Auto|Auto: the auto core starts at power-on, with its auto config. C= or fire on port 1 at power-on shows the menu.|
     settings.coreapp|Core program|SD card|SD card: a large core's program comes from the SD card at every start; only its bitstream stays in the flash. No fast start, also not for Last at power-on. Stock firmware always uses the flash.|
-    settings.hdmi|Picture|from the screen: 1920 x 1080|Only the modes the screen names are offered. A change asks for a key within 8 s, else it goes back. RETURN or V opens the modes.|
+    settings.hdmi|Picture|from the screen: 1920 x 1080|Only the modes the screen names are offered. A change asks for a key within 12 s, else it goes back. RETURN or V opens the modes.|
+    settings.syncpause|Sync pause|0.6 s|How long HDMI stays off when the picture mode changes. Longer helps a screen or capture device that stays black until the cable is replugged. Cores too.|
+    settings.confirmtime|Confirm time|12 s|How long 'Keep this picture?' waits for a key before the previous mode comes back. A core takes it at its next start.|
     settings.av|Analogue out|RGB|A/V port: RGB for SCART, S-Video for a monitor or TV, Off for no output. A core's Analog 'from Host' takes this. Saved at once.|
     settings.avcol|A/V colour|Auto|Colour system of the analogue picture: Auto is PAL at 50 Hz and NTSC at 60 Hz. A TV that shows PAL in black and white needs NTSC. Saved at once.|
     settings.joymenu|Joystick in menus|Off|Off: only the keyboard moves the menus; a joystick or mouse in a port does not. The host follows at once, a core at its next start.|
