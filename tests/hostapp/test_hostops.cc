@@ -175,6 +175,7 @@ static void lists(void)
     Resp o = GETR("/v1/ops");
     CHECK(o.status == 200);
     const OpRegistry *r = ops_of(hostops_ctx());
+    if (r->nops() != 62) printf("  nops %d nstates %d\n", r->nops(), r->nstates());
     CHECK(r->nops() == 62 && r->nstates() == 16);
     for (int i = 0; i < r->nops(); i++) {                                     // S1: every operation is described
         const Resp one = GETR(std::string("/v1/ops/") + r->op_at(i)->name);
@@ -1409,6 +1410,7 @@ static const std::string A = "/Usb0/t393/from", B = "/Usb0/t393/to";
 static void at_marked3(void)                       // F3 on the source folder with a, b and c marked
 {
     at_file(A.c_str(), "a.bin");
+    hc_mark_none();                                // fresh() keeps the navigation state: a mark the step before left in this folder would be taken off
     KEY(KEY_SPACE);
     KEY(KEY_SPACE);
     KEY(KEY_SPACE);
@@ -1488,13 +1490,19 @@ static void t393(void)
     t393_files();
     fresh(ENT);
     at_file(A.c_str(), "a.bin");
+    hc_mark_none();
     const int row = hc_nav().bsel;
     CHECK(INTENT("{\"do\":\"op\",\"item\":\"browse.mark\",\"target\":\"#" + std::to_string(row) + "\"}").status == 200);
-    passes(100);
+    hostui_test_api_pass();                        // the key of the intent
     CHECK(INTENT("{\"do\":\"op\",\"item\":\"browse.mark\",\"target\":\"#" + std::to_string(row + 1) + "\"}").status == 200);
-    passes(100);
+    hostui_test_api_pass();                        // the key of the intent
     CHECK(hc_marks().count() == 2 && in(GETR("/v1/ui/state"), "\"marks\":\"2/"));
-    CHECK(in(GETR("/v1/list/marks"), "\"name\":\"a.bin\"") && in(GETR("/v1/list/marks"), "\"name\":\"b.bin\""));
+    {
+        const Resp m = GETR("/v1/list/marks");
+        CHECK((in(m, "\"name\":\"a.bin\"") && in(m, "\"name\":\"b.bin\"")) || (printf("  marks %d %s\n", m.status, m.body.c_str()), false));
+    }
+    passes(100);
+    hostui_test_api_pass();
     CHECK(INTENT("{\"do\":\"op\",\"item\":\"browse.delete\",\"target\":\"#" + std::to_string(row) + "\"}").status == 200);
     passes(20);
     CHECK(in(GETR("/v1/ui/state"), "Delete the 2 marked files?") && !in(GETR("/v1/ui/state"), "DEL again deletes the 2 marked files. Any other key cancels.\",\"choices"));
@@ -1541,6 +1549,7 @@ int main(int argc, char **argv)
     slow();
     hostui_test_api_loop(true);         // from here a request waits for the main loop's own passes
     questions();
+    t393();                            // early: the later parts leave pages open (Setup)
     wifi();
     asking();
     repair();
@@ -1550,7 +1559,6 @@ int main(int argc, char **argv)
     by_key_and_call();
     netdrives();
     effects();
-    t393();
     fclose(g_bodies);
     printf("test_hostops: %d checks, %d failed\n", checks, fails);
     return fails != 0;

@@ -39,7 +39,7 @@ static int g_fail = 0, g_pass = 0;
 static void legends()
 {
     CHECK_S(hc_foot(HCF_MENU), "UP/DOWN select    RETURN start    RIGHT configs    R check entry    SHIFT R check not ready    V picture");
-    CHECK_S(hc_foot(HCF_BROWSE), "UP/DOWN select    SPACE mark    RETURN open    A add    S start    RIGHT configs    C copy    M move    DEL DEL deletes    V picture");
+    CHECK_S(hc_foot(HCF_BROWSE), "UP/DOWN select    SPACE mark    RETURN open    A add    S start    RIGHT config    C copy    M move    DEL DEL delete    V picture");
     CHECK_S(hc_foot(HCF_EDIT), "UP/DOWN select    +/- move    A auto    C rename    RIGHT configs    DEL twice removes");
     CHECK_S(hc_foot(HCF_DOWNLOAD), "UP/DOWN select    RETURN or I install or update    D download    DEL remove    U update all    R read again    V picture");   // T328 D15, D16, D21; T239.4.2 D10: R
     CHECK_S(hc_foot(HCF_DL_NOU), "UP/DOWN select    RETURN or I install or update    D download    DEL remove    R read again    V picture");                   // D21: no row marked update

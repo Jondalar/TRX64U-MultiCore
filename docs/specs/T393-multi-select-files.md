@@ -113,7 +113,7 @@ Decided while building, for Alex to see (none of these is a decision of Alex's):
 7. The position line reads `1-13 of 784, 3 marked` (`3 marked` when the list fits); the label is wider.
 8. The page's tick boxes send `browse.mark` with the row's name; with marks the rows' own Copy, Move and Delete are replaced by one bar above the list.
 9. The `DEL` question of one folder names the folder and its files; with menu entries below it says `Menu entry <name> points at one of them.`
-10. Three footers were wider than one line with `SPACE mark`: a boot file with configs (`DEL DEL deletes`, no `LEFT up`), a `.cfw` (no `LEFT up`) and a folder (`H MultiCore`, no `LEFT up a folder`). The keys work as before.
+10. Three footers were wider than one line with `SPACE mark`: a boot file with configs (`RIGHT config`, `DEL DEL delete`, no `LEFT up`), a `.cfw` (no `LEFT up`) and a folder (`H MultiCore`, no `LEFT up a folder`). The keys work as before.
 
 Known limit, present before this spec: the File Browser holds a name's first 55 characters. A longer name cannot be copied, moved, deleted or marked from the board or by a tick box; a path given to `files.*` is whole.
 
