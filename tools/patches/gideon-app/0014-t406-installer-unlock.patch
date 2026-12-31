@@ -1,0 +1,199 @@
+From: T406, the installer lifts a write protection of the flash chip that software can lift, right before its first write (refusal only for SRL).
+---
+--- a/software/application/update_u2p/update_trx.cc
++++ b/software/application/update_u2p/update_trx.cc
+@@ -7,7 +7,7 @@
+  * file (T239.4.2 D9: the host's registry app), and [Setup] Wizard=update in an existing host.cfg after the install (T299 D15; T358: where the settings pointer
+  * /Flash/trx/settings.ptr says it lies, in the flash or in the MultiCore folder of an SD card or a stick; nothing is written when that medium is not there), and for each .cor it copies
+  * the <id>.source record that lies beside it into the core's folder <cores>/<id>/ (T512: where the core came from, so F5 of the host knows it). Nothing else: no ROM
+- * files, no html pages, no ESP32, no config reset, no protect_*.
++ * files, no html pages, no ESP32, no config reset. It lifts a write protection of the flash chip that software can lift, right before the first write (T406); it sets none.
+  * The C64 Ultimate and the Ultimate 64 Elite II, on either FPGA: type 2 (XC7A50T) and type 3 (XC7A100T, T53 section 8); an unknown type writes nothing. A package holds a bitstream for
+  * one part or both (TRXPKG03, trx_pkg.py; a release holds both, T53 D6) and writes the one of the running FPGA; with none for it nothing is written.
+  * The .cor files beside the update file that are for the other part are not copied; <id>_100T.cor and <id>_50T.cor go to the card as <id>.cor (bundle_sort).
+@@ -4368,7 +4368,9 @@
+ // The W25Q128's status registers (SR1: bit 6 SEC, 5 TB, 4:2 BP2:0; SR2: bit 6 CMP) make a range of it read only; a program or erase command into it is ignored and the chip answers as if it took.
+ // Install would then write the application and not the bitstream, and leave the board with the old gateware under our application. So both the Test install and the Install read the
+ // registers first, work out the range and refuse when a region of the install lies in it. The meaning of the bits is the datasheet's tables 7.1.8 (CMP = 0) and 7.1.9 (CMP = 1), WPS = 0;
+-// host/app/lib/flashlock.h names the same bits. The installer lifts no protection.
++// host/app/lib/flashlock.h names the same bits.
++// T406: a protection is lifted right before the first write (lift_protection, the stock updaters' protect_disable) and the registers are read again. Only SRL (SR2 bit 0: no register write until
++// the power goes off) with a region of the install in the range refuses, at the start and in the Test install. The installer sets no protection.
+ 
+ // BEGIN w25q_protected (tests/updater/test_w25q_protected.sh compiles these lines on the Mac; they use nothing of the board)
+ // [*from, *to) of the 16 MiB the status registers protect; empty (from == to) when nothing is.
+@@ -4421,10 +4423,12 @@
+     return true;
+ }
+ 
+-// Controls of tests/updater/emu_t53_100t.sh, an --emu-test updater only: the updater sets a volatile protection itself (the emulated chip models the bits).
+-// 1 SEC 0, TB 1, BP 101: 0x000000-0x3FFFFF (bitstream and application), set before the package is checked; 2 TB 1, BP 001: 0x000000-0x03FFFF (the bitstream only), also at the start;
+-// 3 and 4 as 1, but set when a Test install has passed (the chip locked between Test install and Install): 4 leaves the checks as they are, 3 leaves out the two checks of Install, so that
+-// only the proof of the first erase can find it.
++// Controls of tests/updater/emu_t53_100t.sh, an --emu-test updater only: the updater sets the status registers itself, non-volatile (06), as a firmware of GideonZ/1541ultimate#1314 leaves them
++// (the emulated chip models the bits and starts with all of them 0).
++// 1 SR1 34 SR2 02: TB, BP 101 = 0x000000-0x3FFFFF (bitstream and application), set before the package is checked; 2 SR1 24: TB, BP 001 = 0x000000-0x03FFFF (the bitstream only), also at the start;
++// 3 and 4 as 1, but set when a Test install has passed (the chip locked between Test install and Install): 4 leaves Install as it is, 3 leaves out its two checks and the lift, so that only
++// the proof of the first erase can find it. 5 as 1 with SRL, at the start. 6 as 1, at the start, and the lift leaves out the unlock (not the reading back). 7 QE alone (SR1 00, SR2 02), an open
++// chip as the board has it: a register write of the installer would clear it.
+ #ifndef TRX_PROT_SEAM
+ #define TRX_PROT_SEAM 0
+ #endif
+@@ -4434,13 +4438,15 @@
+ #if TRX_PROT_SEAM
+ static void prot_seam(void)
+ {
+-    const uint8_t sr1 = (TRX_PROT_SEAM == 2) ? 0x24 : 0x34;
++    const uint8_t sr1 = (TRX_PROT_SEAM == 2) ? 0x24 : (TRX_PROT_SEAM == 7) ? 0x00 : 0x34;
++    const uint8_t sr2 = (TRX_PROT_SEAM == 5) ? 0x03 : 0x02;
+     portENTER_CRITICAL();
+     SPI_FLASH_CTRL = 0;
+-    SPI_FLASH_DATA = 0x50;                                  // volatile status register write enable
++    SPI_FLASH_DATA = W25Q_WriteEnable;
+     SPI_FLASH_CTRL = SPI_FORCE_SS;
+     SPI_FLASH_DATA = W25Q_WriteStatusRegister1;
+     SPI_FLASH_DATA = sr1;
++    SPI_FLASH_DATA = sr2;
+     SPI_FLASH_CTRL = SPI_FORCE_SS | SPI_LEVEL_SS;
+     SPI_FLASH_CTRL = 0;
+     portEXIT_CRITICAL();
+@@ -4464,8 +4470,21 @@
+     return n;
+ }
+ 
+-// Reads the protection and tells whether the install can go on. prot_from/to = the range (empty when none); read = false when the chip is none whose registers we read. On a refusal the
+-// screen says what and where; with `report` the line goes into the test report as well. Nothing is written either way.
++// The first region of this install the range [pf, pt) touches, or NULL.
++static const wregion *protected_region(uint32_t pf, uint32_t pt)
++{
++    static wregion r[6];
++    int n = install_regions(r);
++    for (int i = 0; i < n; i++) {
++        if (r[i].from < pt && pf < r[i].to) {
++            return &r[i];
++        }
++    }
++    return NULL;
++}
++
++// Reads the protection and tells whether the install can go on: false only when SRL is set and the range touches a region of the install. read = true when the chip is none whose registers we
++// read. The screen says the range; with `report` the lines go into the test report as well. Nothing is written either way.
+ static bool protection_ok(Flash *fl, bool report)
+ {
+     uint8_t sr1 = 0, sr2 = 0;
+@@ -4489,18 +4508,52 @@
+     if (report) {
+         RPT("flash protection: %06X-%06X\n", (unsigned)pf, (unsigned)(pt - 1));
+     }
+-    wregion r[6];
+-    int n = install_regions(r);
+-    for (int i = 0; i < n; i++) {
+-        if (r[i].from < pt && pf < r[i].to) {
+-            say(C_BAD "   The flash is write protected where\n   the %s goes (%06X-%06X).\n   The installer does not lift it.\n   Nothing is written.\n" C_NORM, r[i].what, (unsigned)r[i].from, (unsigned)(r[i].to - 1));
++    const wregion *r = protected_region(pf, pt);
++    if (sr2 & 0x01u) {                                       // SRL: the chip takes no register write until the power goes off
++        if (r) {
++            say(C_BAD "   Locked until the board has no\n   power. Switch it off and on.\n" C_NORM);
+             if (report) {
+-                RPT("the %s (%06X-%06X) lies in the protected range\n", r[i].what, (unsigned)r[i].from, (unsigned)(r[i].to - 1));
++                RPT("the %s (%06X-%06X) lies in the protected range, locked until the power is removed\n", r->what, (unsigned)r->from, (unsigned)(r->to - 1));
+             }
+             return false;
+         }
++        return true;
++    }
++    say("   Install lifts it.\n");
++    if (report) {
++        RPT("Install lifts the protection\n");
+     }
+     return true;
++}
++
++// Right before the first write (T406 D3): a protection that software can lift is lifted with the call of the stock updaters, and the registers are read again. false: a region of the install
++// is still protected.
++static bool lift_protection(Flash *fl)
++{
++    uint8_t sr1 = 0, sr2 = 0;
++    uint32_t pf = 0, pt = 0;
++    if (!flash_status(fl, &sr1, &sr2)) {
++        return true;
++    }
++    w25q_protected(sr1, sr2, &pf, &pt);
++    if (pf == pt) {
++        return true;                                         // an open chip: no write to a status register
++    }
++#if TRX_PROT_SEAM != 6
++    if (!(sr2 & 0x01u) && !ro_refused()) {
++        fl->protect_disable();
++    }
++#endif
++    flash_status(fl, &sr1, &sr2);
++    w25q_protected(sr1, sr2, &pf, &pt);
++    return pf == pt || !protected_region(pf, pt);
++}
++
++// The refusal of protection_ok: only a chip that is locked until the power goes off (SRL).
++static void refuse_locked(void) __attribute__((noreturn, unused));
++static void refuse_locked(void)
++{
++    refuse("The flash is locked until the board", "has no power. Switch it off and on,", "then start this file again.");
+ }
+ 
+ static bool test_install(Flash *fl)
+@@ -4528,7 +4581,7 @@
+         failed = 2;
+         goto result;
+     }
+-    if (!protection_ok(fl, true)) {                          // F2: the status registers say a region of Install cannot be written
++    if (!protection_ok(fl, true)) {                          // F2: a region of Install is protected and no software can lift it (SRL)
+         failed = 2;
+         goto result;
+     }
+@@ -4640,7 +4693,7 @@
+     erase_sector_of(fl, 0x1000);                              // negative control: a write during the test install
+ #endif
+     flash_ro = false;
+-#if TRX_PROT_SEAM >= 3
++#if TRX_PROT_SEAM == 3 || TRX_PROT_SEAM == 4
+     if (pass) {
+         prot_seam();
+     }
+@@ -5071,7 +5124,7 @@
+     if (no_bit_for_fpga) {                                    // S6: a package without a bitstream for the running FPGA writes nothing
+         refuse("This file is for another board.", "No bitstream for this FPGA:", rg->name);
+     }
+-#if TRX_PROT_SEAM && TRX_PROT_SEAM < 3
++#if TRX_PROT_SEAM && TRX_PROT_SEAM != 3 && TRX_PROT_SEAM != 4
+     prot_seam();
+ #endif
+     if (const char *bad = man_ok ? check_package() : check_manifest()) {
+@@ -5086,10 +5139,10 @@
+         pg_frame();
+         wait_page(WT_FLASH);
+     }
+-    // T53 8.3 F2: before anything is asked or written, the chip's protection against the regions of this install
++    // T53 8.3 F2, T406 D4: before anything is asked or written: a protection no software can lift refuses here
+ #if TRX_PROT_SEAM != 3
+     if (!protection_ok(fl, false)) {
+-        refuse("The flash is write protected.", "The installer does not lift it.", "");
++        refuse_locked();
+     }
+ #endif
+     uint32_t installed_axss = 0;
+@@ -5114,11 +5167,14 @@
+         update_or_restore(fl, installed_axss, multicore, guest && ours);
+     }
+ 
+-    // again, now that the settings question is answered: this is the check right before the first write
++    // again, now that the person has said yes and the settings question is answered: right before the first write the protection is lifted (T406 D2)
+ #if TRX_PROT_SEAM != 3
+     if (!protection_ok(fl, false)) {
+-        refuse("The flash is write protected.", "The installer does not lift it.", "");
++        refuse_locked();
+     }
++    if (!lift_protection(fl)) {
++        refuse("The protection could not be lifted.", "", "");
++    }
+ #endif
+     flash_step(fl, ours);
+ 

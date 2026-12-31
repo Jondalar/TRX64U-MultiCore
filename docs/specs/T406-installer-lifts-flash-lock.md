@@ -7,7 +7,7 @@
 **Depends on:** nothing. Changes T53 8.3 F2 ("The installer lifts no protection").
 **Milestone:** 0.4.1.
 **Architecture:** FAIL on D3 (2026-12-31), reworked with the text of the review; 7 findings answered in §2-§5; no second look needed (the review says so).
-**Open (one line, as in the TODO table):** 0.4.1; architect PASS after rework, being built; emulator, then a test build for a locked board
+**Open (one line, as in the TODO table):** 0.4.1; built, emulator S1-S7 pass (12-31); open: test build on a locked board, then UX pictures
 
 ## §1 The problem
 
@@ -61,6 +61,25 @@ The cases of `tests/updater/emu_t53_100t.sh` turn over: `f2_prot1`, `f2_prot2`, 
 - Text that changes in the same commit: the header and the F2 comment of `update_trx.cc`, manual 2.4.12 and 14.6.4, T53 8.7 F2, and a new row in manual chapter 15, with: "If it comes again when you start from MultiCore: set `Protect Flash from updates` to `off` in F8, then start again."
 - TRX64-Ultimate has its own copy of the installer, which neither reads nor lifts a protection: told to that repository, not part of this.
 - Alex, 2026-12-31, translated: "Test in the emulator and then ask Jusii whether they would like to test with a test build."
+
+### Built 2026-12-31
+
+- `update_trx.cc`: `protection_ok` refuses only SRL with overlap, `lift_protection` runs at the second check (`protect_disable`, registers read again). Patch `tools/patches/gideon-app/0014-t406-installer-unlock.patch`.
+- Seams (`TRX_PROT_SEAM`): 1/2 lock with `06` at the start, 3/4 after a passed Test install, 5 SRL, 6 unlock left out, 7 QE set on an open chip (S2: the register stays `02`, so no write).
+- Emulator (ue2emu 0.8.3, `emu_t53_100t.sh`, the registers read with `monitor flash`), all cases pass after the two harness repairs below:
+
+| S | Cases | FPGA | Read |
+|---|---|---|---|
+| S1 | `d6_prot`, `f2_prot1`, `f2_prot1_50`, `f2_prot2`, `f2_prot2_50`, `f2_prot4` | 100T, 50T | regions equal the package; registers `34 02` (`24 02`) before, `00 00` after |
+| S2 | `t406_s2` | 100T | installed; registers `00 02` kept |
+| S3 | `t406_s3`, `t406_s3t` | 100T | the page / `FAILED at step 2`; flash equal; registers `34 03` |
+| S4 | `t406_s4` | 100T | "could not be lifted"; firmware regions equal; no write tried |
+| S5 | `t406_s5q`, `t406_s5c` | 100T | flash equal; registers `34 02` before and after going back |
+| S6 | `t406_s6` | 100T | PASS, report names range and lift; flash equal; registers `34 02` |
+| S7 | `t406_s7` | 100T | restore bundle of `d6_prot` on the locked chip: stock bitstream, application, settings back; `00 00` after |
+
+- Harness repairs in the same file: each run ends with `usb-sync --force` (ue2emu refuses to sync back a stick from which the installer moved more than a quarter of the files), and the old installer of `s6_old50` (built from 717c5747e) asks one question, not three.
+- Not proven here: the board (power cycle after the unlock, BUSY waiting).
 
 ## §6 Open questions
 

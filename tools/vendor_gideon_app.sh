@@ -85,6 +85,7 @@ grep -q "Our own copy" "$dst/VENDOR.md" || { echo "VENDOR.md: the generated sent
   echo "Also: update_trx.cc, the new software/application/update_u2p/trx_medium_serial.cc and target/u64ii/riscv/update_trx/Makefile (T358 D13, the updater follows the settings pointer when it marks the update occasion; the Makefile compiles"
   echo "coreapp/src/fm_setio.cc and mediasniff.cc from the repository, COREAPP_SRC)."
   echo "Also: software/network/{ftpd.cc,ftpd.h,vfs.cc,vfs.h} and software/filesystem/{file.h,filesystem_fat.cc,filesystem_fat.h} (T367, the FTP server resumes an interrupted transfer: REST, APPE; File::truncate)."
+  echo "Also: update_trx.cc (T406, the installer lifts a write protection of the flash chip that software can lift, right before its first write)."
   echo "Also: software/io/usb/usb_scsi.{cc,h} and the new software/io/usb/usb_bot.h (T376, a short or shifted answer of a USB stick is not taken for data)."
 } >> "$dst/VENDOR.md"
 echo "software added to $dst"
