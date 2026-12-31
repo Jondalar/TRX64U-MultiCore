@@ -3,7 +3,7 @@
 **Status:** PROPOSED (2026-12-31).
 **Repo:** trx64-mc/sdk-foundation first (`host/app/lib`), then the copy here; TRX64U-MultiCore: the registry app, the web page, tests, manual; trx64-mc/registry: one optional field. No gateware, no ESP32, no core application.
 **Number:** T405.
-**Origin:** #550 (chrisgleissner, 2026-12-29). Alex there: "The core asks: a flag in its registry entry", "The user allows it: one setting in F8, `Allow cores to update themselves`, off by default", "The host does the update before it starts the core", "Keeping the previous version, with a way back to it in F5, comes first". Written by Christian on Alex's invitation.
+**Origin:** #550 (2026-12-29). Alex there: "The core asks: a flag in its registry entry", "The user allows it: one setting in F8, `Allow cores to update themselves`, off by default", "The host does the update before it starts the core", "Keeping the previous version, with a way back to it in F5, comes first". Written on Alex's invitation.
 **Depends on:** host 0.4.0 (read at `v0.4.0`, `bc311c3b7`; line numbers are of that tag); T389, T391 and T404 of 0.4.1.
 **Milestone:** M3.
 **Architecture:** FAIL (2026-12-31) on the first draft; PASS with notes (2026-12-31) on the second, 11 findings and 3 notes answered in §3 and §8. D6's rules 1 and 3 were made stricter after that, from a second review that tried to break the design. A third, fresh review (2026-12-31) found 4 major points, answered in D2, D4, D6 and D9. The architecture review has not seen these changes.
@@ -34,7 +34,7 @@ What works already: a release gets into the index without a person when the core
 |---|---|---|---|
 | S1 | P1 | Five power-ons without a key, version A installed. The index has A: A starts. B: B is installed and starts. Still B: B starts, nothing is downloaded, no core file, record or menu line is written, and the check writes nothing to the flash. C, but no network: B starts. D, with network: D is installed and starts. The line keeps its name, place and default config. | unit for a core on our SDK, a whole firmware packed as a `.cor`, and a core of a registry the user added; ue2emu with the made-up registry of `emu_t379.py` |
 | S2 | P1 | `Auto` updates the core of the default line, `Last` the one started last. | unit |
-| S3 | P1 | Two real cores of different kinds that ask for updates: a release gets into the index by its own job and starts at the next power-on, for one of them three times in a row. | board, Christian |
+| S3 | P1 | Two real cores of different kinds that ask for updates: a release gets into the index by its own job and starts at the next power-on, for one of them three times in a row. | board |
 | S4 | P2 | The setting is off, also after an update from 0.4.0, or one of D2's checks without a network fails: no connection, and the start takes as long as today. | unit; start log on the board |
 | S5 | P2 | The entry does not ask, or no longer: nothing is downloaded. | unit |
 | S6 | P2 | A start from the menu, a core's own restart, `boot=menu`, C= or fire held, the wizard: no check. | unit |
@@ -43,7 +43,7 @@ What works already: a release gets into the index without a person when the core
 | S9 | P3 | No address, no time, name not found, TLS refused, 404, a server that stops answering, a line that is too slow: the installed version starts within D5's limits. The next power-on with a network updates. | unit with a fake clock; no address and 404 also ue2emu |
 | S10 | P3 | C= or fire during the check or the download: the menu comes, the installed core is unchanged. | unit, ue2emu |
 | S11 | P3 | The screen names the core, what is being done and the percentage; after a failure the start line says why. | ue2emu pictures, `ux-review` |
-| S12 | P3 | M0, before the build: D5's times by cable and by WiFi, 10 cold starts each, without kept TLS sessions. All reach the index within the limits, else the limits change. | board, Christian |
+| S12 | P3 | M0, before the build: D5's times by cable and by WiFi, 10 cold starts each, without kept TLS sessions. All reach the index within the limits, else the limits change. | board |
 | S13 | P4 | Wrong size or SHA-256, not a `.cor`, the other FPGA part, no room: the installed file is untouched and starts, no `.part` stays. | unit |
 | S14 | P4 | The power goes at any file operation of the replace. At the next power-on, without a network, A or B starts, whole, and its line fits; also from a USB stick that comes up late, with an installer's line without a date, when F5 opens first on its kept list, and when the menu could not be saved: then the next update waits until it can. Negative control: without D6's repair the start stops. | unit with a cut after every operation |
 | S15 | P4 | Three updates in a row: one `.cor`, one `.cor.old`, no `.part`. The core's folder, other cores and other lines are as before, the host's flash image is not written. | unit |
