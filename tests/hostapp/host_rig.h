@@ -108,6 +108,7 @@ static uint32_t g_key_gap_ms;         // the time that passes before each key th
 // The board half of webui.cc (WEBUI_NO_BOARD): the bench has no socket. The page and the routes are
 // the same code; only the task is missing.
 int g_web_starts;
+void web_env_init(void) { }
 void web_start(void) { g_web_starts++; }
 
 // The board half of videomode.cc (VIDEOMODE_NO_BOARD): the bench has no HDMI and no I2C. It records

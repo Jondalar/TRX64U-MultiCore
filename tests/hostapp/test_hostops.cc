@@ -627,7 +627,7 @@ static void asking(void)               // S4
     answer("no");
     passes(50);
     CHECK(there("/Usb0/w2/del.bin") && hostui_test_cfg_n() == n && g_esp_calls == esp && g_flashfmt_calls == fmt && g_rig_fh_copy);
-    CHECK(OP("files.delete", "{\"path\":\"/Usb0/w2/del.bin\"}").status == 202 && hostui_test_job_active() && ANSWER("choice", "yes"));
+    CHECK(OP("files.delete", "{\"path\":\"/Usb0/w2/del.bin\"}").status == 202 && hostui_test_job_active() && hostapi_asking() && ANSWER("choice", "yes"));
     passes(50);
     CHECK(!there("/Usb0/w2/del.bin") && OP("files.delete", "{\"path\":\"/Usb0/w2/del.bin\"}").status == 404);
     CHECK(OP("files.delete", "{\"path\":\"/Usb0/w2\"}").status == 202 && in(GETR("/v1/ui/state"), "Delete w2 and the "));      // T393 D9: a folder with its content, after its question

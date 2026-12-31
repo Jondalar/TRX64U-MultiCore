@@ -6,6 +6,7 @@
 #include <chrono>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <sstream>
 #include <thread>
@@ -19,6 +20,7 @@
 #include "keyboard.h"
 #include "menuctl.h"
 #include "contrib.h"
+#include "svclocal.h"
 
 static CoreCtx &g_ctx = *hostops_ctx();
 static OpRegistry g_ops;
@@ -68,6 +70,12 @@ static int play(const LibApi *api, AppCtx *ctx)
         while (!g_release && !api->job->stop_requested()) { std::this_thread::sleep_for(std::chrono::milliseconds(2)); }
     } else if (a == "groups") {                // S11: what a core has and the host has not
         said(api->io ? "io there" : "io null");
+        {                                      // T324 S14: the group svc reaches what the host gave the loader
+            char out[64];
+            int st = 0;
+            const int n = api->svc ? api->svc->request("GET", "/v1/info", 0, out, sizeof(out), &st) : -99;
+            said("svc=" + std::to_string(n) + "," + std::to_string(st));
+        }
         if (api->settings) { said(api->settings->find("nothing") < 0 && !api->settings->set(0, 1) ? "settings: not there" : "settings: answered"); }
         if (api->ctx) {
             char out[64];
@@ -94,6 +102,19 @@ static int play(const LibApi *api, AppCtx *ctx)
     }
     return 0;
 }
+
+struct FakeLocal : LocalSvc {
+    FakeLocal() : LocalSvc(LocalPort{}) { }
+    int request(const char *method, const char *address, const char *, char *out, int cap, int *status) override
+    {
+        snprintf(out, cap, "%s %s", method, address);
+        *status = 200;
+        return (int)strlen(out);
+    }
+    int event(int, char *, int) override { return 0; }
+    void drop(int) override { }
+};
+static FakeLocal g_local;
 
 struct Host : LibHost {
     std::mutex mu;
@@ -181,7 +202,7 @@ int main(int argc, char **argv)
     g_ctx.ops = &g_ops;
     g_ops.contributor("base");
     ops_register_apps(g_ops);
-    HostAppsEnv env = { &fs, &host, &os, &io, &net, 0, 0, env_note, env_ended, env_action, 0 };
+    HostAppsEnv env = { &fs, &host, &os, &io, &net, 0, 0, env_note, env_ended, env_action, 0, 0, &g_local };
     hostapps_init(env);
     std::string msg;
     char why[160];
@@ -301,6 +322,7 @@ int main(int argc, char **argv)
         const std::string l = taken();
         printf("  groups: %s\n", l.c_str());
         CHECK(l.find("io null;") != std::string::npos);
+        CHECK(l.find("svc=12,200;") != std::string::npos);
         CHECK(l.find(": answered") == std::string::npos);
     }
 
@@ -323,6 +345,22 @@ int main(int argc, char **argv)
     CHECK(taken().empty());
 
     host.room_ = 0xFFFFFFFFu;
+    // ---- T324 S14: a file that uses api->svc says `needs base >= 4.7`; a base of before refuses it by that
+    {
+        fs.put("/SD/new.u2a", slurp(dir + "/new.u2a"));
+        OpRegistry reg;
+        LibLoader old(&host, &reg, 6);
+        std::unique_ptr<CoreFile> nf(fs.open("/SD/new.u2a", false));
+        CHECK(nf != 0);
+        if (nf) {
+            CoreFileSource src(nf.get());
+            int h = -1;
+            char err[LIB_ERR_MAX] = "";
+            CHECK_EQ(old.load(&src, &h, err, sizeof(err)), LIB_NEEDS);
+            CHECK(strstr(err, "needs base 4.7, this base is 4.6") != 0);
+        }
+    }
+
     // ---- S5: the page Apps (F6) has the application that asks, RETURN starts it, its screens have the keys and F10 closes them
     hostapps_open_page();
     CHECK(hostapps_screen() && !hostapps_apphost()->session());

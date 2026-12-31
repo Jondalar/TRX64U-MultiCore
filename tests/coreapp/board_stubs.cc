@@ -35,4 +35,3 @@ const char *diag_text(int, int *n)
     return "";
 }
 void diag_help_areas(const char *, const char *) { }
-

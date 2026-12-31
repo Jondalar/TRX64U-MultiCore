@@ -127,6 +127,7 @@ Nothing. Anything not built is decided with Alex before the work and written her
 **D14 size, measured (2026-12-30, pipeline image, `tools/dev.sh riscv`).** Before (branch point) → with W1/W2: `hostapp.app` 1,294,820 → 1,367,736 bytes (+72,916);
 `.text` 1,511,388 → 1,624,792, `.data` 620,696 → 635,132, `.bss` 1,665,572 → 1,700,388. The slot holds 1,834,996 bytes: 467,260 are left for the host, W3 included.
 With W3 and D8 (2026-12-31): `hostapp.app` 1,475,160 bytes (+107,424 over W1/W2), 359,836 left.
+With D10 (2026-12-31): `hostapp.app` 1,479,704 bytes (+4,544), 355,292 left.
 
 Decided while building, for Alex to see:
 
@@ -157,6 +158,18 @@ S12's board half (`librtos.h`) is compiled for RISC-V and runs on the board only
 7. **S9 and S10 in the simulator**: `MENUSIM_APPS=<folder of tools/menusim/mk_apps.py's files> tools/menusim/run.sh --host --keys F6,...` runs two test applications with the real loader, index, application host and renderer; their code is native (`hostsim.cc`).
 
 S10's width of 640 pixels has no picture (the simulator's screen offers no mode of that width); 960 and 720 have. The UX review (S9) and the board are open.
+
+**D10, the group `svc`, built (2026-12-31).** `api->svc` is `request(method, address, body, out, cap, &status)` and `event(out, cap)` (`coreapp/src/svc_local.h`, api.md 4.20), base 4.7. It builds the request as the network's reader does and hands it to `rest_serve` in a core and `webnet_serve` in the host.
+
+Decided while building, for Alex to see:
+
+1. **A `yes` sent along does not count** through `svc`, for any operation: the question opens and the person at the board answers it. Over the network it still counts, except for firmware, flash, format and `/Flash`.
+2. **`svc` answers no question.** While one is open, `POST` to `/v1/ui/intent`, `/v1/answer` and `/v1/machine:input` gets 409. The base's popup is over the application's screen and takes the keys (core: unchanged behaviour). T386 3.6 has the terminal show the answers `[y] [n]` as its own text; as built, the person answers in the base's popup. If the terminal is to pass the answer on, this rule has to be opened for it.
+3. **The host's screen comes up over an application's screens while something on it waits for a person** (a question, a text field, a list, a page without a bar), and goes when it is answered. Before this, a question from the network was asked on a hidden screen.
+4. **`event()` is the UI socket with `push` `note`**: events and a note on a change; the snapshot is read with `request("GET", "/v1/ui/state")`.
+5. **Not part of `svc`:** files up and down, uploads, WebSockets; a body is at most 1024 bytes (the network's inline body).
+6. **On the menu's task the call is refused** (`SVCL_E_TASK`): an intent waits for that task. `app.close` of the application itself answers after 4 s "still working", as over the network.
+7. **The host's requests take turns** (one lock over `webnet_serve`), and the files of a request are set up at the start, with or without a network.
 
 ## §6 Question for Alex
 
