@@ -99,7 +99,7 @@ Built 2026-12-31 (sdk-foundation branch `fleet-multi`, synced into this tree). O
 per step; the job `FilesJob` drives it for the board's keys, the page and `files.copy` / `.move` / `.delete`. The tree walk moved from `mcmove.cc` into `host/app/lib/fowalk.h`; the marked names are `host/app/lib/fonames.h`.
 
 Proofs: S1, S3a `tests/hostapp/test_browser_n.cc`; S2 to S7 and F1 to F8 `tests/hostapp/test_fileops.cc` (engine, with six negative controls on the delete and move paths); S2 to S5, S7, S8, S10 (board keys and intents), F3, F4 and
-`files.*` with a folder `tests/hostapp/test_hostops.cc` (`t393`); F9 the present `test_mcmove`.
+`files.*` with a folder `tests/hostapp/test_hostops.cc` (`t393`); F9 the present `test_mcmove`, whose control for "a folder that cannot be read" now breaks `fowalk.h`.
 
 Decided while building, for Alex to see (none of these is a decision of Alex's):
 
@@ -113,7 +113,7 @@ Decided while building, for Alex to see (none of these is a decision of Alex's):
 7. The position line reads `1-13 of 784, 3 marked` (`3 marked` when the list fits); the label is wider.
 8. The page's tick boxes send `browse.mark` with the row's name; with marks the rows' own Copy, Move and Delete are replaced by one bar above the list.
 9. The `DEL` question of one folder names the folder and its files; with menu entries below it says `Menu entry <name> points at one of them.`
-10. Three footers were wider than one line with `SPACE mark`: a boot file with configs (`RIGHT config`, `DEL DEL delete`, no `LEFT up`), a `.cfw` (no `LEFT up`) and a folder (`H MultiCore`, no `LEFT up a folder`). The keys work as before.
+10. With rename and new folder (T389 D9) the file footers take two lines, so `mark` is added to them without shortening another entry. A folder's foot offers copy, move and `DEL twice deletes` (no longer only an empty folder); the foot with marks leaves out rename and new folder, which act on one row.
 
 Known limit, present before this spec: the File Browser holds a name's first 55 characters. A longer name cannot be copied, moved, deleted or marked from the board or by a tick box; a path given to `files.*` is whole.
 
