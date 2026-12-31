@@ -40,6 +40,7 @@ In the boot menu, F5 opens the cores (settings, download) and F8 the system page
 
 ## 3. The text
 
+- Title: name the fault or the wish itself. About half of the maintainer's titles name the area first (`Amiga: ...`, `Pipeline: ...`).
 - Keep the form's headings. A feature request has `Where`, `What for` and `How it should behave`; more goes below them.
 - Open with one concrete example in the words on the screen. A reader understands it without the code and without the earlier discussion.
 - A proposal gives the smallest change that solves it, the behaviour from the outside as scenarios (Given / When / Then) where a decision or a spec is needed,
@@ -50,7 +51,10 @@ In the boot menu, F5 opens the cores (settings, download) and F8 the system page
 ## 4. Before it is posted
 
 - In a session of the maintainer an issue, a comment or an edit on GitHub needs Alex's go. A contributor's session posts only what its user asked for.
-- After posting read the page once: links, headings, tables.
+- **Labels:** the forms set them: "Bug report" `bug`, "Feature request" `enhancement`, "Experimental core: bug" `experimentalCore` and `triage`. An issue made
+  without the form (`gh issue create` without `--web`, the API) gets none by itself: add those of the matching form, if you have the rights. The release labels
+  (`0.4.1`) are normally set by the maintainer.
+- After posting read the page once: labels, links, headings, tables.
 - Shortening or revising: read the comments first; the example, what old versions do, and the open question stay.
 
 ## 5. After the answer
@@ -62,4 +66,5 @@ comment and the open questions. A small fix goes straight to a pull request ([pr
 
 - 2026-12-31 (#580): one version was a readable date on the web page and the key for updates in F5. Following one release from the page to the installed core,
   and reading how released hosts compare versions, changed the proposal.
+- 2026-12-31 (#580): the issue was made without the form and had no label for the first hour and a half.
 - New learnings go here in the change that taught them.
