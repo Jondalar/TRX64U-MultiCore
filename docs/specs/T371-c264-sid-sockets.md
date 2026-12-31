@@ -1,6 +1,6 @@
 # T371 — The C264 core plays the real SIDs in the board's two sockets
 
-**Status:** BUILT for 0.7.0 of the C264 core (2026-12-30): the fault of 0.6.0 is found and repaired (§9), the SIDKick pico is recognised on the board (F2). Open: F3, a tune through the chip, with Alex (S13). Ticket #543.
+**Status:** RELEASED with C264 0.7.0 (2026-12-31, in the registry, #543 closed); open: UX review of the new row, the mode read from the chip, the 100T and the Teensy SIDKick. BUILT for 0.7.0 of the C264 core (2026-12-30): the fault of 0.6.0 is found and repaired (§9), the SIDKick pico is recognised on the board (F2). Open: F3, a tune through the chip, with Alex (S13); §10, the SIDKick's mode, decided 2026-12-31. Ticket #543.
 **Repo:** trx64-mc/c264, branch `sid-sockets` (from `28a1f24` of `reseed-sid`, `ac66358` and `72968ce` merged), commits `7b0b2f0` to the head. Nothing in TRX64U-MultiCore.
 **Number:** T371.
 **Origin:** Alex, 2026-12-26 (translated): the sockets go into 0.6.0, "it works great in trx64u, so it can be copied from there"; as on a real C64: choose, detect the right SID, in the socket and so on.
@@ -186,3 +186,40 @@ the reader only warn, as both can be harmless. The probe reads A5 A5 when nothin
 **F2 PASS, 2026-12-30 12:28** (board, started and read over the network, the bitstream of 7a41c9d): result 0. Socket 1 answers `53 4B 10 09 03 0F` in every look (supply untouched, 9 V, supply off, the other SID clock, slow accesses)
 and the detection says `SIDKick Pico`, the unchanged one of 0.6.0 too. Socket 2 stays `None`: its bytes are 00. With the lock closed every read is FF. No second fault in the read path. The core's own branch has the socket rows
 back and is 0.7.0; the bitstream stays the same. Next is F3 with Alex: does it play?
+
+## §10 The SIDKick's emulation mode (Alex, 2026-12-31, for 0.7.0; changes §4's first line for the SIDKick only)
+
+Alex heard a demo's music sound chopped through the SIDKick pico and missed a setting for its filter; asked whether TRX64U's `Emulation Mode` goes into 0.7.0: "Ja bitte." Whether the mode is
+the cause is not known; the row lets a person hear it in the core.
+
+Architect review 2026-12-31: FAIL for the first text (the firmware's bytes are stored by the chip and never applied, and a reset loses them); D9 to D13 below are the corrected ones. The facts about the
+chip are read in its public source (github.com/frntc/SIDKick-pico, `Source/SKpico.c`), not measured; the version of the firmware in the chip on the board is not known.
+
+- **D9 One row in F5 Audio, `SIDKick mode`,** after Socket volume, shown only while a SIDKick (pico or Teensy) is in a socket: `As in the chip` (default), `6581`, `8580`, `8580 DigiBoost`. TRX64U's fourth
+  value `None` is left out (decided while building, for Alex to see): the pico plays it as an 8580, and SID card has Off. `As in the chip` writes nothing, unless this run wrote another mode before: then
+  the byte read at the detection goes back.
+- **D10 The bytes:** `$1F`=FF, `$1E`=00, `$1D`=mode (0 to 2), `$1D`=**FE**, 20 ms, `$1F`=FD. FE applies the stored bytes without writing the chip's flash. The firmware and TRX64U leave it out, so by the source their
+  setting is stored and not applied; this difference is on purpose. FF (writes the flash) is never written. The mode in the chip is byte 0, read once in the detection, and named in the socket's state row.
+- **D11 The machine is kept off the sockets, not held:** `sid_sockets.ctrl` b0 masks its accesses while the sequence runs, about 120 ms; a program's writes to the SID are lost for that time.
+- **D12 After the release of RESET, not before the start:** a reset of the machine restarts the chip with the mode of its flash. The mode is written in `c264_release` after `mode_reset(false)`, at every start and reset, and
+  on a live change. A volume step writes nothing.
+- **D13 The port lock stays open while a SIDKick is in a socket,** SID card Off too: RESET low for 4 s with the clock running makes the pico change its bus timing, 8 s its factory settings, both into its flash
+  (its README names it as a feature). The host's menu holds RESET low with the clock running as well (`host/host_pins.v`, T135 D6a): not part of this section, a question for Alex.
+
+| # | Scenario | Proof |
+|---|---|---|
+| M1 | Each mode is applied; `As in the chip` writes nothing, and writes the old byte back after another mode; no other chip gets these bytes; FF never goes to `$1D` | unit `c264_sidsock` |
+| M2 | The machine's accesses do not reach the chip during the sequence | bench of `sid_sockets` (exists: "the machine's accesses are ignored"), unit: `ctrl` |
+| M3 | The row is there with a SIDKick and hidden with every other chip and an empty socket; the value survives a restart; the mode is there after start, reset, and Off then on | unit, goldens |
+| M4 | The state row names the mode; the log has bytes 0, 8 and 54 to 56 of the chip | unit, board |
+| M5 | The same tune with 6581 and 8580 sounds different; then the demo with each mode | board, Alex |
+
+Out: DigiBoost strength, volume and the second SID's type of the SIDKick (the mode is SID 1's only); the pages of the other chips (§4).
+
+**Built 2026-12-31** (branch `sid-result-memory`, 8d580a1 and dbf5993, application only, the bitstream unchanged): units `c264_sidsock` 2889287 checks, `c264` 283, `desc` 189, 0 failed; the golden gained this one row.
+M1 to M4 proven in the unit, the log line of M4 not yet seen; M5 is Alex's. Decided while building: a byte 0 of 3 in the chip is named `None` in the state row. Known: after the sequence RESET pulses for about 64 us, too short to
+restart the pico by its source; in stereo a second chip gets the pulse too and is silent until the program writes again. Open: UX pictures, the 100T, the Teensy SIDKick (same bytes, not checked in its source by us).
+TRX64U has the same gap (no FE); its session was told on 2026-12-31. The host menu's long RESET is T402.
+
+**M5, board, 2026-12-31** (Alex, SIDKick pico in socket 1, translated): "The setting definitely does something. Sounds ok to me too. Let us leave it like that." So `$1D` = `$FE` takes the mode into use on the real chip.
+Open: before a mode was chosen the state row named no mode of the chip, so byte 0 read at the start was not 0 to 3; the log line with bytes 54 to 56 was overwritten before it could be read (needed for T402 M0).

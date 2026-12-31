@@ -54,3 +54,5 @@
 - 2026-12-30, MiSTer's `vsync_adjust`, read in `video.cpp` and `sys/pll_hdmi_adj.vhd`: 1 computes the pixel clock from the measured frame time, totals unchanged; 2 also keeps one buffer and trims the fractional PLL while it runs. D2 is close
   to 1; what is left is the single longer pixel in the blanking. If rsn8887's card still refuses that, the next step is trimming the clock.
 - 2026-12-30, Alex: yes to the testers. Pre-release `0.4.1-hdmi-test1` (host 50T with D1 and T395, both Amiga cores 50T and 100T), asked in discussion #557 (S3) and in #524 (S5).
+- 2026-12-31, **S3 PASS**: RetroluzzerStudios sent two photos through Alex: with the host test build the Elgato HD60+ shows the host menu in OBS, Picture `1920 x 1080`, `Sync pause` `0.6 s` (the default of the test build). So the longer
+  pause of 2 s was not needed. The photos do not say whether the picture was there right after power-on. The cores have the old timing until they get their own new bitstream. Open: the Amiga test build on the same device, S5, S6.
