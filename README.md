@@ -50,7 +50,9 @@ the organisation [trx64-mc](https://github.com/trx64-mc) (`amiga`, `c128`, `c264
 (T336). This repository builds the host, the core application's base and the Port Diagnostics core `diag`.
 
 The source code of the TRX64 bitstream is in the [TRX64 Ultimate project](https://github.com/Jondalar/TRX64-Ultimate).
-This repository packs the bitstream into `trx64u.cor` and `trx64uk.cor`. It also builds the core menu of `trx64u`.
+`trx64u.cor` and `trx64uk.cor` are built and released by their own projects ([TRX64 Ultimate](https://github.com/Jondalar/TRX64-Ultimate),
+[TRX64-Ultimate-Kawari](https://github.com/Jondalar/TRX64-Ultimate-Kawari)). The release of this repository carries no file of theirs: you install them
+from the registry with F5 Download.
 
 > **NOTE.** The release contains no ROM, Kickstart or disk image. You must supply them
 > ([manual chapter 12](docs/manual/12-roms.md)).

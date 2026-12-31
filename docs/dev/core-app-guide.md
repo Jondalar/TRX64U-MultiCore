@@ -786,27 +786,17 @@ The `.cor` is one large core: records 1 (manifest), 3 (app), 4 (icon), 5 (bitstr
   manifest; `fetch_sdk.sh --download`; `pack_cor.sh` without `--emu` (CI has no emu stage, so only `--ops` checks the record);
   `SHA256SUMS` rewritten with the `.cor` line; older `.cor` files deleted from the version and from `<branch>-latest`; published as
   `trx64u_<commit8>.cor`. (Until T285 it packed `trx64g.cor` too; that file left this package.)
-- **The pin** (contract §2; this repository's `release/imports/trx64u.pin`; the Kawari core's pin is `release/imports/trx64uk.pin`, release form): per green build the owner names five fields, and this
-  repository moves its pin:
-
-  ```
-  PACKAGE=trx64-ultimate
-  VERSION=u18-975aa59b
-  COR_FILE=trx64u_975aa59b.cor
-  COR_SHA256=03239331813447d00af5e1e367b586dcf67bfd68478cecec49c0bb539aa66d66
-  COR_SIZE=3984896
-  ```
-- **The fetch (D45):** the builder gives `ci/imports.py pack` the base URL of the owner's generic packages in `TRX_FW_PKG_URL`; `pack` fetches
-  `<base>/<PACKAGE>/<VERSION>/<COR_FILE>` without a token and keeps it only when size and SHA-256 are the pin's; `finish` checks it again in
-  `ci/package.sh`. The package holds the file byte for byte. The goal is the core registry of T239.4.
+- **No pin in MultiCore** (T239.4 D21, Alex, 2026-12-31): MultiCore's package and release carry no file of TRX64U or TRX64 Kawari. Their projects
+  release their `.cor` files themselves and users get them from the registry (F5). The pins (`release/imports/`), `ci/imports.py` and
+  `TRX_FW_PKG_URL` are gone.
 - **The package namespace** (contract §1): each side writes only its own generic package and its own `<branch>-latest`; the other side's state is read
   as `<branch>-<sha8>`.
 
 ## 24. (gone) A foreign application on the same bitstream
 
 `trx64g.cor`, the bitstream with Gideon's Ultimate application, left the package on 2026-12-04 (T285 D1). Its packer, its pin and its ROM exception
-(`cor=` tags of `ci/private.txt`) are gone; `tools/check_no_trx64g.py` keeps the pin and the import code free of it. `tools/pack_import_cor.sh` stays as a
-tool for a BIT-form pin; no pin uses it.
+(`cor=` tags of `ci/private.txt`) are gone; `tools/check_no_trx64g.py` keeps the package code free of it. `tools/pack_import_cor.sh` went with the pins
+(T239.4 D21).
 
 ## 25. Pitfalls the first outside core met
 
