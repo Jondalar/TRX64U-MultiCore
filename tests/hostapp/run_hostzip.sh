@@ -26,11 +26,11 @@ for f in "$ROOT/apps/unzip/src/unzip.c" "$ROOT/apps/miniz/src/miniz.c" "$ROOT/ap
   cc -std=gnu99 -w -c "${INC[@]}" "$f" -o "$o"
   objs+=("$o")
 done
-CXXF=(-std=gnu++14 -pthread -w -fno-exceptions)
+CXXF=(-std=gnu++14 -pthread -w -fno-exceptions -DVIDEOMODE_NO_BOARD=1 -DSCREENS_STUB_NO_RIG=1)
 for f in "$SRC"/*.cc "$ROOT"/uicore/*.cc "$ROOT/app/edit/lineedit.cc" "$ROOT/app/video/videomode.cc" "$ROOT/app/video/edid.cc"; do
   c++ "${CXXF[@]}" "${INC[@]}" -c "$f" -o "$T/base/$(basename "$f" .cc).o" 2> "$T/base/$(basename "$f" .cc).err" || rm -f "$T/base/$(basename "$f" .cc).o"
 done
 rm -f "$T/libbase.a"; ar -rcs "$T/libbase.a" "$T"/base/*.o
-c++ "${CXXF[@]}" "${INC[@]}" -o "$T/test_hostzip" "$ROOT/tests/hostapp/test_hostzip.cc" "$ROOT/tests/hostapp/hostapps_stubs.cc" "$ROOT/tests/hostapp/appmenu_stub.cc" "$H/hostapps.cc" "$ROOT/tests/hostapp/opsglue_stub.cc" \
+c++ "${CXXF[@]}" "${INC[@]}" -o "$T/test_hostzip" "$ROOT/tests/hostapp/test_hostzip.cc" "$ROOT/tests/hostapp/hostapps_stubs.cc" "$ROOT/tests/hostapp/screens_stub.cc" "$H/hostapps.cc" "$ROOT/tests/hostapp/opsglue_stub.cc" \
     "$ROOT/tests/hostapp/hostlibslot.cc" "$ROOT/apps/miniz/miniz_lib.cc" "$ROOT/apps/unzip/glue.cc" "${objs[@]}" "$T/libbase.a" "$T/sha256.o" 2>&1
 "$T/test_hostzip" "$T/fx"

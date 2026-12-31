@@ -50,7 +50,7 @@ with **RETURN**.
 | **P** | `.cfw`, `.ue2` | Package as a `.cor` (9.5) |
 | **R** | `.cfw`, `.ue2`, a backup `.cor` | Restore the firmware of the board (9.4) |
 | **U** | `.txu` | Update the host (9.3) |
-| **Z** | `.zip` | Unzip (5.10) |
+| **RETURN** | `.zip` and other files an application takes | Unzip and the other actions of applications (5.10) |
 | **H** | a folder that holds `cores` | Use it as the MultiCore folder (8.20.6) |
 
 5.2.3 The footer line shows the keys that work for the selection:
@@ -66,7 +66,7 @@ Every footer starts with `UP/DOWN select` and ends with `V picture`. A list long
 | A `.cfw` or `.ue2` | `A add    S start    P package    R restore    C copy    M move    E rename    N new folder    DEL twice deletes    LEFT up` |
 | A backup `.cor` | `A add    S start    R restore    C copy    M move    E rename    N new folder    DEL twice deletes    LEFT up` |
 | A `.txu` | `U update    C copy    M move    E rename    N new folder    DEL twice deletes    LEFT up a folder` |
-| A `.zip` | `Z unzip    C copy    M move    E rename    N new folder    DEL twice deletes    LEFT up a folder` |
+| A `.zip` (or another file an application takes) | `RETURN actions    C copy    M move    E rename    N new folder    DEL twice deletes    LEFT up a folder` |
 | Another file | `RETURN open folder    C copy    M move    E rename    N new folder    DEL twice deletes    LEFT up a folder` |
 
 ## 5.3 Right panel
@@ -280,21 +280,26 @@ what is left: `Nothing was written. The medium is as it was.`, `The medium is bl
 
 5.9.2 While a copy, a format, a package, a restore or an update runs, the host reads no key except the stop keys named on the page.
 
-## 5.10 Unzip (Z)
+## 5.10 Unzip and other actions on a file
 
-5.10.1 **Z** on a `.zip` file runs the application `unzip.u2a` (the folder `cores/apps` of the medium of the file, else `/SD/cores/apps`). The panel of a `.zip` shows its size and `Zip archive. Z unpacks it into this folder or into a folder named after it.`
+5.10.1 **RETURN** on a file that an application of the folder `cores/apps` takes runs its action. With more than one action a page lists them: **UP**, **DOWN**, **RETURN** takes one, **<-** cancels. The panel of the file shows its size and `RETURN:` with the names of the actions.
 
-5.10.2 The page `Unzip <file>` asks:
+5.10.2 A `.zip` is taken by the application `unzip.u2a`:
 
-| Key | Action |
+| Action | What it does |
 |---|---|
-| **F** | Unpack into a folder named after the file |
-| **H** | Unpack here, next to the `.zip` |
-| **O** | Extract one file of the archive (a list: **UP**, **DOWN**, **RETURN**, **<-**) |
-| Any other key | Cancel. The note reads `Not unpacked. Nothing was changed.` |
+| `Unzip to folder` | Unpacks into a folder named after the file |
+| `Unzip here` | Unpacks next to the `.zip` |
+| `Extract one file` | Lists the files of the archive; the one you take is unpacked |
 
-![The page Unzip demo.zip: F, H and O, any other key cancels](img/host-unzip-page.png)
+5.10.3 The questions of the application and its progress bar are pages of the host. A bar says `working    no key stops it`. Without an application for `.zip` files **RETURN** says `No application in the folder cores/apps opens this file.`
 
-*Figure 5-7. Z on `demo.zip`. The footer reads `F, H or O    any other key cancels`.*
+5.10.4 On a `.cor`, `.cfw`, `.ue2` or `.txu` **RETURN** does what it did before. When an application takes such a file too, the page lists `Start` or `Install` first.
 
-5.10.3 A bar shows `unpacking    no key stops it`. The page `Unzipped` shows the result. A failure shows `Unzip did not finish`, `Files unpacked so far are in the folder. The .zip is untouched.` Without the application the page `Cannot unzip <file>` says `Unzip is not installed.` and `Nothing was unpacked.`
+## 5.11 Apps (F6)
+
+5.11.1 **F6** opens the page `Apps`: the applications of the folder `cores/apps` that have screens of their own and ask to be listed there, with name and version. **UP**, **DOWN** select, **RETURN** starts one, **<-**, **RUN/STOP**, **F10** or **F6** again leave the page; **F1**, **F3**, **F5**, **F7** and **F8** leave it for their view. With no such application it says `No application asks to be shown here.`
+
+5.11.2 An application that does not ask to be listed starts as before: from a file of its own kind, or with **RETURN** on its `.u2a` in the File Browser.
+
+5.11.3 The screens of an application have the picture and the keys until you close it. **<-** goes back a level, **RUN/STOP**, **F10**, **Scroll Lock** or the Menu button close it. On a text screen of an application **RUN/STOP** goes to the application; close it with **F10**, **Scroll Lock** or the Menu button.

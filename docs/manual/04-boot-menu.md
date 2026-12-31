@@ -10,6 +10,7 @@ a key on the C64 keyboard and in the navigation bar on the left of the screen:
 | **F1** | Boot menu | 4 |
 | **F3** | File Browser | 5 |
 | **F5** | Download | 6 |
+| **F6** | Apps (a page, 5.11) | 5 |
 | **F7** | Edit menu | 7 |
 | **F8** (**SHIFT** + **F7**) | System | 8 |
 
@@ -108,6 +109,7 @@ background. A badge shows `?` until the host has looked at the entry.
 | **V** | Open the Picture page (4.4.3) |
 | **C=** + **SPACE** | Open the search (4.4.4) |
 | **F3**, **F5**, **F7**, **F8** | Other view |
+| **F6** | The page Apps (5.11) |
 
 4.4.2 **R** reads the whole file, calculates the SHA-256 and stores the size, date and header of the file again in
 `boot.cfg`. The result shows in the note line and in the badge.

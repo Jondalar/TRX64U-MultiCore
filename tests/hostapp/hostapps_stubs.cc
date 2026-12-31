@@ -23,3 +23,6 @@ extern void (*hc_file_labels)(const char *, char *, int);
 void (*hc_file_labels)(const char *, char *, int);
 static CoreCtx g_host_ctx;
 CoreCtx *hostops_ctx(void) { return &g_host_ctx; }
+// T324 D7: the host draws an application's screens with the base's ui.cc (hostui.cc); a test has a screen and draws nothing.
+bool ui_available(void) { return true; }
+void ui_menu_forget_rows(void) { }
