@@ -68,7 +68,7 @@ Every footer starts with `UP/DOWN select` (not at 480p, where the room is for th
 
 | Selection | Footer between the two |
 |---|---|
-| A medium | `RETURN open    F format as exFAT    O clear home folder` (a network drive and `[Home]`: `RETURN open    O clear home folder`) |
+| A medium | `RETURN open    F format as exFAT    O clear home folder` (a network drive and `[Home]`: `RETURN open    O clear home folder`; `O` only while a home folder is set) |
 | A folder | `RETURN open    C copy    M move    DEL delete    E rename    N new folder    H MultiCore folder    LEFT up a folder` |
 | Marked rows (any selection) | `C= A all    C= N none    C copy    M move    DEL delete    LEFT up a folder` |
 | `..` or an empty folder | `RETURN open folder    N new folder    O set home folder    LEFT up a folder` |

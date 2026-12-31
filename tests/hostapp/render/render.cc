@@ -606,7 +606,7 @@ static void scenarios_media(const char *out)
     hostui_test_browse_media();
     hostui_test_browse_rows(rows, sizeof(rows));
     CHECK(strstr(rows, ">Flash|") && strstr(rows, ">SD|") && strstr(rows, ">Usb0|"));
-    CHECK(has("foot='UP/DOWN select    RETURN open    F format as exFAT    O clear home folder    V picture'"));
+    CHECK(has("foot='UP/DOWN select    RETURN open    F format as exFAT    V picture'"));
     browse_right_rested(rp, sizeof(rp));                                        // row 0: Flash
     CHECK(strstr(rp, "title=Flash|Size=14.0 MiB|Contents=FAT12|Boot menu=no boot menu row lives here|") && strstr(rp, "Format=never (internal drive)|"));
     g_fmt_calls = 0;

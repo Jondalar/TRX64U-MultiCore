@@ -6,7 +6,7 @@ a .cor or .cfw from SD or USB.|hidden
   row 0|TRX64 Ultimate (C64)|/SD/cores/trx64.cor|1.0-rc1|ready|ok|auto|FW|SEL
   row 1|VC-20 (PAL)|/Usb0/cores/vc20.cor|0.1|ready|ok||FW|
   row 2|TRX64 Ultimate (old host)|/Usb0/old/trx64-0.9.cor||partial core (0.3.x)|warn||TRX6|
-page browse|File Browser|UP/DOWN select    RETURN open    O clear home folder    V picture
+page browse|File Browser|UP/DOWN select    RETURN open    V picture
   path|/
   empty|
   row 0|>|..||SEL
