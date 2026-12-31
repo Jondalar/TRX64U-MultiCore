@@ -866,7 +866,7 @@ static void areas(void)
     // view switches: the new view's content once (the container is shown, the old one hidden), nothing besides the two
     // navigation entries and the footer line
     hostui_test_init(eight);
-    area("F3 switch from the menu", hostui_test_key(KEY_F3), VIEW + 35000);
+    area("F3 switch from the menu", hostui_test_key(KEY_F3), VIEW + 35000 + 960 * 10);    // the File Browser's two-line foot is 10 px taller than the menu's
     area("F5 switch (Download)", hostui_test_key(KEY_F5), VIEW + 35000);
     area("F7 switch (Edit menu)", hostui_test_key(KEY_F7), VIEW + 36000);   // T198: the Default config row
     area("F8 switch", hostui_test_key(KEY_F8), VIEW + 35000);
