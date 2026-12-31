@@ -4504,12 +4504,12 @@ static bool protection_ok(Flash *fl, bool report)
         }
         return true;
     }
-    say("   flash protection: " C_BAD "%06X-%06X\n" C_NORM, (unsigned)pf, (unsigned)(pt - 1));
     if (report) {
         RPT("flash protection: %06X-%06X\n", (unsigned)pf, (unsigned)(pt - 1));
     }
     const wregion *r = protected_region(pf, pt);
     if (sr2 & 0x01u) {                                       // SRL: the chip takes no register write until the power goes off
+        say("   flash protection: " C_BAD "%06X-%06X\n" C_NORM, (unsigned)pf, (unsigned)(pt - 1));
         if (r) {
             say(C_BAD "   Locked until the board has no\n   power. Switch it off and on.\n" C_NORM);
             if (report) {
@@ -4519,7 +4519,7 @@ static bool protection_ok(Flash *fl, bool report)
         }
         return true;
     }
-    say("   Install lifts it.\n");
+    say("   Install unlocks %06X-%06X\n", (unsigned)pf, (unsigned)(pt - 1));   // one line: the page of a PASS is full
     if (report) {
         RPT("Install lifts the protection\n");
     }
@@ -4744,7 +4744,7 @@ result:
             char stem[BK_NAME_LEN];
             snprintf(stem, sizeof(stem), "%s", rname);
             stem[strlen(stem) - 4] = 0;
-            say("Report%s in %s:\n  %s (.BIN, .TXT)\n", pass ? " and backup" : "", where, stem);
+            say("Report%s in %s:\n  %s%s\n", pass ? " and backup" : "", where, stem, pass ? " (.BIN, .TXT)" : ".TXT");
         } else {
             say(C_BAD "The report could not be saved.\n" C_NORM);
         }
@@ -5173,7 +5173,7 @@ void do_update(void)
         refuse_locked();
     }
     if (!lift_protection(fl)) {
-        refuse("The protection could not be lifted.", "", "");
+        refuse("The protection could not be lifted.", "Switch the board off and on, then", "start this file again.");
     }
 #endif
     flash_step(fl, ours);

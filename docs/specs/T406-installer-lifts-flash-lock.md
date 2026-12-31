@@ -7,7 +7,7 @@
 **Depends on:** nothing. Changes T53 8.3 F2 ("The installer lifts no protection").
 **Milestone:** 0.4.1.
 **Architecture:** FAIL on D3 (2026-12-31), reworked with the text of the review; 7 findings answered in §2-§5; no second look needed (the review says so).
-**Open (one line, as in the TODO table):** 0.4.1; emulator S1-S7 pass; locked 50T board pass (jusii, test 1, 12-31); open: UX pictures
+**Open (one line, as in the TODO table):** 0.4.1; emulator S1-S7 and UX pass; locked 50T board pass (jusii, test 1, 12-31); PR #582 for Alex
 
 ## §1 The problem
 
@@ -93,3 +93,10 @@ None.
 unchanged after F1 back, forward and Cancel; `00 02 60` after the install and 8 seconds without power. All three parts verified, MultiCore starts, the kept
 firmware starts, the official 1.2.1 updater went back without trouble. The last reading was taken after our host had run. Not tried: XC7A100T, `.cfw`, a chip
 locked until the power goes off. Found on the way: the file check showed "34 %%" (the firmware's printf has no `%%`); fixed after test installer 1.
+
+**UX review (2026-12-31):** FAIL, then fixed and seen in the emulator (S3 test page, S4, S6 run once more, all pass):
+- "The protection could not be lifted." now says what to do: "Switch the board off and on, then start this file again."
+- The PASS page of the Test install was one line too long: "Install unlocks 000000-3FFFFF" is now one line in place of two. The report file keeps its two lines.
+- A failed Test install names only the `.TXT`; the `.BIN` it named does not exist then.
+- Left as it is, in the manual only: with `Protect Flash from updates` on in MultiCore (off by default) the lock comes back after the power cycle, and the page does not say so.
+- Without a picture: the file check's percentage after the fix, the new pages on the XC7A50T.

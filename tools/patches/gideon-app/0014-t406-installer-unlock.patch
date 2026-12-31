@@ -90,7 +90,11 @@ From: T406, the installer lifts a write protection of the flash chip that softwa
  static bool protection_ok(Flash *fl, bool report)
  {
      uint8_t sr1 = 0, sr2 = 0;
-@@ -4489,18 +4508,52 @@
+@@ -4485,24 +4504,58 @@
+         }
+         return true;
+     }
+-    say("   flash protection: " C_BAD "%06X-%06X\n" C_NORM, (unsigned)pf, (unsigned)(pt - 1));
      if (report) {
          RPT("flash protection: %06X-%06X\n", (unsigned)pf, (unsigned)(pt - 1));
      }
@@ -101,6 +105,7 @@ From: T406, the installer lifts a write protection of the flash chip that softwa
 -            say(C_BAD "   The flash is write protected where\n   the %s goes (%06X-%06X).\n   The installer does not lift it.\n   Nothing is written.\n" C_NORM, r[i].what, (unsigned)r[i].from, (unsigned)(r[i].to - 1));
 +    const wregion *r = protected_region(pf, pt);
 +    if (sr2 & 0x01u) {                                       // SRL: the chip takes no register write until the power goes off
++        say("   flash protection: " C_BAD "%06X-%06X\n" C_NORM, (unsigned)pf, (unsigned)(pt - 1));
 +        if (r) {
 +            say(C_BAD "   Locked until the board has no\n   power. Switch it off and on.\n" C_NORM);
              if (report) {
@@ -111,7 +116,7 @@ From: T406, the installer lifts a write protection of the flash chip that softwa
          }
 +        return true;
      }
-+    say("   Install lifts it.\n");
++    say("   Install unlocks %06X-%06X\n", (unsigned)pf, (unsigned)(pt - 1));   // one line: the page of a PASS is full
 +    if (report) {
 +        RPT("Install lifts the protection\n");
 +    }
@@ -139,16 +144,18 @@ From: T406, the installer lifts a write protection of the flash chip that softwa
 +    flash_status(fl, &sr1, &sr2);
 +    w25q_protected(sr1, sr2, &pf, &pt);
 +    return pf == pt || !protected_region(pf, pt);
-+}
-+
+ }
+ 
 +// The refusal of protection_ok: only a chip that is locked until the power goes off (SRL).
 +static void refuse_locked(void) __attribute__((noreturn, unused));
 +static void refuse_locked(void)
 +{
 +    refuse("The flash is locked until the board", "has no power. Switch it off and on,", "then start this file again.");
- }
- 
++}
++
  static bool test_install(Flash *fl)
+ {
+     char fld[48];
 @@ -4528,7 +4581,7 @@
          failed = 2;
          goto result;
@@ -167,6 +174,15 @@ From: T406, the installer lifts a write protection of the flash chip that softwa
      if (pass) {
          prot_seam();
      }
+@@ -4691,7 +4744,7 @@
+             char stem[BK_NAME_LEN];
+             snprintf(stem, sizeof(stem), "%s", rname);
+             stem[strlen(stem) - 4] = 0;
+-            say("Report%s in %s:\n  %s (.BIN, .TXT)\n", pass ? " and backup" : "", where, stem);
++            say("Report%s in %s:\n  %s%s\n", pass ? " and backup" : "", where, stem, pass ? " (.BIN, .TXT)" : ".TXT");
+         } else {
+             say(C_BAD "The report could not be saved.\n" C_NORM);
+         }
 @@ -5071,7 +5124,7 @@
      if (no_bit_for_fpga) {                                    // S6: a package without a bitstream for the running FPGA writes nothing
          refuse("This file is for another board.", "No bitstream for this FPGA:", rg->name);
@@ -201,7 +217,7 @@ From: T406, the installer lifts a write protection of the flash chip that softwa
 +        refuse_locked();
      }
 +    if (!lift_protection(fl)) {
-+        refuse("The protection could not be lifted.", "", "");
++        refuse("The protection could not be lifted.", "Switch the board off and on, then", "start this file again.");
 +    }
  #endif
      flash_step(fl, ours);
