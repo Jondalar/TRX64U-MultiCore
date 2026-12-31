@@ -1,6 +1,6 @@
 # T371 — The C264 core plays the real SIDs in the board's two sockets
 
-**Status:** BUILT for 0.7.0 of the C264 core (2026-12-30): the fault of 0.6.0 is found and repaired (§9), the SIDKick pico is recognised on the board (F2). Open: F3, a tune through the chip, with Alex (S13); §10, the SIDKick's mode, decided 2026-12-31. Ticket #543.
+**Status:** RELEASED with C264 0.7.0 (2026-12-31, in the registry, #543 closed); open: UX review of the new row, the mode read from the chip, the 100T and the Teensy SIDKick. BUILT for 0.7.0 of the C264 core (2026-12-30): the fault of 0.6.0 is found and repaired (§9), the SIDKick pico is recognised on the board (F2). Open: F3, a tune through the chip, with Alex (S13); §10, the SIDKick's mode, decided 2026-12-31. Ticket #543.
 **Repo:** trx64-mc/c264, branch `sid-sockets` (from `28a1f24` of `reseed-sid`, `ac66358` and `72968ce` merged), commits `7b0b2f0` to the head. Nothing in TRX64U-MultiCore.
 **Number:** T371.
 **Origin:** Alex, 2026-12-26 (translated): the sockets go into 0.6.0, "it works great in trx64u, so it can be copied from there"; as on a real C64: choose, detect the right SID, in the socket and so on.
