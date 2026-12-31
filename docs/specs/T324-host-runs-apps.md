@@ -199,3 +199,6 @@ The message "lib_register failed (1)" of the UX review was no fault of the host:
 work in the core just the same. And the U2A application should say itself whether it wants to show up there or not."** This replaces the assumption of the same evening (a page in F8). See D15.
 
 1. **Where does a person start an application that needs no file (the terminal)?** 1 = a page `Applications` in F8, tab System; 2 = only from the File Browser (RETURN on the `.u2a`) and from the terminal. Suggested: 1, because T386 starts the terminal from a list. No new F key in either case.
+
+**Board test, 2026-12-31** (Alex, host d430bafc4, the sample application and `unzip`): PASS. One change wanted (translated): "Menu button closes: that is bad. Rather C= + left arrow, what counts as ESC in the text editor." So C= and the left arrow
+key together close a text screen of an application, and the board's Menu button does not close an application any more. Built after PR #574, together with T403.
