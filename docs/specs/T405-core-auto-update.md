@@ -3,7 +3,7 @@
 **Status:** PROPOSED (2026-12-31).
 **Repo:** trx64-mc/sdk-foundation first (`host/app/lib`), then the copy here; TRX64U-MultiCore: the registry app, the web page, tests, manual; trx64-mc/registry: one optional field. No gateware, no ESP32, no core application.
 **Number:** T405.
-**Origin:** #550 (2026-12-29). Alex there: "The core asks: a flag in its registry entry", "The user allows it: one setting in F8, `Allow cores to update themselves`, off by default", "The host does the update before it starts the core", "Keeping the previous version, with a way back to it in F5, comes first". Written on Alex's invitation.
+**Origin:** #550 (2026-12-29). The answer there, written by Claude on Alex's account: "The core asks: a flag in its registry entry", "The user allows it: one setting in F8, `Allow cores to update themselves`, off by default", "The host does the update before it starts the core", "Keeping the previous version, with a way back to it in F5, comes first". Written on Alex's invitation.
 **Depends on:** host 0.4.0 (read at `v0.4.0`, `bc311c3b7`; line numbers are of that tag); T389, T391 and T404 of 0.4.1.
 **Milestone:** M3.
 **Architecture:** PASS with notes (2026-12-31); 2 major points answered in D6, the others in §2, D8 and D9.
@@ -236,7 +236,7 @@ Agreed in #550: the author asks, the user allows, the update comes before the st
 
 ## §4 Out
 
-- Trial count, a core's sign that it runs, automatic fallback (Alex, #550). After two bad releases in a row the older version is a bad one too; a copy under another name keeps the good one.
+- Trial count, a core's sign that it runs, automatic fallback: "We would start without" them (the same answer in #550). After two bad releases in a row the older version is a bad one too; a copy under another name keeps the good one.
 - Makers' firmware, patches and the host updating themselves; cores that are not about to start.
 - Release channels, more than one older version, a way back for patches and makers' firmware.
 - A user's own build under the name of an installed core: a newer release replaces it, as U does today; it is kept once as `.cor.old`.
