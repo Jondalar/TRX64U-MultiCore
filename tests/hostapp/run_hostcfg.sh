@@ -19,6 +19,10 @@ for f in cfgfile.h cfgfile.cc; do
 done
 srcs=("$HS/components/config.cc" "$HS/components/mystring.cc" "$ROOT/coreapp/src/hostcfg.cc" "$ROOT/coreapp/src/cfgfile.cc" "$ROOT/host/app/lib/hostsetup_board.cc" "$ROOT/host/app/lib/regsetup_board.cc" "$HS/components/init_function.cc"   # T294: the [Setup] store as the board registers it
       "$ROOT/host/app/lib/hostwifi_cfg.cc")                                                                   # T328 D13: the set of the Ethernet and the WiFi store
+# T395: the picture's store [Video] as the board registers it (hostvideo_board.cc); the registers and RTOS calls of the rest of that file come from hvboard_stub.h
+INC+=(-I"$ROOT/app/video")
+c++ -std=gnu++14 -w -g -DU64=2 -DRUNS_ON_PC -DVIDEOMODE_NO_BOARD=1 "${INC[@]}" -include "$ROOT/tests/hostapp/hvboard_stub.h" -c -o "$T/hostvideo_board.o" "$ROOT/host/app/lib/hostvideo_board.cc"
+srcs+=("$T/hostvideo_board.o")
 c++ -std=gnu++14 -w -g -DU64=2 -DRUNS_ON_PC "${INC[@]}" -o "$T/test_hostcfg" "$TEST" "${srcs[@]}" 2>&1 | head -30
 "$T/test_hostcfg" | tail -3
 "$T/test_hostcfg" | grep -q ' 0 failed' || { echo "run_hostcfg: the test is red" >&2; exit 1; }

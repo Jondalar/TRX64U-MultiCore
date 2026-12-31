@@ -9,7 +9,7 @@
 | Symptom | Cause | Action |
 |---|---|---|
 | After the install the old firmware starts, not the host menu | The boot behaviour is `Auto` and the auto entry is the backup of the old firmware (2.6.2) | Hold **C=** from the power-on (4.7.3) |
-| No picture at all | The screen cannot take the mode | Press **V** (the Picture page opens), **DOWN**, **RETURN**. Press a key within 8 s when a picture shows. The host saves the mode that you keep (3.6) |
+| No picture at all | The screen cannot take the mode | Press **V** (the Picture page opens), **DOWN**, **RETURN**. Press a key within the `Confirm time` (12 s by default) when a picture shows. The host saves the mode that you keep (3.6) |
 | No picture on composite or S-video | The host's `Analogue out` is `Off` (host menu), or the core's `Analog` row is `Off`, or the core is the Neo Geo (HDMI only, 11.16.5). The menu of `trx64u` has the row `Analog video mode` (3.6.5) | Set `Analogue out` (8.1.7) or the core's `Analog` (11.1.8). Use HDMI for the Neo Geo |
 | `Sorry, the flash is protected. Deactivate and reboot?` when you start an update | `Protect Flash from updates` is on, and the board had no power cut since the last core | **RETURN**. The board restarts. Then start the update again. The setting stays on (8.5.8) |
 | `SD card with your settings is missing: defaults, nothing saved. Put it in and restart.` (or `USB stick ...`) | `settings.ptr` names a medium that is not in the board (8.19) | Put the card or stick back, restart. Nothing was saved in the meantime |
@@ -43,7 +43,8 @@
 | After a direct start the core is not the one you want | The auto entry | Change it on **F7** with **A** (7.2) |
 | Cannot get back to the host: F8 System has no `Return to host menu` | The core cannot give the FPGA back to the host (the TRX64 core) | Switch the power off and on. Hold **C=** (3.7.2) |
 | The menu of a core is cut at the right | The screen mode is narrower than 960 px and the core is an older build | Use the `.cor` of the current release: it has the compact layout (4.10) |
-| After a change of the picture the screen goes back by itself | The host and the cores ask 8 s: any key keeps the mode. **LEFT** and **<-** go back at once | Press a key (not **LEFT** or **<-**) within 8 s (8.4.8) |
+| After a change of the picture the screen goes back by itself | The host and the cores ask for the `Confirm time` (12 s by default, 8.4.9; a core built before T395: 8 s): any key keeps the mode. **LEFT** and **<-** go back at once | Press a key (not **LEFT** or **<-**) in that time (8.4.8), or choose a longer `Confirm time` |
+| The picture stays black after a change of the mode until the cable is replugged | The screen or capture device did not see the short gap | Choose a longer `Sync pause` in F8 (8.4.9) |
 | ZX Spectrum Next: `wrong board revision` | The `Board issue` is higher than the `TBBLUE.FW` on the image takes | Set `Board issue` to `Auto` (the default: the core reads `TBBLUE.FW`) or to a lower issue (11.12.3a) |
 | The case LED does not flicker with the floppy | The row `LED Load Indicator` is `Off`, or the core has no such row (it has one in the Amiga, CPC and the cores with a 1541), or the host's row `LED 1` is not `Auto` | Set the row to `On` (the default) and the host's row `LED 1` to `Auto`, or set `LED 1` to `Drive`. See 11.1.9 and 8.1.10 |
 | An LED at P6 does not follow the F8 row `LED 1`, `LED 2` or `LED 3` | The core is older than these rows, or it runs since before the change, or it does not bring out the signal (`Drive`, `Hard disk`, `Audio filter`) | Start the core again; take a newer release of the core. See 8.1.10 and 11.1.9b |

@@ -197,7 +197,7 @@ replaces 2026-11-07 (T187 D7): home/persist mounts in F5 Storage; 2026-11-11: "3
 **R60** Home directory works the same in every core: set with H in F3 or a folder picker overlay, never typed; "Enter home on startup"; pickers remember the last path.
 2026-09-23, 2026-11-06, 2026-11-11 — "das muss in jedem Core gleich sein"
 
-**R61** Picture: the menu offers only modes the display's EDID supports, follows EDID changes, applies with an 8 s keep-confirmation visible in every resolution; resolution row reads "Auto (W x H from Host)".
+**R61** Picture: the menu offers only modes the display's EDID supports, follows EDID changes, applies with a keep-confirmation (the host's Confirm time, T395; 12 s by default) visible in every resolution; resolution row reads "Auto (W x H from Host)".
 2026-10-16, 2026-10-31, 2026-11-02, 2026-11-04, 2026-11-06 — "im Menü nichts anzubieten, dass der Monitor/TV nicht kann"
 
 **R62** Volume adjustable in the menu up to 200 %, shown as chip in the top bar.

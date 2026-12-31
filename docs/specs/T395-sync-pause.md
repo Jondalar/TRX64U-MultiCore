@@ -1,6 +1,6 @@
 # T395 — HDMI: how long the output stays off when the picture mode changes, as a setting
 
-**Status:** PROPOSED (2026-12-30)
+**Status:** BUILT (2026-12-31): the settings in the host and the cores' reader, SDK and host; not on a board, no emulator pictures or UX review yet.
 **Repo:** this one (host app); trx64-mc/sdk-foundation (`app/video`, `coreapp`, `host/app/lib`), the cores with their next app build. No bitstream.
 **Origin:** board test of the T390 host build with a Game Capture between board and screen, Alex, 2026-12-30, translated: "It does no re-sync ... only unplugging and plugging in again helps".
 **Asked by:** Alex, 2026-12-30, translated: "Don't we simply want to make it adjustable? Short sync, defined sync with a default, and free choice?"
@@ -73,3 +73,11 @@
 - Open, before any default is fixed: the pause was found to help while the capture driver still had its fault. With the changed driver `Short` has to be tried again; if it works, `Short` may be the better default.
 - 2026-12-30, architect on D5: PASS with notes, taken over above. Manual places that name the seconds: 3.6.2, 4.4.3, 8.1 (the two rows), 8.4.8 and its note, 11, 15 (two), 16; also `docs/generic-app-requirements.md` R61. Not checked: whether a core's menu
   rebuild at 576p uses up part of the time, as the host's did (T391); S9 on the board shows it.
+- 2026-12-31, built (SDK and host). Decided while building, for Alex to see:
+  - `5 s` is gone and the default is `0.6 s` (D4: the test value goes before the release; a tester's capture device works with `0.6 s`). An old `Sync pause=5 s` in host.cfg counts as unknown and gives the default.
+  - The Amiga's `Frame follow` switch gets no pause, as before: a tester confirmed the picture that way. A core that starts in another mode than the host's uses the same pause, through the same function.
+  - `settings.set` takes `settings.syncpause` and `settings.confirmtime` with the names of S2 and S8.
+  - F8 tab `Host menu` has 16 rows now (the LED rows of T385 came after D3 was written): `HC_SET_TAB_ROWS_MAX` is 16, not 13.
+  - The cores drop the keys through `CoreIo::keys_drop`, only after a change that had a pause.
+- Evidence: `tests/hostapp/run_hostvideo.sh` (S4, S5, S6, S8), `tests/hostapp/run_hostcfg.sh` (S2, S3, S8: saved, read back, defaults), `tests/coreapp` units `gwstatus` (S4, S6) and `picture` (S4, S9), the render unit
+  `test_hostops` (S7). S0, S1 and the board steps of S2, S4, S8 and S9 are open. The manual's figure 8-1 does not show the two new rows yet.

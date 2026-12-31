@@ -37,6 +37,8 @@ An option changes in its row. Only the rows `Ethernet`, `WiFi`, `Picture`, `Setu
 | 1 | `Boot behaviour` | `Auto`, `Last`, `Menu`; RIGHT and RETURN step forward, LEFT back | `Auto` | 8.2 |
 | 1 | `Core program` | `SD card`, `Flash`; every change key toggles it. The note reads `Core program: SD card - no fast start for large cores` or `Core program: Flash - later starts are fast starts` | `SD card` | 8.2.6 |
 | 1 | `Picture` | `from the screen: <mode>` or a mode that the screen names; **RETURN** opens the Picture page | `from the screen` | 8.4 |
+| 1 | `Sync pause` | `Short`, `0.3 s`, `0.6 s`, `1 s`, `2 s`; RIGHT and RETURN step forward, LEFT back. The note reads `Sync pause: <value> - used at the next change of the picture` | `0.6 s` | 8.4.9 |
+| 1 | `Confirm time` | `8 s`, `12 s`, `20 s`, `30 s`; RIGHT and RETURN step forward, LEFT back. The note reads `Confirm time: <value> - used at the next change of the picture` | `12 s` | 8.4.9 |
 | 1 | `Analogue out` | `Off`, `RGB`, `S-Video`; RIGHT and RETURN step forward, LEFT back. The note reads `Analogue out: RGB`, `Analogue out: S-Video` or `Analogue out: off` | `RGB` | 8.1.7 |
 | 1 | `A/V colour` | `Auto`, `NTSC`, `PAL`; RIGHT and RETURN step forward, LEFT back. The note reads `A/V colour: Auto`, `A/V colour: NTSC` or `A/V colour: PAL` | `Auto` | 8.1.8 |
 | 1 | `Joystick in menus` | `Off`, `On`; every change key toggles it. The note reads `Joystick in menus: Off - the menus answer the keyboard only` or `Joystick in menus: On - a core follows at its next start` | `Off` | 8.1.9 |
@@ -150,12 +152,21 @@ and puts up the best mode of the screen. When a screen that names the stored mod
 puts up the stored mode if the screen names it, else the best mode. It does this once for each EDID. The note reads `The screen
 changed: Picture <mode>`.
 
-8.4.8 A change from the Picture page or the web page is not final at once. The box stands on the new picture before the page behind it is built, and the 8 s count from then; keys pressed before it is drawn are dropped. A box `Keep this picture?` shows the mode, `In <n> s <mode> comes back.` and `RETURN keeps it      LEFT or <- goes back now`. Any key but **LEFT** and **<-** keeps the mode and stores it; the key does nothing else. **LEFT** or **<-** goes back at once. If no key is pressed for 8 s, the host goes back to the last mode that was kept, and stores nothing. The question
+8.4.8 A change from the Picture page or the web page is not final at once. The box stands on the new picture before the page behind it is built, and the `Confirm time` (8.4.9) counts from then; keys pressed before it is drawn are dropped. A box `Keep this picture?` shows the mode, `In <n> s <mode> comes back.` and `RETURN keeps it      LEFT or <- goes back now`. Any key but **LEFT** and **<-** keeps the mode and stores it; the key does nothing else. **LEFT** or **<-** goes back at once. If no key is pressed for the `Confirm time`, the host goes back to the last mode that was kept, and stores nothing. The question
 exists only on a host that drives the mode itself; on an older host the host stores the change at once.
 
 > **CAUTION** A core starts in the stored mode, or in the best mode of the screen when the choice is `from the screen`. If the screen cannot take the mode, the
 > core's picture stays black: return to the host menu (3.7) or switch the power off and on, and select another mode with **V** (the page opens at once). A mode that
-> you change in the menu of a core (`Picture`) is asked for 8 s as in 8.4.8 (11.1.8).
+> you change in the menu of a core (`Picture`) is asked for the `Confirm time` as in 8.4.8 (11.1.8).
+
+8.4.9 **Sync pause and Confirm time** (T395) are set on the host, in the two rows under `Picture`; the cores have no rows of their own and take the host's values at their start. The host stores them in `Flash:/trx/host.cfg`, section `[Video]`, items `Sync pause` and `Confirm time`. A missing or unknown value is the default.
+
+| Row | Meaning |
+|---|---|
+| `Sync pause` (`0.6 s`) | how long the HDMI output stays off when the picture mode changes. Some screens and capture devices notice a new mode only after a longer gap and else stay black until the cable is replugged. `Short` keeps the gap as short as the board makes it. The screen is dark for this time at every change, also when a core starts in another mode than the host's; keys pressed in a core during it are dropped. A host without the mode request register (8.4.8) has no pause |
+| `Confirm time` (`12 s`) | how long the box `Keep this picture?` waits for a key. A question that is up keeps the time it started with |
+
+A core built before this has no sync pause and waits 8 s. The `Frame follow` switch of an Amiga core does not use the pause.
 
 ## 8.5 Protect Flash from updates
 

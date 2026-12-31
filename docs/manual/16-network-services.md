@@ -90,7 +90,7 @@ When a core runs, the host is away: the page says so, names the core and links t
 |---|---|---|---|
 | `/v1/status` | GET | none | The state as JSON: app, host key, network, address, picture (the mode that is up, the stored default, the list of the modes the screen names), media, boot behaviour (`boot`: `Auto`, `Last` or `Menu`), default, note, and the menu with name, path, state, startable |
 | `/v1/report` | GET | none | The text of the bug report (10.4) |
-| `/v1/video` | POST | `hdmi` -1 to 5 | Set the picture. -1 is `from the screen`. A mode that the screen does not name is refused. A change goes back after 8 s unless a key is pressed on the host (8.4.8); the answer says so |
+| `/v1/video` | POST | `hdmi` -1 to 5 | Set the picture. -1 is `from the screen`. A mode that the screen does not name is refused. A change goes back after the `Confirm time` unless a key is pressed on the host (8.4.8); the answer says so |
 | `/v1/boot` | POST | `index`, optional `config` | Start the entry, with the named config (4.11) |
 | `/v1/menu/remove` | POST | `index` | Ask to remove the entry; the answer is the page with the question |
 | `/v1/answer` | POST | `q`, `choice` (`yes` or `no`) | Answer the question that the page raised |
