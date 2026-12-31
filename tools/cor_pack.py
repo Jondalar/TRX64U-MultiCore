@@ -551,7 +551,7 @@ def app_heap(app, heap, core, needs=None, report=None):
 def retag(blob, version, app_fn=None, **fields):
     """the same .cor with another manifest `version` (T221 D4: a release is the tested build with its version strings rewritten) and, when `app_fn` is
     given, the application image (record 3) it returns for the old one, the manifest's app_size / app_sha256 following. `fields` are further manifest
-    fields to set (ci/imports.py: app_commit). Everything else stays byte for byte."""
+    fields to set. Everything else stays byte for byte."""
     if blob[:8] != MAGIC:
         raise CorError("not a .cor")
     recs, pos = [], 12

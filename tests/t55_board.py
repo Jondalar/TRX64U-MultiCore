@@ -115,7 +115,7 @@ def load_package(version):
     """Bitstream into SRAM, then the package's firmware staged in DDR2 (the boot ROM starts it)."""
     # tools/load.sh takes the bitstream of the CI pre-release <version> of the public builds repository. ultimate.app is TRX64-Ultimate's (T100 D15):
     # APP_FILE names a local copy of it; without that, GITEA_URL, APP_PKG (its generic package) and APP_VERSION (<branch>-<sha8>, default: version) name
-    # the registry file, which is read with the token of the maintainer's tea login (the one read of that registry besides tools/pack_import_cor.sh).
+    # the registry file, which is read with the token of the maintainer's tea login.
     tmp = os.environ.get("APP_FILE")
     if not tmp:
         tmp = "/tmp/t55_board_%s.app" % version

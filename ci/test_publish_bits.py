@@ -17,7 +17,7 @@ import publish_release as pr  # noqa: E402
 
 SHA = "ab" * 20
 K = "0123456789abcdef"
-HOST, AUX, MONO, IMP = "host-" + K, "aux-" + K, "mono-diag_100t-" + K, "imp-trx64u-" + K
+HOST, AUX, MONO = "host-" + K, "aux-" + K, "mono-diag_100t-" + K
 
 
 class FakeApi:
@@ -63,25 +63,22 @@ class PublishBits(unittest.TestCase):
         self.addCleanup(lambda: setattr(pr, "Api", self.real))
         os.environ["BUILDS_TOKEN"] = "t"
         os.environ["BITS_KEYS"] = os.path.join(self.tmp, "names")
-        open(os.environ["BITS_KEYS"], "w").write("\n".join([HOST, AUX, MONO, IMP]) + "\n")
+        open(os.environ["BITS_KEYS"], "w").write("\n".join([HOST, AUX, MONO]) + "\n")
         self.entry(HOST, {"c64_basic.bit": "H", "host.timing.rpt": "r", "host.vivado.log.gz": "z"}, key="host_key", bit="host_sha")
         self.entry(MONO, {"diag_mono_100t.bit": "D", "diag_mono_100t.steps.txt": "s"}, key="mono_key", bit="bit_sha256")
         self.entry(AUX, {"ddr2_test.bit": "a", "hdmi_test.bit": "b", "wns.txt": "ddr2_test 2.9\nhdmi_test none\n", "ddr2_test.timing.rpt": "r"})
-        self.entry(IMP, {"trx64u.cor": "C", "trex_crt.u2a": "U"}, plain=True)
 
-    def entry(self, name, files, key=None, bit=None, plain=False, wns="0.061"):
+    def entry(self, name, files, key=None, bit=None, wns="0.061"):
         d = os.path.join(self.tmp, "in", name)
         shutil.rmtree(d, ignore_errors=True)
         os.makedirs(d)
-        if not plain:
-            files = dict(files, **{"from": SHA[:8] + "\n"})
+        files = dict(files, **{"from": SHA[:8] + "\n"})
         for n, t in files.items():
             open(os.path.join(d, n), "w").write(t)
         if key:
             sums = {n: hashlib.sha256(t.encode()).hexdigest() for n, t in files.items()}
             json.dump({key: K, bit: next(sums[n] for n in sums if n.endswith(".bit")), "wns_ns": wns, "files": sums}, open(os.path.join(d, "manifest.json"), "w"))
-        if not plain:
-            open(os.path.join(d, "DONE"), "w").close()
+        open(os.path.join(d, "DONE"), "w").close()
 
     def run_it(self, *entries):
         return PB.main(["--dir", os.path.join(self.tmp, "in"), "--sha", SHA, "--entries", json.dumps(entries)])
@@ -90,16 +87,15 @@ class PublishBits(unittest.TestCase):
         return sorted(a["name"] for r in self.api.rels.values() if r["tag_name"] == "bit-" + entry for a in r["assets"])
 
     def test_every_kind_in_the_builders_form(self):
-        self.assertEqual(self.run_it(HOST, AUX, MONO, IMP), 0)
+        self.assertEqual(self.run_it(HOST, AUX, MONO), 0)
         self.assertEqual(self.names(HOST), ["SHA256SUMS", "c64_basic.bit", "from", "manifest.json", "reports.tar.gz"])
         self.assertEqual(self.names(MONO), ["SHA256SUMS", "diag_mono_100t.bit", "from", "manifest.json", "reports.tar.gz"])
         self.assertEqual(self.names(AUX), ["SHA256SUMS", "ddr2_test.bit", "from", "hdmi_test.bit", "reports.tar.gz", "wns.txt"])
-        self.assertEqual(self.names(IMP), ["SHA256SUMS", "trex_crt.u2a", "trx64u.cor"])
         self.assertTrue(all(r["prerelease"] and not r["draft"] for r in self.api.rels.values()))
 
     def test_fetch_bits_restores_them(self):                                    # S10: the fetch side, unchanged
         from fakegh import FakeGH
-        self.run_it(HOST, AUX, MONO, IMP)
+        self.run_it(HOST, AUX, MONO)
         gh = FakeGH().start()
         self.addCleanup(gh.stop)
         for r in self.api.rels.values():
@@ -109,7 +105,6 @@ class PublishBits(unittest.TestCase):
             "PATH": os.environ["PATH"], "CI_BIT_CACHE": cache, "FETCH_KEYS": os.environ["BITS_KEYS"], "MC_BUILDS_REPO": gh.repo, "BUILDS_API": gh.base})
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(open(os.path.join(cache, HOST, "host.timing.rpt")).read(), "r")
-        self.assertTrue(os.path.isfile(os.path.join(cache, IMP, "trex_crt.u2a")))
 
     def test_a_published_release_stays(self):                                   # S11
         self.run_it(HOST)
