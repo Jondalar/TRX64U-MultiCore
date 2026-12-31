@@ -53,6 +53,7 @@ The cases of `tests/updater/emu_t53_100t.sh` turn over: `f2_prot1`, `f2_prot2`, 
 
 - The protection of the upper part of the chip against the flash drive's files (T53 F2, "not checked"): not part of the lock of #1314.
 - The host's own update over such a lock: the installer has cleared it before a host is there. On a TRX64 bitstream the flash gate drops the unlock; the reading back refuses.
+- A lock wider than 4 MB (BP 110 or 111) without SRL: it covers `/Flash` too, and the machine setup writes there before the unlock, so the boot menu could be missing after the install. No firmware we know sets one; the firmware itself is not at risk (review, 2026-12-31).
 - A restore bundle `TRXBK_*.CFW` made by 0.4.0 or older carries that installer's own code and still refuses a locked chip. Way out: install 0.4.1 first, or run the vendor's updater.
 - The cable (`tools/board_cable.sh`, manual 14.6.4) uses openFPGALoader without `--unprotect-flash`: one sentence in the manual.
 
