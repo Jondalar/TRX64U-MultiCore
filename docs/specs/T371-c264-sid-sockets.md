@@ -215,3 +215,8 @@ chip are read in its public source (github.com/frntc/SIDKick-pico, `Source/SKpic
 | M5 | The same tune with 6581 and 8580 sounds different; then the demo with each mode | board, Alex |
 
 Out: DigiBoost strength, volume and the second SID's type of the SIDKick (the mode is SID 1's only); the pages of the other chips (§4).
+
+**Built 2026-12-31** (branch `sid-result-memory`, 8d580a1 and dbf5993, application only, the bitstream unchanged): units `c264_sidsock` 2889287 checks, `c264` 283, `desc` 189, 0 failed; the golden gained this one row.
+M1 to M4 proven in the unit, the log line of M4 not yet seen; M5 is Alex's. Decided while building: a byte 0 of 3 in the chip is named `None` in the state row. Known: after the sequence RESET pulses for about 64 us, too short to
+restart the pico by its source; in stereo a second chip gets the pulse too and is silent until the program writes again. Open: UX pictures, the 100T, the Teensy SIDKick (same bytes, not checked in its source by us).
+TRX64U has the same gap (no FE); its session was told on 2026-12-31. The host menu's long RESET is T402.
