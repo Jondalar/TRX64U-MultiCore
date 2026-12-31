@@ -2,6 +2,10 @@
 // and the one door (UD_OP). Every answer is written to <out>/bodies.txt, one a line; the caller reads each as JSON.
 //   test_hostops <out> <tree of render/mktree.py>
 #include <algorithm>              // before integer.h, whose min/max macros break it
+#include <atomic>
+#include <chrono>
+#include <mutex>
+#include <thread>
 #include "fw_part.h"
 #include "host_rig.h"
 #include "host_core_dl.h"
@@ -28,10 +32,6 @@
 #include "hostapps.h"
 #include "../coreapp/fakes.h"
 #include "../coreapp/hostos.h"
-#include <atomic>
-#include <chrono>
-#include <mutex>
-#include <thread>
 #include <dirent.h>
 #include <functional>
 #include <sys/stat.h>
@@ -1638,6 +1638,11 @@ static void apps(const std::string &dir)
     using namespace app324;
     printf("-- T324 applications and the host's screen\n");
     fresh();
+    if (hc_wiz_is_open()) {                                                    // an earlier part left the setup up
+        answer("no");
+        hostui_test_api_pass();
+        g_bench_ticks += 1000;                                                 // the board's keys are not heard for 0.8 s after a client's answer
+    }
     g_gw_model = true;                                                         // a new picture mode waits for its key
     fresh_video(VID_SYS_PAL50, VID_HDMI_1080P);
     static FakeFs fs;
@@ -1667,7 +1672,7 @@ static void apps(const std::string &dir)
     kb_push(KEY_DOWN);
     kb_push(KEY_RETURN);
     CHECK(pump([&] { seen += taken(); return !busy(); }));
-    CHECK_STR(seen.c_str(), "message;yes;choose=1;");
+    CHECK(seen == "message;yes;choose=1;" || (printf("  got %s\n", seen.c_str()), false));
     CHECK(hc_nav().bsel == bsel && hc_nav().view == HCV_BROWSE);
     CHECK(pump([] { return !hostui_test_apps_page(); }));
 
