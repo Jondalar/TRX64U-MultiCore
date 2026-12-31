@@ -737,8 +737,8 @@ static void scenarios_media(const char *out)
     hostui_test_browse_keep("/SD");                                                  // rows: .. / cores / readme.txt
     hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);
     hostui_test_browse_rows(rows, sizeof(rows));
-    CHECK(strstr(rows, ">cores|") && strstr(rows, "*readme.txt|1 KiB\n"));
-    CHECK(has("foot='UP/DOWN select    SPACE mark    RETURN open folder    C copy    M move    E rename    N new folder    DEL twice deletes    LEFT up a folder    V picture'"));
+    CHECK(strstr(rows, ">cores|") && strstr(rows, " readme.txt|1 KiB\n"));
+    CHECK(has("foot='UP/DOWN select    SPACE mark    C copy    M move    E rename    N new folder    DEL delete    LEFT up a folder    V picture'"));
     browse_right_rested(rp, sizeof(rp));
     CHECK(strstr(rp, "title=readme.txt|") && strstr(rp, "Not a boot menu file") && strstr(rp, "shown=0"));
     g_saves = 0;
@@ -746,7 +746,7 @@ static void scenarios_media(const char *out)
     CHECK(hostui_test_cfg_n() == 0 && g_saves == 0 && has("note=''") && g_stage_calls == stage0);   // nothing is offered, nothing happens
     hostui_test_browse_keep("/SD/cores");                                            // rows: .. / trx64.cor
     hostui_test_key(KEY_DOWN);
-    CHECK(has("foot='UP/DOWN select    SPACE mark    RETURN open    A add    S start    C copy    M move    E rename    N new folder    DEL twice deletes    LEFT up    V picture'"));
+    CHECK(has("foot='UP/DOWN select    SPACE mark    RETURN open    A add    S start    C copy    M move    E rename    N new folder    DEL delete    LEFT up    V picture'"));
     hostui_test_key(KEY_RETURN);                                                     // RETURN no longer adds
     CHECK(hostui_test_cfg_n() == 0 && g_saves == 0);
     hostui_test_key('a');
@@ -754,7 +754,7 @@ static void scenarios_media(const char *out)
     // a file of more than 4 GiB: its size is its own, not the saturated 4.0 GiB
     hostui_test_browse_keep("/Usb0/images");
     hostui_test_browse_rows(rows, sizeof(rows));
-    CHECK(strstr(rows, "*MegaAGS.hdf|8.3 GiB\n") && strstr(rows, "*notes.txt|1 KiB\n"));
+    CHECK(strstr(rows, " MegaAGS.hdf|8.3 GiB\n") && strstr(rows, " notes.txt|1 KiB\n"));
     hostui_test_key(KEY_DOWN);
     browse_right_rested(rp, sizeof(rp));
     CHECK(strstr(rp, "title=MegaAGS.hdf|") && strstr(rp, "err=8.3 GiB\nNot a boot menu file"));
@@ -866,7 +866,7 @@ static void areas(void)
     // view switches: the new view's content once (the container is shown, the old one hidden), nothing besides the two
     // navigation entries and the footer line
     hostui_test_init(eight);
-    area("F3 switch from the menu", hostui_test_key(KEY_F3), VIEW + 35000);
+    area("F3 switch from the menu", hostui_test_key(KEY_F3), VIEW + 35000 + 960 * 10);    // the File Browser's two-line foot is 10 px taller than the menu's
     area("F5 switch (Download)", hostui_test_key(KEY_F5), VIEW + 35000);
     area("F7 switch (Edit menu)", hostui_test_key(KEY_F7), VIEW + 36000);   // T198: the Default config row
     area("F8 switch", hostui_test_key(KEY_F8), VIEW + 35000);
@@ -1194,7 +1194,7 @@ static void api_asked_review(void)
         r = api_try(js);
         if (r.r == UR_ASKED) {
             hostui_test_api_pass();
-            if (has("DEL again deletes full and the 1 file in it.")) dir_row = i;
+            if (has("DEL again deletes full (1 file). Other keys cancel.")) dir_row = i;
             api_answer("no");
             hostui_test_api_pass();
         }
@@ -1466,6 +1466,33 @@ static void api_asked_remove(void)
     CHECK(!strstr(rest, "not in the host app") && (!strcmp(rest, "waiting for the network") || !strcmp(rest, "on, port 80, no access key asked")));
 }
 
+// UX review 0.4.1: at 480p the File Browser's foot keeps every key and the path keeps its last folder, on a folder, a file and with marks.
+extern const char *hostui_test_browse_path(void);
+extern int hostui_test_foot_complete(void);
+extern const char *hostui_test_foot(void);
+extern void hostui_test_mode(int sys, int hdmi);
+static void scenarios_foot480(const char *out)
+{
+    mkd("/Usb0/u041"); mkd("/Usb0/u041/a folder with a long name"); mkd("/Usb0/u041/a folder with a long name/the last one");
+    mkd("/Usb0/u041/a folder with a long name/the last one/sub");
+    put("/Usb0/u041/a folder with a long name/the last one/file.bin", 100, 1);
+    hostui_test_init("default=0\n");
+    hostui_test_mode(VID_SYS_NTSC60, VID_HDMI_480_576);
+    hostui_test_browse_keep("/Usb0/u041/a folder with a long name/the last one");      // rows: .. / sub / file.bin
+    for (int k = 0; k < 3; k++) {
+        CHECK(hostui_test_foot_complete() && !strstr(hostui_test_foot(), "UP/DOWN select"));
+        CHECK(strstr(hostui_test_browse_path(), "/the last one"));
+        if (k < 2) {
+            hostui_test_key(KEY_DOWN);
+        }
+    }
+    hostui_test_key(' ');
+    CHECK(hostui_test_foot_complete() && strstr(hostui_test_foot(), "DEL delete"));
+    char p[512];
+    snprintf(p, sizeof(p), "%s/u041_browse_480.png", out); png(p, 1);
+    hostui_test_mode(VID_SYS_PAL50, VID_HDMI_1080P);
+}
+
 static void scenarios_t139(const char *out)
 {
     (void)out;
@@ -1477,7 +1504,7 @@ static void scenarios_t139(const char *out)
     hostui_test_init(cfg);
     hostui_test_browse_keep("/Usb0/t139");                               // rows: .. / dst / src.bin
     hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);
-    CHECK(has("foot='UP/DOWN select    SPACE mark    RETURN open folder    C copy    M move    E rename    N new folder    DEL twice deletes    LEFT up a folder    V picture'"));
+    CHECK(has("foot='UP/DOWN select    SPACE mark    C copy    M move    E rename    N new folder    DEL delete    LEFT up a folder    V picture'"));
     hostui_test_key(KEY_DELETE);
     CHECK(has("note='DEL again deletes src.bin. Menu entry Amiga test points at this file. Any other key cancels.'"));   // S2
     CHECK(fsize("/Usb0/t139/src.bin") == 200000);                       // one DEL deletes nothing
@@ -1498,9 +1525,9 @@ static void scenarios_t139(const char *out)
     put("/Usb0/t139/dst/in.bin", 10, 3);
     hostui_test_browse_keep("/Usb0/t139");
     hostui_test_key(KEY_DOWN);                                           // dst
-    CHECK(has("foot='UP/DOWN select    SPACE mark    RETURN open    C copy    M move    DEL twice deletes    E rename    N new folder    H MultiCore folder    LEFT up a folder    V picture'"));
+    CHECK(has("foot='UP/DOWN select    SPACE mark    RETURN open    C copy    M move    DEL delete    E rename    N new folder    H MultiCore folder    LEFT up a folder    V picture'"));
     hostui_test_key(KEY_DELETE);
-    CHECK(has("note='DEL again deletes dst and the 1 file in it. Any other key cancels.'") && fsize("/Usb0/t139/dst/in.bin") == 10);
+    CHECK(has("note='DEL again deletes dst (1 file). Other keys cancel.'") && fsize("/Usb0/t139/dst/in.bin") == 10);
     hostui_test_key(KEY_UP);
     CHECK(fsize("/Usb0/t139/dst/in.bin") == 10);
     // ---- S3: copy; the target is picked with the browser
@@ -1517,7 +1544,7 @@ static void scenarios_t139(const char *out)
     CHECK(!hostui_test_pick() && same_as("/Usb0/t139/dst/src.bin", 200000, 1) && same_as("/Usb0/t139/src.bin", 200000, 1));
     CHECK(has("note='Copied src.bin to /Usb0/t139/dst (read back, SHA-256 equal)'"));
     hostui_test_browse_rows(st, sizeof(st));
-    CHECK(strstr(st, "*src.bin|"));                                      // back in the folder it came from
+    CHECK(strstr(st, " src.bin|"));                                      // back in the folder it came from
     // a file of that name is there: the job asks (T393 D4, D5); <- leaves it, RETURN writes over it. The answer is typed ahead: the bench runs the job inside the key
     put("/Usb0/t139/src.bin", 150000, 2);
     hostui_test_browse_keep("/Usb0/t139");
@@ -2788,7 +2815,7 @@ static void scenarios_t137(const char *out)
     printf("t137 rows: %s\n", rows);
     CHECK(strstr(rows, "gideon.cfw|") && strstr(rows, "vendor.ue2|") && strstr(rows, "ours.cor|"));
     hostui_test_key(KEY_DOWN);                                               // gideon.cfw
-    CHECK(has("foot='UP/DOWN select    SPACE mark    A add    S start    P package    R restore    C copy    M move    E rename    N new folder    DEL twice deletes    LEFT up    V picture'"));
+    CHECK(has("foot='UP/DOWN select    SPACE mark    A add    S start    P package    R restore    C copy    M move    E rename    N new folder    DEL delete    LEFT up    V picture'"));
     browse_right_rested(rp, sizeof(rp));
     CHECK(strstr(rp, "P packages it as a .cor in the cores folder"));
     hostui_test_key('t');                                                    // T was the key of an earlier version: it does nothing now
@@ -6356,6 +6383,7 @@ int main(int argc, char **argv)
     scenarios_lc(out);
     scenarios_media(out);
     scenarios_t139(out);
+    scenarios_foot480(out);
     scenarios_t148(out);
     scenarios_t198(out);
     scenarios_t209_tiles(out);

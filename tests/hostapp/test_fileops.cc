@@ -280,7 +280,7 @@ static void batch_tests()
         snprintf(cfg.e[0].path, sizeof(cfg.e[0].path), "/SD/in/b");
         char q[200];
         fb_delete_question(b, cfg, true, q, sizeof(q));
-        CHECK(!strcmp(q, "DEL again deletes the 2 marked files. Menu entry Game points at one of them. Any other key cancels."));
+        CHECK(!strcmp(q, "DEL again deletes the 2 marked files. Menu entry Game points at one of them. Other keys cancel."));
         r.go(b, *f);
         CHECK(b.done == 2 && !f->files.count("/SD/in/a") && !f->files.count("/SD/in/b") && same(f, "/SD/in/c", 5000, 3));
         delete f;

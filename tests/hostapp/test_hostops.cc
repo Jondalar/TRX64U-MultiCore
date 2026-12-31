@@ -1575,7 +1575,7 @@ static void t393(void)
         char rows[1024];
         rows[0] = 0;
         hostui_test_browse_rows(rows, sizeof(rows));
-        CHECK((strstr(rows, "* a.bin|") && strstr(rows, "* b.bin|") && strstr(rows, "* c.bin|")) || (printf("  rows:\n%s", rows), false));
+        CHECK((strstr(rows, "*a.bin|") && strstr(rows, "*b.bin|") && strstr(rows, "*c.bin|")) || (printf("  rows:\n%s", rows), false));
     }
     KEY('c');
     CHECK(hc_nav().br_mode == HCB_PICK);
@@ -1614,7 +1614,7 @@ static void t393(void)
     fresh(ENT);
     at_marked3();
     KEY(KEY_DELETE);
-    CHECK(!strcmp(hc_nav().note, "DEL again deletes the 3 marked files. Any other key cancels.") || (printf("  note '%s'\n", hc_nav().note), false));
+    CHECK(!strcmp(hc_nav().note, "DEL again deletes the 3 marked files. Other keys cancel.") || (printf("  note '%s'\n", hc_nav().note), false));
     KEY(KEY_UP);
     KEY(KEY_DELETE);
     CHECK(there((A + "/a.bin").c_str()));
@@ -1623,7 +1623,7 @@ static void t393(void)
     // F3 at the board: the folder under the cursor
     at_file(A.c_str(), "g");
     KEY(KEY_DELETE);
-    CHECK(!strcmp(hc_nav().note, "DEL again deletes g and the 2 files in it. Menu entry In the folder points at one of them. Any other key cancels.") || (printf("  note '%s'\n", hc_nav().note), false));
+    CHECK(!strcmp(hc_nav().note, "DEL again deletes g (2 files). Menu entry In the folder points at one of them. Other keys cancel.") || (printf("  note '%s'\n", hc_nav().note), false));
     KEY(KEY_DELETE);
     CHECK(!there((A + "/g").c_str()) && strstr(hc_nav().note, "1 menu entry now shows as missing."));
     // S7, F8: the person stops during the job
@@ -1659,7 +1659,7 @@ static void t393(void)
     hostui_test_api_pass();
     CHECK(INTENT("{\"do\":\"op\",\"item\":\"browse.delete\",\"target\":\"#" + std::to_string(row) + "\"}").status == 200);
     passes(20);
-    CHECK(in(GETR("/v1/ui/state"), "Delete the 2 marked files?") && !in(GETR("/v1/ui/state"), "DEL again deletes the 2 marked files. Any other key cancels.\",\"choices"));
+    CHECK(in(GETR("/v1/ui/state"), "Delete the 2 marked files?") && !in(GETR("/v1/ui/state"), "DEL again deletes the 2 marked files. Other keys cancel.\",\"choices"));
     answer("yes");
     passes(100);
     CHECK(!there((A + "/a.bin").c_str()) && !there((A + "/b.bin").c_str()) && there((A + "/c.bin").c_str()));
