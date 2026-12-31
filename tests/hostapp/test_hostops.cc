@@ -37,6 +37,7 @@ extern const char *hostui_test_cfg_path(int i);
 extern void hostui_test_api_init(void);
 extern void hostui_test_api_stall(bool on);
 extern int hostui_test_api_pass(void);
+extern int hostui_test_browse_rows(char *out, int max);
 extern void hostui_test_board_key(int k);
 extern void hostui_test_ui_task(bool on);
 extern void hostui_test_web_model(void);
@@ -1452,6 +1453,12 @@ static void t393(void)
     t393_files();
     fresh(ENT);
     at_marked3();
+    {                                                                              // D1: the screen's own labels, as the keys left them (no other key redraws first)
+        char rows[1024];
+        rows[0] = 0;
+        hostui_test_browse_rows(rows, sizeof(rows));
+        CHECK((strstr(rows, "* a.bin|") && strstr(rows, "* b.bin|") && strstr(rows, "* c.bin|")) || (printf("  rows:\n%s", rows), false));
+    }
     KEY('c');
     CHECK(hc_nav().br_mode == HCB_PICK);
     go_to(B.c_str());
