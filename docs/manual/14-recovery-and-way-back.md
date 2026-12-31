@@ -145,7 +145,7 @@ openFPGALoader -c usb-blaster --fpga-part xc7a50tfgg484 -f <bitstream>
 openFPGALoader -c usb-blaster --fpga-part xc7a50tfgg484 -f --offset 0x220000 --file-type bin <application>
 ```
 
-For the XC7A100T use `--fpga-part xc7a100tfgg484` and `--offset 0x3C0000`.
+For the XC7A100T use `--fpga-part xc7a100tfgg484` and `--offset 0x3C0000`. If the flash chip is write protected, add `--unprotect-flash` to both commands: without it `openFPGALoader` does not lift the protection.
 
 14.6.5 `--fpga-part` loads a bridge into the FPGA first. After the write the FPGA runs this bridge until the next power cycle. Unplug the cable, then switch the
 power off and on after the write.

@@ -6,12 +6,13 @@
 # Not part of CI: the emulator is macOS only (UE2EMU_DIR, default ../u64-emulator).
 #
 #   tests/updater/emu_t53_100t.sh --vendor121 <c64u_v1.2.1.ue2> [--vendor110 <c64u_v1.1.0.ue2>] --fix <dir of tests/updater/mk_t53_fixture.py> --out <dir> --pkgs <dir>
-#       --pkgs: what tests/updater/mk_t53_pkgs.sh makes in the build image from the same fixture (emu-test builds), and old50.cfw, the plain50 package built by the code before T351 (its own texts):
+#       --pkgs: what tests/updater/mk_t53_pkgs.sh makes in the build image from the same fixture (emu-test builds), and old50.cfw, the plain50 package built by the code before T351 (commit 717c5747e, its own texts):
 #         rel.cfw       the package of a release (D6): both bitstreams, no test menu, bitstreams, application and recovery program at their largest
-#         relprot.cfw   rel with TRX_PROT_SEAM=1 (the updater sets a volatile flash protection itself, F2)
+#         relprot.cfw   rel with TRX_PROT_SEAM=1 (the updater locks the flash chip itself, as GideonZ/1541ultimate#1314 leaves it: F2, T406)
 #         t100.cfw t50.cfw   --test-menu, the bitstream of one part        plain50.cfw   the 50T bitstream alone, no test menu
 #         mut1.cfw mut2.cfw  t100 built with TRX_RO_MUTANT=1 / 2 (negative controls)
-#         prot1.cfw prot2.cfw prot3.cfw prot4.cfw  t100 built with TRX_PROT_SEAM=1..4; prot2_50.cfw the 50T package with seam 2
+#         prot1.cfw ... prot4.cfw  t100 built with TRX_PROT_SEAM=1..4; prot1_50.cfw prot2_50.cfw the 50T package with seams 1 and 2
+#         T406: prot5t.cfw prot7.cfw  t100 with seams 5 (SRL) and 7 (open chip, QE set); plock.cfw psrl.cfw pskip.cfw  the 100T bitstream, no test menu, seams 1, 5 and 6 (the unlock left out)
 #         big50.cfw     no test menu, no recovery, a 50T bitstream of 0x1FF000 bytes: between bit_max (0x1E0000) and the slot (0x220000) (F5)
 #       --vendor110: the release package is installed once more on the XC7A50T from 1.1.0, the other firmware people start it from
 set -uo pipefail
@@ -53,7 +54,7 @@ emu() {
   [ -z "${FILL:-}" ] || dd if=/dev/zero of="$d/usb/ZZFILL.DAT" bs=1048576 count=50 2>/dev/null   # a 64 MiB stick with 50 MiB taken: 16.8 MB do not fit
   cp "$fin" "$d/flash_before.bin"; cp "$fin" "$d/flash_after.bin"
   { printf 'wait 20000\nbutton\nwait 2000\nkey return\nwait 2500\nkey down\nkey down\nkey down\nwait 500\nkey return\nwait 3000\nkey return\nwait 2500\nwait 500\nkey return\nwait 3000\nkey return\n'
-    [ ! -f "$body" ] || sed "s|@D@|$d|g" "$body"; echo quit; } > "$d/run.ctl"
+    [ ! -f "$body" ] || sed "s|@D@|$d|g" "$body"; printf 'usb-sync --force\nquit\n'; } > "$d/run.ctl"      # --force: the installer moves the cores off the stick's top folder, which the emulator would not sync back otherwise
   ( cd "$U" && nice -n 15 "$BIN" run --board c64u --caps "$caps" --headless --speed max --firmware "$fw" --roms "$U/firmware/1541ultimate/roms" --c64 trx64 \
       --flash "$d/flash_after.bin" --script "$d/run.ctl" --max-seconds 900 --usb-dir "$d/usb,size=$size" --usb-dir-work "$W/work_$name" ) > "$d/emu.log" 2>&1 \
     || { EF=1; echo "emu_t53_100t: $name: the emulator script stopped, see $d/emu.log (last lines below)" >&2; tail -4 "$d/emu.log" | sed 's/^/    /' >&2; }
@@ -80,6 +81,15 @@ EF=0
 verdict() { if [ "$2" = 0 ] && [ "$EF" = 0 ]; then echo "PASS $1"; else echo "FAIL $1"; fails=$((fails + 1)); fi; EF=0; }
 body() { cat > "$W/body_$1.ctl"; echo "$W/body_$1.ctl"; }
 screen_has() { grep -q "$2" "$out/$1/emu.log"; }   # the last C64 screen dump of the run holds the text
+mon() { awk '/^key (right|return)/ && !d {print "monitor flash"; d=1} {print}'; }   # the registers at the summary, before its button is pressed
+# regs <run> <SR1 SR2 SR3>...: every `monitor flash` of the run printed these status registers, in this order (the emulated chip; SR1 34 = 0x000000-0x3FFFFF locked)
+regs() {
+  local n="$1" got want; shift
+  got="$(grep -o 'status registers [0-9A-F]* [0-9A-F]* [0-9A-F]*' "$out/$n/emu.log" | sed 's/status registers //' | tr '\n' ',')"
+  want="$(printf '%s,' "$@")"
+  if [ "$got" = "$want" ]; then echo "  ok   status registers $want"; return 0; fi
+  echo "  FAIL status registers '$got', wanted '$want'"; return 1
+}
 
 # ---- S1, S2, S3: Test install on the 100T ------------------------------------------------------------------------------------
 section "S1/S2 Test install on the XC7A100T (1.2.1 flash): PASS, flash unchanged, backup equal, report"
@@ -261,10 +271,7 @@ r=0; $CK installed "$out/s5_install50/flash_after.bin" --part 50T --bit "$fix/ho
 verdict "S5 install on the 50T" $r
 
 # ---- D6: the package of a release ----------------------------------------------------------------------------------------------
-PLAIN_OLD='expect-c64 "leaving the warranty" 150000
-wait 400
-key y
-expect-c64 "really want" 20000
+PLAIN_OLD='expect-c64 "About to update" 150000
 wait 400
 key y
 expect-c64 "Update OK" 600000
@@ -348,18 +355,37 @@ B
 back 100 34E40226
 back 50 24E40226
 
-section "D6 F2 the release package on a write protected flash: refused before any question, nothing written"
-emu d6_prot 34E40226 "$v121" "$W/f100.bin" 128M "$(body dprot <<'B'
-expect-c64 "write protected" 150000
-wait 300
-png @D@/1_protected.png
-key return
-wait 1000
+section "D6 F2 / T406 S1 S7 the release package on a locked flash: asks as on an open one, lifts the protection after the last yes, installs; its restore bundle does the same on the locked chip"
+emu d6_prot 34E40226 "$v121" "$W/f100.bin" 128M "$(body dprot <<B
+$(ik_folder; ik_power)
+$(ik_go install @D@/2_summary.png | mon)
+expect-c64 "Installed" 900000
+wait 800
+monitor flash
+png @D@/3_done.png
 B
 )" "$pk/relprot.cfw"
-r=0; $CK same "$out/d6_prot/flash_before.bin" "$out/d6_prot/flash_after.bin" || r=1
-screen_has d6_prot "keeps its own" && { echo "  FAIL a question was asked"; r=1; } || echo "  ok   no question was asked"
-verdict "D6 release package, protected flash" $r
+r=0
+$CK installed "$out/d6_prot/flash_after.bin" --part 100T --bit "$WF/host100.bit" --app "$WF/host.app" --recovery "$WF/recovery_slot.app" --before "$out/d6_prot/flash_before.bin" || r=1
+regs d6_prot "34 02 00" "00 00 00" || r=1
+verdict "D6 / T406 S1 release package, locked flash" $r
+bundle="$(ls "$out"/d6_prot/usb/MultiCore/cores/TRXBK*.CFW 2>/dev/null | head -1)"
+if [ -n "$bundle" ]; then
+  cp "$bundle" "$W/restore_lock.cfw"      # the installer's own code, seam included: it locks the chip again before it restores
+  emu t406_s7 34E40226 "$v121" "$out/d6_prot/flash_after.bin" 128M "$(body s7 <<B
+$(_ik_q "Restore your" 1; ik_go restore @D@/1_restore.png | mon)
+expect-c64 "Restored" 900000
+wait 800
+monitor flash
+png @D@/2_restored.png
+B
+)" "$W/restore_lock.cfw"
+  r=0; $CK restored "$out/d6_prot/flash_before.bin" "$out/t406_s7/flash_after.bin" --part 100T || r=1
+  regs t406_s7 "34 02 00" "00 00 00" || r=1
+  verdict "T406 S7 restore of the stock firmware on a locked flash" $r
+else
+  echo "FAIL t406_s7: d6_prot left no TRXBK*.CFW"; fails=$((fails + 1))
+fi
 
 # ---- S6: a 50T installs exactly as before ---------------------------------------------------------------------------------------
 section "S6 a package of the 50T line installs exactly as before: the flash after the new installer equals the flash after the old one"
@@ -378,47 +404,59 @@ cmp -s "$out/s6_old50/flash_after.bin" "$out/s6_new50/flash_after.bin" && echo "
 verdict "S6 50T as before" $r
 
 # ---- review findings F2, F5 (T53 8.3) -----------------------------------------------------------------------------------------
-section "F2 a write protected flash: Test install fails at step 2 with the range, nothing written (whole 0x000000-0x3FFFFF, and the bitstream's first 256 KB only)"
-for v in "prot1 34E40226 f100 3FFFFF" "prot2 34E40226 f100 03FFFF" "prot2_50 24E40226 f50 03FFFF"; do
+section "F2 / T406 S1 S6 a locked flash (0x000000-0x3FFFFF, and the bitstream's first 256 KB only): Test install passes and says that Install lifts it, Install lifts it and writes"
+for v in "prot1 34E40226 f100 3FFFFF 34 100T" "prot1_50 24E40226 f50 3FFFFF 34 50T" "prot2 34E40226 f100 03FFFF 24 100T" "prot2_50 24E40226 f50 03FFFF 24 50T"; do
   set -- $v
-  emu "f2_$1" "$2" "$v121" "$W/$3.bin" 64M "$(body t$1 <<'B'
-expect-c64 "Test package" 60000
-key return
-expect-c64 "FAILED at step 2" 600000
-expect-c64 "Press Return" 20000
-wait 300
-png @D@/1_protected.png
-B
-)" "$pk/$1.cfw"
-  r=0; $CK same "$out/f2_$1/flash_before.bin" "$out/f2_$1/flash_after.bin" || r=1
-  tx="$(ls "$out"/f2_$1/usb/TRXFL*.TXT 2>/dev/null | head -1)"
-  if [ -n "$tx" ]; then $CK report "$tx" --has "flash protection: 000000-$4" --has "lies in the protected range" --has "step 2 failed" --has "result FAIL" || r=1; else echo "  FAIL no report on the stick"; r=1; fi
-  ls "$out"/f2_$1/usb/TRXFL*.BIN > /dev/null 2>&1 && { echo "  FAIL a backup was made on a protected flash"; r=1; } || echo "  ok   no backup made (the test stopped at step 2)"
-  verdict "F2 $1 test install refuses" $r
-done
-
-section "F2 the chip locks between Test install and Install: Install repeats the check (prot4), and without that check the first erase proves it (prot3): nothing written, no 'Flash NOT complete'"
-emu f2_prot4 34E40226 "$v121" "$W/f100.bin" 64M "$(body u <<B
+  emu "f2_$1" "$2" "$v121" "$W/$3.bin" 64M "$(body t$1 <<B
 expect-c64 "Test package" 60000
 wait 1500
 key return
 expect-c64 "Press Return" 600000
+wait 300
+monitor flash
+png @D@/1_test_pass.png
 key return
 expect-c64 "Install is open" 20000
 wait 1500
-key right
-key return
-expect-c64 "write protected" 60000
-wait 300
-png @D@/1_install_protected.png
-key return
+$INSTALL_TAIL
+monitor flash
+B
+)" "$pk/$1.cfw"
+  r=0; bit="$fix/host$([ "$6" = 50T ] && echo 50 || echo 100).bit"
+  $CK installed "$out/f2_$1/flash_after.bin" --part "$6" --bit "$bit" --app "$fix/host.app" --recovery "$fix/recovery_slot.app" --before "$out/f2_$1/flash_before.bin" || r=1
+  tx="$(ls "$out"/f2_$1/usb/TRXFL*.TXT 2>/dev/null | head -1)"
+  if [ -n "$tx" ]; then $CK report "$tx" --has "flash protection: 000000-$4" --has "Install lifts the protection" --has "flash writes refused: 0" --has "result PASS" || r=1; else echo "  FAIL no report on the stick"; r=1; fi
+  regs "f2_$1" "$5 02 00" "00 00 00" || r=1
+  verdict "F2 $1 locked flash installed" $r
+done
+
+section "T406 S6 Test install alone on a locked flash: passes, writes nothing, the registers stay"
+emu t406_s6 34E40226 "$v121" "$W/f100.bin" 64M "$(body s6 <<'B'
+expect-c64 "Test package" 60000
 wait 1500
-png @D@/2_after.png
+key return
+expect-c64 "Press Return" 600000
+wait 300
+monitor flash
+png @D@/1_test_pass.png
+B
+)" "$pk/prot1.cfw"
+r=0; $CK same "$out/t406_s6/flash_before.bin" "$out/t406_s6/flash_after.bin" || r=1
+tx="$(ls "$out"/t406_s6/usb/TRXFL*.TXT 2>/dev/null | head -1)"
+if [ -n "$tx" ]; then $CK report "$tx" --has "flash protection: 000000-3FFFFF" --has "Install lifts the protection" --has "flash writes refused: 0" --has "result PASS" || r=1; else echo "  FAIL no report on the stick"; r=1; fi
+regs t406_s6 "34 02 00" || r=1
+verdict "T406 S6 test install on a locked flash" $r
+
+section "F2 the chip locks between Test install and Install: Install lifts it (prot4); without the checks and the lift the first erase proves it (prot3): nothing written, no 'Flash NOT complete'"
+emu f2_prot4 34E40226 "$v121" "$W/f100.bin" 64M "$(body u <<B
+$(install_body)
+monitor flash
 B
 )" "$pk/prot4.cfw"
-r=0; $CK same "$out/f2_prot4/flash_before.bin" "$out/f2_prot4/flash_after.bin" || r=1
-screen_has f2_prot4 "keeps its own" && { echo "  FAIL the installer went on to the questions"; r=1; } || echo "  ok   no question was asked"
-verdict "F2 prot4 Install repeats the check" $r
+r=0
+$CK installed "$out/f2_prot4/flash_after.bin" --part 100T --bit "$fix/host100.bit" --app "$fix/host.app" --recovery "$fix/recovery_slot.app" --before "$out/f2_prot4/flash_before.bin" || r=1
+regs f2_prot4 "00 00 00" || r=1
+verdict "F2 prot4 locked between Test install and Install, installed" $r
 emu f2_prot3 34E40226 "$v121" "$W/f100.bin" 64M "$(body v <<B
 expect-c64 "Test package" 60000
 wait 1500
@@ -431,12 +469,99 @@ $INSTALL_TAIL_NOEND
 expect-c64 "did not take" 600000
 expect-c64 "Your firmware is as it was" 20000
 wait 800
+monitor flash
 png @D@/1_erase_did_not_take.png
 B
 )" "$pk/prot3.cfw"
 r=0; $CK fw "$out/f2_prot3/flash_before.bin" "$out/f2_prot3/flash_after.bin" --part 100T || r=1   # the flash drive may hold the machine setup's files
 screen_has f2_prot3 "Flash NOT complete" && { echo "  FAIL 'Flash NOT complete' with nothing written"; r=1; } || echo "  ok   no 'Flash NOT complete'"
+regs f2_prot3 "34 02 00" || r=1
 verdict "F2 prot3 first erase proves the protection" $r
+
+section "T406 S2 an open chip with QE set: installed without a write to a status register (the unlock would clear QE)"
+emu t406_s2 34E40226 "$v121" "$W/f100.bin" 64M "$(body s2 <<B
+$(install_body)
+monitor flash
+B
+)" "$pk/prot7.cfw"
+r=0
+$CK installed "$out/t406_s2/flash_after.bin" --part 100T --bit "$fix/host100.bit" --app "$fix/host.app" --recovery "$fix/recovery_slot.app" --before "$out/t406_s2/flash_before.bin" || r=1
+regs t406_s2 "00 02 00" || r=1
+verdict "T406 S2 open chip, no register write" $r
+
+section "T406 S3 SRL set and the range on the install: refused before any question, nothing written; the Test install fails at step 2"
+emu t406_s3 34E40226 "$v121" "$W/f100.bin" 64M "$(body s3 <<'B'
+expect-c64 "The flash is locked until the board" 150000
+expect-c64 "has no power. Switch it off and on," 20000
+expect-c64 "then start this file again." 20000
+wait 500
+monitor flash
+png @D@/1_locked.png
+key return
+wait 1000
+B
+)" "$pk/psrl.cfw"
+r=0; $CK same "$out/t406_s3/flash_before.bin" "$out/t406_s3/flash_after.bin" || r=1
+regs t406_s3 "34 03 00" || r=1
+verdict "T406 S3 SRL refused before any question" $r
+emu t406_s3t 34E40226 "$v121" "$W/f100.bin" 64M "$(body s3t <<'B'
+expect-c64 "Test package" 60000
+wait 1500
+key return
+expect-c64 "FAILED at step 2" 600000
+expect-c64 "Press Return" 20000
+wait 300
+monitor flash
+png @D@/1_test_failed.png
+B
+)" "$pk/prot5t.cfw"
+r=0; $CK same "$out/t406_s3t/flash_before.bin" "$out/t406_s3t/flash_after.bin" || r=1
+tx="$(ls "$out"/t406_s3t/usb/TRXFL*.TXT 2>/dev/null | head -1)"
+if [ -n "$tx" ]; then $CK report "$tx" --has "flash protection: 000000-3FFFFF" --has "locked until the power is removed" --has "step 2 failed" --has "result FAIL" || r=1; else echo "  FAIL no report on the stick"; r=1; fi
+ls "$out"/t406_s3t/usb/TRXFL*.BIN > /dev/null 2>&1 && { echo "  FAIL a backup was made"; r=1; } || echo "  ok   no backup made (the test stopped at step 2)"
+regs t406_s3t "34 03 00" || r=1
+verdict "T406 S3 test install fails on SRL" $r
+
+section "T406 S4 (negative control) the unlock left out, the reading back kept: 'The protection could not be lifted.', the firmware regions untouched"
+emu t406_s4 34E40226 "$v121" "$W/f100.bin" 64M "$(body s4 <<B
+$(ik_install 1 0)
+expect-c64 "The protection could not be lifted." 600000
+wait 500
+monitor flash
+png @D@/1_not_lifted.png
+key return
+wait 1000
+B
+)" "$pk/pskip.cfw"
+r=0; $CK fw "$out/t406_s4/flash_before.bin" "$out/t406_s4/flash_after.bin" --part 100T || r=1
+screen_has t406_s4 "did not take" && { echo "  FAIL a write was tried"; r=1; } || echo "  ok   no write was tried"
+regs t406_s4 "34 02 00" || r=1
+verdict "T406 S4 unlock left out is caught" $r
+
+section "T406 S5 going back before the last yes (RUN/STOP on a question, Cancel on the summary) leaves the chip locked and the flash as it was"
+emu t406_s5q 34E40226 "$v121" "$W/f100.bin" 64M "$(body s5q <<B
+$(ik_folder)
+expect-c64 "What starts at power-on?" 300000
+wait 500
+monitor flash
+key runstop
+expect-c64 "Nothing was written" 20000
+wait 300
+monitor flash
+B
+)" "$pk/plock.cfw"
+r=0; $CK same "$out/t406_s5q/flash_before.bin" "$out/t406_s5q/flash_after.bin" || r=1
+regs t406_s5q "34 02 00" "34 02 00" || r=1
+verdict "T406 S5 back on a question" $r
+emu t406_s5c 34E40226 "$v121" "$W/f100.bin" 64M "$(body s5c <<B
+$(ik_folder; ik_power)
+$(ik_cancel install | mon)
+monitor flash
+B
+)" "$pk/plock.cfw"
+r=0; $CK same "$out/t406_s5c/flash_before.bin" "$out/t406_s5c/flash_after.bin" || r=1
+regs t406_s5c "34 02 00" "34 02 00" || r=1
+verdict "T406 S5 Cancel on the summary" $r
 
 section "F5 a 50T package without recovery program whose bitstream is longer than bit_max is refused; a restore bundle of a stock firmware (longer than bit_max) is not"
 emu f5_big 24E40226 "$v121" "$W/f50.bin" 64M "$(body w <<'B'
