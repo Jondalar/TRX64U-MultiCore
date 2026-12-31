@@ -1063,6 +1063,20 @@ int main(int argc, char **argv)
         CHECK(rc.download(0, &o) == RCR_OK && e.ram.has(cor_path("Usb0", "one")));
         e.menu_line("/SD/cores/q.cor"); e.cfg.def = 0;
         CHECK(rc.home(med, sizeof(med)) == RCR_OK && !strcmp(med, "SD"));          // the rule wins over the answer once it gives one
+        // T404 S6, S7: the medium of the default entry does not answer: refused with its name, also after an answer of this session; an empty menu asks (above)
+        e.mediav.clear(); e.mediav.push_back("Usb0");
+        CHECK(rc.home(med, sizeof(med)) == RCR_HOME_GONE && !strcmp(med, "SD"));
+        TEnv k; RegClient rk(k); RcOutcome ok;
+        CHECK(rk.load() == RCR_OK);
+        const size_t web = web_log.size();
+        k.menu_line("/Usb1/cores/q.cor"); k.cfg.def = 0;
+        k.mediav.clear(); k.mediav.push_back("SD");
+        CHECK(rk.install(0, &ok) == RCR_HOME_GONE && !strcmp(ok.why, "USB1 does not answer. Nothing was changed. Check the stick or restart."));
+        CHECK(rk.download(0, &ok) == RCR_HOME_GONE && k.ram.count_suffix(".cor") == 0 && web_log.size() == web && k.cfg.n == 1);
+        rk.set_home("SD");
+        CHECK(rk.download(0, &ok) == RCR_HOME_GONE);
+        k.ram.dirs.insert("/Usb1"); k.mediav.push_back("Usb1");                                                // it answers again: the same key goes on
+        CHECK(rk.download(0, &ok) == RCR_OK && k.ram.has(cor_path("Usb1", "one")));
         PASS("S16 PASS: default entry's medium, else the majority, /Flash never, empty = ask once; the answer holds for the session\n");
     }
 

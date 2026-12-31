@@ -8,6 +8,13 @@ extern "C" {
 #include "integer.h"
 #include "usb_hub.h"
 #include "FreeRTOS.h"
+#include "task.h"
+
+// T404 D9: what a port waits for
+#define PORT_AGAIN_NO     0
+#define PORT_AGAIN_ASKED  1     // to be reset as soon as no other port is
+#define PORT_AGAIN_RESET  2     // reset issued, the enumeration is to come
+#define PORT_AGAIN_FAILED 3     // nothing came of it: asked again after the wait
 
 #if DISABLE_USB_DEBUG
     #define printf(...)
@@ -45,6 +52,9 @@ UsbHubDriver :: UsbHubDriver(UsbInterface *intf) : UsbDriver(intf)
 	num_ports = 0;
 	for(int i=0;i<7;i++) {
         children[i] = NULL;
+        again[i] = PORT_AGAIN_NO;
+        again_wait[i] = 0;
+        again_at[i] = 0;
     }
     device = NULL;
     host = NULL;
@@ -218,6 +228,10 @@ void UsbHubDriver :: disable(void)
 // called from cleanup task
 void UsbHubDriver :: deinstall(UsbInterface *intf)
 {
+	if (port_in_reset) {    // T404: the flag is shared by all hubs
+		port_in_reset = 0;
+		reset_busy = false;
+	}
     for(int i=0;i<num_ports;i++) {
     	if (children[i]) {
     		host->deinstall_device(children[i]);
@@ -234,6 +248,83 @@ void UsbHubDriver :: poll()
     		children[i]->poll();
     	}
     }
+	handle_again();     // only now: a child that asked for it is not taken away from inside its own poll
+}
+
+void UsbHubDriver :: reenumerate_port(int port, uint32_t wait)
+{
+	if (port < 0 || port >= num_ports || port > 6 || again[port] == PORT_AGAIN_RESET) {
+		return;
+	}
+	again[port] = PORT_AGAIN_ASKED;
+	again_wait[port] = wait;
+	again_at[port] = xTaskGetTickCount();
+}
+
+uint32_t UsbHubDriver :: port_retry_wait(int port, uint32_t *since)
+{
+	if (port < 0 || port > 6) {
+		return 0;
+	}
+	*since = again_at[port];
+	return again_wait[port];
+}
+
+// T404 D9: as if the stick had been pulled and put in again. The device is given up as at a disconnect, then the port is reset with the state of a new connection; handle_irqdata
+// installs it anew, into the now empty place. A stick that does not come is asked again after the wait, which doubles up to 30 s.
+void UsbHubDriver :: handle_again(void)
+{
+	for (int j = 0; j < num_ports && j < 7; j++) {
+		const uint32_t now = xTaskGetTickCount();
+		if (again[j] == PORT_AGAIN_FAILED && now - again_at[j] >= again_wait[j]) {
+			again_wait[j] *= 2;
+			if (again_wait[j] > pdMS_TO_TICKS(30000)) {
+				again_wait[j] = pdMS_TO_TICKS(30000);
+			}
+			again[j] = PORT_AGAIN_ASKED;
+		}
+		if (again[j] == PORT_AGAIN_RESET) {
+			if (children[j]) {
+				// without an interface it came up half: tried again like one that did not come
+				again[j] = children[j]->num_interfaces ? PORT_AGAIN_NO : PORT_AGAIN_FAILED;
+				again_at[j] = now;
+			} else if (port_in_reset != j + 1) {            // timed out, or the enumeration failed
+				again[j] = PORT_AGAIN_FAILED;
+				again_at[j] = now;
+			} else if (now - again_at[j] >= pdMS_TO_TICKS(5000)) {   // no reset change came at all: the other ports must not wait for this one
+				port_in_reset = 0;
+				reset_busy = false;
+				again[j] = PORT_AGAIN_FAILED;
+				again_at[j] = now;
+			}
+		}
+		if (again[j] != PORT_AGAIN_ASKED || reset_busy) {
+			continue;
+		}
+		c_get_port_status[4] = uint8_t(j+1);
+		if (host->control_exchange(&device->control_pipe, c_get_port_status, 8, buf, 8) != 4) {
+			again[j] = PORT_AGAIN_FAILED;   // the hub did not say: later again
+			again_at[j] = now;
+			continue;
+		}
+		if (!(buf[0] & BIT_PORT_CONNECTION)) {
+			again[j] = PORT_AGAIN_NO;       // pulled: the disconnect is on its way
+			continue;
+		}
+		if (children[j]) {
+			host->queueDeinstall(children[j]);
+			children[j] = NULL;
+		}
+		c_set_port_feature[2] = PORT_RESET;
+		c_set_port_feature[4] = uint8_t(j+1);
+		printf("HUB: reset of port %d, the stick on it does not answer.\n", j+1);
+		host->control_exchange(&device->control_pipe, c_set_port_feature, 8, dummy, 8);
+		port_in_reset = j+1;
+		reset_busy = true;
+		reset_timeout = 4;
+		again[j] = PORT_AGAIN_RESET;
+		again_at[j] = now;
+	}
 }
 
 // called from USB message thread
@@ -275,8 +366,14 @@ void UsbHubDriver :: handle_irqdata(void)
 
                 c_clear_port_feature[4] = uint8_t(j+1);
 
-                if(buf[2] & BIT_PORT_CONNECTION) {
+                // T404: a connection change that comes during our own reset of this port is cleared and nothing else: kept, it would reset the healthy stick away later
+                if((buf[2] & BIT_PORT_CONNECTION) && (buf[0] & BIT_PORT_CONNECTION) && port_in_reset == j+1) {
+                    c_clear_port_feature[2] = C_PORT_CONNECTION;
+                    i = host->control_exchange(&device->control_pipe, c_clear_port_feature, 8, dummy, 8);
+                } else if(buf[2] & BIT_PORT_CONNECTION) {
                     //printf("* CONNECTION CHANGE *\n");
+                    again[j] = PORT_AGAIN_NO;       // T404 D9: pulled or put in: a new stick as far as the waits go
+                    again_wait[j] = 0;
                     if(buf[0] & BIT_PORT_CONNECTION) { // if connected, let's reset it!
                     	if (!reset_busy) {
 							c_clear_port_feature[2] = C_PORT_CONNECTION;
@@ -366,6 +463,7 @@ void UsbHubDriver :: handle_irqdata(void)
 			                	i = host->control_exchange(&device->control_pipe,
 			                							   c_clear_port_feature, 8,
 			                							   dummy, 8);
+			                	delete d;
 								continue;
 							} else {
 			                    c_clear_port_feature[2] = C_PORT_RESET;

@@ -24,3 +24,4 @@ tests/hostapp/run\.sh : webfsops_host_file_renamed   # persistence - T360: the b
 tests/hostapp/run_flashregion\.sh : fr_(100t_slots_of_the_50t|unknown_part_writes|record_at_50t_address)   # flash - T53 S6, S7: a flash write goes only to the regions of the running FPGA part, none on an unknown part
 tests/hostapp/run\.sh : hc_cfg_settle_left_out   # persistence - a core's settings file that a power cut left between two renames is put right by every start
 tests/hostapp/run\.sh : keyfile_old_first   # persistence - T360 D17: a new access key is whole on the medium before the old one is removed; a cut leaves one of them
+tests/hostapp/run\.sh : usb_norepeat   # persistence - a sector write that fails once is repeated; without the repeat the write is refused (T404 S2)
