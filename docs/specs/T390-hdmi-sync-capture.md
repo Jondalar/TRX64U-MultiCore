@@ -56,3 +56,5 @@
 - 2026-12-30, Alex: yes to the testers. Pre-release `0.4.1-hdmi-test1` (host 50T with D1 and T395, both Amiga cores 50T and 100T), asked in discussion #557 (S3) and in #524 (S5).
 - 2026-12-31, **S3 PASS**: RetroluzzerStudios sent two photos through Alex: with the host test build the Elgato HD60+ shows the host menu in OBS, Picture `1920 x 1080`, `Sync pause` `0.6 s` (the default of the test build). So the longer
   pause of 2 s was not needed. The photos do not say whether the picture was there right after power-on. The cores have the old timing until they get their own new bitstream. Open: the Amiga test build on the same device, S5, S6.
+- 2026-12-31, D1 is in the shared host block of the foundation (`large-core-host` and its variants), so each core gets it with its next bitstream. The timing bench passes for the block and three variants (9 modes); the Amiga cores take their own
+  version from the branch `hdmi-sync`. The host of this repository does not have it yet: Alex decides.

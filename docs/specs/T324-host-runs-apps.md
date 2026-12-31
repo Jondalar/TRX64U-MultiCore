@@ -193,6 +193,10 @@ The message "lib_register failed (1)" of the UX review was no fault of the host:
 - api.md 9.6.7: a text screen on a board with only the C64 keyboard needs an exit of its own.
 - Checked by `tests/hostapp/test_hostops.cc` (the loop's own order, keys through `menu_getch`), `test_hostapps.cc`, `test_webnet.cc`, `tests/coreapp/test_svc324.cc`.
 
+7. **C= and left arrow closes an application, the board's menu button does not** (2026-12-31; Alex after the board test, translated: "Menu Button Closes -> that is bad ... then rather C= + left arrow, what counts as ESC in the text editor").
+   This replaces point 6. It holds for a text screen and for a normal screen, in the host and in a core; F10 and Scroll Lock close too, on a USB keyboard it is Windows or Command with the key left of 1. While a question of the
+   application is open the menu button puts the question away and leaves the application open. A client on the network sends the key name `close`. Proof: `tests/coreapp/test_apptext.cc`; open: the board.
+
 ## §6 Question for Alex
 
 **Decided (Alex, 2026-12-30, translated): "No, the application should not be startable from F8. I want you to build it so that we have Apps under F6. Whatever we call it. The placeholder can be Apps for now. And then we have to look again. Later it should be able to

@@ -245,3 +245,4 @@ No question is open.
 
 **Alex, 2026-12-31, on the text screen of the sample application on the board (translated):** "The test program was ok, but far too wide. At 1080p it should not fill the whole screen but have pillars left and right ... The monitor in trx64g was
 like that." So the text screen (`layout = "terminal"`) is a pane in the middle with empty borders left and right at 1080p. It is a part of the SDK's screen and is changed before the cores are built with the new SDK.
+Built on 2026-12-31 (SDK 0.11.0): 80 columns of 8 pixels, centred, at 720p and 1080p; at 480p and 576p the text fills the width. Open: pictures, the board.
