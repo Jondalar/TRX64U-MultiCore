@@ -67,7 +67,10 @@ env -i PATH="$PATH" HOME="$W" LANG=C ${APP_EXTRA:+APP_EXTRA="$APP_EXTRA"} python
 [ -s "$W/out/app.bin" ] && [ -s "$W/out/app.map" ] || fail "app.bin or app.map missing"
 # what the package gave and what the repository gave: the base came from the package alone (no dependency file names the repository's own base), only the core's sources are the repository's
 if grep -l -F -e "$ROOT/coreapp/" -e "$ROOT/app/" -e "$ROOT/uicore/" "$W"/out/obj/*.d 2>/dev/null; then fail "the build of $core read a source or header of the repository's base: it was not made from the package alone"; fi
-python3 -I "$P/tools/libtab.py" mapcheck "$app/sdk.toml" "$W/out/app.map" "$ROOT" || fail "the link map of $core holds more or less than its TOML B names"
+# the catalog of the blocks and of the shared libraries is the package's, the one the build chose from: a branch may have changed its own (coreapp/libs) before the SDK is released
+mkdir -p "$W/tree/coreapp"; ln -s "$P/libs" "$W/tree/coreapp/libs"; ln -s "$ROOT/coreapp/cores" "$W/tree/coreapp/cores"; ln -s "$ROOT/cores" "$W/tree/cores"
+rm -rf "${out:?}/$core.libs"; cp -R "$P/libs" "$out/$core.libs"        # for the check of the lane (ci/lane.sh, fits)
+python3 -I "$P/tools/libtab.py" mapcheck "$app/sdk.toml" "$W/out/app.map" "$W/tree" || fail "the link map of $core holds more or less than its TOML B names"
 # T239.6 S5 (D10): the raw flash, ESP32 and core-load operations are the host's libraries: inputs of the host's link, of no other app's
 python3 -I "$P/tools/libtab.py" privcheck "$ROOT/host/app/sdk.toml" "$W/out/app.map" ${host:+--host} || fail "the privileged libraries of the host (flash, esp32, install) and the link map of $core"
 if [ -n "$host" ]; then
