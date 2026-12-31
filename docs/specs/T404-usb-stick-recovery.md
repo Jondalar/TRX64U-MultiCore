@@ -64,6 +64,9 @@ Read in the code of 0.4.0:
 ## 5. While building
 
 - 2026-12-31: P6 checked in the code by the coordinator. Order: SDK first (0.11.1: the cores link the prebuilt base), then the sync into MultiCore; the cores take it with their next release. The vendor copy changes too, with a patch in `tools/patches/gideon-app` (as T376).
+- 2026-12-31: D1, D2, D4, D5, D6, D7, D9 built (SDK branch `t404-usb`, not on a board). Units: `test_usbrecover` 109 checks, `test_fatclose` 14, `setloc` 537, `test_regclient` (S6, S7), 0 failed; negative control `SCSI_TRIES=1` red as required.
+- 2026-12-31, review: the transfer, the reset and the repeat are right; the teardown is not: the volume and the driver could be freed under a running file call (a crash when the stick goes during a copy), and each failed enumeration kept one of the 127 USB addresses. Eleven
+  findings, being fixed before the merge. A failed TEST UNIT READY gets one reset and a second try too.
 - A real stick may hang so that no reset helps (a power dip): a return in every case is not promised.
 - The board test build that makes transfers fail on purpose is not merged.
 
