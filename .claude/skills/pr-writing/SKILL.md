@@ -7,14 +7,21 @@ description: Opening, describing or finishing a pull request for MultiCore. Use 
 
 `CONTRIBUTING.md` ("Pull requests") is the rule for everybody, `CLAUDE.md` ("Git and CI") for the maintainer's sessions. Where this skill differs from
 them, they win. The habits below were counted in the 166 pull requests merged into `integration` from #157 to #577.
+Alex is the maintainer (`Jondalar` on GitHub); an answer signed "Clawde (Claude)" was written by his agent.
+A **T number** (T405) is the number of a spec. A **board step** is a check by hand on a real board. A **mutant** is a build with a fault put in on purpose.
 
 ## 1. Does it belong here
 
 - Base `integration`, from a topic branch. Only release pull requests of the maintainer go to `main`.
 - Not taken: a new core (it gets its own repository and a registry entry; #276, #375), lists of games that run (#192), the code of a core that has moved to
   trx64-mc. What must never be in it stands in `CONTRIBUTING.md`.
-- A new feature, a shared interface or a cross-core change is agreed in an issue first ([issue-writing](../issue-writing/SKILL.md)) and has a spec section
-  ([spec-writing](../spec-writing/SKILL.md)). A small fix or a text correction needs no issue; the text then says what was wrong.
+- **Shared SDK files are copies here.** What `tools/foundation_sync.py` lists in `DIRS` and `FILES` (`coreapp/`, `uicore/`, `app/`, `host-app/`,
+  `host/app/lib/`, `vendor/gideon/software/` and more; not `OWN`) comes from trx64-mc/sdk-foundation. Fix it there first; the next sync overwrites a fix made
+  only here.
+- Before the first line and again before opening: assignees, open pull requests, and recent commits on `integration` **and on the topic branches**. Claim the
+  issue as `CONTRIBUTING.md` says. #112 was a good fix, but one for the same fault was already on a topic branch.
+- A new feature, a shared interface or a cross-core change is agreed in an issue first ([issue-writing](../issue-writing/SKILL.md)). The project adds the
+  spec or invites the contributor to write it ([spec-writing](../spec-writing/SKILL.md)). A small fix or a text correction needs no issue; the text then says what was wrong.
 
 ## 2. What goes into one
 
@@ -23,13 +30,14 @@ them, they win. The habits below were counted in the 166 pull requests merged in
 - A fault found on the way that the change does not need: named in the text, fixed on its own.
 - Bundles are the maintainer's: a release, or foundation work under all cores (`CLAUDE.md`, "Two integration strategies"). Their text has one point per part,
   each with its T number or issue (#574, #577).
+- No new CI or test infrastructure unless Alex asks (`CLAUDE.md`, "Priority: deliver fast"). A bench for the changed code is fine (#500).
 - It needs another one: say which, and the order of the merges, other repositories included (#484, #574).
 
 ## 3. Issue and spec
 
 - Name the issue in the title or the first lines: `(#430)`, `Refs #430`, `Fixes #307`. Part of an issue: say which part.
-- A closing word does nothing at the merge into `integration`; GitHub acts on it only for `main`. The issue stays open until the fix is released, then it is
-  closed by hand with the version and the pull request ("Fixed in 0.3.4 (PR #401)").
+- A closing word does nothing at the merge into `integration`; GitHub acts on it only for `main`. The issue is closed by hand: usually after the
+  release, with the version and the pull request ("Fixed in 0.3.4 (PR #401)"), sometimes after a passed board test or by the reporter after a retest.
 - Name the spec with its path or number and the decisions that are built (`T304`, D1-D4). Spec, `TODO.md` and code say the same in the same commit.
 - No T number of one's own: a contributor without a spec says so (#284).
 
@@ -39,8 +47,9 @@ them, they win. The habits below were counted in the 166 pull requests merged in
 2. The checks that cover the change ran once (`CONTRIBUTING.md`, "Validation and release"). A bug: the check fails without the fix and passes with it.
    Mutants only for flash and persistence.
 3. A changed screen has its `ux-review` PASS. A spec that is built has its architecture PASS.
-4. What a user sees changed: the manual has it.
-5. The commits are small, in English, without `Co-Authored-By: Claude` and without a session line.
+4. What a user sees changed: the manual has it, or the text says that it is still missing.
+5. Third-party code: origin and licence are in `PROVENANCE.md`. Gideon's sources are changed through a patch in `tools/patches/gideon`, not by hand (#500).
+6. The commits are small, in English, without `Co-Authored-By: Claude` and without a session line.
 
 A draft is for work that others should see early, or that waits for a board test (#205). It says what it waits for.
 
@@ -68,13 +77,16 @@ Example (#478, shortened):
 > - App only: the bitstream is unchanged.
 > - Spec T345. Tested on the model of the engine (137 checks), reviewed once. Not run on a board yet.
 
+It is short because the change is small. #500 shows a full one: cause, example from the board, numbers before and after, and the command of the bench.
+
 ## 6. Ready to merge
 
-- `integration` is merged in, no conflicts, and what the merge touched was looked at again.
+- No conflicts with `integration`. If it was merged in, what the merge touched was looked at again.
 - The pipeline of the last commit is green. A change of text only has just the public-tree check. A fork's missing bitstream waits for Alex's approval: ask for
-  it in the pull request. A job that is red for another reason: name the job and the reason; Alex decides (#475, #500).
+  it in the pull request. A job that is red for another reason: name the job and the reason; Alex decides (#500).
 - Every finding and every comment is fixed or answered.
-- Every scenario of the spec has its proof or stands under "Not checked". An open board step does not stop a merge by itself (#478); Alex decides.
+- Every scenario of the spec has its proof or stands under "Not checked". An open board step does not stop a merge by itself (#478):
+  `CLAUDE.md`, "Priority: deliver fast", allows it when the gap is named. Alex decides.
 - Title and text describe the last commit, not the first.
 
 Then say that it is ready. Only Alex merges.

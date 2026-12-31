@@ -7,12 +7,14 @@ description: Writing a spec for docs/specs - a new one, a new section, or a rewo
 
 `docs/specs/_TEMPLATE.md` is the form, `CLAUDE.md` ("Spec driven") the rule, `architecture-review` the gate. This skill says how to get to a spec that passes.
 Where it differs from those three, they win.
+Alex is the maintainer (`Jondalar` on GitHub); an answer signed "Clawde (Claude)" was written by his agent.
+A **T number** (T405) is the number of a spec. A **board step** is a check by hand on a real board. A **mutant** is a build with a fault put in on purpose.
 
 ## 1. When, and who
 
 - Work starts as a spec. A one-line fix points at the section it repairs instead.
 - The project maintains the formal specs (`CONTRIBUTING.md`). A contributor proposes scenarios in the issue ([issue-writing](../issue-writing/SKILL.md)) and
-  writes the spec when Alex asks for it there, as in #550.
+  writes the spec when invited to in the issue, as in #550.
 - The number is the next free one from the table in `TODO.md`, never from memory.
 
 ## 2. Read first
@@ -21,7 +23,7 @@ Where it differs from those three, they win.
 2. Every comment of the issue. List each point Alex made, wishes and doubts included; §7 checks the list.
 3. The decisions that bind it: what `architecture-review` §2 names, then grep `docs/specs/` and `docs/adr/` for the subject.
 4. The code the spec will change, at a named tag or commit, and the code that does something similar already. Quote file:line that you opened.
-5. Who owns each file: some are copies from another repository (`FOUNDATION`, `docs/layering-map.md`). Name every repository in **Repo**.
+5. Who owns each file: some are copies from another repository (`DIRS` and `FILES` in `tools/foundation_sync.py`, `docs/layering-map.md`). Name every repository in **Repo**.
 
 ## 3. The problem
 
@@ -35,6 +37,7 @@ Where it differs from those three, they win.
 
 - Before the design, in the template's form: Gherkin for the behaviour, the table for the proof. Every part has a scenario, every scenario solves one part and
   names its test or its board step.
+- An open core menu freezes the core on the generic app; there is no overlay over a running one (T104, Alex 2026-10-20).
 - `Then` is something a person or a program can check: a text, a number, a file, a picture. "Works" and "as fast as today" are none.
 - Negative controls only for flash and persistence operations.
 - A scenario that is meant to become a feature of `tests/ui` uses the steps of `tests/ui/steps.py` where they exist, one step per line; `runner.py` knows
@@ -44,7 +47,7 @@ Where it differs from those three, they win.
 ## 5. The decisions
 
 - Each says what is built, why, and in one line what lost. What Alex did not decide is marked "proposed".
-- Write against the rules A1-A10 of `architecture-review` §3 while deciding, not only at the review. The ones that cost a rework most often: every function is
+- Write against the rules A1-A10 of `architecture-review` §3 while deciding, not only at the review. Check these first: every function is
   an operation of the one interface (A1), use what is there (A2), old core on new host and new core on old host (A6), what a refused step or a power loss
   leaves behind (A7).
 - Judge by its §0: a hobby system, the smallest thing that works. "Refused with a message" is a full answer to a rare case. The exact care for every single

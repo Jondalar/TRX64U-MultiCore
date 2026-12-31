@@ -6,6 +6,8 @@ description: Writing or revising an issue for MultiCore - a fault, a feature req
 # Writing an issue: from what was seen to a decision
 
 `CONTRIBUTING.md` and the forms in `.github/ISSUE_TEMPLATE/` are the rule. This skill says how to fill them well. Where it differs from them, they win.
+Alex is the maintainer (`Jondalar` on GitHub); an answer signed "Clawde (Claude)" was written by his agent.
+In the boot menu, F5 opens the cores (settings, download) and F8 the system page with "Bug report". A **T number** (T405) is the number of a spec.
 
 ## 1. Where it belongs
 
@@ -23,6 +25,13 @@ description: Writing or revising an issue for MultiCore - a fault, a feature req
 
 - Try the current release and read the manual chapter of the function. Name the release or commit that was checked.
 - **A fault:** every required field of the form, the report file (F8, "Bug report") included. The steps start at switching on, one per line.
+- **A fault on the screen:** always add a photo or a short video, although the form leaves it optional. Name the monitor, the exact picture mode and the core's
+  settings; for a picture or HDMI sound problem add the EDID from the Port Diagnostics core (#83, #189, #291).
+- **A file that does not load or boot:** name the exact file (never attach it), its size and the file system. If it lies on USB, repeat from the SD card and
+  give both results: USB answers later and behaves differently (#14, #232).
+- **New hardware in a core:** it needs room in the FPGA, and several cores are full (#65). Say whether software alone can do it; otherwise write that the room
+  is unknown.
+- **Special hardware is needed to see it:** say who has it. What nobody can test is usually parked (label `hardware missing`).
 - **A proposal:** follow one real item through every place a person meets it (published, installed, started, updated) and name the repository that owns each
   place. Quote file:line that you opened; comments and older specs are no evidence for what the code does.
 - A stored or compared value would change: say what an old host does with the new value and a new host with the old one.
