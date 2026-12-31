@@ -7,6 +7,7 @@
 #include "host_core_nav.h"
 #include "host_core.h"
 #include "host_core_flow.h"
+#include "keyboard.h"
 
 static int g_fail, g_nfake, g_lists;
 static uint32_t g_heap = 0xFFFFFFFFu;
@@ -170,8 +171,56 @@ static void read_in_part(void)
     CHECK(!hc_nav().note[0] && hc_nav().bn == 6, "a whole folder takes the sentence away: '%s'", hc_nav().note);
 }
 
+// T393 S1: SPACE marks and goes on (again unmarks), C= A all, C= N none; ".." and a medium cannot be marked; another folder drops the marks.
+static void marks(void)
+{
+    HcNavPlatform p = { fake_list, fake_exists, fake_arm_end, fake_key_local, 0, fake_gone, fake_heap };
+    hc_nav_init(&p);
+    g_nfake = 6;                                          // 3 folders, 3 files
+    g_heap = 0xFFFFFFFFu;
+    char why[200] = {0};
+    CHECK(hc_resolve(HCX_BROWSE, KEY_SPACE) == HCA_BROWSE_MARK && hc_resolve(HCX_BROWSE, KEY_CTRL_A) == HCA_BROWSE_MARK_ALL && hc_resolve(HCX_BROWSE, KEY_CTRL_N) == HCA_BROWSE_MARK_NONE, "the keys");
+    CHECK(hc_resolve(HCX_BROWSE_PICK, KEY_SPACE) != HCA_BROWSE_MARK, "no marking while a target is picked");
+    hc_browse_goto("/Usb0/snes", why, 200);
+    hc_nav_act(HCX_BROWSE, HCA_BROWSE_MARK);                          // on ".."
+    CHECK(!hc_marks().count() && hc_nav().bsel == 0, "'..' cannot be marked");
+    hc_nav_act(HCX_BROWSE, HCA_CURSOR_DOWN);
+    hc_nav_act(HCX_BROWSE, HCA_BROWSE_MARK);                          // dir0, a folder
+    CHECK(hc_marked("dir0") && hc_marks().count() == 1 && hc_nav().bsel == 2, "marked and on to the next row: %d", hc_nav().bsel);
+    hc_nav_act(HCX_BROWSE, HCA_CURSOR_UP);
+    hc_nav_act(HCX_BROWSE, HCA_BROWSE_MARK);
+    CHECK(!hc_marks().count() && hc_nav().bsel == 2, "again unmarks");
+    hc_nav_act(HCX_BROWSE, HCA_BROWSE_MARK_ALL);
+    CHECK(hc_marks().count() == 6 && !hc_marked(".."), "all: %d", hc_marks().count());
+    char pos[40];
+    hc_browse_pos_text(pos, sizeof(pos), 0, 13);
+    CHECK(!strcmp(pos, "6 marked"), "'%s'", pos);
+    hc_browse_pos_text(pos, sizeof(pos), 0, 4);
+    CHECK(!strcmp(pos, "1-3 of 6, 6 marked"), "'%s'", pos);
+    hc_browse_load();
+    CHECK(hc_marks().count() == 6, "reading the folder again keeps them");
+    hc_nav_act(HCX_BROWSE, HCA_BROWSE_MARK_NONE);
+    CHECK(!hc_marks().count(), "none");
+    hc_nav_act(HCX_BROWSE, HCA_BROWSE_MARK_ALL);
+    hc_browse_goto("/Usb0", why, 200);
+    CHECK(!hc_marks().count(), "another folder drops the marks");
+    // S3a: what a cancelled pick does: the folder again, then its marks
+    FoNames keep;
+    keep.add("dir1");
+    keep.add("Game 0004 (USA).sfc.zip");
+    hc_browse_goto("/Usb0/snes", why, 200);
+    hc_mark_set("/Usb0/other", &keep);
+    CHECK(!hc_marks().count(), "marks of another folder are not set here");
+    hc_mark_set("/Usb0/snes", &keep);
+    CHECK(hc_marks().count() == 2 && hc_marked("dir1"), "the pick's marks come back");
+    hc_browse_goto("/", why, 200);
+    hc_nav_act(HCX_BROWSE, HCA_BROWSE_MARK_ALL);
+    CHECK(!hc_marks().count(), "a medium cannot be marked");
+}
+
 int main()
 {
+    marks();
     unreadable();
     read_in_part();
     HcNavPlatform p = { fake_list, fake_exists, fake_arm_end, fake_key_local, 0, fake_gone, fake_heap };

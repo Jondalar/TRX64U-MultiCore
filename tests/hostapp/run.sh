@@ -188,8 +188,24 @@ t_test_lineedit() {
 cc_block test_lineedit t_test_lineedit
 FOT="$ROOT/tests/hostapp/test_fileops.cc"
 t_test_fileops() {
-  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$T/test_fileops" "$FOT" "$HB/fileops.cc" "$HB/bootcfg.cc" "$T/sha256.o" 2>&1
-  "$T/test_fileops"
+  fb_build() { c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$1" "$FOT" "$2" "$HB/fileops.cc" "$HB/bootcfg.cc" "$T/sha256.o" 2>&1; }
+  fb_build "$T/test_fileops" "$H/fobatch.cc" && "$T/test_fileops" || return 1
+  # T393: the paths that delete and move people's data, with controls: each changed copy of the engine must fail
+  local one
+  local -a M
+  M=('s|b.host_inside = true;|b.host_inside = false;|'
+     's@|| I.bytes > fr) {@) {@'
+     's|} else if (I.dir \&\& under(to, src)) {|} else if (false) {|'
+     's|I.why = fb_refuse(src, op);|I.why = 0;|'
+     's@r = op == FB_MOVE ? fo_move(fs, plan, replace, buf, buflen, h.progress, h.ctx) : fo_copy(fs, plan, replace, buf, buflen, h.progress, h.ctx);@r = fo_copy(fs, plan, replace, buf, buflen, h.progress, h.ctx); if (op == FB_MOVE) { fs.remove(src); }@'
+     's|if (r == FO_EXISTS \&\& !all \&\& !yes) {|if (false) {|')
+  for one in "${!M[@]}"; do
+    sed "${M[$one]}" "$H/fobatch.cc" > "$T/fobatch_m$one.cc"
+    cmp -s "$T/fobatch_m$one.cc" "$H/fobatch.cc" && { echo "FAIL control $one changed nothing"; return 1; }
+    fb_build "$T/fobatch_m$one" "$T/fobatch_m$one.cc" || return 1
+    "$T/fobatch_m$one" > /dev/null 2>&1 && { echo "FAIL control fobatch $one was not noticed"; return 1; }
+    echo "control fobatch $one: fails as it must"
+  done
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block test_fileops t_test_fileops
@@ -310,7 +326,7 @@ cc_block test_txp t_test_txp
 
 # T271 S2, S4-S8 (D5, D7, D12, D14, D16): the app patches in the host core over a fake file system with the real files: the bitstream hash stored with an entry, the registering and the delete of the
 # file browser, the Config overlay's patch rows, the default and the start, the ESP32 question and its remembered pair. Negative controls below: persistence only (T174 D5.4).
-TXH_SRC=("$ROOT/tests/hostapp/hostcore_stubs.cc" "$ROOT/tests/hostapp/cfgops_stub.cc" "$H/host_core_flow_move.cc" "$H/mcmove.cc" "$H/host_core.cc" "$H/host_core_txp.cc" "$H/host_core_txp_page.cc" "$H/txp.cc" "$H/host_core_cfgov.cc" "$HB/configlist.cc" "$H/host_core_flow_check.cc" "$H/host_core_flow_fileops.cc" "$H/host_core_flow_patch.cc" "$HB/fileops.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o")
+TXH_SRC=("$ROOT/tests/hostapp/hostcore_stubs.cc" "$ROOT/tests/hostapp/cfgops_stub.cc" "$H/host_core_flow_move.cc" "$H/mcmove.cc" "$H/host_core.cc" "$H/host_core_txp.cc" "$H/host_core_txp_page.cc" "$H/txp.cc" "$H/host_core_cfgov.cc" "$HB/configlist.cc" "$H/host_core_flow_check.cc" "$H/host_core_flow_fileops.cc" "$H/fobatch.cc" "$H/host_core_flow_patch.cc" "$HB/fileops.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o")
 TXH_FLAGS=(-std=gnu++11 -Wall -Wextra -Wno-unused-parameter -I"$H" -I"$HB" -I"$ROOT/uicore" -I"$HS/filesystem" -I"$LE" -I"$KBD" -I"$ROOT/app/video" -I"$ROOT/host-app/software/io/c64")
 t_test_txp_host() {
   c++ "${TXH_FLAGS[@]}" -o "$T/test_txp_host" "$ROOT/tests/hostapp/test_txp_host.cc" "${TXH_SRC[@]}" 2>&1
@@ -904,7 +920,7 @@ t_test_romimport() {
 }
 cc_block test_romimport t_test_romimport
 
-# T358 part B (S7, S12, S13, S15): MultiCore's folder and settings to another place, the power cut after every write. Persistence, so with controls: ten changed copies of mcmove.cc must fail.
+# T358 part B (S7, S12, S13, S15): MultiCore's folder and settings to another place, the power cut after every write. Persistence, so with controls: ten changed copies must fail: of mcmove.cc, and of its walk (fowalk.h, T393 D9) for the last.
 t_test_mcmove() {
   local src="$ROOT/tests/hostapp/test_mcmove.cc" one
   mcm_build() { c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -o "$1" "$src" "$2" "$HB/fileops.cc" "$HB/bootcfg.cc" "$HB/configlist.cc" "$T/sha256.o" 2>&1; }
@@ -913,10 +929,13 @@ t_test_mcmove() {
               's/|| !d.e->fs->stat(n, \&b) || b.dir ||/||/' 's/if (!pointer_names(e, j.to) \&\& !write_pointer/if (false \&\& !write_pointer/' 's/mc_path(pl->to, MC_COPYING, c.to/mc_path(pl->to, "cores", c.to/'
               's/ok = ok \&\& d > 0 \&\& e->fs->remove(dst);/;/'
               's/|| !seen_same(d.pl, path, a) ||/||/' 's/if (!have \&\& !del \&\& !cfgswap_absent(e->fs, src))/if (false)/' 's/if (n < 0) {/if (false) {/')
+  local file
   for one in "${!M[@]}"; do
-    sed "${M[$one]}" "$H/mcmove.cc" > "$T/mcmove_m$one.cc"
-    cmp -s "$T/mcmove_m$one.cc" "$H/mcmove.cc" && { echo "FAIL control $one changed nothing"; return 1; }
-    mcm_build "$T/mcmove_m$one" "$T/mcmove_m$one.cc" || return 1
+    file=mcmove.cc; [ "$one" = 9 ] && file=fowalk.h                    # "a folder that cannot be read stops the move" is the walk's check
+    mkdir -p "$T/mcm$one" && cp "$H/mcmove.cc" "$T/mcm$one/mcmove.cc"   # a quoted include is looked up beside the file first: the changed header wins
+    sed "${M[$one]}" "$H/$file" > "$T/mcm$one/$file"
+    cmp -s "$T/mcm$one/$file" "$H/$file" && { echo "FAIL control $one changed nothing"; return 1; }
+    mcm_build "$T/mcmove_m$one" "$T/mcm$one/mcmove.cc" || return 1
     "$T/mcmove_m$one" > /dev/null 2>&1 && { echo "FAIL control $one was not noticed"; return 1; }
     echo "control $one noticed"
   done

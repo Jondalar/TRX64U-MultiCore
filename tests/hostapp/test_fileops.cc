@@ -1,6 +1,9 @@
 // Host test of delete, copy and move (coreapp/src/fileops.cc, T139 D1/D2) over a RAM disk with two volumes.
 #include "fileops.h"
+#include "fobatch.h"
+#include "bootcfg.h"
 #include "sha256.h"
+#include <algorithm>
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -108,10 +111,30 @@ struct RamFs : FoFs {
     }
     bool rename(const char *from, const char *to)
     {
-        if (fail_rename || !files.count(from) || files.count(to) || vol(from) != vol(to)) return false;
+        if (fail_rename || vol(from) != vol(to)) return false;
+        if (dirs.count(from) && !dirs.count(to) && !files.count(to)) {       // a folder moves with everything below it
+            const std::string a = from, b = to, pre = a + "/";
+            std::map<std::string, Bytes> nf;
+            std::set<std::string> nd;
+            for (std::map<std::string, Bytes>::iterator i = files.begin(); i != files.end(); ++i)
+                nf[i->first.compare(0, pre.size(), pre) ? i->first : b + i->first.substr(a.size())] = i->second;
+            for (std::set<std::string>::iterator i = dirs.begin(); i != dirs.end(); ++i)
+                nd.insert(*i == a ? b : i->compare(0, pre.size(), pre) ? *i : b + i->substr(a.size()));
+            files.swap(nf);
+            dirs.swap(nd);
+            renames++;
+            return true;
+        }
+        if (!files.count(from) || files.count(to)) return false;
         files[to] = files[from];
         files.erase(from);
         renames++;
+        return true;
+    }
+    bool make_dir(const char *path)
+    {
+        if (files.count(path)) return false;
+        dirs.insert(path);
         return true;
     }
     int parts()
@@ -135,6 +158,309 @@ static std::string sha(const Bytes &b)
     sha256_t c; uint8_t d[32]; char hex[65];
     sha256_init(&c); sha256_update(&c, b.empty() ? (const uint8_t *)"" : &b[0], (uint32_t)b.size()); sha256_final(&c, d); sha256_hex(d, hex);
     return hex;
+}
+
+// ---- T393: the list of the File Browser (fobatch.cc) over the same RAM disk -------------------------------------------------------------
+static RamFs *g_disk;
+// hostfs_page's shape: the entries of a folder, folders first, then by name, after the given one
+static int ram_page(const char *path, const char *after, bool after_dir, HostPageEntry *out, int n, int *total)
+{
+    const std::string pre = std::string(path) + "/";
+    if (!g_disk->dirs.count(path)) return -1;
+    std::vector<std::pair<std::pair<int, std::string>, uint64_t> > v;
+    for (std::set<std::string>::iterator i = g_disk->dirs.begin(); i != g_disk->dirs.end(); ++i)
+        if (!i->compare(0, pre.size(), pre) && i->find('/', pre.size()) == std::string::npos) v.push_back(std::make_pair(std::make_pair(0, i->substr(pre.size())), (uint64_t)0));
+    for (std::map<std::string, Bytes>::iterator i = g_disk->files.begin(); i != g_disk->files.end(); ++i)
+        if (!i->first.compare(0, pre.size(), pre) && i->first.find('/', pre.size()) == std::string::npos) v.push_back(std::make_pair(std::make_pair(1, i->first.substr(pre.size())), (uint64_t)i->second.size()));
+    std::sort(v.begin(), v.end());
+    if (total) *total = (int)v.size();
+    int k = 0;
+    const std::pair<int, std::string> at(after_dir ? 0 : 1, after);
+    for (size_t i = 0; i < v.size() && k < n; i++) {
+        if (after[0] && !(at < v[i].first)) continue;
+        snprintf(out[k].name, sizeof(out[k].name), "%s", v[i].first.second.c_str());
+        out[k].dir = v[i].first.first == 0;
+        out[k].size = v[i].second;
+        k++;
+    }
+    return k;
+}
+
+struct Run {                                       // what a job does: the answers to its questions, a stop during one file
+    std::string answers, log;
+    int stop_at;                                   // the file during which the person stops (0: none)
+    int now;
+    Run() : stop_at(0), now(0) { }
+    static void file(void *c, int k, int n, const char *name)
+    {
+        Run &r = *(Run *)c;
+        r.now = k;
+        char t[200];
+        snprintf(t, sizeof(t), "[%d/%d %s]", k, n, name);
+        r.log += t;
+    }
+    static int progress(void *c, int, uint64_t done, uint64_t) { Run &r = *(Run *)c; return r.stop_at == r.now && done > 0; }
+    static void on_did(void *, const char *, const char *, bool, bool) { }
+    void go(FoBatch &b, RamFs &f)
+    {
+        static uint8_t buf[1024];
+        const FbHooks h = { this, file, progress, on_did };
+        size_t a = 0;
+        for (int i = 0; i < 10000; i++) {
+            const FbStep st = b.step(f, buf, sizeof(buf), h);
+            if (st == FB_DONE) return;
+            if (st == FB_ASK) {
+                const char x = a < answers.size() ? answers[a++] : '?';
+                log += "?";
+                b.answer(x == 'y' ? FB_YES : x == 'a' ? FB_ALL : FB_NO);
+            }
+        }
+        CHECK(!"the job does not end");
+    }
+};
+
+static RamFs *disk()
+{
+    RamFs *f = new RamFs;
+    g_disk = f;
+    f->cap["sd"] = 1000000;
+    f->cap["usb0"] = 1000000;
+    f->cap["flash"] = 1000000;
+    const char *d[] = { "/SD", "/Usb0", "/Flash", "/SD/in", "/SD/out", "/Usb0/out" };
+    for (int i = 0; i < 6; i++) f->dirs.insert(d[i]);
+    f->files["/SD/in/a"] = pattern(3000, 1);
+    f->files["/SD/in/b"] = pattern(4000, 2);
+    f->files["/SD/in/c"] = pattern(5000, 3);
+    return f;
+}
+// a folder "g" with a subfolder, an empty one and three files
+static void tree(RamFs *f)
+{
+    f->dirs.insert("/SD/in/g");
+    f->dirs.insert("/SD/in/g/sub");
+    f->dirs.insert("/SD/in/g/empty");
+    f->files["/SD/in/g/1"] = pattern(2000, 4);
+    f->files["/SD/in/g/2"] = pattern(2500, 5);
+    f->files["/SD/in/g/sub/3"] = pattern(3000, 6);
+}
+static bool same(RamFs *f, const std::string &path, size_t n, int seed) { return f->files.count(path) && f->files[path] == pattern(n, seed); }
+static void setup(FoBatch &b, int kind, const char *to, const char *n1, const char *n2 = 0, const char *n3 = 0)
+{
+    b.begin(kind, "/SD/in", to);
+    b.add(n1);
+    if (n2) b.add(n2);
+    if (n3) b.add(n3);
+    CHECK(b.scan(*g_disk, ram_page));
+}
+
+static void batch_tests()
+{
+    {   // S2: three marked are copied as one job
+        RamFs *f = disk(); FoBatch b; Run r;
+        setup(b, FB_COPY, "/SD/out", "a", "b", "c");
+        r.go(b, *f);
+        CHECK(b.done == 3 && !b.left && !b.failed.count() && same(f, "/SD/out/a", 3000, 1) && same(f, "/SD/out/b", 4000, 2) && same(f, "/SD/out/c", 5000, 3));
+        CHECK(same(f, "/SD/in/a", 3000, 1) && f->parts() == 0 && r.log == "[1/3 a][2/3 b][3/3 c]");
+        delete f;
+    }
+    {   // S3: and moved
+        RamFs *f = disk(); FoBatch b; Run r;
+        setup(b, FB_MOVE, "/Usb0/out", "a", "b", "c");
+        r.go(b, *f);
+        CHECK(b.done == 3 && same(f, "/Usb0/out/c", 5000, 3) && !f->files.count("/SD/in/a") && !f->files.count("/SD/in/b") && !f->files.count("/SD/in/c"));
+        delete f;
+    }
+    {   // S4: deleted, with one question that names the number and a menu entry
+        RamFs *f = disk(); FoBatch b; Run r;
+        setup(b, FB_DELETE, "", "a", "b");
+        static BootCfg cfg;
+        memset(&cfg, 0, sizeof(cfg));
+        cfg.n = 1;
+        snprintf(cfg.e[0].name, sizeof(cfg.e[0].name), "Game");
+        snprintf(cfg.e[0].path, sizeof(cfg.e[0].path), "/SD/in/b");
+        char q[200];
+        fb_delete_question(b, cfg, true, q, sizeof(q));
+        CHECK(!strcmp(q, "DEL again deletes the 2 marked files. Menu entry Game points at one of them. Any other key cancels."));
+        r.go(b, *f);
+        CHECK(b.done == 2 && !f->files.count("/SD/in/a") && !f->files.count("/SD/in/b") && same(f, "/SD/in/c", 5000, 3));
+        delete f;
+    }
+    {   // S5: No leaves the file out and goes on; All asks no more
+        RamFs *f = disk(); FoBatch b; Run r;
+        f->files["/SD/out/a"] = Bytes(3, 9); f->files["/SD/out/b"] = Bytes(3, 9); f->files["/SD/out/c"] = Bytes(3, 9);
+        setup(b, FB_MOVE, "/SD/out", "a", "b", "c");
+        r.answers = "nyy";
+        r.go(b, *f);
+        CHECK(b.done == 2 && b.left == 1 && b.failed.has("a") && f->files["/SD/out/a"] == Bytes(3, 9) && same(f, "/SD/in/a", 3000, 1) && same(f, "/SD/out/b", 4000, 2) && !f->files.count("/SD/in/b"));
+        delete f;
+        f = disk(); Run r2;
+        f->files["/SD/out/a"] = Bytes(3, 9); f->files["/SD/out/b"] = Bytes(3, 9); f->files["/SD/out/c"] = Bytes(3, 9);
+        setup(b, FB_COPY, "/SD/out", "a", "b", "c");
+        r2.answers = "a";
+        r2.go(b, *f);
+        CHECK(b.done == 3 && r2.log == "[1/3 a]?[1/3 a][2/3 b][3/3 c]");
+        CHECK(same(f, "/SD/out/a", 3000, 1) && same(f, "/SD/out/c", 5000, 3));
+        delete f;
+    }
+    {   // S6: a protected file is left out and named; a full medium stops the rest
+        RamFs *f = disk(); FoBatch b; Run r;
+        f->files["/Flash/boot.cfg"] = Bytes(10, 1); f->files["/Flash/z"] = Bytes(10, 2);
+        b.begin(FB_DELETE, "/Flash", ""); b.add("boot.cfg"); b.add("z");
+        CHECK(b.scan(*f, ram_page));
+        r.go(b, *f);
+        CHECK(b.done == 1 && b.left == 1 && f->files.count("/Flash/boot.cfg") && !f->files.count("/Flash/z") && b.failed.has("boot.cfg") && !strcmp(b.first_name, "boot.cfg") && b.first_text);
+        delete f;
+        f = disk(); Run r2;
+        f->cap["usb0"] = 3500;
+        setup(b, FB_MOVE, "/Usb0/out", "a", "b", "c");
+        r2.go(b, *f);
+        CHECK(b.done == 1 && b.left == 2 && b.first == FO_ERR_NOROOM && same(f, "/Usb0/out/a", 3000, 1) && same(f, "/SD/in/b", 4000, 2) && same(f, "/SD/in/c", 5000, 3) && f->parts() == 0);
+        CHECK(r2.log == "[1/3 a][2/3 b]");                     // c was not tried
+        delete f;
+    }
+    {   // S7: Stop during file 2 of 3: file 1 is there, no half file, file 3 untouched
+        RamFs *f = disk(); FoBatch b; Run r;
+        setup(b, FB_MOVE, "/Usb0/out", "a", "b", "c");
+        r.stop_at = 2;
+        r.go(b, *f);
+        CHECK(b.cancelled && b.done == 1 && b.left == 2 && same(f, "/Usb0/out/a", 3000, 1) && !f->files.count("/Usb0/out/b") && !f->files.count("/Usb0/out/c"));
+        CHECK(same(f, "/SD/in/b", 4000, 2) && same(f, "/SD/in/c", 5000, 3) && f->parts() == 0);
+        delete f;
+    }
+    {   // F1: a folder with a subfolder (and an empty one) is copied
+        RamFs *f = disk(); tree(f); FoBatch b; Run r;
+        setup(b, FB_COPY, "/Usb0/out", "g");
+        r.go(b, *f);
+        CHECK(b.done == 3 && !b.left && same(f, "/Usb0/out/g/1", 2000, 4) && same(f, "/Usb0/out/g/2", 2500, 5) && same(f, "/Usb0/out/g/sub/3", 3000, 6));
+        CHECK(f->dirs.count("/Usb0/out/g/empty") && same(f, "/SD/in/g/sub/3", 3000, 6));
+        delete f;
+    }
+    {   // F2: the same medium: one rename; another medium: copy, read back, delete; a file that fails stays at the source, and so does its folder
+        RamFs *f = disk(); tree(f); FoBatch b; Run r;
+        setup(b, FB_MOVE, "/SD/out", "g");
+        r.go(b, *f);
+        CHECK(f->renames == 1 && f->bytes_written == 0 && same(f, "/SD/out/g/sub/3", 3000, 6) && !f->dirs.count("/SD/in/g") && b.done == 3);
+        delete f;
+        f = disk(); tree(f); Run r2;
+        setup(b, FB_MOVE, "/Usb0/out", "g");
+        r2.go(b, *f);
+        CHECK(!b.left && same(f, "/Usb0/out/g/sub/3", 3000, 6) && !f->dirs.count("/SD/in/g") && !f->dirs.count("/SD/in/g/sub") && !f->files.count("/SD/in/g/1"));
+        delete f;
+        f = disk(); tree(f); Run r3;
+        f->fail_remove = "/SD/in/g/sub/3";                    // the copy is there, the old file cannot be removed
+        setup(b, FB_MOVE, "/Usb0/out", "g");
+        r3.go(b, *f);
+        CHECK(b.left == 1 && b.done == 2 && same(f, "/SD/in/g/sub/3", 3000, 6) && f->dirs.count("/SD/in/g/sub") && f->dirs.count("/SD/in/g") && !f->files.count("/SD/in/g/1") && b.failed.has("g"));
+        delete f;
+        f = disk(); tree(f); Run r4;
+        f->corrupt_part = true;                               // every copy reads back wrong: nothing leaves the source
+        setup(b, FB_MOVE, "/Usb0/out", "g");
+        r4.go(b, *f);
+        CHECK(!b.done && b.left == 3 && same(f, "/SD/in/g/1", 2000, 4) && same(f, "/SD/in/g/2", 2500, 5) && same(f, "/SD/in/g/sub/3", 3000, 6) && f->parts() == 0);
+        delete f;
+    }
+    {   // F3: a folder is deleted with its content; the question names folder, files and the menu entries below
+        RamFs *f = disk(); tree(f); FoBatch b; Run r;
+        setup(b, FB_DELETE, "", "g");
+        static BootCfg cfg;
+        memset(&cfg, 0, sizeof(cfg));
+        cfg.n = 2;
+        snprintf(cfg.e[0].name, sizeof(cfg.e[0].name), "One");
+        snprintf(cfg.e[0].path, sizeof(cfg.e[0].path), "/SD/in/g/sub/3");
+        snprintf(cfg.e[1].name, sizeof(cfg.e[1].name), "Beside");
+        snprintf(cfg.e[1].path, sizeof(cfg.e[1].path), "/SD/in/gg/x");
+        char q[220];
+        fb_delete_question(b, cfg, false, q, sizeof(q));
+        CHECK(!strcmp(q, "Delete g and the 3 files in it? Menu entry One points at one of them."));
+        r.go(b, *f);
+        CHECK(!f->dirs.count("/SD/in/g") && !f->dirs.count("/SD/in/g/sub") && !f->files.count("/SD/in/g/sub/3") && b.done == 3 && same(f, "/SD/in/a", 3000, 1));
+        delete f;
+    }
+    {   // F4: a folder into itself or below it is refused
+        RamFs *f = disk(); tree(f); FoBatch b;
+        const char *to[] = { "/SD/in/g", "/SD/in/g/sub", "/sd/IN/G/sub" };
+        for (int i = 0; i < 3; i++) {
+            setup(b, i ? FB_MOVE : FB_COPY, to[i], "g");
+            char why[160];
+            b.refusal(why, sizeof(why));
+            CHECK(!b.doable() && (i == 0 || !strcmp(why, "A folder is not copied or moved into itself.")));
+        }
+        delete f;
+    }
+    {   // F5: a folder of that name at the target is filled up; a file that is there is asked about
+        RamFs *f = disk(); tree(f); FoBatch b; Run r;
+        f->dirs.insert("/SD/out/g");
+        f->files["/SD/out/g/1"] = Bytes(3, 9);
+        f->files["/SD/out/g/old"] = Bytes(4, 8);
+        setup(b, FB_MOVE, "/SD/out", "g");                    // the same medium, the folder is there: no rename over it
+        r.answers = "n";
+        r.go(b, *f);
+        CHECK(f->files["/SD/out/g/1"] == Bytes(3, 9) && f->files["/SD/out/g/old"] == Bytes(4, 8) && same(f, "/SD/out/g/2", 2500, 5) && same(f, "/SD/out/g/sub/3", 3000, 6));
+        CHECK(same(f, "/SD/in/g/1", 2000, 4) && f->dirs.count("/SD/in/g") && !f->files.count("/SD/in/g/2") && b.left == 1 && b.done == 2);
+        delete f;
+    }
+    {   // F6: a host file inside (a secret of the host in a folder trx, at any depth): move and delete of the folder are refused before anything changed
+        RamFs *f = disk(); tree(f); FoBatch b; Run r;
+        f->dirs.insert("/SD/in/g/sub/trx");
+        f->files["/SD/in/g/sub/trx/netdrives.pw"] = Bytes(9, 1);
+        setup(b, FB_MOVE, "/Usb0/out", "g");
+        CHECK(!b.doable());
+        r.go(b, *f);
+        CHECK(!b.done && same(f, "/SD/in/g/1", 2000, 4) && !f->dirs.count("/Usb0/out/g"));
+        Run r1;
+        setup(b, FB_DELETE, "", "g");
+        CHECK(!b.doable());
+        r1.go(b, *f);
+        CHECK(!b.done && same(f, "/SD/in/g/1", 2000, 4) && f->files.count("/SD/in/g/sub/trx/netdrives.pw"));
+        delete f;
+        // ... and a copy of a folder that holds the boot menu's list leaves that out
+        f = disk(); f->dirs.insert("/Flash/trx"); f->files[MENUCFG_PATH] = Bytes(3, 1); f->files["/Flash/trx/other"] = Bytes(4, 2);
+        Run r2;
+        b.begin(FB_COPY, "/Flash", "/Usb0/out"); b.add("trx"); CHECK(b.scan(*f, ram_page));
+        r2.go(b, *f);
+        CHECK(b.done == 1 && b.left == 1 && f->files.count("/Usb0/out/trx/other") && !f->files.count("/Usb0/out/trx/menu.cfg"));
+        Run r3;
+        b.begin(FB_DELETE, "/Flash", ""); b.add("trx"); CHECK(b.scan(*f, ram_page) && !b.doable());
+        delete f;
+    }
+    {   // F7: not enough room for the whole folder: refused before the first byte
+        RamFs *f = disk(); tree(f); FoBatch b; Run r;
+        f->cap["usb0"] = 7000;                                 // each file alone would fit, the folder does not
+        setup(b, FB_MOVE, "/Usb0/out", "g");
+        r.go(b, *f);
+        CHECK(b.first == FO_ERR_NOROOM && !b.done && b.left == 3 && f->bytes_written == 0 && !f->dirs.count("/Usb0/out/g") && same(f, "/SD/in/g/1", 2000, 4));
+        delete f;
+    }
+    {   // F8: a stop in the middle of a folder: whole files only, the source untouched for what was not done
+        RamFs *f = disk(); tree(f); FoBatch b; Run r;
+        setup(b, FB_MOVE, "/Usb0/out", "a", "g");
+        r.stop_at = 2;
+        r.go(b, *f);
+        CHECK(b.cancelled && b.done == 1 && b.left == 3 && f->parts() == 0);
+        const char *rel[] = { "a", "g/1", "g/2", "g/sub/3" };
+        const size_t n[] = { 3000, 2000, 2500, 3000 };
+        const int seed[] = { 1, 4, 5, 6 };
+        int moved = 0;
+        for (int i = 0; i < 4; i++) {
+            const std::string src = std::string("/SD/in/") + rel[i], dst = std::string("/Usb0/out/") + rel[i];
+            CHECK(f->files.count(src) != f->files.count(dst));              // each file is in exactly one place ...
+            CHECK(same(f, f->files.count(src) ? src : dst, n[i], seed[i])); // ... whole
+            moved += (int)f->files.count(dst);
+        }
+        CHECK(moved == 1);
+        delete f;
+    }
+    {   // a list of one under another name (files.copy to a full path), and an empty folder
+        RamFs *f = disk(); tree(f); FoBatch b; Run r;
+        b.begin(FB_COPY, "/SD/in", "/SD/out", "h"); b.add("g"); CHECK(b.scan(*f, ram_page));
+        r.go(b, *f);
+        CHECK(same(f, "/SD/out/h/sub/3", 3000, 6) && !f->dirs.count("/SD/out/g"));
+        Run r2;
+        b.begin(FB_DELETE, "/SD/in/g", ""); b.add("empty"); CHECK(b.scan(*f, ram_page));
+        r2.go(b, *f);
+        CHECK(b.done == 1 && !f->dirs.count("/SD/in/g/empty"));
+        delete f;
+    }
 }
 
 static RamFs *fresh()
@@ -357,6 +683,7 @@ int main()
         CHECK(fo_copy(*f, q, false, buf, sizeof(buf), 0, 0) == FO_ERR_WRITE && fo_left_part() && !strcmp(fo_left_part(), "/Usb0/in/a.bin.part2") && f->files.count("/Usb0/in/a.bin.part") == 1);
         delete f;
     }
+    batch_tests();
     printf(fails ? "FAILED %d\n" : "test_fileops: all ok\n", fails);
     return fails != 0;
 }

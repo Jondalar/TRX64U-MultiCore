@@ -155,6 +155,12 @@ function syncBoard() {
     S.selFile = f ? f.title : ''
     const np = b.path || '/'
     if (np !== S.path) { S.path = np; S.list = null; S.ups = S.ups.filter(u => !u.done && !u.err); const v = (S.vols || []).find(x => x.path === np || np.startsWith(x.path + '/')); S.vol = v ? v.path : ''; later() }      // the drive box shows the drive of the board's folder
+    if (b.marks !== undefined && b.marks !== S.marksKey) {                        // T393: the board's marks changed (by its keys or by this page): read them again
+      S.marksKey = b.marks
+      if (!parseInt(b.marks)) S.marked = []
+      else list('marks').then(x => { if (S.marksKey === b.marks) { S.marked = x.items.map(i => i.name); render() } }).catch(fail)
+      S.tabChanged = true
+    }
     const sig = board_rows().rows.map(r => r.title).join('\n')                     // the board read the folder again (an upload, a new folder, a rename, a delete): so does the page
     if (sig !== S.rowSig) { const had = S.rowSig !== undefined; S.rowSig = sig; if (had && np === S.path) later() }
   }
@@ -351,12 +357,14 @@ function filesView() {
   const crumbs = S.path.split('/').filter(Boolean)
   const nav = `<section class="meta">${crumbs.map((c, i) => btn('cd', esc(c), '/' + crumbs.slice(0, i + 1).join('/'), 'plain')).join(' / ') || '/'}</section>`
   const L = S.list, pick = !!S.pick || ['pick', 'inspect'].includes(net.snap?.mode)          // in a pick the rows' own actions are not offered, as on the board
+  const marked = S.marked || [], bar = marked.length && !pick          // T393 D8: with marks, Copy, Move and Delete are for the marked rows, as the board's keys are
+    ? `<section class="meta">${marked.length} marked ${btn('mcopy', 'Copy', '', 'start')}${btn('mmove', 'Move', '', 'start')}${btn('mdelete', 'Delete', '', 'start warn')}${btn('mnone', 'Mark none', '', 'start')}</section>` : ''
   const media = S.path === '/' ? board_rows().rows.map(r => `<div class="row pad ${r.focused ? 'selected' : ''}"><span>${btn('cdmedia', '📁 ' + esc(r.title), r.title, 'plain')}</span></div>`).join('') : ''
   const items = L ? L.items.map(f => {
     const p = S.path.replace(/\/$/, '') + '/' + f.n
-    return `<div class="row pad ${f.n === S.selFile ? 'selected' : ''}" data-file="${esc(f.n)}"><span>${f.dir ? btn('cd', '📁 ' + esc(f.n), p, 'plain') : esc(f.n) + ' <small>' + size(f.size) + '</small>'}</span>${S.pick?.verb === 'esp' && !f.dir && /\.(cfw|ue2)$/i.test(f.n) ? btn('pickfile', 'Inspect', p, 'primary') : ''}${pick ? '' : `<div class="tools">
+    return `<div class="row pad ${f.n === S.selFile ? 'selected' : ''}" data-file="${esc(f.n)}"><span>${pick ? '' : `<input type="checkbox" data-mark="${esc(f.n)}" aria-label="Mark ${esc(f.n)}" ${marked.includes(f.n) ? 'checked' : ''}> `}${f.dir ? btn('cd', '📁 ' + esc(f.n), p, 'plain') : esc(f.n) + ' <small>' + size(f.size) + '</small>'}</span>${S.pick?.verb === 'esp' && !f.dir && /\.(cfw|ue2)$/i.test(f.n) ? btn('pickfile', 'Inspect', p, 'primary') : ''}${pick ? '' : `<div class="tools">
  ${f.dir ? '' : btn('get', 'Download', p, 'start')}${/\.(cor|cfw|ue2)$/i.test(f.n) ? btn('addmenu', 'Add to boot menu', p, 'start') : ''}
- ${btn('rename', 'Rename', p, 'start')}${btn('copy', 'Copy', p, 'start')}${btn('move', 'Move', p, 'start')}${btn('delete', 'Delete', p, 'start warn')}</div>`}</div>`
+ ${btn('rename', 'Rename', p, 'start')}${marked.length ? '' : btn('copy', 'Copy', p, 'start') + btn('move', 'Move', p, 'start') + btn('delete', 'Delete', p, 'start warn')}</div>`}</div>`
   }).join('') : ''
   const ups = S.ups.map((u, i) => `<div class="row pad"><span>${esc(u.name)}</span><span class="tools"><span class="meta">${u.err ? esc(u.err) : u.done ? 'Done' : Math.floor(100 * u.sent / Math.max(1, u.total)) + ' %'}</span>${u.err || u.done ? '' : btn('upcancel', 'Cancel', String(i), 'start')}</span></div>`).join('')
   const VERB = { copy: 'Copy', move: 'Move', roms: 'Import ROMs', esp: 'Inspect for the ESP32' }, P2 = S.pick
@@ -366,9 +374,9 @@ function filesView() {
   const ins = net.snap?.mode === 'inspect' ? `<section class="panel q"><b>${esc(net.snap?.status?.text || 'Pick a .cfw or .ue2 file and inspect it.')}</b><div class="tools">${btn('pickboard', 'Inspect the selected file', '', 'primary')}${btn('bkey', 'Back (ESC)', 'esc', 'start')}</div></section>` : ''
   return `${pp}${pk}${ins}<div class="drop">Drop files here to upload to ${esc(S.path || '/')} or <button data-a="upload">Choose files</button><input id="upload" type="file" multiple hidden></div>
  ${ups ? `<div class="panel">${ups}</div><p></p>` : ''}
- <div class="panel">${nav}${media || items || (L ? '<section>No files here.</section>' : '<section>Loading…</section>')}
+ <div class="panel">${nav}${bar}${media || items || (L ? '<section>No files here.</section>' : '<section>Loading…</section>')}
  ${L?.cut ? '<section class="warn">The folder could not be read to its end. This is what was read.</section>' : ''}${L && L.items.length < L.total ? `<section>${btn('more', 'Load more (' + (L.total - L.items.length) + ' left)')}</section>` : ''}</div>
- <p><button data-a="mkdir">+ New folder</button>${L && !pick && S.path !== '/' && L.items.some(f => f.dir && f.n.toLowerCase() === 'cores') ? ' ' + btn('mcuse', 'Use as MultiCore folder', '', 'start') : ''}</p>`
+ <p><button data-a="mkdir">+ New folder</button>${L && !pick && S.path !== '/' && L.items.length ? ' ' + btn('mall', 'Mark all', '', 'start') : ''}${L && !pick && S.path !== '/' && L.items.some(f => f.dir && f.n.toLowerCase() === 'cores') ? ' ' + btn('mcuse', 'Use as MultiCore folder', '', 'start') : ''}</p>`
 }
 
 function banner() {
@@ -539,6 +547,9 @@ async function action(a, n, el) {
     case 'mkdir': { const d = (net.snap?.path || S.path || '/').replace(/\/$/, ''); return ask('New folder in ' + (d || '/'), [['Name', '']], 'Make', v => act('files.mkdir', { name: d + '/' + v })) }
     case 'copy': case 'move': return pickFor(a, n)                       // choose the folder in the list, then Use this folder
     case 'delete': return act('files.delete', { path: n })                      // the board asks; the question shows on both
+    case 'mcopy': case 'mmove': case 'mdelete': return board({ do: 'op', item: 'browse.' + a.slice(1), ident: S.marked[0] })      // T393: the board's own keys on its marks
+    case 'mall': return board({ do: 'op', item: 'browse.mark_all' })
+    case 'mnone': return board({ do: 'op', item: 'browse.mark_none' })
     case 'mcuse': return act('folder.use', { path: S.path })                      // T358 D16: the folder that is open holds cores: the board asks
     case 'get': return download(n)
     case 'upload': return $('#upload').click()
@@ -651,6 +662,8 @@ document.onclick = e => {
   if (ov) return boardRow(+ov.dataset.bov, ov.classList.contains('selected') && (ov.dataset.act === '2' || ov.classList.contains('off')))       // a click moves the board's cursor; a second click on a row that acts does it (a locked one answers why)
   const sr = e.target.closest('[data-sysrow]')
   if (sr) return board({ do: 'select', item: sr.dataset.sysrow })                                   // a click on a row of F8 moves the board's cursor there
+  const mk = e.target.closest('input[data-mark]')
+  if (mk) return board({ do: 'op', item: 'browse.mark', ident: mk.dataset.mark }).then(r => { if (!r) render() })        // T393: the tick box shows the board's mark
   const fr = e.target.closest('[data-file]')
   const view = () => { if (innerWidth <= 980) $('aside')?.scrollIntoView({ block: 'nearest' }) }
   if (g) { selectRow('reg', g.dataset.reg, { do: 'select', item: 'reg:' + g.dataset.reg }); view(); return }

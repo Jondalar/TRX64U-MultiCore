@@ -37,6 +37,7 @@ extern const char *hostui_test_cfg_path(int i);
 extern void hostui_test_api_init(void);
 extern void hostui_test_api_stall(bool on);
 extern int hostui_test_api_pass(void);
+extern int hostui_test_browse_rows(char *out, int max);
 extern void hostui_test_board_key(int k);
 extern void hostui_test_ui_task(bool on);
 extern void hostui_test_web_model(void);
@@ -628,7 +629,10 @@ static void asking(void)               // S4
     CHECK(there("/Usb0/w2/del.bin") && hostui_test_cfg_n() == n && g_esp_calls == esp && g_flashfmt_calls == fmt && g_rig_fh_copy);
     CHECK(OP("files.delete", "{\"path\":\"/Usb0/w2/del.bin\"}").status == 202 && hostui_test_job_active() && ANSWER("choice", "yes"));
     passes(50);
-    CHECK(!there("/Usb0/w2/del.bin") && OP("files.delete", "{\"path\":\"/Usb0/w2/del.bin\"}").status == 404 && OP("files.delete", "{\"path\":\"/Usb0/w2\"}").status == 409);
+    CHECK(!there("/Usb0/w2/del.bin") && OP("files.delete", "{\"path\":\"/Usb0/w2/del.bin\"}").status == 404);
+    CHECK(OP("files.delete", "{\"path\":\"/Usb0/w2\"}").status == 202 && in(GETR("/v1/ui/state"), "Delete w2 and the "));      // T393 D9: a folder with its content, after its question
+    answer("no");
+    passes(50);
 
     // format: the medium's name as a text, a wrong one asks again, then the last question
     const int f0 = g_fmt_calls;
@@ -1420,6 +1424,148 @@ static void effects(void)
     snprintf(g_root, sizeof(g_root), "%s", main_root);
 }
 
+// T393: several files and whole folders in one go, with the board's keys, the page's intents and the operations, through the real screen and job
+static void t393_files(void)
+{
+    rmtree("/Usb0/t393");
+    put("/Usb0/t393/from/a.bin", 500, 1);
+    put("/Usb0/t393/from/b.bin", 600, 2);
+    put("/Usb0/t393/from/c.bin", 700, 3);
+    put("/Usb0/t393/from/g/1.bin", 80, 4);
+    put("/Usb0/t393/from/g/sub/2.cor", 90, 5);
+    put("/Usb0/t393/to/z.bin", 9, 6);
+    put("/Usb0/t393/big/x.bin", 1, 1);
+}
+static const std::string A = "/Usb0/t393/from", B = "/Usb0/t393/to";
+static void at_marked3(void)                       // F3 on the source folder with a, b and c marked
+{
+    at_file(A.c_str(), "a.bin");
+    hc_mark_none();                                // fresh() keeps the navigation state: a mark the step before left in this folder would be taken off
+    KEY(KEY_SPACE);
+    KEY(KEY_SPACE);
+    KEY(KEY_SPACE);
+    CHECK(hc_marks().count() == 3 && hc_marked("a.bin") && hc_marked("b.bin") && hc_marked("c.bin"));
+}
+static void t393(void)
+{
+    static const char ENT[] = "default=0\ncore=/SD/cores/trx64.cor|TRX64 Ultimate (C64)||0\ncore=/Usb0/t393/from/g/sub/2.cor|In the folder||0\n";
+    // S2, S3a, S3: copy, cancel, move of three marked
+    t393_files();
+    fresh(ENT);
+    at_marked3();
+    {                                                                              // D1: the screen's own labels, as the keys left them (no other key redraws first)
+        char rows[1024];
+        rows[0] = 0;
+        hostui_test_browse_rows(rows, sizeof(rows));
+        CHECK((strstr(rows, "* a.bin|") && strstr(rows, "* b.bin|") && strstr(rows, "* c.bin|")) || (printf("  rows:\n%s", rows), false));
+    }
+    KEY('c');
+    CHECK(hc_nav().br_mode == HCB_PICK);
+    go_to(B.c_str());
+    KEY(KEY_ESCAPE);
+    CHECK(hc_nav().br_mode == HCB_NORMAL && A == hc_nav().bpath && hc_marks().count() == 3);
+    KEY('c');
+    go_to(B.c_str());
+    KEY(KEY_RETURN);                               // on ".."
+    CHECK(!hostui_test_job_active() && text_of((B + "/a.bin").c_str()) == text_of((A + "/a.bin").c_str()) && there((B + "/b.bin").c_str()) && there((B + "/c.bin").c_str()));
+    CHECK(!hc_marks().count() && !strcmp(hc_nav().note, "3 copied"));
+    // S5: the files are there now. No leaves one out and goes on, All asks no more; what was left out stays marked
+    at_marked3();
+    KEY('m');
+    go_to(B.c_str());
+    KEY(KEY_RETURN);
+    CHECK(hostui_test_job_active() && hostui_test_job_state() == 1);
+    kb_push('n'); passes(100);
+    CHECK(hostui_test_job_active() && hostui_test_job_state() == 1);
+    kb_push('a'); passes(100);
+    CHECK(!hostui_test_job_active() && there((A + "/a.bin").c_str()) && !there((A + "/b.bin").c_str()) && !there((A + "/c.bin").c_str()));
+    CHECK(hc_marks().count() == 1 && hc_marked("a.bin") && (strstr(hc_nav().note, "2 moved, 1 left out: a.bin") || (printf("  note '%s'\n", hc_nav().note), false)));
+    // S3: move, nothing in the way
+    t393_files();
+    rmtree(B.c_str());
+    put("/Usb0/t393/to/z.bin", 9, 6);
+    fresh(ENT);
+    at_marked3();
+    KEY('m');
+    go_to(B.c_str());
+    KEY(KEY_RETURN);
+    CHECK(there((B + "/a.bin").c_str()) && there((B + "/c.bin").c_str()) && !there((A + "/a.bin").c_str()) && !there((A + "/b.bin").c_str()) && !there((A + "/c.bin").c_str()));
+    CHECK(!hc_marks().count());
+    // S4: DEL names the number; another key deletes nothing; DEL DEL deletes
+    t393_files();
+    fresh(ENT);
+    at_marked3();
+    KEY(KEY_DELETE);
+    CHECK(!strcmp(hc_nav().note, "DEL again deletes the 3 marked files. Any other key cancels.") || (printf("  note '%s'\n", hc_nav().note), false));
+    KEY(KEY_UP);
+    KEY(KEY_DELETE);
+    CHECK(there((A + "/a.bin").c_str()));
+    KEY(KEY_DELETE);
+    CHECK(!there((A + "/a.bin").c_str()) && !there((A + "/b.bin").c_str()) && !there((A + "/c.bin").c_str()) && there((A + "/g/1.bin").c_str()) && !hc_marks().count());
+    // F3 at the board: the folder under the cursor
+    at_file(A.c_str(), "g");
+    KEY(KEY_DELETE);
+    CHECK(!strcmp(hc_nav().note, "DEL again deletes g and the 2 files in it. Menu entry In the folder points at one of them. Any other key cancels.") || (printf("  note '%s'\n", hc_nav().note), false));
+    KEY(KEY_DELETE);
+    CHECK(!there((A + "/g").c_str()) && strstr(hc_nav().note, "1 menu entry now shows as missing."));
+    // S7, F8: the person stops during the job
+    t393_files();
+    fresh(ENT);
+    at_marked3();
+    KEY('m');
+    go_to(B.c_str());
+    hostui_test_ui_task(true);
+    hostui_test_key(KEY_RETURN);
+    hostui_test_ui_task(false);
+    for (int i = 0; i < 100 && !there((B + "/a.bin").c_str()); i++) passes(1);
+    kb_push(KEY_ESCAPE);
+    passes(100);
+    CHECK(!hostui_test_job_active() && there((B + "/a.bin").c_str()) && !there((B + "/c.bin").c_str()) && there((A + "/c.bin").c_str()));
+    CHECK((there((A + "/b.bin").c_str()) != there((B + "/b.bin").c_str())) && strstr(hc_nav().note, "Cancelled.") && hc_marks().count() >= 1);
+    // S10, D8: the page. It marks, the board shows it; the list `marks`; Delete with marks asks its own question
+    t393_files();
+    fresh(ENT);
+    at_file(A.c_str(), "a.bin");
+    hc_mark_none();
+    const int row = hc_nav().bsel;
+    CHECK(INTENT("{\"do\":\"op\",\"item\":\"browse.mark\",\"target\":\"#" + std::to_string(row) + "\"}").status == 200);
+    hostui_test_api_pass();                        // the key of the intent
+    CHECK(INTENT("{\"do\":\"op\",\"item\":\"browse.mark\",\"target\":\"#" + std::to_string(row + 1) + "\"}").status == 200);
+    hostui_test_api_pass();                        // the key of the intent
+    CHECK(hc_marks().count() == 2 && in(GETR("/v1/ui/state"), "\"marks\":\"2/"));
+    {
+        const Resp m = GETR("/v1/list/marks");
+        CHECK((in(m, "\"name\":\"a.bin\"") && in(m, "\"name\":\"b.bin\"")) || (printf("  marks %d %s\n", m.status, m.body.c_str()), false));
+    }
+    passes(100);
+    hostui_test_api_pass();
+    CHECK(INTENT("{\"do\":\"op\",\"item\":\"browse.delete\",\"target\":\"#" + std::to_string(row) + "\"}").status == 200);
+    passes(20);
+    CHECK(in(GETR("/v1/ui/state"), "Delete the 2 marked files?") && !in(GETR("/v1/ui/state"), "DEL again deletes the 2 marked files. Any other key cancels.\",\"choices"));
+    answer("yes");
+    passes(100);
+    CHECK(!there((A + "/a.bin").c_str()) && !there((A + "/b.bin").c_str()) && there((A + "/c.bin").c_str()));
+    // the operations take a folder: copy, move, delete (the question names it)
+    t393_files();
+    fresh(ENT);
+    CHECK(OP("files.copy", "{\"from\":\"" + A + "/g\",\"to\":\"" + B + "\"}").status == 200);
+    passes(100);
+    CHECK(text_of((B + "/g/sub/2.cor").c_str()) == text_of((A + "/g/sub/2.cor").c_str()) && there((A + "/g/1.bin").c_str()));
+    CHECK(OP("files.copy", "{\"from\":\"" + A + "\",\"to\":\"" + A + "/g/in\"}").status >= 400);       // F4
+    CHECK(OP("files.move", "{\"from\":\"" + A + "/g\",\"to\":\"/SD/t393g\"}").status == 200);
+    passes(100);
+    CHECK(there("/SD/t393g/sub/2.cor") && !there((A + "/g").c_str()));
+    CHECK(OP("files.delete", "{\"path\":\"" + B + "/g\"}").status == 202 && in(GETR("/v1/ui/state"), "Delete g and the 2 files in it?"));
+    answer("no");
+    passes(100);
+    CHECK(there((B + "/g/1.bin").c_str()));
+    CHECK(OP("files.delete", "{\"path\":\"" + B + "/g\"}").status == 202 && ANSWER("choice", "yes"));
+    passes(100);
+    CHECK(!there((B + "/g").c_str()));
+    rmtree("/SD/t393g");
+    rmtree("/Usb0/t393");
+}
+
 int main(int argc, char **argv)
 {
     test_use_part_50t();
@@ -1439,6 +1585,7 @@ int main(int argc, char **argv)
     slow();
     hostui_test_api_loop(true);         // from here a request waits for the main loop's own passes
     questions();
+    t393();                            // early: the later parts leave pages open (Setup)
     wifi();
     asking();
     repair();

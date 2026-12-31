@@ -94,7 +94,28 @@
 - Add to menu, start, unzip for several files: #555 asks for copy, move, delete.
 
 ## §5 Decisions taken while building
-(empty)
+
+Built 2026-12-31 (sdk-foundation branch `fleet-multi`, synced into this tree). One engine, `host/app/lib/fobatch.cc`: it looks at the whole list (and each folder's tree) before anything changes, then does at most one file
+per step; the job `FilesJob` drives it for the board's keys, the page and `files.copy` / `.move` / `.delete`. The tree walk moved from `mcmove.cc` into `host/app/lib/fowalk.h`; the marked names are `host/app/lib/fonames.h`.
+
+Proofs: S1, S3a `tests/hostapp/test_browser_n.cc`; S2 to S7 and F1 to F8 `tests/hostapp/test_fileops.cc` (engine, with six negative controls on the delete and move paths); S2 to S5, S7, S8, S10 (board keys and intents), F3, F4 and
+`files.*` with a folder `tests/hostapp/test_hostops.cc` (`t393`); F9 the present `test_mcmove`, whose control for "a folder that cannot be read" now breaks `fowalk.h`.
+
+Decided while building, for Alex to see (none of these is a decision of Alex's):
+
+1. **The board's "already there" question is the job's page now**, for one file too (D4, D5): `<name> is there already. Write over it?` with RETURN / <-, instead of the note line `... RETURN replaces it, any other key cancels.`
+   The pick has ended when it is asked; a "no" says `Not done. Nothing was changed.` and the person picks again. The replace question of registering a `.txp` is unchanged.
+2. **Keys of the list question:** RETURN yes, `N` no, `A` all, <- or RUN/STOP stops the job.
+3. **A single file or an empty folder is deleted as before** (inside the key, no progress page); a folder with content and a marked list run as a job.
+4. A copy of a folder leaves out the boot menu files; a move or a delete of a folder that holds any file of the host is refused as a whole.
+5. A folder deeper than 16 levels, or with a path longer than a path may be at the source or the target, is refused as a whole.
+6. The row's mark column already shows `*` for a file, so a marked file reads `* * name` (D1 says `* ` before the name). For the UX review.
+7. The position line reads `1-13 of 784, 3 marked` (`3 marked` when the list fits); the label is wider.
+8. The page's tick boxes send `browse.mark` with the row's name; with marks the rows' own Copy, Move and Delete are replaced by one bar above the list.
+9. The `DEL` question of one folder names the folder and its files; with menu entries below it says `Menu entry <name> points at one of them.`
+10. With rename and new folder (T389 D9) the file footers take two lines, so `mark` is added to them without shortening another entry. A folder's foot offers copy, move and `DEL twice deletes` (no longer only an empty folder); the foot with marks leaves out rename and new folder, which act on one row.
+
+Known limit, present before this spec: the File Browser holds a name's first 55 characters. A longer name cannot be copied, moved, deleted or marked from the board or by a tick box; a path given to `files.*` is whole.
 
 ## §6 Questions for Alex
 
