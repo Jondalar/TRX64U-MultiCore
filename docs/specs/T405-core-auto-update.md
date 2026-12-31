@@ -59,7 +59,7 @@ Agreed in #550: the author asks, the user allows, the update comes before the st
 
 - **D1 The subscription is the source record that is there.** `<id>.source` already says that this file follows that entry of that registry, and F5 offers updates only for a file that has one. Lost: a list of subscriptions, a second place that could contradict it; the boot menu line, which knows neither registry nor version.
 - **D2 The rule.** A core is updated when all of this holds: the setting is on and the decision is `DB_START`; neither the start nor the line's default is a patch; the file F5 would replace is the one in the line, letter for letter; the entry in the record's registry is a core that F5 lists and has `autoupdate`; the core is not held (D7); `semver_cmp` says "newer".
-  F5 also offers a version it cannot compare; unasked that is not enough. One function in the registry client, beside `bind_row`; it knows no core by name.
+  F5 also offers a version it cannot compare; unasked that is not enough. A core that starts with a patch waits for a later version (§7, Q3): patches "are widely used" (Alex, #550), so nothing here may break one. One function in the registry client, beside `bind_row`; it knows no core by name.
 - **D3 `autoupdate = true` in the registry entry.** Optional, kind `core` only, in the index only when set, `format` stays 1. It is the author's wish and gives no permission. `publish-entry.yml` gets a list of core ids as an input, as `maintained` is one. An entry says what its last release said, so leaving the id out withdraws it.
   TLS, the size and the SHA-256 are checked as in F5. New is that nobody looks at an update before it runs: an author who can publish reaches every board that allows it. That is why both sides have to say yes.
 - **D4 F5's own code.** A new method of `RegClient` takes the path of the `.cor`, reads the index of its registry only, applies D2 and calls `act()`. It leaves the kept list (`registry.idx`) alone. It runs on a task of its own while `direct_phase` draws the text line and reads the keys; nothing else touches client, menu or files until it has ended.
@@ -86,7 +86,7 @@ Agreed in #550: the author asks, the user allows, the update comes before the st
   It holds as far as the medium keeps what it has confirmed: FatFs has no journal, and the USB driver sends no flush.
 - **D7 The way back holds the core.** `cores.previous` asks, writes an empty file `<id>.hold` beside the source record and swaps the two files by way of `.cor.part`. A held core is not updated at power-on and not by U, and its row says so. RETURN, or D, installs the version of the index and then ends the hold; when that version is there already, it only ends the hold.
   Lost: skipping only the bad version, because the next release would replace the one the person has just chosen; a line in the source record, because that is written in place and a cut would empty it.
-- **D8 One setting,** `Allow cores to update themselves`, Off by default, in F8 beside the boot settings, `settings.set` name `coreupdate`. No switch per core: only the core that starts by itself is updated, and D7 stops a single one.
+- **D8 One setting,** `Allow cores to update themselves`, Off by default, in F8 beside the boot settings, `settings.set` name `coreupdate`. Alex on a choice per core in the core's config (#550): "if we dont do - they will ask, if we do, one will complain about complexity". Proposed: no second switch now. Only the core that starts by itself is updated, and D7's hold already is a "not this one" per core. The core's config is not the place for it: it is the core's own file, and a whole firmware packed as a `.cor` has none.
 - **D9 Screen and keys.** `<name>: looking for an update`, then `<name> <version>: 43 %`; below it `C= or fire: menu`. These keys do what they do in every direct start, until the download is checked; the renames are not interrupted. When the setting is on and the update was not possible, the second line of the start says why, without a wait (`No update: no network`, `No update: held`, `No update: no source`). The list `cores` gets the older version and the hold, so that all clients show the same. Page and terminal are not up during a direct start, as today.
 
 ## §4 Out
@@ -103,15 +103,15 @@ Agreed in #550: the author asks, the user allows, the update comes before the st
 ## §6 Questions for Alex
 
 - **Q1** After the way back, does the core stay until the person updates it (proposed, D7), or only until the next release?
-- **Q2** No switch per core in this version (proposed, D8)?
-- **Q3** A core that starts with a patch is not updated (proposed, D2)?
+- **Q2** A choice per core (D8): 1 = none in this version, only the hold after a way back (proposed). 2 = F5 also gets "keep this version" on a row, which sets and ends the same hold without going back. No new setting and no new file, one more key.
+- **Q3** Patches (D2): 1 = in the next step, after cores have proved it (proposed). 2 = the patch of the core that starts is updated in this version too, when the new one fits the installed base; the base itself never.
 - **Q4** `autoupdate` counts in every registry the user added, not only in the official one (proposed)?
 - **Q5** `.cor.old` stays for F5's own updates too, with the setting off (proposed, D6)? It costs the size of the core once more.
 - **Q6** No progress and no cancel on page and terminal during the update at power-on (proposed, D9)?
 
 ## §7 Later: subscriptions, frozen versions, patches
 
-Alex, #550: "something like a 'subscription'", "a (frozen) state 'version' they want to keep in parallel", "for cores but also core+patch". Not part of this version; the design was checked against it.
+Alex, #550, 2026-12-30, "not all for now, but maybe to influence the space you design the solution in": "something like a 'subscription'"; users "should be able to define a (frozen) state 'version' they want to keep in parallel, decoupled"; "This should go for cores but also core+patch (e.g. I want Jusii PRKL in a specific version)"; and the question what "frozen" means.
 
 | | Cores (our SDK, or a whole firmware as a `.cor`) | `fw-commodore`, `fw-gideon` | `prkl`, `prkl-next` |
 |---|---|---|---|
@@ -120,7 +120,11 @@ Alex, #550: "something like a 'subscription'", "a (frozen) state 'version' they 
 | This version | updates itself when the entry asks | as today | as today |
 | Later | - | only while the new base still has the patch's bitstream | the same field and record; F5's fit check is there |
 
-- **Frozen is a file nobody updates.** F5 knows a core or patch by its file name, so a copy `zx-060.cor` with a line of its own, or a copy `prkl-25.txp`, stays as it is beside the one that moves on. A core and patch combination is frozen when both files are. A function "keep this version" in F5 would make that copy and the line.
+- **Subscription:** a file with a source record (D1). The subscription belongs to the file, so a core and its patch each have their own.
+- **Frozen, in parallel:** a file nobody updates. F5 knows a core or patch by its file name, so a copy under another name is decoupled today (T374 D5, T379 §4): `zx-060.cor` with a line of its own stays beside `zx.cor`, which moves on. The core's folder goes by the name too, so the copy has its own settings and ROMs.
+- **Frozen, core and patch:** both files are. PRKL in one version: a copy `prkl-25.txp`, chosen as the default config of the line, while `prkl.txp` moves on. The maker's firmware under it changes only by hand in F5; who wants to rule that out too copies it as well.
+- **Frozen, the installed core itself:** the hold (D7).
+- **What is missing for later** is comfort, not a new design: a function in F5 that makes the copy and its line, and the update of patches (Q3).
 - **Fallback** would use `.cor.old` and the hold as they are, and needs a sign from the core that it runs.
 
 ## §8 What the build has to touch (from the reviews)
