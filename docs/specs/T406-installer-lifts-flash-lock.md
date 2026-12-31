@@ -7,7 +7,7 @@
 **Depends on:** nothing. Changes T53 8.3 F2 ("The installer lifts no protection").
 **Milestone:** 0.4.1.
 **Architecture:** FAIL on D3 (2026-12-31), reworked with the text of the review; 7 findings answered in §2-§5; no second look needed (the review says so).
-**Open (one line, as in the TODO table):** 0.4.1; emulator S1-S7 pass; test installer 1 is with jusii (12-31); open: locked board, UX pictures
+**Open (one line, as in the TODO table):** 0.4.1; emulator S1-S7 pass; locked 50T board pass (jusii, test 1, 12-31); open: UX pictures
 
 ## §1 The problem
 
@@ -87,4 +87,9 @@ The cases of `tests/updater/emu_t53_100t.sh` turn over: `f2_prot1`, `f2_prot2`, 
 None.
 
 **Test build (2026-12-31):** pre-release `0.4.1-installer-test1` from b9be30be8 (pipeline run 53020319261, green), `.ue2` and `.cfw`; jusii asked in
-#579 to install it on the locked board and to read status register 1 after a power cycle. No answer yet; no real board has run it.
+#579 to install it on the locked board and to read status register 1 after a power cycle.
+
+**Board (jusii, #579, 2026-12-31): PASS** on a C64 Ultimate, XC7A50T, W25Q128, locked by a build of Gideon's master. SR1/SR2/SR3 `34 02 60` locked;
+unchanged after F1 back, forward and Cancel; `00 02 60` after the install and 8 seconds without power. All three parts verified, MultiCore starts, the kept
+firmware starts, the official 1.2.1 updater went back without trouble. The last reading was taken after our host had run. Not tried: XC7A100T, `.cfw`, a chip
+locked until the power goes off. Found on the way: the file check showed "34 %%" (the firmware's printf has no `%%`); fixed after test installer 1.

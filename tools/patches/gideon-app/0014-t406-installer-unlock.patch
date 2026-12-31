@@ -11,6 +11,15 @@ From: T406, the installer lifts a write protection of the flash chip that softwa
   * The C64 Ultimate and the Ultimate 64 Elite II, on either FPGA: type 2 (XC7A50T) and type 3 (XC7A100T, T53 section 8); an unknown type writes nothing. A package holds a bitstream for
   * one part or both (TRXPKG03, trx_pkg.py; a release holds both, T53 D6) and writes the one of the running FPGA; with none for it nothing is written.
   * The .cor files beside the update file that are for the other part are not copied; <id>_100T.cor and <id>_50T.cor go to the card as <id>.cor (bundle_sort).
+@@ -758,7 +758,7 @@
+         file_done += n;
+         if (file_total) {
+             char t[8];
+-            snprintf(t, sizeof(t), "%d %%", (int)((uint64_t)file_done * 100 / file_total));
++            snprintf(t, sizeof(t), "%d %s", (int)((uint64_t)file_done * 100 / file_total), "%");   // the firmware's printf has no %% (it prints both)
+             pg_item(WT_FILE, PG_NOW, TX_CHECK_FILE, t);
+         }
+     }
 @@ -4368,7 +4368,9 @@
  // The W25Q128's status registers (SR1: bit 6 SEC, 5 TB, 4:2 BP2:0; SR2: bit 6 CMP) make a range of it read only; a program or erase command into it is ignored and the chip answers as if it took.
  // Install would then write the application and not the bitstream, and leave the board with the old gateware under our application. So both the Test install and the Install read the
@@ -101,11 +110,11 @@ From: T406, the installer lifts a write protection of the flash chip that softwa
              return false;
          }
 +        return true;
-+    }
+     }
 +    say("   Install lifts it.\n");
 +    if (report) {
 +        RPT("Install lifts the protection\n");
-     }
++    }
      return true;
 +}
 +

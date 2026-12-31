@@ -758,7 +758,7 @@ static bool blob_ok(const uint8_t *p, uint32_t len, uint32_t want_crc, uint32_t 
         file_done += n;
         if (file_total) {
             char t[8];
-            snprintf(t, sizeof(t), "%d %%", (int)((uint64_t)file_done * 100 / file_total));
+            snprintf(t, sizeof(t), "%d %s", (int)((uint64_t)file_done * 100 / file_total), "%");   // the firmware's printf has no %% (it prints both)
             pg_item(WT_FILE, PG_NOW, TX_CHECK_FILE, t);
         }
     }
