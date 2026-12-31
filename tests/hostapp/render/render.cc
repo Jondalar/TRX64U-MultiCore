@@ -1194,7 +1194,7 @@ static void api_asked_review(void)
         r = api_try(js);
         if (r.r == UR_ASKED) {
             hostui_test_api_pass();
-            if (has("DEL again deletes full and the 1 file in it.")) dir_row = i;
+            if (has("DEL again deletes full (1 file). Other keys cancel.")) dir_row = i;
             api_answer("no");
             hostui_test_api_pass();
         }
