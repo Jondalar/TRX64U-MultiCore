@@ -109,7 +109,7 @@ fi
 lap "$mode on $host (rc=$rc)"
 [ "$rc" -eq 0 ] || { echo "=== dev.sh $mode: FAILED (rc=$rc)" >&2; exit "$rc"; }
 case "$mode" in riscv|emu|integrate)
-  for f in hostapp.app hostapp.elf hostapp_emu.elf coreapp.app coreapp.bin coreapp.elf unzip.u2a registry.u2a netdrives.u2a; do
+  for f in hostapp.app hostapp.elf hostapp_emu.elf coreapp.app coreapp.bin coreapp.elf unzip.u2a registry.u2a netdrives.u2a sample.u2a; do
     scp -q "$host:$tree/.dev-out/trxapps/$f" "$out/" 2>/dev/null || echo "(no $f in the result)"
   done
   scp -q "$host:$tree/.dev-out/trxapps/trx64-sdk-*.tar.gz" "$out/" 2>/dev/null || true ;;
