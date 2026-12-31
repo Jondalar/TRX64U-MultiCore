@@ -62,7 +62,7 @@ Before it, note the P, S and D with their numbers and limits; after it, compare.
 
 1. Each point of Alex's from §2 has a place in the spec, or its §4 says why not.
 2. The row in `TODO.md`, its Open cell at most 120 characters; `python3 tools/check_todo.py`, `python3 tools/check_public_tree.py`, `git diff --check`.
-3. The maintainer's session commits the text to `integration`; a contributor opens a pull request to `integration` with `Refs #<n>`, and says what was not checked.
+3. The maintainer's session commits the text to `integration`; a contributor opens a pull request ([pr-writing](../pr-writing/SKILL.md)).
 4. `architecture-review` by a separate agent, which gets the path and the branch and nothing about what the author hopes to hear. Findings, second look and the
    `**Architecture:**` line go as its §1 and §5 say.
 5. Then Alex's open questions, then the build. No code before the PASS.

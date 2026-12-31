@@ -47,7 +47,7 @@ description: Writing or revising an issue for MultiCore - a fault, a feature req
 ## 5. After the answer
 
 A yes to the idea is no build order. A change that needs a spec goes on with [spec-writing](../spec-writing/SKILL.md); it takes over the scenarios, every
-comment and the open questions.
+comment and the open questions. A small fix goes straight to a pull request ([pr-writing](../pr-writing/SKILL.md)).
 
 ## 6. Learnings
 
