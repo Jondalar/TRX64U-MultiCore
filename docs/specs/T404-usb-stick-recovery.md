@@ -1,6 +1,6 @@
 # T404: a USB stick comes back after a failed transfer (#575)
 
-Status: BUILDING, 2026-12-31 (architect: FAIL with fixes the same day, all worked into §3; D5 waits for Alex, §6). Asked by Alex for 0.4.1 (#575): "ok, nimm das issue mit auf die 0.4.1 liste, mach einen KOmmentar was wir machen werden und das es mit 0.4.1 besser sein sollte."
+Status: BUILDING, 2026-12-31 (architect: FAIL with fixes the same day, all worked into §3; D5 decided by Alex, §6). Asked by Alex for 0.4.1 (#575): "ok, nimm das issue mit auf die 0.4.1 liste, mach einen KOmmentar was wir machen werden und das es mit 0.4.1 besser sein sollte."
 Not a hotfix of its own: Alex, the same day: "Ne lass .." / "Nicht druchdrehen wegen eines users". It is part of the normal 0.4.1, and stays small.
 The USB code is in sdk-foundation too (every core has it), so the change goes there first.
 
@@ -45,7 +45,9 @@ Read in the code of 0.4.0:
 - D4 `poll()`: a failed device is tried again: `recover`, then TEST UNIT READY, short as in D2, first after 2 s, then 4, 8, 16, at most every 30 s. `c_intervals` gets the entry for `e_device_failed` (today the read is past the array). The waiting time goes back to 2 s only after
   a minute without a failure, so that one bad sector does not make an endless change of gone and back. When a disk goes: `invalidate`, then `release_volume()`, then `detach_disk()` (as `host/app/lib/mediaglue.cc` does), or each return costs one of the ten drive slots.
   `FileFAT::close()` skips `f_close` for an invalidated file: its old buffer and directory entry must not reach the returned or a changed medium.
-- D5 F5 when the medium of the auto entry does not answer: see §6. No new `RCR_` value (it changes the stamp of the registry application).
+- D5 (Alex, §6) `RegClient::home()`: when the auto entry (or the medium most entries are on) names a medium that is not there, the result is `RCR_HOME_GONE` with the name: nothing is downloaded, no question for another medium. The note: `USB2 does not answer. Nothing was
+  changed. Check the stick or restart.` The question stays for a menu without entries. The new value changes the stamp of the registry application; host and application come in one update file, so nobody meets a mixed pair by the normal way.
+  A person who retired the stick: when the boot menu is in the flash, F7 makes another core the auto core; when the menu was on the stick, it is gone after a restart, the menu is empty and F5 asks as for a new board.
 - D6 F7 shows the place of `menu.cfg` as `setloc` knows it; `menu[40]` (`host_core_rows.h`) is too short for a long folder name. The note "The USB stick is back. Restart to use its settings and cores." comes only when the stick was missing at the start.
 - D7 The log says `USB WRITE ERROR: Sector ..` in place of `Error ..`, and one line for each recovery with its result. The last USB error (command, sector, code) and the number of recoveries are kept and stand in the bug report beside "SD counters": the log line alone rolls out.
 - D8 No setting, no new screen, no change of the gateware: the bitstreams of 0.4.0 stay.
@@ -62,6 +64,6 @@ Read in the code of 0.4.0:
 - A real stick may hang so that no reset helps (a power dip): a return in every case is not promised.
 - The board test build that makes transfers fail on purpose is not merged.
 
-## 6. Open question (Alex)
+## 6. Decided
 
-F5 when the stick of the auto entry does not answer: **1** the question for a medium stays, with "USB2 does not answer" above it (no dead end for a person who retired the stick), or **2** F5 changes nothing and says to check the stick or restart (S6 as written).
+F5 when the stick of the auto entry does not answer, asked with two choices (1 the question for a medium stays with a line above it, 2 F5 changes nothing and says to check the stick or restart). Alex, 2026-12-31: "Auf jeden Fall 2!"
