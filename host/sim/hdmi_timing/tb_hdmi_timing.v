@@ -48,7 +48,7 @@ module tb;
     reg ce_q, mon, seen, frame_done;
     wire e_de = (cx >= x_hf + x_hs + x_hb) && (cy >= x_vf + x_vs + x_vb);
     wire e_hs = (cx >= x_hf && cx < x_hf + x_hs) ? x_hp[0] : ~x_hp[0];
-    wire e_vs = (cy >= x_vf && cy < x_vf + x_vs) ? x_vp[0] : ~x_vp[0];
+    wire e_vs = ((cy == x_vf) ? cx >= x_hf : (cy == x_vf + x_vs) ? cx < x_hf : (cy > x_vf && cy < x_vf + x_vs)) ? x_vp[0] : ~x_vp[0];
     always @(posedge clk) begin
         ce_q <= ce;
         if (mon) begin
@@ -105,7 +105,7 @@ module tb;
                     if (cx != a_ecx || cy != a_ecy) a_bad = a_bad + 1;
                     if (de !== ((cx >= x_hf + x_hs + x_hb) && (cy >= x_vf + x_vs + x_vb))) a_bad = a_bad + 1;
                     if (hs !== ((cx >= x_hf && cx < x_hf + x_hs) ? x_hp[0] : ~x_hp[0])) a_bad = a_bad + 1;
-                    if (vs !== ((cy >= x_vf && cy < x_vf + x_vs) ? x_vp[0] : ~x_vp[0])) a_bad = a_bad + 1;
+                    if (vs !== (((cy == x_vf) ? cx >= x_hf : (cy == x_vf + x_vs) ? cx < x_hf : (cy > x_vf && cy < x_vf + x_vs)) ? x_vp[0] : ~x_vp[0])) a_bad = a_bad + 1;
                     if (cx == 0 && cy == 0) a_seen0 = a_seen0 + 1;
                     a_n = a_n + 1;
                     if (a_n == 1 && a_lock) begin a_ecx = x_hf + x_hs + x_hb; a_ecy = x_vf + x_vs + x_vb; end
