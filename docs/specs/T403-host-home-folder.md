@@ -9,7 +9,7 @@
 **Milestone:** 0.4.1.
 **Architecture:** FAIL (2026-12-31, small), 9 findings answered in §3; no second full review needed.
 
-Open (one line, as in the TODO table): 0.4.1; architect done, being built on top of #574; key O or HOME: Alex
+Open (one line, as in the TODO table): 0.4.1; built, units green (12-31); open: pictures, UX, board; key O or HOME: Alex
 
 ---
 
@@ -53,3 +53,9 @@ P6 one level up (LEFT or `..`) puts the cursor on the first row: `hc_browse_up` 
 ## §4 Out
 
 - Several home folders, a home folder per medium.
+
+## §5 While building (2026-12-31)
+
+- Built in the SDK foundation and here: key `O` sets the open folder as the home folder and clears it on the row `[Home]` of the list of media; F3 opens there; stored in `host.cfg`. The web page has `Set as home folder`,
+  `Open home folder` and `Clear home folder`; the operation is `files.set_home`. LEFT and `..` return to the entry one came from, in the host and in every core.
+- S1 to S10: units pass (`tests/hostapp`, `tests/coreapp`). Open: pictures from the emulator with the UX review, the page's button in a browser, the board. The key (`O` or HOME) is Alex's.
