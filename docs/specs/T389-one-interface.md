@@ -1,6 +1,6 @@
 # T389 — Every function of host and core is one declared operation, and every screen, page and terminal calls that one
 
-**Status:** in progress: W1 and W2 built (2026-12-30), two reviews, tests, board build and emulator scripts green, not on a board; W3 built (2026-12-30), D9 built (2026-12-31), not on a board; W4 built (2026-12-30), not on a board, no emulator pictures; W5 to W7 open.
+**Status:** in progress: W1 and W2 built (2026-12-30), two reviews, tests, board build and emulator scripts green, not on a board; W3 built (2026-12-30), D9 built (2026-12-31), not on a board; W4 and W5 built (2026-12-31), the page used in a browser against the real host image in ue2emu, not on a board; W6 (the core apps with the new SDK) open.
 **Repo:** trx64-mc/sdk-foundation first: it owns `coreapp/`, `uicore/`, `app/`, `host-app/`, `host/app/lib/` and `tests/coreapp/` (`tools/foundation_sync.py`). Then this repository: sync, SDK pin,
 and what stays here (3.8). Then the core repositories, with the new SDK.
 **Number:** T389 (given by the coordinating session).
@@ -498,6 +498,13 @@ own settings overlay (its step (k) uses the page's sheet).
 - Page fault: at 390 px the config list squeezed a config's name to one letter a line and cut off "Settings"; its buttons now wrap below the name.
 - Page fault: the access points stood side by side in a form with both "Cancel" and "Close"; they are rows with "Join" in a sheet with "Close".
 - Page fault: after a reconnect the page still asked the removed `/v1/web/fs/volumes`; it asks the list `media`.
+
+**The page in a browser against the real host image (2026-12-31, ue2emu).** What the walk found and what became of it:
+- Tick boxes, the upload field and picking a target folder did not work (wrong place of an argument; a redraw replaced the open file field; opening a folder ended the pick): fixed.
+- A core downloaded from the page ended itself after 60 s when the page "Where do the cores go?" had been answered first: the answered page was read as a question again and its
+  time ran out to "no". Now a page is no question any more once the work runs (`hostapi_progress` in `hostdomain.cc`), for every flow that asks first and works then. Case in `test_hostops`.
+- `folder.use` with a drive itself (`/Usb0`) was refused from the page; now accepted as at the board.
+- Left: the revision of the state rises at every pass while nothing happens (cause not found; the page draws only what changed). Not tried: joining a WiFi network, dragging a row.
 
 ## §6 Question for Alex
 
