@@ -377,7 +377,7 @@ function filesView() {
  ${ups ? `<div class="panel">${ups}</div><p></p>` : ''}
  <div class="panel">${nav}${bar}${media || items || (L ? '<section>No files here.</section>' : '<section>Loading…</section>')}
  ${L?.cut ? '<section class="warn">The folder could not be read to its end. This is what was read.</section>' : ''}${L && L.items.length < L.total ? `<section>${btn('more', 'Load more (' + (L.total - L.items.length) + ' left)')}</section>` : ''}</div>
- <p><button data-a="mkdir">+ New folder</button>${L && !pick && S.path !== '/' ? ' ' + btn('sethome', 'Set as home folder', '', 'start') : ''}${!pick && S.path === '/' && S.home ? ' ' + btn('clearhome', 'Clear home folder', '', 'start') : ''}${L && !pick && S.path !== '/' && L.items.length ? ' ' + btn('mall', 'Mark all', '', 'start') : ''}${L && !pick && S.path !== '/' && L.items.some(f => f.dir && f.n.toLowerCase() === 'cores') ? ' ' + btn('mcuse', 'Use as MultiCore folder', '', 'start') : ''}</p>`
+ <p><button data-a="mkdir">+ New folder</button>${L && !pick && S.path !== '/' ? ' ' + btn('sethome', 'Set as home folder', '', 'start') : ''}${!pick && S.path === '/' && S.home ? ' ' + btn('gohome', 'Open home folder', '', 'start') + ' ' + btn('clearhome', 'Clear home folder', '', 'start') : ''}${L && !pick && S.path !== '/' && L.items.length ? ' ' + btn('mall', 'Mark all', '', 'start') : ''}${L && !pick && S.path !== '/' && L.items.some(f => f.dir && f.n.toLowerCase() === 'cores') ? ' ' + btn('mcuse', 'Use as MultiCore folder', '', 'start') : ''}</p>`
 }
 
 function banner() {
@@ -553,6 +553,7 @@ async function action(a, n, el) {
     case 'bpick': { const r = board({ do: 'activate', item: n }); if (net.snap?.modal?.cfg && net.snap.items?.find(i => i.id === n)?.title !== TAKE_ROW) r.then(ok => { if (ok) starting(entry(S.cfgId)?.name || '') }); return r }          // in the config list a pick is a start: the host is about to leave
     case 'more': return more()
     case 'sethome': return act('files.set_home', { path: S.path })                    // T403: the folder that is open
+    case 'gohome': return cdTo(S.home)
     case 'clearhome': return act('files.set_home', { path: '/' }).then(() => refresh())
     case 'mkdir': { const d = (net.snap?.path || S.path || '/').replace(/\/$/, ''); return ask('New folder in ' + (d || '/'), [['Name', '']], 'Make', v => act('files.mkdir', { name: d + '/' + v })) }
     case 'copy': case 'move': return pickFor(a, n)                       // choose the folder in the list, then Use this folder
