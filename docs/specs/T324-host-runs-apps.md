@@ -180,6 +180,8 @@ Decided while building, for Alex to see:
 5. `tools/sdk_check.sh` leaves `sample.u2a` beside the package, and `tools/dev.sh riscv` brings it home.
 6. **The host reads the board's menu button while an application is open** (`hostapps.cc`, as `KEY_MENU`), which D8 3 asks for and the host did not do: with the C64 keyboard alone a text screen could not be left there at all. A core did it already.
 
+Walked on the real images with `tests/hostapp/emu_t324.py` (ue2emu, 1080p60 and 480p60): 52 PASS, 0 FAIL, host and a core built from the SDK package by `tests/sdk_minimal/run.sh`. The sample's way into a core is its file action on a `.txt` file (and `app.open`); it adds no menu row. In a core booted without the host the sample's "Board version" row is empty: the answer's `version` is the core's version, which comes with the host's handover. `hostapp.app`: 1,493,056 bytes.
+
 The message "lib_register failed (1)" of the UX review was no fault of the host: `tools/menusim/mk_apps.py` packs the loader's fixture `testlib.at0.elf`, which is compiled for API major 3 (its first instructions compare `abi_major` with 3); the simulator never runs that code. Those two files stay for the simulator.
 
 ## §6 Question for Alex
