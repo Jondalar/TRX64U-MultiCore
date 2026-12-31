@@ -84,6 +84,10 @@ entry.rename menu.rename
 config.rename config.rename
 config.delete config.delete
 config.default config.default
+config.create config.create
+config.settings nav
+browse.rename files.rename
+browse.mkdir files.mkdir
 browse.add menu.add
 browse.start files.start
 browse.copy files.copy
