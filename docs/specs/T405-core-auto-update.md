@@ -6,7 +6,7 @@
 **Origin:** #550 (chrisgleissner, 2026-12-29). Alex there: "The core asks: a flag in its registry entry", "The user allows it: one setting in F8, `Allow cores to update themselves`, off by default", "The host does the update before it starts the core", "Keeping the previous version, with a way back to it in F5, comes first". Written by Christian on Alex's invitation.
 **Depends on:** host 0.4.0 (read at `v0.4.0`, `bc311c3b7`; line numbers are of that tag); T389, T391 and T404 of 0.4.1.
 **Milestone:** M3.
-**Architecture:** FAIL (2026-12-31) on the first draft; PASS with notes (2026-12-31) on the second, 11 findings and 3 notes answered in §3 and §8. D6's rules 1 and 3 were made stricter after that, from a second review that tried to break the design.
+**Architecture:** FAIL (2026-12-31) on the first draft; PASS with notes (2026-12-31) on the second, 11 findings and 3 notes answered in §3 and §8. D6's rules 1 and 3 were made stricter after that, from a second review that tried to break the design. A third, fresh review (2026-12-31) found 4 major points, answered in D2, D4, D6 and D9. The architecture review has not seen these changes.
 
 Open (one line, as in the TODO table): PROPOSED (12-31, #550); 6 questions to Alex (§6); then M0 (times on the board), registry field, host
 
@@ -20,7 +20,7 @@ Open (one line, as in the TODO table): PROPOSED (12-31, #550); 6 questions to Al
 Parts:
 
 - **P1 The update needs a person.** `direct_phase` (`hostui.cc:5603`) decides and starts; only F5 reads the registry.
-- **P2 Not every core may be changed unasked.** Neither the user's consent nor the author's wish is stored. A file can be the user's own build, a copy kept on purpose, or the base of a patch: a `.txp` fits by the SHA-256 of the base's bitstream, and when that changes, a direct start leaves the patch out without a word (`host_core_txp.cc:222`).
+- **P2 Not every core may be changed unasked.** Neither the user's consent nor the author's wish is stored. A file can be the user's own build, a copy kept on purpose, or the base of a patch: a `.txp` fits by the SHA-256 of the base's bitstream, and when that changes, the core starts without the patch and nothing says why (`host_core_txp.cc:222`).
 - **P3 The network takes time or does not answer.** The direct start does not wait for it. TLS needs the time, which the board does not have after power-on. F5's limits are for a person who watches: NTP 25 s, connection 10 s, no data 20 s, no limit for a whole download.
 - **P4 Only F5 repairs a cut replace.** `<id>.cor` becomes `.cor.old`, then `.cor.part` becomes `<id>.cor` (`regclient.cc:2320`, `:2326`). A power cut there, or before the boot menu line follows, ends in "missing" or "changed", and the direct start stops. `clean_cut` runs only after F5 has read an index.
 - **P5 There is no way back.** The old file is deleted, and the index has no address of older versions. A way back would also be undone at the next power-on.
@@ -32,10 +32,10 @@ What works already: a release gets into the index without a person when the core
 
 | # | Solves | Scenario | Proof |
 |---|---|---|---|
-| S1 | P1 | Five power-ons without a key, version A installed. The index has A: A starts. B: B is installed and starts. Still B: B starts, nothing is downloaded, no core file, record or menu line is written. C, but no network: B starts. D, with network: D is installed and starts. The line keeps its name, place and default config. | unit for a core on our SDK, a whole firmware packed as a `.cor`, and a core of a registry the user added; ue2emu with the made-up registry of `emu_t379.py` |
+| S1 | P1 | Five power-ons without a key, version A installed. The index has A: A starts. B: B is installed and starts. Still B: B starts, nothing is downloaded, no core file, record or menu line is written, and the check writes nothing to the flash. C, but no network: B starts. D, with network: D is installed and starts. The line keeps its name, place and default config. | unit for a core on our SDK, a whole firmware packed as a `.cor`, and a core of a registry the user added; ue2emu with the made-up registry of `emu_t379.py` |
 | S2 | P1 | `Auto` updates the core of the default line, `Last` the one started last. | unit |
 | S3 | P1 | Two real cores of different kinds that ask for updates: a release gets into the index by its own job and starts at the next power-on, for one of them three times in a row. | board, Christian |
-| S4 | P2 | The setting is off, also after an update from 0.4.0: no connection, and the start takes as long as today. | unit; start log on the board |
+| S4 | P2 | The setting is off, also after an update from 0.4.0, or one of D2's checks without a network fails: no connection, and the start takes as long as today. | unit; start log on the board |
 | S5 | P2 | The entry does not ask, or no longer: nothing is downloaded. | unit |
 | S6 | P2 | A start from the menu, a core's own restart, `boot=menu`, C= or fire held, the wizard: no check. | unit |
 | S7 | P2 | No update for a core without a source record, of a removed registry, on another medium than the line's, under another file name, or with an entry that is hidden, gone, not newer or not comparable. | unit, one row each |
@@ -43,9 +43,9 @@ What works already: a release gets into the index without a person when the core
 | S9 | P3 | No address, no time, name not found, TLS refused, 404, a server that stops answering, a line that is too slow: the installed version starts within D5's limits. The next power-on with a network updates. | unit with a fake clock; no address and 404 also ue2emu |
 | S10 | P3 | C= or fire during the check or the download: the menu comes, the installed core is unchanged. | unit, ue2emu |
 | S11 | P3 | The screen names the core, what is being done and the percentage; after a failure the start line says why. | ue2emu pictures, `ux-review` |
-| S12 | P3 | M0, before the build: D5's times by cable and by WiFi, 10 cold starts each. All reach the index within the limits, else the limits change. | board, Christian |
+| S12 | P3 | M0, before the build: D5's times by cable and by WiFi, 10 cold starts each, without kept TLS sessions. All reach the index within the limits, else the limits change. | board, Christian |
 | S13 | P4 | Wrong size or SHA-256, not a `.cor`, the other FPGA part, no room: the installed file is untouched and starts, no `.part` stays. | unit |
-| S14 | P4 | The power goes at any file operation of the replace. At the next power-on, without a network, A or B starts, whole, and its line fits; also from a USB stick that comes up late, with an installer's line without a date, and when F5 opens first. Negative control: without D6's repair the start stops. | unit with a cut after every operation |
+| S14 | P4 | The power goes at any file operation of the replace. At the next power-on, without a network, A or B starts, whole, and its line fits; also from a USB stick that comes up late, with an installer's line without a date, when F5 opens first on its kept list, and when the menu could not be saved: then the next update waits until it can. Negative control: without D6's repair the start stops. | unit with a cut after every operation |
 | S15 | P4 | Three updates in a row: one `.cor`, one `.cor.old`, no `.part`. The core's folder, other cores and other lines are as before, the host's flash image is not written. | unit |
 | S16 | P5 | F5 goes back from B to A. At the next power-ons A starts, although B and then C are in the index; U leaves the core out. RETURN installs C and updates go on. Negative control: without the hold B is back. | unit, ue2emu |
 | S17 | P5 | The power goes during the way back, also with a menu that cannot be saved: A or B starts and is held. A `.cor` deleted by hand beside its `.cor.old` stays deleted. | unit with cuts |
@@ -59,35 +59,37 @@ Agreed in #550: the author asks, the user allows, the update comes before the st
 
 - **D1 The subscription is the source record that is there.** `<id>.source` already says that this file follows that entry of that registry, and F5 offers updates only for a file that has one. Lost: a list of subscriptions, a second place that could contradict it; the boot menu line, which knows neither registry nor version.
 - **D2 The rule.** A core is updated when all of this holds: the setting is on and the decision is `DB_START`; neither the start nor the line's default is a patch; the file F5 would replace is the one in the line, letter for letter; the entry in the record's registry is a core that F5 lists and has `autoupdate`; the core is not held (D7); `semver_cmp` says "newer".
+  What needs no network is checked first: setting, decision, patch, maker's firmware, source record, registry in the list, file of the line, hold, and that the line on the drive fits the file (size and date, or no date). If one fails, no connection is made. The last one keeps two updates from piling up on a menu that cannot be saved: the line would then fit neither `<id>.cor` nor `.cor.old`.
   F5 also offers a version it cannot compare; unasked that is not enough. A core that starts with a patch waits for a later version (§7, Q3): patches "are widely used" (Alex, #550), so nothing here may break one. One function in the registry client, beside `bind_row`; it knows no core by name.
 - **D3 `autoupdate = true` in the registry entry.** Optional, kind `core` only, in the index only when set, `format` stays 1. It is the author's wish and gives no permission. `publish-entry.yml` gets a list of core ids as an input, as `maintained` is one. An entry says what its last release said, so leaving the id out withdraws it.
   TLS, the size and the SHA-256 are checked as in F5. New is that nobody looks at an update before it runs: an author who can publish reaches every board that allows it. That is why both sides have to say yes.
-- **D4 F5's own code.** A new method of `RegClient` takes the path of the `.cor`, reads the index of its registry only, applies D2 and calls `act()`. It leaves the kept list (`registry.idx`) alone. It runs on a task of its own while `direct_phase` draws the text line and reads the keys; nothing else touches client, menu or files until it has ended.
+- **D4 F5's own code.** A new method of `RegClient` takes the path of the `.cor`, reads the index of its registry only, applies D2 and calls `act()`. It leaves the kept list (`registry.idx`) alone, and it reads the kept TLS sessions (`tls.sessions`) but does not write them, after the download neither: a cut in such a write can cost the files of the drive (T358 D18), and here it would come at every power-on. An update writes the menu once, as F5 does. It runs on a task of its own while `direct_phase` draws the text line and reads the keys; nothing else touches client, menu or files until it has ended.
   For F5 too: the FPGA part is checked before the replace, no longer after it, and the source record is written only when its text changes.
 - **D5 Limits,** for this start only, counted from the end of the key window:
 
   | Wait | Limit | Basis |
   |---|---|---|
   | network address | 8 s | not measured (M0) |
-  | address and time together | 15 s | lwIP asks NTP after up to 5 s; not measured (M0) |
-  | then the index | 12 s | connections 2 to 8 s (#437, T330 S6), 42 KB at 95 KB/s 0.5 s |
-  | the download | 180 s; from second 20 on its average must be enough for that | at the 95 KB/s of T330 the registry's median file (3.3 MB) takes 35 s, its biggest (5.4 MB) 56 s; calculated |
+  | address and time together | 15 s | lwIP asks NTP after up to 5 s and again only 15 s later: one lost answer means no update at this power-on; not measured (M0) |
+  | then the index | 12 s | connection 2 to 4 s on the board (T330 S6), 42 KB at 95 KB/s 0.5 s |
+  | the download | 180 s; from second 20 on, bytes received / seconds elapsed must be at least size / 180 | at the 95 KB/s of T330 the registry's median file takes 35 s for the XC7A50T (3.3 MB) and 48 s for the XC7A100T (4.6 MB), its biggest (5.4 MB) 56 s; calculated |
 
-  Only the lookup of a name cannot be cut: up to about 14 s, calculated from `dns.c`. No second try before the next power-on. Costs, calculated: setting off 0 s; nothing new 3 to 9 s plus address and time; no network 8 s; a network without internet 15 s.
+  Only the lookup of a name cannot be cut: up to about 14 s, calculated from `dns.c`. No second try before the next power-on. Costs, calculated: setting off 0 s; nothing new, or a core that does not ask, 3 to 5 s plus address and time; no network 8 s; a network without internet 15 s.
   A new version costs its download and then, as today, the first copy into the flash: 10 to 13 s for a bitstream alone, 22 to 26 s for a whole firmware (T358 D17).
-- **D6 `.cor.old` stays, and a cut replace is repaired before the decision.** One older version of every `.cor` that was updated, by F5 or at power-on; the next replace deletes it first. DEL removes it and the hold (D7) too. The room is twice the core, three times during an update; the present check for room stays. "Older" means "installed before", not "known to work". The renames and their repair become one shared source for the registry app and the host.
-  The host runs the repair each time `directboot_look` looks at the file, with the setting on or off; `clean_cut` uses the same rules:
+- **D6 `.cor.old` stays, and a cut replace is repaired before the decision.** One older version of every core of a registry entry that was updated, by F5 or at power-on (not of makers' firmware). The next replace deletes it after the download is checked, just before the renames. DEL removes it and the hold (D7) too. The room is twice the core, three times during an update; the present check for room stays, so a medium without that room gets no update and the start line says so. "Older" means "installed before", not "known to work". The renames and their repair become one shared source for the registry app and the host.
+  The host runs the repair each time `directboot_look` looks at the file, with the setting on or off. F5 runs it when it opens, before the rows are made, with or without an index, for every core on the media; `clean_cut` uses the same rules:
   1. `<id>.cor` is missing, `.cor.old` and `.cor.part` are there, and the line, if there is one and it has a date (an installer's line has none), has the size and date of one of the two: the old file takes its name again. Else a person deleted the core, and it stays deleted.
   2. The line has the size and date of `.cor.old` or `.cor.part`, not of `<id>.cor`: the line follows the file.
   3. Once the line on the drive fits (a line without a date does), a `.part` that is left becomes `.cor.old` when it is the file the line named before rule 2 and there is none; else it goes.
 
-  With neither `<id>.cor` nor `.cor.old`, F5 still takes a `.part` that has the entry's SHA-256, as today. When the menu cannot be saved after an update, the new version starts all the same, and rule 2 mends the line at the next start.
+  With neither `<id>.cor` nor `.cor.old`, F5 still takes a `.part` that has the entry's SHA-256, as today. When the menu cannot be saved after an update, the new version starts all the same, and rule 2 mends the line at the next start; if it still cannot be saved, the start uses the corrected line in memory. Before F5 or `cores.previous` replaces the file of a line, the line on the drive is made to fit the installed file; if that cannot be saved, nothing is replaced and F5 says so.
 
   It holds as far as the medium keeps what it has confirmed: FatFs has no journal, and the USB driver sends no flush.
-- **D7 The way back holds the core.** `cores.previous` asks, writes an empty file `<id>.hold` beside the source record and swaps the two files by way of `.cor.part`. A held core is not updated at power-on and not by U, and its row says so. RETURN, or D, installs the version of the index and then ends the hold; when that version is there already, it only ends the hold.
+- **D7 The way back holds the core.** `cores.previous` asks, writes an empty file `<id>.hold` beside the source record and swaps the two files by way of `.cor.part`; then the line follows the file. Without a written hold nothing is swapped. A held core is not updated at power-on and not by U, and its row says so. RETURN, or D, installs the version of the index and then ends the hold; when that version is there already, it only ends the hold.
   Lost: skipping only the bad version, because the next release would replace the one the person has just chosen; a line in the source record, because that is written in place and a cut would empty it.
 - **D8 One setting,** `Allow cores to update themselves`, Off by default, in F8 beside the boot settings, `settings.set` name `coreupdate`. Alex on a choice per core in the core's config (#550): "if we dont do - they will ask, if we do, one will complain about complexity". Proposed: no second switch now. Only the core that starts by itself is updated, and D7's hold already is a "not this one" per core. The core's config is not the place for it: it is the core's own file, and a whole firmware packed as a `.cor` has none.
-- **D9 Screen and keys.** `<name>: looking for an update`, then `<name> <version>: 43 %`; below it `C= or fire: menu`. These keys do what they do in every direct start, until the download is checked; the renames are not interrupted. When the setting is on and the update was not possible, the second line of the start says why, without a wait (`No update: no network`, `No update: held`, `No update: no source`). The list `cores` gets the older version and the hold, so that all clients show the same. Page and terminal are not up during a direct start, as today.
+- **D9 Screen and keys.** `<name>: looking for an update`, then `<name> <version>: 43 %`; below it `C= or fire: menu`. These keys do what they do in every direct start, until the download is checked; the renames are not interrupted. During the lookup of a name the menu comes when that ends.
+  When the setting is on, the second line of the start says why there was no update, without a wait: `No update: ` and `no network`, `no time`, `no answer`, `download failed`, `no room`, `held`, `not from a registry` (no source record, or its registry is gone from F8), `another file` (F5 would replace another one than the line starts), `menu not saved`, `not in the registry` (the entry is hidden or gone), `version not comparable`, `not written` (a write or rename failed) or `registry app does not fit`. A refused TLS connection counts as `no answer`, a wrong size, hash or FPGA part as `download failed`. No text when the core is current or does not ask, starts with a patch, or is a maker's firmware. The list `cores` gets the older version and the hold, so that all clients show the same. Page and terminal are not up during a direct start, as today.
 
 ## §4 Out
 
@@ -95,6 +97,7 @@ Agreed in #550: the author asks, the user allows, the update comes before the st
 - Makers' firmware, patches and the host updating themselves; cores that are not about to start.
 - Release channels, more than one older version, a way back for patches and makers' firmware.
 - A user's own build under the name of an installed core: a newer release replaces it, as U does today; it is kept once as `.cor.old`.
+- A core copied by hand (FTP, a ZIP) that has no source record: F5 writes the record when it is opened and knows the file's hash; else the core is installed once from F5. Until then it is not updated. The manual says so.
 
 ## §5 Decisions taken while building
 
