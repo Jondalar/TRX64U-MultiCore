@@ -7,7 +7,7 @@
 **Depends on:** nothing. Changes T53 8.3 F2 ("The installer lifts no protection").
 **Milestone:** 0.4.1.
 **Architecture:** FAIL on D3 (2026-12-31), reworked with the text of the review; 7 findings answered in §2-§5; no second look needed (the review says so).
-**Open (one line, as in the TODO table):** 0.4.1; built, emulator S1-S7 pass (12-31); open: test build on a locked board, then UX pictures
+**Open (one line, as in the TODO table):** 0.4.1; emulator S1-S7 pass; test installer 1 is with jusii (12-31); open: locked board, UX pictures
 
 ## §1 The problem
 
@@ -85,3 +85,6 @@ The cases of `tests/updater/emu_t53_100t.sh` turn over: `f2_prot1`, `f2_prot2`, 
 ## §6 Open questions
 
 None.
+
+**Test build (2026-12-31):** pre-release `0.4.1-installer-test1` from b9be30be8 (pipeline run 53020319261, green), `.ue2` and `.cfw`; jusii asked in
+#579 to install it on the locked board and to read status register 1 after a power cycle. No answer yet; no real board has run it.
