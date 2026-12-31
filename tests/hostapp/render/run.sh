@@ -58,7 +58,20 @@ t_hostops() {
   hostapp_srcs
   # shellcheck disable=SC2086
   c++ $HOST_DEFS -O1 -DHOSTAPP_FLASH_LOCK=1 $XFLAGS -I"$B" -I"$R/stub" $HOST_INCS -I"$ROOT/tests/hostapp" -o "$B/test_hostops" "$ROOT/tests/hostapp/test_hostops.cc" "$H/hostui.cc" "$H/discover.cc" "$H/cfw.cc" "$H/cfwicon.cc" $HOST_SRCS "$OBJS"/*.o -lz -lm
-  mkdir -p "$B/hostops"
+  mkdir -p "$B/hostops/apps"
+  # T324: two applications, their image the loader's test library (only the entry points are used): tapp asks questions, scr has a screen with one row, app.close
+  python3 - "$ROOT" "$B/hostops/apps" <<'PY'
+import os, sys
+root, out = sys.argv[1:]
+sys.path.insert(0, os.path.join(root, "tools"))
+import descrec, u2a_pack
+elf = open(os.path.join(root, "tests/loader/fixtures/testlib.at0.elf"), "rb").read()
+screen = '[[area]]\nkey = "APP"\n  [[area.tab]]\n  id = "t"\n  name = "Screen"\n  widget = "nodes"\n[[node]]\nanchor = "APP/t"\nkind = "op"\nlabel = "Close"\nop = "app.close"\n'
+for name, menu in (("tapp", None), ("scr", screen)):
+    blob = u2a_pack.pack(elf, "app", name, u2a_pack.parse_version("0.1"), needs=[u2a_pack.parse_need("base>=4.0")], menu=descrec.compile_desc(descrec.toml_loads(menu)) if menu else b"",
+                         register_sym="lib_register", main_sym="lib_register")[0]
+    open(os.path.join(out, name + ".u2a"), "wb").write(blob)
+PY
   "$B/test_hostops" "$B/hostops" "$B/tree"
   python3 -I -c 'import json,sys; n=[json.loads(l) for l in open(sys.argv[1], encoding="utf-8")]; print("test_hostops: %d answers are JSON" % len(n))' "$B/hostops/bodies.txt"
 }

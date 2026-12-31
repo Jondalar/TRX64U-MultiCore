@@ -134,7 +134,7 @@ Decided while building, for Alex to see:
 1. **An application with screens of its own was refused in the host** until W3 drew them (below).
 2. **The operation `files.unzip` is gone** with the built-in flow (D11); a client calls `app.open` with `app = "unzip"`, an `action` of its `app.toml` and the file.
 3. **RETURN on a `.cor`, `.cfw`, `.ue2` or `.txu`** that no application takes does what it did. When one does, a page asks which action, with the host's own first (`Start` or `Install`).
-4. **`app.close` from a client** waits up to 10 s for the menu task, which waits up to 4 s for the application.
+4. **`app.close` answers at once** (`Closing <name> ...`), as `app.open` does; the next pass of the menu loop closes, waits up to 4 s for the application and says how it went on the status line. A core runs every operation on the executor, a network client's too, and the menu waits for the executor: a caller that waited could have the menu it runs in deleted under it.
 5. **Page words**: a question's page has the application's name as its title; the progress page says "working    no key stops it".
 6. **`api->ctx->target_path` answers a path on the first medium**, as a core does with no folder open. `core_folder` and `media_source` answer false.
 7. **No File Browser row for a zip without an application**: RETURN says "No application in the folder cores/apps opens this file."
@@ -164,11 +164,11 @@ S10's width of 640 pixels has no picture (the simulator's screen offers no mode 
 Decided while building, for Alex to see:
 
 1. **A `yes` sent along does not count** through `svc`, for any operation: the question opens and the person at the board answers it. Over the network it still counts, except for firmware, flash, format and `/Flash`.
-2. **`svc` answers no question.** While one is open, `POST` to `/v1/ui/intent`, `/v1/answer` and `/v1/machine:input` gets 409. The base's popup is over the application's screen and takes the keys (core: unchanged behaviour). T386 3.6 has the terminal show the answers `[y] [n]` as its own text; as built, the person answers in the base's popup. If the terminal is to pass the answer on, this rule has to be opened for it.
+2. **`svc` presses no key and answers no question, open or not** (a question can open between the look and the call). `POST`/`PUT` to `/v1/answer` and `/v1/machine:input` and every `/v1/ui/intent` but `op` get 403; `cancel` is left while no question is open. So `select`, `activate`, `set`, `key`, `history`, `back`, `open`, `answer` and `text` are refused; what they change is reached by operations. The base's popup is over the application's screen and takes the keys (core: unchanged behaviour). T386 3.6 has the terminal show the answers `[y] [n]` as its own text and pass on arrow keys and RETURN; as built, the person answers in the base's popup. If the terminal is to pass them on, this rule has to be opened for it.
 3. **The host's screen comes up over an application's screens while something on it waits for a person** (a question, a text field, a list, a page without a bar), and goes when it is answered. Before this, a question from the network was asked on a hidden screen.
 4. **`event()` is the UI socket with `push` `note`**: events and a note on a change; the snapshot is read with `request("GET", "/v1/ui/state")`.
 5. **Not part of `svc`:** files up and down, uploads, WebSockets; a body is at most 1024 bytes (the network's inline body).
-6. **On the menu's task the call is refused** (`SVCL_E_TASK`): an intent waits for that task. `app.close` of the application itself answers after 4 s "still working", as over the network.
+6. **On the menu's task the call is refused** (`SVCL_E_TASK`): an intent waits for that task. `app.close` of the application itself answers at once (item 4 above).
 7. **The host's requests take turns** (one lock over `webnet_serve`), and the files of a request are set up at the start, with or without a network.
 
 **W5 without the board and the UX review: the sample application (2026-12-31).** Decided while building, for Alex to see:
@@ -183,6 +183,15 @@ Decided while building, for Alex to see:
 Walked on the real images with `tests/hostapp/emu_t324.py` (ue2emu, 1080p60 and 480p60): 52 PASS, 0 FAIL, host and a core built from the SDK package by `tests/sdk_minimal/run.sh`. The sample's way into a core is its file action on a `.txt` file (and `app.open`); it adds no menu row. In a core booted without the host the sample's "Board version" row is empty: the answer's `version` is the core's version, which comes with the host's handover. `hostapp.app`: 1,493,056 bytes.
 
 The message "lib_register failed (1)" of the UX review was no fault of the host: `tools/menusim/mk_apps.py` packs the loader's fixture `testlib.at0.elf`, which is compiled for API major 3 (its first instructions compare `abi_major` with 3); the simulator never runs that code. Those two files stay for the simulator.
+
+**Review findings of 2026-12-31, fixed.**
+
+- The board's keys reach the application's own question, list and choice of an action (they are host pages, so the host took them for a question of its own). The question about the picture goes before them, is visible and is answered over an application's screens.
+- A job of the host's started while an application's screens or the page Apps are up: they step aside, the job draws and reads the keys, the application comes back after it.
+- After the host's screen is built again, the open config list and the question about the picture are drawn again.
+- An application's `svc` events end when it ends, also when its image stays loaded.
+- api.md 9.6.7: a text screen on a board with only the C64 keyboard needs an exit of its own.
+- Checked by `tests/hostapp/test_hostops.cc` (the loop's own order, keys through `menu_getch`), `test_hostapps.cc`, `test_webnet.cc`, `tests/coreapp/test_svc324.cc`.
 
 ## §6 Question for Alex
 

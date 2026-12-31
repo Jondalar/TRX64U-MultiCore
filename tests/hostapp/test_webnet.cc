@@ -320,11 +320,17 @@ static void local_flow(const std::string &tok)
     u_dom.pending = true;
     uic_service(&u_svc);
     g_app_task = true;
-    CHECK(l->request("POST", "/v1/answer", "q=1&choice=yes", got, sizeof(got), &st) > 0 && st == 409);
+    CHECK(l->request("POST", "/v1/answer", "q=1&choice=yes", got, sizeof(got), &st) > 0 && st == 403);
     CHECK(u_dom.pending && !u_dom.removed);
     g_app_task = false;
     u_dom.pending = false;
     uic_service(&u_svc);
+    g_app_task = true;                                                    // no question is open: nothing is pressed either (one could open meanwhile)
+    for (const char *what : { "{\"do\":\"key\",\"key\":\"ret\"}", "{\"do\":\"answer\",\"choice\":\"yes\"}", "{\"do\":\"activate\",\"item\":\"x\"}", "{\"do\":\"back\"}" }) {
+        CHECK(l->request("POST", "/v1/ui/intent", what, got, sizeof(got), &st) > 0 && st == 403);
+    }
+    CHECK(l->request("POST", "/v1/machine:input", "{}", got, sizeof(got), &st) > 0 && st == 403);
+    g_app_task = false;
     l->drop(1);
 }
 

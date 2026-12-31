@@ -2,6 +2,10 @@
 // and the one door (UD_OP). Every answer is written to <out>/bodies.txt, one a line; the caller reads each as JSON.
 //   test_hostops <out> <tree of render/mktree.py>
 #include <algorithm>              // before integer.h, whose min/max macros break it
+#include <atomic>
+#include <chrono>
+#include <mutex>
+#include <thread>
 #include "fw_part.h"
 #include "host_rig.h"
 #include "host_core_dl.h"
@@ -25,6 +29,9 @@
 #include "host_core_txp.h"
 #include "ntpstate.h"
 #include "ftpstate.h"
+#include "hostapps.h"
+#include "../coreapp/fakes.h"
+#include "../coreapp/hostos.h"
 #include <dirent.h>
 #include <functional>
 #include <sys/stat.h>
@@ -48,6 +55,13 @@ extern bool hostui_test_job_step(void);
 extern int hostui_test_job_state(void);
 extern int hostui_test_up_writes(void);
 extern Flash *hostui_test_flash;
+extern void hostui_test_apps(HostAppsEnv env);
+extern void hostui_test_loop_pass(void);
+extern bool hostui_test_apps_screen(void);
+extern bool hostui_test_apps_page(void);
+extern void hostui_test_view(int v);
+extern int hostui_test_fm_page(char *out, int max);
+extern bool hostui_test_pq(char *title, char *l0, char *l1, char *key, int n, int *key_y, int *above_y2, int *box_y2, int *cx_off, int *cy_off);
 class CountFlash : public Flash {                // what an update that is not answered with yes may not touch
 public:
     int writes = 0;
@@ -1685,6 +1699,151 @@ static void t393(void)
     t393_review(ENT);
 }
 
+// ---- T324: applications on the host's screen, through the main loop's own order (hostui_test_loop_pass): the board's keys by menu_getch and on_key, a client's by the service -----
+namespace app324 {
+static std::mutex mu;
+static std::string got;                          // what the application was answered, in order
+static void said(const std::string &x) { std::lock_guard<std::mutex> l(mu); got += x + ";"; }
+static std::string taken() { std::lock_guard<std::mutex> l(mu); std::string r = got; got.clear(); return r; }
+struct Lib : LibHost {
+    void *alloc(uint32_t n) override { return malloc(n ? n : 1); }
+    void release(void *p) override { free(p); }
+    uint32_t addr_of(const void *p) override { return (uint32_t)(uintptr_t)p; }
+    void sync_code(void *, uint32_t) override { }
+    bool has_capability(const char *) override { return false; }
+    const char *core_name() override { return "host"; }
+    uint32_t room() override { return 8u << 20; }
+    int call_register(const Entry &, const LibApi *, LibRecord *) override { return 0; }
+    int call_main(const Entry &, const LibApi *api, AppCtx *ctx) override
+    {
+        if (!strcmp(ctx->action, "ask")) {
+            api->dlg->message("Test", "A message.");
+            said("message");
+            said(api->dlg->confirm("Test", "Yes or no?") ? "yes" : "no");
+            static const char *const items[3] = { "one", "two", "three" };
+            said("choose=" + std::to_string(api->dlg->choose("Pick", items, 3, 0)));
+            return 0;
+        }
+        while (!api->job->stop_requested()) { std::this_thread::sleep_for(std::chrono::milliseconds(2)); }
+        return 0;
+    }
+};
+struct Clock : FakeIo {
+    uint32_t now_ms() override { using namespace std::chrono; return (uint32_t)duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count(); }
+};
+template <class P> static bool pump(P p)
+{
+    for (int i = 0; i < 600; i++) {
+        hostui_test_loop_pass();
+        if (p()) return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    return false;
+}
+static std::vector<uint8_t> slurp(const std::string &p)
+{
+    std::vector<uint8_t> d;
+    if (FILE *f = fopen(p.c_str(), "rb")) {
+        for (int c; (c = fgetc(f)) != EOF;) d.push_back((uint8_t)c);
+        fclose(f);
+    }
+    return d;
+}
+static bool busy() { return hostapps_apphost()->busy(); }
+}  // namespace app324
+
+static void apps(const std::string &dir)
+{
+    using namespace app324;
+    printf("-- T324 applications and the host's screen\n");
+    fresh();
+    if (hc_wiz_is_open()) {                                                    // an earlier part left the setup up
+        answer("no");
+        hostui_test_api_pass();
+        g_bench_ticks += 1000;                                                 // the board's keys are not heard for 0.8 s after a client's answer
+    }
+    g_gw_model = true;                                                         // a new picture mode waits for its key
+    fresh_video(VID_SYS_PAL50, VID_HDMI_1080P);
+    static FakeFs fs;
+    static Lib lib;
+    static HostOs &os = *new HostOs;
+    static Clock io;
+    static SvcNet net;
+    fs.put("/SD/cores/apps/tapp.u2a", slurp(dir + "/tapp.u2a"));
+    fs.put("/SD/cores/apps/scr.u2a", slurp(dir + "/scr.u2a"));
+    HostAppsEnv env;
+    memset(&env, 0, sizeof(env));
+    env.fs = &fs; env.lh = &lib; env.os = &os; env.io = &io; env.net = &net;
+    hostui_test_apps(env);
+    hostui_test_view(1);                                                       // the File Browser lies under the application
+
+    // the application's own question, list and choice are the host's pages: the board's keys are the application's, not the File Browser's
+    CHECK(OP("app.open", "{\"app\":\"tapp\",\"action\":\"ask\"}").status == 200);
+    CHECK(pump([] { return hostui_test_apps_page() && hostapi_asking(); }));
+    const int bsel = hc_nav().bsel;
+    std::string seen;
+    kb_push(KEY_RETURN);
+    CHECK(pump([&] { seen += taken(); return seen.find("message;") != std::string::npos && hostui_test_apps_page(); }));
+    hostui_test_loop_pass();
+    kb_push('y');
+    CHECK(pump([&] { seen += taken(); return seen.find("yes;") != std::string::npos && hostui_test_apps_page(); }));
+    hostui_test_loop_pass();
+    kb_push(KEY_DOWN);
+    kb_push(KEY_RETURN);
+    CHECK(pump([&] { seen += taken(); return !busy(); }));
+    CHECK(seen == "message;yes;choose=1;" || (printf("  got %s\n", seen.c_str()), false));
+    CHECK(hc_nav().bsel == bsel && hc_nav().view == HCV_BROWSE);
+    CHECK(pump([] { return !hostui_test_apps_page(); }));
+
+    // nothing open: app.close says so
+    Resp r = OP("app.close");
+    CHECK(r.status != 200 && in(r, "No application is open."));
+
+    // a client's job over an application's screens: the screens step aside, the job asks and takes the answer, the application comes back
+    CHECK(OP("app.open", "{\"app\":\"scr\"}").status == 200);
+    CHECK(pump([] { return hostui_test_apps_screen(); }));
+    CHECK(OP("files.format", "{\"medium\":\"Usb0\"}").status == 200);
+    CHECK(pump([] { return hostui_test_job_active() && !hostui_test_apps_screen() && in(GETR("/v1/ui/state"), "\"kind\":\"text\""); }));
+    char page[2000];
+    hostui_test_fm_page(page, sizeof(page));
+    CHECK(strstr(page, "|open=1|"));
+    for (int i = 0; i < 6 && hostui_test_job_active(); i++) {
+        kb_push(KEY_ESCAPE);
+        for (int n = 0; n < 100; n++) hostui_test_loop_pass();
+    }
+    CHECK(!hostui_test_job_active());
+    CHECK(pump([] { return hostui_test_apps_screen(); }) && busy());
+
+    // the question about the picture is seen and answered over an application's screens
+    const int was = hc_picture_hdmi();
+    hostui_test_web_publish();
+    const std::string mode = "hdmi=" + std::to_string((int)VID_HDMI_720P);
+    send("POST /v1/video HTTP/1.1\r\nHost: x\r\nContent-Length: " + std::to_string(mode.size()) + "\r\n\r\n" + mode);
+    CHECK(pump([] { return hv_state()->pending && !hostui_test_apps_screen(); }));
+    CHECK(hostapi_asking());
+    hostui_test_loop_pass();
+    char t[96], l0[96], l1[96], k[96];
+    int y0, y1, y2, cx, cy;
+    CHECK(hostui_test_pq(t, l0, l1, k, sizeof(t), &y0, &y1, &y2, &cx, &cy));
+    kb_push(KEY_LEFT);                                                         // go back
+    CHECK(pump([] { return !hv_state()->pending && hostui_test_apps_screen(); }));
+    CHECK(hc_picture_hdmi() == was);
+
+    // app.close: asked for at once, done by the loop. From a client, then from the application's own row (the menu that runs the operation is the one it closes)
+    r = OP("app.close");
+    CHECK(r.status == 200 && in(r, "Closing scr ...") && busy());
+    CHECK(pump([] { return !busy() && !hostui_test_apps_screen(); }));
+    CHECK(OP("app.open", "{\"app\":\"scr\"}").status == 200);
+    CHECK(pump([] { return hostui_test_apps_screen(); }));
+    hostui_test_loop_pass();
+    kb_push(KEY_RETURN);                                                       // the row "Close"
+    CHECK(pump([] { return !busy() && !hostui_test_apps_screen(); }));
+
+    hostapps_reset();
+    os.join_all();
+    g_gw_model = false;
+}
+
 int main(int argc, char **argv)
 {
     test_use_part_50t();
@@ -1714,6 +1873,7 @@ int main(int argc, char **argv)
     by_key_and_call();
     netdrives();
     effects();
+    apps(std::string(argv[1]) + "/apps");            // last: the applications' files take the place of the host's file system
     fclose(g_bodies);
     printf("test_hostops: %d checks, %d failed\n", checks, fails);
     return fails != 0;

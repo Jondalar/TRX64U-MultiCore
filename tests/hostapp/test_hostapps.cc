@@ -219,9 +219,12 @@ int main(int argc, char **argv)
     }
     CHECK_EQ(op("app.open", "tapp", "idle", "", &msg), OPE_OK);
     CHECK(pump([] { return g_running.load(); }));
-    CHECK_EQ(op("app.close", 0, 0, 0, &msg), OPE_OK);        // the same task as service(): as a key would
-    CHECK_STR(msg.c_str(), "tapp closed.");
-    CHECK(closed());
+    CHECK_EQ(op("app.close", 0, 0, 0, &msg), OPE_OK);        // asked for at once, also on the task of service(); the next pass closes and says so
+    CHECK_STR(msg.c_str(), "Closing tapp ...");
+    CHECK(!closed());
+    g_note.clear();
+    CHECK(pump(closed));
+    CHECK_STR(g_note.c_str(), "tapp closed.");
     taken();
 
     // ---- S6: the File Browser's RETURN, then every question, by keys
