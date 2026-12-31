@@ -1451,7 +1451,7 @@ static void api_asked_remove(void)
     r = api_js("{\"do\":\"op\",\"item\":\"browse.delete\",\"target\":\"#1\"}");
     CHECK(r.r == UR_ASKED);
     hostui_test_api_pass();
-    CHECK(has("note='DEL again deletes f.bin. Any other key cancels.'"));                       // the local note of the browser
+    CHECK(has("note='DEL again deletes f.bin. Other keys cancel.'"));                       // the local note of the browser
     CHECK(fsize("/Usb0/t192/f.bin") == 100);
     hostui_test_board_key(KEY_BACK);                                                             // BACK is DEL on the C64 keyboard
     hostui_test_api_pass();
@@ -1506,7 +1506,7 @@ static void scenarios_t139(const char *out)
     hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);
     CHECK(has("foot='UP/DOWN select    SPACE mark    C copy    M move    E rename    N new folder    DEL delete    LEFT up a folder    V picture'"));
     hostui_test_key(KEY_DELETE);
-    CHECK(has("note='DEL again deletes src.bin. Menu entry Amiga test points at this file. Any other key cancels.'"));   // S2
+    CHECK(has("note='DEL again deletes src.bin. Menu entry Amiga test points at this file. Other keys cancel.'"));   // S2
     CHECK(fsize("/Usb0/t139/src.bin") == 200000);                       // one DEL deletes nothing
     hostui_test_key('x');                                                // ... and another key cancels
     CHECK(fsize("/Usb0/t139/src.bin") == 200000 && has("note=''"));

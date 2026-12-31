@@ -236,7 +236,7 @@ The recovery copy (`Flash:/trx/hostrecovery.app` and its two side files) is not 
 5.7.1 To delete a file or a folder, or the marked rows:
 
 1. Select the file or folder, or mark the rows.
-2. Press **DEL**. The note line shows `DEL again deletes <name>. Any other key cancels.` (`DEL again deletes <name>. Menu entry <name> points at this file. Any other key cancels.` when menu entries use the file).
+2. Press **DEL**. The note line shows `DEL again deletes <name>. Other keys cancel.` (`DEL again deletes <name>. Menu entry <name> points at this file. Other keys cancel.` when menu entries use the file).
    For a folder with content it reads `DEL again deletes <name> (<n> files). Other keys cancel.`, for marked rows `DEL again deletes the <n> marked files. Other keys cancel.`; menu entries that use one of them are named before `Other keys cancel.`. A long name is cut in the middle.
 3. Press **DEL** again.
 

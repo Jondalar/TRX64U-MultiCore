@@ -1477,7 +1477,7 @@ static void t393_review(const char *ENT)
     CHECK(has_hidden3("/SD/t393h") && !there("/SD/t393g"));
     at_file((B).c_str(), "g");
     KEY(KEY_DELETE);
-    CHECK(note_is("DEL again deletes g and the 5 files in it. Any other key cancels."));
+    CHECK(note_is("DEL again deletes g (5 files). Other keys cancel."));
     KEY(KEY_DELETE);
     CHECK(!there((B + "/g").c_str()));
     put((A + "/only/.DS_Store").c_str(), 5, 1);                              // a folder that looks empty
@@ -1556,7 +1556,7 @@ static void t393_review(const char *ENT)
         hc_nav_set_bsel(row_of(n55, false));
         KEY(KEY_DELETE);
         const std::string note = hc_nav().note;
-        CHECK((note.size() < HC_NOTE_MAX - 1 && note.find("Menu entry EEE") != std::string::npos && note.find("points at this file. Any other key cancels.") != std::string::npos) ||
+        CHECK((note.size() < HC_NOTE_MAX - 1 && note.find("Menu entry EEE") != std::string::npos && note.find("points at this file. Other keys cancel.") != std::string::npos) ||
               (printf("  note '%s'\n", hc_nav().note), false));
     } else {
         CHECK(!"the path does not fit a menu entry");

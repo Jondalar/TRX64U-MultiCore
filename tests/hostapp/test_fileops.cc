@@ -521,7 +521,7 @@ static void review_tests()
         static BootCfg cfg;
         memset(&cfg, 0, sizeof(cfg));
         char q[160];
-        const char *end = "Any other key cancels.";
+        const char *end = "Other keys cancel.";
         for (int n = 1; n <= BOOT_MAX; n += BOOT_MAX - 1) {
             cfg.n = n;
             for (int i = 0; i < n; i++) {
