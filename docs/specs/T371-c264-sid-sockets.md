@@ -192,19 +192,26 @@ back and is 0.7.0; the bitstream stays the same. Next is F3 with Alex: does it p
 Alex heard a demo's music sound chopped through the SIDKick pico and missed a setting for its filter; asked whether TRX64U's `Emulation Mode` goes into 0.7.0: "Ja bitte." Whether the mode is
 the cause is not known; the row lets a person hear it in the core.
 
-- **D9 One row in F5 Audio, `SIDKick mode`,** shown only while a SIDKick (pico or Teensy) was detected: `As in the chip` (default), `6581`, `8580`, `8580 DigiBoost`, `None`. The last four are TRX64U's
-  values 0 to 3 of its `Emulation Mode`. `As in the chip` writes nothing, so nobody's chip changes by the update.
-- **D10 The bytes are the firmware's** (`sid_device_sidkick.cc`, `effectuate`): `$1F`=FF, `$1E`=00, `$1D`=mode, `$1F`=FD, 5 ms. `$1D`=FC (which its comment calls "update") is never written. The mode in the
-  chip is read at the start (`at_open_config`: 64 reads of `$1D`, byte 0, bits 1:0) and named in the socket's state row.
-- **D11 Never between the machine's own writes:** in config mode the chip takes a program's writes for settings. The sequence runs before the machine starts, or while it is held.
-- **D12** The mode is written after the supply and before the chip is heard; a chip that is not a SIDKick never gets these bytes.
+Architect review 2026-12-31: FAIL for the first text (the firmware's bytes are stored by the chip and never applied, and a reset loses them); D9 to D13 below are the corrected ones. The facts about the
+chip are read in its public source (github.com/frntc/SIDKick-pico, `Source/SKpico.c`), not measured; the version of the firmware in the chip on the board is not known.
+
+- **D9 One row in F5 Audio, `SIDKick mode`,** after Socket volume, shown only while a SIDKick (pico or Teensy) is in a socket: `As in the chip` (default), `6581`, `8580`, `8580 DigiBoost`. TRX64U's fourth
+  value `None` is left out (decided while building, for Alex to see): the pico plays it as an 8580, and SID card has Off. `As in the chip` writes nothing, unless this run wrote another mode before: then
+  the byte read at the detection goes back.
+- **D10 The bytes:** `$1F`=FF, `$1E`=00, `$1D`=mode (0 to 2), `$1D`=**FE**, 20 ms, `$1F`=FD. FE applies the stored bytes without writing the chip's flash. The firmware and TRX64U leave it out, so by the source their
+  setting is stored and not applied; this difference is on purpose. FF (writes the flash) is never written. The mode in the chip is byte 0, read once in the detection, and named in the socket's state row.
+- **D11 The machine is kept off the sockets, not held:** `sid_sockets.ctrl` b0 masks its accesses while the sequence runs, about 120 ms; a program's writes to the SID are lost for that time.
+- **D12 After the release of RESET, not before the start:** a reset of the machine restarts the chip with the mode of its flash. The mode is written in `c264_release` after `mode_reset(false)`, at every start and reset, and
+  on a live change. A volume step writes nothing.
+- **D13 The port lock stays open while a SIDKick is in a socket,** SID card Off too: RESET low for 4 s with the clock running makes the pico change its bus timing, 8 s its factory settings, both into its flash
+  (its README names it as a feature). The host's menu holds RESET low with the clock running as well (`host/host_pins.v`, T135 D6a): not part of this section, a question for Alex.
 
 | # | Scenario | Proof |
 |---|---|---|
-| M1 | Each of the four modes gives exactly the bytes of D10 at the chosen socket; `As in the chip` gives none | unit `c264_sidsock` |
-| M2 | A change while a program plays: no access of the machine lies inside the sequence | unit, and the bench if the gateware has to hold it |
-| M3 | The row is there with a SIDKick and hidden with every other chip and with an empty socket; the value survives a restart | unit, goldens |
-| M4 | The mode the chip is in is read and shown | unit, board |
-| M5 | The demo with each mode | board, Alex |
+| M1 | Each mode is applied; `As in the chip` writes nothing, and writes the old byte back after another mode; no other chip gets these bytes; FF never goes to `$1D` | unit `c264_sidsock` |
+| M2 | The machine's accesses do not reach the chip during the sequence | bench of `sid_sockets` (exists: "the machine's accesses are ignored"), unit: `ctrl` |
+| M3 | The row is there with a SIDKick and hidden with every other chip and an empty socket; the value survives a restart; the mode is there after start, reset, and Off then on | unit, goldens |
+| M4 | The state row names the mode; the log has bytes 0, 8 and 54 to 56 of the chip | unit, board |
+| M5 | The same tune with 6581 and 8580 sounds different; then the demo with each mode | board, Alex |
 
-Out: DigiBoost strength, volume and the second SID's type of the SIDKick; the pages of the other chips (§4).
+Out: DigiBoost strength, volume and the second SID's type of the SIDKick (the mode is SID 1's only); the pages of the other chips (§4).
