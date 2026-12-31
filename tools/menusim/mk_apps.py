@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-# T324 S9, S10: the two test applications of the host simulator (tools/menusim/hostsim.cc plays their code): `demo` with a list, a value and an operation on two tabs, `note`
-# with a text screen. Their screens are the menu records below; the image is the loader's test library, of which only the entry points are used.
+# T324 S9, S10: the two test applications of the host SIMULATOR only (tools/menusim/hostsim.cc plays their code; the image is a fixture built for API major 3, which a board refuses with
+# "lib_register failed (1)"; an application that runs on a board is app/sdkpkg/example-app): `demo` with a list, a value and an operation on two tabs, `note`
+# with a text screen. Their screens are the menu records below; of the image only the entry points are used.
 import os, sys
 
 root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
