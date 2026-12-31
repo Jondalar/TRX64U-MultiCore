@@ -787,8 +787,14 @@ static void install(void)              // S5
     passes(200);
     r = GETR("/v1/ui/state");
     printf("  home: %s\n", r.body.substr(r.body.find("\"dialog\"")).c_str());
+    static std::string during;                                                 // the answered question is gone while the file comes: asked again it would answer "no" after 60 s and end the download
+    static int chunk;
+    during.clear(); chunk = 0;
+    g_rig_chunk = [] { if (++chunk == 20) during = GETR("/v1/ui/state").body; };
     CHECK(in(r, "Where do the cores go?") && in(r, "\"id\":\"Usb0\"") && ANSWER("choice", "Usb0"));
     passes(200);
+    g_rig_chunk = 0;
+    CHECK(during.find("Receiving from") != std::string::npos && during.find("Where do the cores go?") == std::string::npos);
     CHECK(!hostui_test_job_active() && there(("/Usb0" + file.substr(3)).c_str()));
 
     // F5's own questions, raised at the board
