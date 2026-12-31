@@ -630,6 +630,9 @@ static void asking(void)               // S4
     CHECK(OP("files.delete", "{\"path\":\"/Usb0/w2/del.bin\"}").status == 202 && hostui_test_job_active() && hostapi_asking() && ANSWER("choice", "yes"));
     passes(50);
     CHECK(!there("/Usb0/w2/del.bin") && OP("files.delete", "{\"path\":\"/Usb0/w2/del.bin\"}").status == 404);
+    Resp deep = OP("files.delete", "{\"path\":\"/Usb0/w2\"}");                               // T393: the walk has the whole name, as on the board: its path is too long, nothing is asked
+    CHECK(deep.status == 409 && in(deep, "path too long") && there(("/Usb0/w2/" + lng + ".bin").c_str()));
+    std::remove((std::string(g_root) + "/Usb0/w2/" + lng + ".bin").c_str());
     CHECK(OP("files.delete", "{\"path\":\"/Usb0/w2\"}").status == 202 && in(GETR("/v1/ui/state"), "Delete w2 and the "));      // T393 D9: a folder with its content, after its question
     answer("no");
     passes(50);
@@ -1424,6 +1427,28 @@ static void effects(void)
     snprintf(g_root, sizeof(g_root), "%s", main_root);
 }
 
+// T393: several files and whole folders in one go, with the board's keys, the page's intents and the operations, through the real screen and job
+static void t393_files(void)
+{
+    rmtree("/Usb0/t393");
+    put("/Usb0/t393/from/a.bin", 500, 1);
+    put("/Usb0/t393/from/b.bin", 600, 2);
+    put("/Usb0/t393/from/c.bin", 700, 3);
+    put("/Usb0/t393/from/g/1.bin", 80, 4);
+    put("/Usb0/t393/from/g/sub/2.cor", 90, 5);
+    put("/Usb0/t393/to/z.bin", 9, 6);
+    put("/Usb0/t393/big/x.bin", 1, 1);
+}
+static const std::string A = "/Usb0/t393/from", B = "/Usb0/t393/to";
+static void at_marked3(void)                       // F3 on the source folder with a, b and c marked
+{
+    at_file(A.c_str(), "a.bin");
+    hc_mark_none();                                // fresh() keeps the navigation state: a mark the step before left in this folder would be taken off
+    KEY(KEY_SPACE);
+    KEY(KEY_SPACE);
+    KEY(KEY_SPACE);
+    CHECK(hc_marks().count() == 3 && hc_marked("a.bin") && hc_marked("b.bin") && hc_marked("c.bin"));
+}
 // T393 review: hidden files, an upload below, a cut name, the longest question
 static void hidden3(const std::string &d) { put((d + "/.DS_Store").c_str(), 30, 7); put((d + "/._x").c_str(), 31, 8); put((d + "/sub/.hid").c_str(), 32, 9); }
 static bool has_hidden3(const std::string &d) { return there((d + "/.DS_Store").c_str()) && there((d + "/._x").c_str()) && there((d + "/sub/.hid").c_str()); }
@@ -1538,28 +1563,7 @@ static void t393_review(const char *ENT)
     }
     rmtree("/Usb0/t393");
 }
-// T393: several files and whole folders in one go, with the board's keys, the page's intents and the operations, through the real screen and job
-static void t393_files(void)
-{
-    rmtree("/Usb0/t393");
-    put("/Usb0/t393/from/a.bin", 500, 1);
-    put("/Usb0/t393/from/b.bin", 600, 2);
-    put("/Usb0/t393/from/c.bin", 700, 3);
-    put("/Usb0/t393/from/g/1.bin", 80, 4);
-    put("/Usb0/t393/from/g/sub/2.cor", 90, 5);
-    put("/Usb0/t393/to/z.bin", 9, 6);
-    put("/Usb0/t393/big/x.bin", 1, 1);
-}
-static const std::string A = "/Usb0/t393/from", B = "/Usb0/t393/to";
-static void at_marked3(void)                       // F3 on the source folder with a, b and c marked
-{
-    at_file(A.c_str(), "a.bin");
-    hc_mark_none();                                // fresh() keeps the navigation state: a mark the step before left in this folder would be taken off
-    KEY(KEY_SPACE);
-    KEY(KEY_SPACE);
-    KEY(KEY_SPACE);
-    CHECK(hc_marks().count() == 3 && hc_marked("a.bin") && hc_marked("b.bin") && hc_marked("c.bin"));
-}
+
 static void t393(void)
 {
     static const char ENT[] = "default=0\ncore=/SD/cores/trx64.cor|TRX64 Ultimate (C64)||0\ncore=/Usb0/t393/from/g/sub/2.cor|In the folder||0\n";
