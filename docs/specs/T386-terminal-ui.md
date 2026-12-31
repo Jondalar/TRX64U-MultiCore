@@ -242,3 +242,6 @@ No question is open.
 - Whether CTRL alone gets in the way of a core's own shortcuts while the terminal is open.
 - How long a board is away when a core starts. The 60 s are assumed.
 - Whether one slot for calls feels quick enough in a core while page and terminal are both open (S17).
+
+**Alex, 2026-12-31, on the text screen of the sample application on the board (translated):** "The test program was ok, but far too wide. At 1080p it should not fill the whole screen but have pillars left and right ... The monitor in trx64g was
+like that." So the text screen (`layout = "terminal"`) is a pane in the middle with empty borders left and right at 1080p. It is a part of the SDK's screen and is changed before the cores are built with the new SDK.
