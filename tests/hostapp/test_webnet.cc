@@ -1,6 +1,7 @@
 // The host application's routes on the shared transport (T192.1 Q5, S19): every route of the T106 web UI answers with the status and the body shape it had on
 // Gideon's HTTPServer, and /v1/ws speaks `hello`. The requests are raw bytes through the same reader the board's sockets feed.
 #include "webnet.h"
+#include "svclocal.h"
 #include "webui.h"
 #include "webpkg.h"
 #include "webapi.h"
@@ -187,7 +188,8 @@ static UicService u_svc;
 static char u_snapbuf[4096];
 static void u_pump(void);
 static void u_sleep(void *, int ms) { u_t += ms; u_pump(); }
-static bool u_ui(void *) { return true; }
+static bool g_app_task;                          // T324 D10: the caller is an application's task, not the UI's
+static bool u_ui(void *) { return !g_app_task; }
 static int u_ent(void *, uint8_t *o, int n) { for (int i = 0; i < n && i < 16; i++) o[i] = (uint8_t)(i * 3 + 7); return n < 16 ? n : 16; }
 static bool u_bad;
 static int u_load(void *, char *b, int c) { if (u_bad) return UIC_FILE_BAD; if (!u_have) return -1; int n = (int)u_file.size(); if (n > c) n = c; memcpy(b, u_file.data(), n); return n; }
@@ -292,6 +294,38 @@ static void key_flow(void)
     CHECK(!d.make);
     g_pump_svc = &u_svc;
     webnet_set_service(0);
+}
+
+// T324 S14, the host's side: an application's request gets the bytes the network gets, without the key; it sees the event of a change; an open question is not its to answer
+static void local_flow(const std::string &tok)
+{
+    LocalSvc *l = webnet_local_svc();
+    static char got[65536];
+    int st = 0;
+    g_app_task = true;
+    const char *const reads[] = { "/v1/info", "/v1/ops", "/v1/state", "/v1/ui/state", "/v1/nope" };
+    for (unsigned i = 0; i < sizeof(reads) / sizeof(reads[0]); i++) {
+        const Resp r = ask("GET " + std::string(reads[i]) + " HTTP/1.1\r\nHost: x\r\nX-Trx-Token: " + tok + "\r\n\r\n");
+        const int n = l->request("GET", reads[i], 0, got, sizeof(got), &st);
+        CHECK(n == (int)r.body.size() && st == r.status && n >= 0 && r.body == std::string(got, n));
+    }
+    char ev[600];
+    CHECK(l->event(1, ev, sizeof(ev)) > 0 && strstr(ev, "\"t\":\"hello\""));
+    CHECK(l->event(1, ev, sizeof(ev)) > 0);                              // the first note
+    CHECK(l->event(1, ev, sizeof(ev)) == 0);
+    uic_event(&u_svc, "zz", "changed");
+    CHECK(l->event(1, ev, sizeof(ev)) > 0 && strstr(ev, "changed"));
+    g_app_task = false;                                                  // the question is asked on the UI task's turn (the pump runs there)
+    CHECK(l->request("GET", "/v1/info", 0, got, sizeof(got), &st) == SVCL_E_TASK);
+    u_dom.pending = true;
+    uic_service(&u_svc);
+    g_app_task = true;
+    CHECK(l->request("POST", "/v1/answer", "q=1&choice=yes", got, sizeof(got), &st) > 0 && st == 409);
+    CHECK(u_dom.pending && !u_dom.removed);
+    g_app_task = false;
+    u_dom.pending = false;
+    uic_service(&u_svc);
+    l->drop(1);
 }
 
 static void upload_flow(void);
@@ -482,6 +516,7 @@ static void ui_routes(void)
         }
     }
     upload_flow();                                                       // with the service up: the token decides
+    local_flow(tok);
     webnet_set_service(0);
     r = ask(get("/v1/ui/state"));                                         // no service: the path is the page
     CHECK(r.status == 405 || r.status == 200 || r.status == 404);

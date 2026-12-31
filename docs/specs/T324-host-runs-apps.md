@@ -158,6 +158,18 @@ S12's board half (`librtos.h`) is compiled for RISC-V and runs on the board only
 
 S10's width of 640 pixels has no picture (the simulator's screen offers no mode of that width); 960 and 720 have. The UX review (S9) and the board are open.
 
+**D10, the group `svc`, built (2026-12-31).** `api->svc` is `request(method, address, body, out, cap, &status)` and `event(out, cap)` (`coreapp/src/svc_local.h`, api.md 4.20), base 4.7. It builds the request as the network's reader does and hands it to `rest_serve` in a core and `webnet_serve` in the host.
+
+Decided while building, for Alex to see:
+
+1. **A `yes` sent along does not count** through `svc`, for any operation: the question opens and the person at the board answers it. Over the network it still counts, except for firmware, flash, format and `/Flash`.
+2. **`svc` answers no question.** While one is open, `POST` to `/v1/ui/intent`, `/v1/answer` and `/v1/machine:input` gets 409. The base's popup is over the application's screen and takes the keys (core: unchanged behaviour). T386 3.6 has the terminal show the answers `[y] [n]` as its own text; as built, the person answers in the base's popup. If the terminal is to pass the answer on, this rule has to be opened for it.
+3. **The host's screen comes up over an application's screens while something on it waits for a person** (a question, a text field, a list, a page without a bar), and goes when it is answered. Before this, a question from the network was asked on a hidden screen.
+4. **`event()` is the UI socket with `push` `note`**: events and a note on a change; the snapshot is read with `request("GET", "/v1/ui/state")`.
+5. **Not part of `svc`:** files up and down, uploads, WebSockets; a body is at most 1024 bytes (the network's inline body).
+6. **On the menu's task the call is refused** (`SVCL_E_TASK`): an intent waits for that task. `app.close` of the application itself answers after 4 s "still working", as over the network.
+7. **The host's requests take turns** (one lock over `webnet_serve`), and the files of a request are set up at the start, with or without a network.
+
 ## §6 Question for Alex
 
 **Decided (Alex, 2026-12-30, translated): "No, the application should not be startable from F8. I want you to build it so that we have Apps under F6. Whatever we call it. The placeholder can be Apps for now. And then we have to look again. Later it should be able to

@@ -22,6 +22,9 @@ open(os.path.join(out, "tapp.toml"), "w").write('[[file_action]]\next = [".txt"]
 for name, menu in (("tapp", ["--menu", os.path.join(out, "tapp.toml")]), ("other", [])):
     subprocess.check_call([sys.executable, os.path.join(root, "tools/u2a_pack.py"), os.path.join(out, "fix.elf"), "-o", os.path.join(out, name + ".u2a"),
                            "--kind", "app", "--residence", "transient", "--name", name, "--version", "0.1", "--needs", "base>=4.0"] + menu, stdout=subprocess.DEVNULL)
+# T324 S14: an application that needs the group svc
+subprocess.check_call([sys.executable, os.path.join(root, "tools/u2a_pack.py"), os.path.join(out, "fix.elf"), "-o", os.path.join(out, "new.u2a"), "--kind", "app",
+                       "--residence", "transient", "--name", "new", "--version", "0.1", "--needs", "base>=4.7"], stdout=subprocess.DEVNULL)
 # T324 S5: an application with screens of its own that asks to be on the page Apps
 open(os.path.join(out, "scr.toml"), "w").write('apps_page = true\n[[area]]\nkey = "APP"\n  [[area.tab]]\n  id = "t"\n  name = "Screen"\n  widget = "nodes"\n[[node]]\nanchor = "APP/t"\nkind = "group"\nlabel = "Here"\n')
 subprocess.check_call([sys.executable, os.path.join(root, "tools/u2a_pack.py"), os.path.join(out, "fix.elf"), "-o", os.path.join(out, "scr.u2a"), "--kind", "app",
