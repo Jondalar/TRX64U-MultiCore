@@ -613,6 +613,9 @@ bool hs_core_check_set(bool on) { g_rig_core_check = on; return true; }
 bool g_rig_joymenu;                                      // T287 D1: [Input] Joystick in menus, Off (false) as host.cfg's default
 bool hs_joystick_menu(void) { return g_rig_joymenu; }
 bool hs_joystick_menu_set(bool on) { g_rig_joymenu = on; return true; }
+int g_rig_led[3];                                        // T385: [LED] LED 1..3, 0 (Auto) as host.cfg's default
+int hs_led(int n) { return g_rig_led[n]; }
+bool hs_led_set(int n, int v) { g_rig_led[n] = v; return true; }
 int g_rig_setup_occ = 1;                                 // T299: the occasion --first-start names (1 new, 2 update: tour.h TO_*)
 bool hs_wizard_due(void) { return g_rig_setup_due; }
 int hs_wizard_occasion(void) { return g_rig_setup_due ? g_rig_setup_occ : 0; }

@@ -40,6 +40,9 @@ An option changes in its row. Only the rows `Ethernet`, `WiFi`, `Picture`, `Setu
 | 1 | `Analogue out` | `Off`, `RGB`, `S-Video`; RIGHT and RETURN step forward, LEFT back. The note reads `Analogue out: RGB`, `Analogue out: S-Video` or `Analogue out: off` | `RGB` | 8.1.7 |
 | 1 | `A/V colour` | `Auto`, `NTSC`, `PAL`; RIGHT and RETURN step forward, LEFT back. The note reads `A/V colour: Auto`, `A/V colour: NTSC` or `A/V colour: PAL` | `Auto` | 8.1.8 |
 | 1 | `Joystick in menus` | `Off`, `On`; every change key toggles it. The note reads `Joystick in menus: Off - the menus answer the keyboard only` or `Joystick in menus: On - a core follows at its next start` | `Off` | 8.1.9 |
+| 1 | `LED 1` | `Auto`, `Off`, `Power`, `Drive`, `Drive idle`, `Hard disk`, `Audio filter`; RIGHT and RETURN step forward, LEFT back. The note reads `LED 1: <value> - a core follows at its next start` | `Auto` | 8.1.10 |
+| 1 | `LED 2` | `Auto`, `Off`, `Power`, `Drive`, `Drive idle`, `Hard disk`, `Audio filter`; RIGHT and RETURN step forward, LEFT back. The note reads `LED 2: <value> - a core follows at its next start` | `Auto` | 8.1.10 |
+| 1 | `LED 3` | `Auto`, `Off`, `Power`, `Drive`, `Drive idle`, `Hard disk`, `Audio filter`; RIGHT and RETURN step forward, LEFT back. The note reads `LED 3: <value> - a core follows at its next start` | `Auto` | 8.1.10 |
 | 1 | `Setup` | `open` | none | 8.11 |
 | 1 | `Cores and ROMs` | `open` | none | 8.7 |
 | 1 | `Bug report` (**B**) | `write to SD/USB`, or the name of the last report file | none | 8.8 |
@@ -65,7 +68,7 @@ An option changes in its row. Only the rows `Ethernet`, `WiFi`, `Picture`, `Setu
 | 4 | one row for each registry | `default` for the official registry, no value for another | none | 8.17.3 |
 | 4 | `Add registry by URL` (**A**) | none | none | 8.17.4 |
 
-8.1.6 The host stores the boot behaviour (8.2) in `Flash:/trx/boot.state` (8.9.6) and, as `direct=`, in `Flash:/boot.cfg` (8.9). It stores `Picture` (8.4), `Core program` (`[Start]`), `Joystick in menus` (`[Input]`), `Protect Flash from updates` and `FTP service` in its own
+8.1.6 The host stores the boot behaviour (8.2) in `Flash:/trx/boot.state` (8.9.6) and, as `direct=`, in `Flash:/boot.cfg` (8.9). It stores `Picture` (8.4), `Core program` (`[Start]`), `Joystick in menus` (`[Input]`), `LED 1` to `LED 3` (`[LED]`), `Protect Flash from updates` and `FTP service` in its own
 settings store, `Flash:/trx/host.cfg`, not in `boot.cfg`. `Application slot` is the item `Application slot` of the store `[Flash]` and `Show test entries` an item of `[Registry]`, both in the same file. `Analogue out` is the exception: it is the third field of the `video=` line of `boot.cfg` (`0` off, `1` RGB, `2` S-Video), and `A/V colour` the fourth (`1` NTSC, `2` PAL; Auto is not written).
 
 8.1.7 `Analogue out` (T265 D9) puts the host menu and the picture of a frame-buffer core on the A/V port as RGB with composite sync, 15 kHz, progressive, for a SCART cable. The
@@ -74,6 +77,20 @@ menu is shown with two lines averaged into one, squeezed to 4:3. The line `Start
 8.1.8 `A/V colour` (T259 D32) is the colour system of the A/V port, independent of the rate, for the host menu and for every picture that comes out of the frame-buffer scan-out. `Auto` is PAL at a 50 Hz raster and NTSC at 60 Hz and for the System Mode NTSC-50; `NTSC` and `PAL` force it (a 50 Hz raster in NTSC colour is NTSC-50; an NTSC-only TV such as a Commodore 1702 shows PAL in black and white). The rate is the machine's and does not change.
 
 8.1.9 `Joystick in menus` (T287) says whether a joystick, a mouse or a paddle in a control port may move a menu. `Off` (the default): the menus answer the keyboard only (the C64's own keys, a P7 keyboard, USB). `On`: the host menu and the menus of the cores also take the joystick lines, as before 0.3.4 for the cores; an Amiga mouse in a port then moves a menu too. The host applies a change to its own menu at once. A core reads the value at its start, from the hand-over page and the start file (the host writes it with every start), so a core that is running keeps what it had. The fire button of port 1 at power-on still shows the boot menu (8.2.1) whatever the row says. A diag test that switches the joystick off for its run keeps it off, also with `On`, and gives back the row's value after the test. `trx64u` and `trx64uk` do not read the row yet: their menus take the joystick whatever it says.
+
+8.1.10 `LED 1`, `LED 2` and `LED 3` (T385) say what each of the three LED lines at the P6 header shows. The choice is made once, in the host, for the host and every core. The host applies a change to its own LEDs at once; a core reads it at its start, so a core that is running keeps what it had. From power-on until the application of the host or of a core runs, the LEDs show `Auto`.
+
+| Value | The LED is on |
+|---|---|
+| `Auto` (default) | as without these rows: LED 1 and 2 as the core sets them (`LED Load Indicator`, 11.1.9), LED 3 off |
+| `Off` | never |
+| `Power` | while the board runs |
+| `Drive` | while a drive of the machine runs or is accessed. Dark on a core that does not connect its drive (11.1.9b) |
+| `Drive idle` | when `Drive` is not |
+| `Hard disk` | at a hard disk access alone: Amiga 500, Amiga 1200 and Apple II |
+| `Audio filter` | while the machine's audio filter is on: Amiga 500 and Amiga 1200. Dark on a core without one |
+
+A value other than `Auto` wins on that LED over `LED Load Indicator`; the keyboard lamp of the C64U stays with `LED Load Indicator`. A core takes the choice from the release in which it was built for T385; an older core keeps its LEDs as before. `trx64u` and `trx64uk` do not read the rows: they have their own LED settings.
 
 ## 8.2 Boot behaviour
 

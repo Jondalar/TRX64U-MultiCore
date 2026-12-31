@@ -1096,7 +1096,7 @@ static void by_key_and_call(void)
     snprintf(g_root, sizeof(g_root), "%s", main_root);
 
     // F8: a row steps its value, the call names it
-    for (const char *k : { "settings.boot", "settings.coreapp", "settings.corecheck", "settings.joymenu", "settings.av", "settings.avcol", "settings.ftp", "settings.ntp", "settings.appslot", "settings.fhbackup", "settings.showtest" }) {
+    for (const char *k : { "settings.boot", "settings.coreapp", "settings.corecheck", "settings.joymenu", "settings.led1", "settings.av", "settings.avcol", "settings.ftp", "settings.ntp", "settings.appslot", "settings.fhbackup", "settings.showtest" }) {
         fresh();
         KEY(KEY_F8);
         const int kind = hc_set_kind_of(k);
