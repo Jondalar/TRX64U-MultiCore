@@ -115,6 +115,15 @@ Decided while building, for Alex to see (none of these is a decision of Alex's):
 9. The `DEL` question of one folder names the folder and its files; with menu entries below it says `Menu entry <name> points at one of them.`
 10. With rename and new folder (T389 D9) the file footers take two lines, so `mark` is added to them without shortening another entry. A folder's foot offers copy, move and `DEL twice deletes` (no longer only an empty folder); the foot with marks leaves out rename and new folder, which act on one row.
 
+UX review of the 0.4.1 screens (2026-12-31). Items 9 and 10 above read now: the board's question is `DEL again deletes <name> (<n> files). Other keys cancel.` (the page's "Delete ...?" keeps its words), and the footers say `DEL delete`. Decided while building, for Alex to see:
+
+11. A name in the board's question is cut in the middle to 24 bytes, so the count stays.
+12. A status line wider than the column takes two lines; the two panels end higher by their empty space meanwhile.
+13. A path that does not fit keeps its last folder; in a folder pick at 480p the words `Copy to:` / `Move to:` give way too (the line under the title says it).
+14. At 960 a two-line foot makes the bar 40 px under the boot menu, the editor and the File Browser; the bar lies above the pages.
+15. The line under the title is `Media and files.`; the panel of a .zip without an application says `Zip archive.` (RETURN says the rest).
+16. The empty page Apps says its sentence in three rows: one row holds half the width at 480p.
+
 Known limit, present before this spec: the File Browser holds a name's first 55 characters. A longer name cannot be copied, moved, deleted or marked from the board or by a tick box; a path given to `files.*` is whole.
 
 ## §6 Questions for Alex
