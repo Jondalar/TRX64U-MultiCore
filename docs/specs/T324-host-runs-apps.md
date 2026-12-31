@@ -126,6 +126,7 @@ Nothing. Anything not built is decided with Alex before the work and written her
 
 **D14 size, measured (2026-12-30, pipeline image, `tools/dev.sh riscv`).** Before (branch point) → with W1/W2: `hostapp.app` 1,294,820 → 1,367,736 bytes (+72,916);
 `.text` 1,511,388 → 1,624,792, `.data` 620,696 → 635,132, `.bss` 1,665,572 → 1,700,388. The slot holds 1,834,996 bytes: 467,260 are left for the host, W3 included.
+With W3 and D8 (2026-12-31): `hostapp.app` 1,475,160 bytes (+107,424 over W1/W2), 359,836 left.
 
 Decided while building, for Alex to see:
 
