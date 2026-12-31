@@ -6233,9 +6233,9 @@ static void review_rel035(const char *out)
         hostui_test_key(KEY_F1);
         static const char *const anc[5] = { "nav:nav.menu", "nav:nav.browse", "nav:nav.download", "nav:nav.edit", "nav:nav.settings" };
         bool rail = true;
-        for (int v = 0; v < 5; v++) rail = rail && hostui_test_anchor_nav(anc[v]) == v;
+        for (int v = 0; v < 5; v++) rail = rail && hostui_test_anchor_nav(anc[v]) == v + (v > 2);     // F6 Apps (T324 D15) is the rail's item 3
         const int ed = hostui_test_anchor_nav("nav:nav.edit");
-        rail = rail && ed >= 0 && !strcmp(hc_nav_key(ed), "F7") && !strcmp(hostui_test_nav_name(ed), "Edit menu") && hostui_test_anchor_nav("nav:nav.net") == HCV_SET;
+        rail = rail && ed >= 0 && !strcmp(hc_nav_key(ed - 1), "F7") && !strcmp(hostui_test_nav_name(ed), "Edit menu") && hostui_test_anchor_nav("nav:nav.net") == HCV_SET + 1;
         t328("D1", rail, "a tour's rail anchors mark their own item: nav:nav.edit marks F7 Edit menu (it marked F5 Download), nav:nav.download F5, nav:nav.net F8 System");
     }
     const char *const one = "default=0\ncore=/SD/cores/trx64.cor|C64||0\n";
