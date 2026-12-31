@@ -1,6 +1,6 @@
 # T395 — HDMI: how long the output stays off when the picture mode changes, as a setting
 
-**Status:** BUILT (2026-12-31): the settings in the host and the cores' reader, SDK and host; not on a board, no emulator pictures or UX review yet.
+**Status:** BUILT (2026-12-31): the settings in the host and the cores' reader, SDK and host; board PASS (2026-12-31); no emulator pictures or UX review yet.
 **Repo:** this one (host app); trx64-mc/sdk-foundation (`app/video`, `coreapp`, `host/app/lib`), the cores with their next app build. No bitstream.
 **Origin:** board test of the T390 host build with a Game Capture between board and screen, Alex, 2026-12-30, translated: "It does no re-sync ... only unplugging and plugging in again helps".
 **Asked by:** Alex, 2026-12-30, translated: "Don't we simply want to make it adjustable? Short sync, defined sync with a default, and free choice?"
@@ -84,3 +84,4 @@
   - The cores drop the keys through `CoreIo::keys_drop`, only after a change that had a pause.
 - Evidence: `tests/hostapp/run_hostvideo.sh` (S4, S5, S6, S8), `tests/hostapp/run_hostcfg.sh` (S2, S3, S8: saved, read back, defaults), `tests/coreapp` units `gwstatus` (S4, S6) and `picture` (S4, S9), the render unit
   `test_hostops` (S7). S0, S1 and the board steps of S2, S4, S8 and S9 are open. The manual's figure 8-1 does not show the two new rows yet.
+- **Board test, 2026-12-31** (Alex, host 3a095712, cores with SDK 0.11.0, XC7A50T, with the Game Capture connected): PASS. The picture comes back at each mode change without touching the cable; `Confirm time` 20 s counts down from 20 in the host and in a core.

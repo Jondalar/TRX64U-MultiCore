@@ -206,3 +206,5 @@ work in the core just the same. And the U2A application should say itself whethe
 
 **Board test, 2026-12-31** (Alex, host d430bafc4, the sample application and `unzip`): PASS. One change wanted (translated): "Menu button closes: that is bad. Rather C= + left arrow, what counts as ESC in the text editor." So C= and the left arrow
 key together close a text screen of an application, and the board's Menu button does not close an application any more. Built after PR #574, together with T403.
+
+**Board test, 2026-12-31** (Alex, host 3a095712, cores with SDK 0.11.0, XC7A50T, the sample application): C= + left arrow closes it. Alex (translated): "C= + <- closes it, but not quickly (!) and it feels odd. It is okay like this for now." The menu button closes nothing.
