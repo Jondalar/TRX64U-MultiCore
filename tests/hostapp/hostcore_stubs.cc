@@ -73,6 +73,9 @@ struct StubJump { };
 bool stub_joymenu;                                   // T287: host.cfg [Input] Joystick in menus as hs_joystick_menu reads it (Off, its default)
 bool hs_joystick_menu(void) { return stub_joymenu; }
 bool hs_joystick_menu_set(bool on) { stub_joymenu = on; return true; }
+static int stub_led[3];                              // T385: [LED] LED 1..3 (0 = Auto)
+int hs_led(int n) { return stub_led[n]; }
+bool hs_led_set(int n, int v) { stub_led[n] = v; return true; }
 
 bool stub_in_flash = false;                          // T297: what legacy_stage reports
 std::string stub_patch_seen;                         // T271: the patch path legacy_stage got ("" = none)

@@ -324,6 +324,107 @@ static void sim_wait(int ms)
     hostui_test_pump();
 }
 
+
+// ---- T324 S9, S10: applications (MENUSIM_APPS=<folder with the files of mk_apps.py>) ---------------------------------------------------------------------
+// hostapps.cc with a LibHost of this program: the files are real .u2a and the loader reads them, their code is the functions below.
+#include "../../tests/coreapp/fakes.h"
+#include "../../tests/coreapp/hostos.h"
+#include "hostapps.h"
+#include "textgrid.h"
+#include <chrono>
+#include <fstream>
+#include <thread>
+extern void hostui_test_apps(HostAppsEnv env);
+static bool g_apps;
+namespace demo {
+static std::string said = "nothing yet", typed, lastkey = "-";
+static int speed;
+static const char *items(CoreCtx *) { return "a\tFirst note\t2 KB\nb\tSecond note\t1 KB\nc\tA third one\t9 KB"; }
+static int pick(CoreCtx *, const OpArgs &a, OpOut &o) { snprintf(o.msg, o.msglen, "Note %d taken.", (int)a.i(0) + 1); return OPE_OK; }
+static int hello(CoreCtx *, const OpArgs &, OpOut &o) { snprintf(o.msg, o.msglen, "Hello."); return OPE_OK; }
+static const char *speed_now(CoreCtx *) { return speed ? "Fast" : "Slow"; }
+static int set_speed(CoreCtx *, const OpArgs &, OpOut &o) { speed = !speed; o.msg[0] = 0; return OPE_OK; }
+static int key(CoreCtx *, const OpArgs &a, OpOut &o)
+{
+    const int k = a.i(0);
+    char b[24];
+    snprintf(b, sizeof(b), "0x%X", k);
+    lastkey = b;
+    if (k >= 0x20 && k < 0x7F) { typed += (char)k; } else if ((k == KEY_BACK || k == KEY_DELETE) && !typed.empty()) { typed.pop_back(); }
+    o.msg[0] = 0;
+    return OPE_OK;
+}
+static void render(void) { }
+static int cols(void) { return 80; }
+static int rows(void) { return 25; }
+static const char *line(int r)
+{
+    static std::string l;
+    l = r == 0 ? "TEXT SCREEN  80 columns, 25 rows" + std::string(38, ' ') + "right edge"
+      : r == 2 ? "> " + typed : r == 4 ? "last key: " + lastkey : r == 24 ? "F10 closes" : "";
+    return l.c_str();
+}
+static int attr(int) { return TG_NORMAL; }
+static int blank_rows(void) { return 0; }
+static void cursor(int *x, int *y) { *x = 2 + (int)typed.size(); *y = 2; }
+static uint32_t sig(void) { uint32_t h = 2166136261u; for (const char c : typed + lastkey) { h = (h ^ (uint8_t)c) * 16777619u; } return h; }
+static const TextGrid grid = { sizeof(TextGrid), render, cols, rows, line, attr, blank_rows, cursor, sig, 0, 0 };
+
+struct SimHost : LibHost {
+    void *alloc(uint32_t n) override { return malloc(n ? n : 1); }
+    void release(void *p) override { free(p); }
+    uint32_t addr_of(const void *p) override { return (uint32_t)(uintptr_t)p; }
+    void sync_code(void *, uint32_t) override { }
+    bool has_capability(const char *) override { return false; }
+    const char *core_name() override { return "host"; }
+    uint32_t room() override { return 8u << 20; }
+    int call_register(const Entry &, const LibApi *, LibRecord *rec) override
+    {
+        static const ArgSpec row[] = { ARG_INT("index", 0, 999), ARG_STRING("answer", 64) };
+        static const ArgSpec kk[] = { ARG_INT("key", 0, 0xFFFF) };
+        static const LibOpDecl ops[] = { { "demo.pick", row, 2, pick }, { "demo.hello", 0, 0, hello }, { "demo.speed", 0, 0, set_speed }, { "note.key", kk, 1, key } };
+        static const LibStateDecl states[] = { { "demo.items", items }, { "demo.speed_now", speed_now } };
+        static const LibExportDecl ex[] = { { "textgrid", 1, &grid, sizeof(grid) } };
+        rec->ops = ops; rec->nops = 4;
+        rec->states = states; rec->nstates = 2;
+        rec->export_list = ex; rec->nexport_list = 1;
+        return 0;
+    }
+    int call_main(const Entry &, const LibApi *api, AppCtx *) override
+    {
+        while (!api->job->stop_requested()) { std::this_thread::sleep_for(std::chrono::milliseconds(2)); }
+        return 0;
+    }
+};
+struct Clock : FakeIo {
+    uint32_t now_ms() override { using namespace std::chrono; return (uint32_t)duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count(); }
+};
+}  // namespace demo
+
+static void apps_start(const char *dir)
+{
+    static FakeFs fs;
+    static demo::SimHost host;
+    static HostOs &os = *new HostOs;                          // never destroyed: its destructor would join the application's task, which waits to be stopped
+    static demo::Clock io;
+    static SvcNet net;
+    for (const char *n : { "demo.u2a", "note.u2a" }) {
+        std::ifstream f((std::string(dir) + "/" + n).c_str(), std::ios::binary);
+        std::vector<uint8_t> d((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        if (!d.empty()) { fs.put(std::string("/SD/cores/apps/") + n, d); }
+    }
+    HostAppsEnv env;
+    memset(&env, 0, sizeof(env));
+    env.fs = &fs; env.lh = &host; env.os = &os; env.io = &io; env.net = &net;
+    hostui_test_apps(env);
+    g_apps = true;
+}
+// The application runs on a task of its own: what a key asked for is there some passes later.
+static void apps_settle(void)
+{
+    for (int i = 0; g_apps && i < 50; i++) { hostui_test_pump(); std::this_thread::sleep_for(std::chrono::milliseconds(3)); }
+}
+
 static void give_key(int k)
 {
     if (g_steps && hostui_test_job_active()) {
@@ -341,6 +442,7 @@ static void give_key(int k)
         hostui_test_ui_task(true);                                  // (the pass leaves the bench's UI-task mark off; the simulator is the UI task)
     }
     hostui_test_pump();
+    apps_settle();
     if (g_steps && g_redraw_each) {
         lv_obj_invalidate(lv_screen_active());
         lv_refr_now(NULL);
@@ -445,6 +547,9 @@ int main(int argc, char **argv)
         hostui_test_api_init();                                         // the UI service is up, as on the board: its snapshot is the step's state
         hostui_test_ui_task(true);                                      // the simulator is the UI task: the service applies the board's own keys in a modal wait
         hostui_test_job_async(true);                                    // a job is stepped by give_key, as by the board's main loop
+    }
+    if (const char *d = getenv("MENUSIM_APPS")) {
+        apps_start(d);
     }
     hostui_test_pump();
     frame_size(&win_w, &win_h);

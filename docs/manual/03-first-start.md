@@ -19,6 +19,7 @@ from the power-on until the menu shows (4.7.3).
 | **F1** | Boot menu | 4 |
 | **F3** | File Browser | 5 |
 | **F5** | Download | 6 |
+| **F6** | Apps (a page, 5.11) | 5 |
 | **F7** | Edit menu | 7 |
 | **F8** (**SHIFT** + **F7**) | System | 8 |
 
