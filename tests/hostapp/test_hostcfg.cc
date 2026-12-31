@@ -97,6 +97,7 @@ static void drop_host_stores(ConfigManager *cm)
     if (ConfigStore *s = cm->find_store("Setup")) cm->remove_store(s);
     if (ConfigStore *s = cm->find_store("Start")) cm->remove_store(s);
 if (ConfigStore *s = cm->find_store("Input")) cm->remove_store(s);   // T287
+    if (ConfigStore *s = cm->find_store("File Browser")) cm->remove_store(s);   // T403
     if (ConfigStore *s = cm->find_store("LED")) cm->remove_store(s);     // T385
     if (ConfigStore *s = cm->find_store("Registry")) cm->remove_store(s);   // T239.4.2
     if (ConfigStore *s = cm->find_store("Flash")) cm->remove_store(s);      // T327 D6
@@ -497,6 +498,30 @@ int main()
         CHECK(!hs_joystick_menu() && !has("[Input]"));
         drop_host_stores(cm);
         printf("T287 S1 [Input]: Joystick in menus Off by default, On read back, a failed write keeps the value\n");
+    }
+
+    // T403 S1 (D4): [File Browser] Home directory: none by default, saved and read back at the next start, cleared; a failed write or a path too long keeps the value
+    {
+        ConfigManager *cm = ConfigManager::getConfigManager();
+        flen = -1;
+        read_err = 0;
+        hostcfg_install(&memio);
+        InitFunction::executeAll();
+        CHECK(!strcmp(hs_home(), ""));
+        CHECK(hs_home_set("/SD/games/My Demos") && !strcmp(hs_home(), "/SD/games/My Demos") && has("[File Browser]") && has("Home directory=/SD/games/My Demos"));
+        drop_host_stores(cm);
+        hostcfg_install(&memio);                                         // the next start reads it back
+        InitFunction::executeAll();
+        CHECK(!strcmp(hs_home(), "/SD/games/My Demos"));
+        write_err = 1;
+        CHECK(!hs_home_set("/Usb0") && !strcmp(hs_home(), "/SD/games/My Demos"));
+        write_err = 0;
+        char longer[HS_HOME_MAX + 3] = "/SD/";
+        memset(longer + 4, 'a', sizeof(longer) - 5);
+        CHECK(!hs_home_set(longer) && !strcmp(hs_home(), "/SD/games/My Demos"));
+        CHECK(hs_home_set("") && !strcmp(hs_home(), ""));
+        drop_host_stores(cm);
+        printf("T403 S1 [File Browser]: Home directory read back, a failed write and a long path keep the value\n");
     }
 
     // T385 S3, S4 (D1, D2): [LED] LED 1..3: Auto by default, the host's own register byte follows a saved change at once and is written again at the next start; a write

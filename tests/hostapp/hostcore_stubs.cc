@@ -73,6 +73,9 @@ struct StubJump { };
 bool stub_joymenu;                                   // T287: host.cfg [Input] Joystick in menus as hs_joystick_menu reads it (Off, its default)
 bool hs_joystick_menu(void) { return stub_joymenu; }
 bool hs_joystick_menu_set(bool on) { stub_joymenu = on; return true; }
+char stub_home[160];                                 // T403: host.cfg [File Browser] Home directory
+const char *hs_home(void) { return stub_home; }
+bool hs_home_set(const char *p) { snprintf(stub_home, sizeof(stub_home), "%s", p); return true; }
 static int stub_led[3];                              // T385: [LED] LED 1..3 (0 = Auto)
 int hs_led(int n) { return stub_led[n]; }
 bool hs_led_set(int n, int v) { stub_led[n] = v; return true; }

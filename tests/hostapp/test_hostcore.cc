@@ -46,8 +46,8 @@ static void legends()
     CHECK_S(hc_foot(HCF_SET), "UP/DOWN select    LEFT/RIGHT or RETURN change    1-5 tab    V picture    C colour test");                 // T328 D4: tab 1
     CHECK_S(hc_foot(HCF_SET_TAB), "UP/DOWN select    LEFT/RIGHT or RETURN change    1-5 tab");                                         // tabs 2-3
     CHECK_S(hc_foot(HCF_ET), "UP/DOWN select    LEFT/RIGHT or RETURN change    <- back");                                               // T328 D13: the Ethernet page
-    CHECK_S(hc_foot(HCF_BR_MEDIA), "UP/DOWN select    RETURN open    F format as exFAT    V picture");
-    CHECK_S(hc_foot(HCF_BR_PLAIN), "UP/DOWN select    RETURN open folder    N new folder    LEFT up a folder    V picture");
+    CHECK_S(hc_foot(HCF_BR_MEDIA), "UP/DOWN select    RETURN open    F format as exFAT    O clear home folder    V picture");
+    CHECK_S(hc_foot(HCF_BR_PLAIN), "UP/DOWN select    RETURN open folder    N new folder    O set home folder    LEFT up a folder    V picture");
     CHECK_S(hc_foot(HCF_BR_FILE), "UP/DOWN select    SPACE mark    C copy    M move    E rename    N new folder    DEL delete    LEFT up a folder    V picture");
     CHECK_S(hc_foot(HCF_BR_DIR), "UP/DOWN select    SPACE mark    RETURN open    C copy    M move    DEL delete    E rename    N new folder    H MultiCore folder    LEFT up a folder    V picture");
     CHECK_S(hc_foot(HCF_BR_MARKS), "UP/DOWN select    SPACE mark    C= A all    C= N none    C copy    M move    DEL delete    LEFT up a folder    V picture");      // T393

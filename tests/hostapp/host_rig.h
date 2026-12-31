@@ -636,6 +636,9 @@ bool hs_core_check_set(bool on) { g_rig_core_check = on; return true; }
 bool g_rig_joymenu;                                      // T287 D1: [Input] Joystick in menus, Off (false) as host.cfg's default
 bool hs_joystick_menu(void) { return g_rig_joymenu; }
 bool hs_joystick_menu_set(bool on) { g_rig_joymenu = on; return true; }
+static char g_rig_home[160];                         // T403: host.cfg [File Browser] Home directory
+const char *hs_home(void) { return g_rig_home; }
+bool hs_home_set(const char *p) { snprintf(g_rig_home, sizeof(g_rig_home), "%s", p); return true; }
 int g_rig_led[3];                                        // T385: [LED] LED 1..3, 0 (Auto) as host.cfg's default
 int hs_led(int n) { return g_rig_led[n]; }
 bool hs_led_set(int n, int v) { g_rig_led[n] = v; return true; }

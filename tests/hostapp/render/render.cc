@@ -606,7 +606,7 @@ static void scenarios_media(const char *out)
     hostui_test_browse_media();
     hostui_test_browse_rows(rows, sizeof(rows));
     CHECK(strstr(rows, ">Flash|") && strstr(rows, ">SD|") && strstr(rows, ">Usb0|"));
-    CHECK(has("foot='UP/DOWN select    RETURN open    F format as exFAT    V picture'"));
+    CHECK(has("foot='UP/DOWN select    RETURN open    F format as exFAT    O clear home folder    V picture'"));
     browse_right_rested(rp, sizeof(rp));                                        // row 0: Flash
     CHECK(strstr(rp, "title=Flash|Size=14.0 MiB|Contents=FAT12|Boot menu=no boot menu row lives here|") && strstr(rp, "Format=never (internal drive)|"));
     g_fmt_calls = 0;
@@ -1569,7 +1569,7 @@ static void scenarios_t139(const char *out)
     hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);
     hostui_test_key('m');
     hostui_test_key(KEY_LEFT); hostui_test_key(KEY_LEFT);                // /Usb0, then the media level
-    hostui_test_key(KEY_DOWN);                                           // SD
+    hostui_test_key(KEY_UP);                                             // T403: the cursor came up onto Usb0; SD is the row above
     hostui_test_key(KEY_RIGHT);                                          // rows: .. / cores / t139 / readme.txt
     hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);
     hostui_test_key(KEY_RIGHT);
@@ -1590,7 +1590,8 @@ static void scenarios_t139(const char *out)
     hostui_test_key(KEY_DOWN);                                           // sub highlighted
     hostui_test_key(KEY_RETURN);                                         // enters sub: the file is where it was and the pick goes on
     CHECK(hostui_test_pick() && fsize("/SD/t139/src.bin") == -1 && fsize("/SD/t139/sub/src.bin") == 150000);
-    hostui_test_key(KEY_LEFT);                                           // back in /SD/t139, ".." highlighted
+    hostui_test_key(KEY_LEFT);                                           // back in /SD/t139, sub highlighted (T403)
+    hostui_test_key(KEY_UP);                                             // ".."
     hostui_test_key(KEY_RETURN);                                         // into the current folder
     CHECK(!hostui_test_pick() && same_as("/SD/t139/src.bin", 150000, 2) && fsize("/SD/t139/sub/src.bin") == -1);
     CHECK(strstr(dump(), "Moved src.bin to /SD/t139"));
