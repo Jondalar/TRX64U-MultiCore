@@ -1669,7 +1669,7 @@ static void scenarios_t139(const char *out)
     CHECK(has("view=4 ") && has("foot='UP/DOWN select    LEFT/RIGHT or RETURN change    1-5 tab    V picture    C colour test'"));
     char se[1024];
     hostui_test_settings(se, sizeof(se));
-    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|LED 1=Auto|LED 2=Auto|LED 3=Auto|Setup=open|Cores and ROMs=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
+    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Sync pause=0.6 s|Confirm time=12 s|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|LED 1=Auto|LED 2=Auto|LED 3=Auto|Setup=open|Cores and ROMs=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
           (printf("settings: %s\n", se), false));                       // T290 D8 S18: one row for the boot behaviour, no autostart rows
     g_saves = 0; g_state_saves = 0;
     hostui_test_key(KEY_RETURN);                                         // Auto -> Last
@@ -1796,7 +1796,7 @@ static void scenarios_t139(const char *out)
                 hostui_test_key(keys[i]);
                 CHECK(g_esp_calls == c0 && g_esp_off_calls == o0 && has("Not done. Nothing was changed.") && !has("RETURN = yes, <- = no"));
                 hostui_test_settings(se, sizeof(se));
-                CHECK(strstr(se, r ? "sel=13|" : "sel=12|"));                    // still on the row (T328: the three actions end tab 1)
+                CHECK(strstr(se, r ? "sel=15|" : "sel=14|"));                    // still on the row (T328: the three actions end tab 1)
             }
         }
         g_esp_ok = false;                                                  // a refusal says why
@@ -1954,7 +1954,7 @@ static void scenarios_t148(const char *out)
     hostui_test_key(KEY_F8);
     set_pick("Cores and ROMs");
     hostui_test_settings(cm, sizeof(cm));
-    CHECK(strstr(cm, "Cores and ROMs=open|") && strstr(cm, "sel=10|"));    // tab 1: the eleventh row (Cores and ROMs follows Setup, T328 D5: Bug report, Power cycle and Power off come after the divider)
+    CHECK(strstr(cm, "Cores and ROMs=open|") && strstr(cm, "sel=12|"));    // tab 1: the thirteenth row (Cores and ROMs follows Setup, T328 D5: Bug report, Power cycle and Power off come after the divider)
     hostui_test_key(KEY_RETURN);                                          // opens the page
     hostui_test_cm(cm, sizeof(cm));
     CHECK(strstr(cm, "mode=1 "));
@@ -3711,7 +3711,7 @@ static void scenarios_t328(const char *out)
         std::string tab1 = d.substr(t1, t2 - t1);
         bool order = tab1.find("settings.cores|") < tab1.find("settings.report|") && tab1.find("settings.report|") < tab1.find("settings.power_cycle|") && tab1.find("settings.power_cycle|") < tab1.find("settings.power_off|");
         bool div = tab1.find("settings.report|") != std::string::npos && tab1.find("|DIV ", tab1.find("settings.report|")) != std::string::npos && tab1.find("DIV ") < tab1.find("settings.power_cycle|");
-        t328("S6", order && div && hc_set_divider(0) == 11, "tab 1: Bug report, Power cycle, Power off are the last rows, the divider stands before Bug report (index 11)");
+        t328("S6", order && div && hc_set_divider(0) == 13, "tab 1: Bug report, Power cycle, Power off are the last rows, the divider stands before Bug report (index 13)");
     }
     // S7: RETURN and the letter do the same
     {
@@ -4281,7 +4281,7 @@ static void nolock_scenario(const char *out)
     hostui_test_key(KEY_F8);
     char se[1024], p[512];
     hostui_test_settings(se, sizeof(se));
-    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|LED 1=Auto|LED 2=Auto|LED 3=Auto|Setup=open|Cores and ROMs=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
+    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Sync pause=0.6 s|Confirm time=12 s|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|LED 1=Auto|LED 2=Auto|LED 3=Auto|Setup=open|Cores and ROMs=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
           (printf("settings: %s\n", se), false));
     CHECK(!strstr(se, "Protect Flash"));
     hostui_test_key('3');                                                                       // T328, T327 S7: the flash tab without Protect
@@ -4416,8 +4416,8 @@ static void modes_pages(const char *out)
                 printf("T53 F8 tab %d row pitch %-8s %d\n", tab, md.name, pitch);
                 {   // measured with the sixteen rows of tab 1 (T395), the seven of tab 2 and the nine of tab 3 (0.4.0); tabs 1 to 3 have a pitch of their own under their data boxes,
                     // tab 4 has the pitch of the longest tab without a data box
-                    static const struct { const char *mode; int t1, t2, t3, t4; } want_p[] = { { "1080p", 20, 22, 21, 40 }, { "720p", 20, 22, 21, 40 }, { "800x600", 26, 29, 29, 37 },
-                                                                                          { "1024x768", 20, 22, 21, 40 }, { "576p", 21, 27, 24, 37 }, { "480p", 19, 19, 19, 32 } };
+                    static const struct { const char *mode; int t1, t2, t3, t4; } want_p[] = { { "1080p", 19, 22, 21, 40 }, { "720p", 19, 22, 21, 40 }, { "800x600", 22, 29, 29, 37 },
+                                                                                          { "1024x768", 19, 22, 21, 40 }, { "576p", 19, 27, 24, 37 }, { "480p", 19, 19, 19, 32 } };
                     for (auto &wp : want_p)
                         if (!strcmp(wp.mode, md.name)) MCHECK(pitch == (tab == 1 ? wp.t1 : tab == 2 ? wp.t2 : tab == 3 ? wp.t3 : wp.t4));
                 }
@@ -4434,6 +4434,8 @@ static void modes_pages(const char *out)
                     MCHECK(hostui_test_set_geo(-21, &b1[0], &b1[1], &b1[2], &b1[3]) && hostui_test_set_geo(-22, &b2[0], &b2[1], &b2[2], &b2[3]));
                     MCHECK(b1[1] > strip_y2 && b2[1] > b1[3] && b2[3] < first_y1 && b1[0] >= px1 && b1[2] <= px2 && b2[0] >= px1 && b2[2] <= px2);      // the two boxes stand one under the other, between the strip and the rows
                     MCHECK(b2[3] <= py2);
+                } else if (tab == 1 && !strcmp(md.name, "480p")) {          // T395: sixteen rows leave no room for the Board box at 480p
+                    MCHECK(first_y1 > strip_y2 && !hostui_test_set_geo(-21, &x1, &y1, &x2, &y2));
                 } else if (tab == 1 && hc_set_tab_has_data(0)) {             // T53 D4: tab 1's Board box (two columns of two lines) between the strip and the rows; no value is cut, none leaves the box
                     int b1[4];
                     MCHECK(hostui_test_set_geo(-21, &b1[0], &b1[1], &b1[2], &b1[3]) && !hostui_test_set_geo(-22, &x1, &y1, &x2, &y2));

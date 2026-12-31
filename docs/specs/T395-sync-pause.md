@@ -78,6 +78,7 @@
   - The Amiga's `Frame follow` switch gets no pause, as before: a tester confirmed the picture that way. A core that starts in another mode than the host's uses the same pause, through the same function.
   - `settings.set` takes `settings.syncpause` and `settings.confirmtime` with the names of S2 and S8.
   - F8 tab `Host menu` has 16 rows now (the LED rows of T385 came after D3 was written): `HC_SET_TAB_ROWS_MAX` is 16, not 13.
+  - At 480p the sixteen rows left no room for the help text (measured in the render bench): tab 1 is drawn there without the Board box (FPGA and flash identifiers, T53 D4). This takes something away that 480p shows today. Other modes keep the box.
   - The cores drop the keys through `CoreIo::keys_drop`, only after a change that had a pause.
 - Evidence: `tests/hostapp/run_hostvideo.sh` (S4, S5, S6, S8), `tests/hostapp/run_hostcfg.sh` (S2, S3, S8: saved, read back, defaults), `tests/coreapp` units `gwstatus` (S4, S6) and `picture` (S4, S9), the render unit
   `test_hostops` (S7). S0, S1 and the board steps of S2, S4, S8 and S9 are open. The manual's figure 8-1 does not show the two new rows yet.

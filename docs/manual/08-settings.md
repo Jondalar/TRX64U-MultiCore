@@ -26,6 +26,8 @@ An option changes in its row. Only the rows `Ethernet`, `WiFi`, `Picture`, `Setu
 
 8.1.4a The footer names the keys of the tab. Tab 1: `UP/DOWN select    LEFT/RIGHT or RETURN change    1-5 tab    V picture    C colour test`. Tab 2: the same without `V picture` and `C colour test`. Tab 3 on a setting row: the same as tab 2; on an action row (`Free lost clusters`, `Compact`, `Delete the core copy`, `Format flash drive`) `UP/DOWN select    RETURN run    1-5 tab`; while `Compact` runs only `<- stops`. Tab 4: `UP/DOWN select    LEFT/RIGHT or RETURN change    A add    DEL remove    1-5 tab`. Tab 5: `UP/DOWN select    RETURN change    A add    DEL remove    T test    1-5 tab`. While a question stands the footer reads `RETURN yes    <- no`.
 
+Above the rows of tab 1 a box shows the FPGA part and the flash chip with their identifiers. At 480p it is left out: the sixteen rows and the help text need the room.
+
 ![F8 System, tab 1 Host menu: the options, then after the divider the actions with their letters B, P and O; the help text of the selected row at the bottom](img/host-settings.png)
 
 *Figure 8-1. F8 System, tab 1 `Host menu`, with the first row, `Boot behaviour`, selected. The row `Cores and ROMs` is the last option; `Bug report`, `Power cycle` and `Power off` follow the divider.*
