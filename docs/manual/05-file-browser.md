@@ -158,6 +158,9 @@ as in 4.5. A `.cfw` or `.ue2` asks `Start full firmware?` first. A refused file 
 and the line of the path says how many are marked (`3 marked`). **C**, **M** and **DEL** then act on the marked rows; every other key stays with the selected row. The marks belong to the folder shown: another folder drops
 them. A cancelled target pick brings back the folder and its marks. After a job, only what was left out stays marked.
 
+5.6.1a The list holds the first 55 characters of a name. A row with a longer name cannot be opened, marked, copied, moved, renamed, deleted or otherwise used from the list: `The name is longer than 55 characters.`
+**C=** + **A** marks the other rows. A folder that holds such a file is copied, moved and deleted whole, and the file list of the web page works with full names.
+
 5.6.2 To copy or move a file:
 
 1. Select the file.
@@ -214,7 +217,9 @@ the name and a bar. **<-** or **RUN/STOP** stops the file that runs and leaves o
 - A folder is not copied or moved into itself or below itself.
 - A move within one medium is one rename. To another medium each file is copied, read back and deleted; a file that fails stays at the source, and so does its folder.
 - The room for the whole folder is checked before the first byte.
-- A folder that holds a file of the host (the boot menu, its recovery copy or its passwords), or that cannot be read to its end, is not moved or deleted. A copy leaves the boot menu files out.
+- Hidden files in a folder (names that start with `.`, such as the `.DS_Store` and `._` files of a Mac, and files with the hidden attribute) are copied, moved and deleted with it and are part of the count, although no list shows them. A copy does not keep the hidden attribute.
+- A folder that holds a file of the host (the boot menu, its recovery copy or its passwords), or that cannot be read to its end, is not moved or deleted. A copy leaves the boot menu files and the password files out.
+- While the web page uploads into a folder, the folder is not moved or deleted: `An upload goes into that folder now; wait for it.`
 
 A file that is refused does not stop the others. A full or a missing medium stops the job.
 
@@ -237,7 +242,7 @@ The recovery copy (`Flash:/trx/hostrecovery.app` and its two side files) is not 
 
 5.7.2 With several entries the question reads `<n> menu entries point at this file (<name>, ...).` (`point at them` for a folder or marked rows). After the delete the note reads `Deleted <name>. <n> menu entry now shows as missing.` (`entries now show`); without entries `Deleted <name>`.
 
-5.7.3 A folder is deleted with everything in it. A folder that holds a file of the host is not deleted at all.
+5.7.3 A folder is deleted with everything in it, the hidden files too (5.6.5b). A folder that holds a file of the host, or that the web page uploads into, is not deleted at all. A long name in the question is shortened with `...`.
 
 5.7.4 Any other key between the two **DEL** keys cancels the question.
 

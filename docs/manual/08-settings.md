@@ -594,7 +594,7 @@ The note reads `<name> added. T tests it.`, or `Not saved: <reason>` (`This name
 
 8.20.3 The host says what it will do and how much room it needs. When other settings lie at the new place, it says that they are replaced. **RETURN** starts, **<-** cancels. Every file is read back. **<-** also stops a running copy; then everything is as it was. From the question until the restart nobody else can change these folders: FTP answers `450`, and the web page takes no upload. A file over 4 GB does not fit on a FAT32 medium; the host says so before it starts.
 
-8.20.4 At the end you choose whether the old copy stays (`Keep the old copy` is selected) or goes. A file that is not at the new place, or that changed after it was copied, always stays. Cores made with an SDK before 0.8.0 still read the settings in the flash. The board restarts.
+8.20.4 At the end you choose whether the old copy stays (`Keep the old copy` is selected) or goes. A file that is not at the new place, or that changed after it was copied, always stays. The hidden files of `cores` (the `.DS_Store` and `._` files of a Mac, files with the hidden attribute) go along with the rest. Cores made with an SDK before 0.8.0 still read the settings in the flash. The board restarts.
 
 8.20.5 If the power fails during a move, nothing is lost. The next start uses the old place or finishes the move. When a copy was cut, the menu shows `A copy of MultiCore was cut. See F8, MultiCore folder`: start the move again, or remove the unfinished copy there.
 

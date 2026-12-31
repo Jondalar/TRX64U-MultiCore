@@ -8,6 +8,7 @@
 #include <string>
 #include "lvgl.h"
 #include "hostfs.h"
+#include "hostpage.h"
 #include "hostsetup.h"
 #include "cor.h"
 #include "coremaint.h"
@@ -264,6 +265,7 @@ int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_cor, i
             if (n >= max) continue;
             strncpy(out[n].name, nm, sizeof(out[n].name) - 1);
             out[n].name[sizeof(out[n].name) - 1] = 0;
+            out[n].cut = strlen(nm) >= sizeof(out[n].name);
             out[n].dir = dir;
             out[n].size = st.st_size > 0xFFFFFFFFLL ? 0xFFFFFFFFu : (uint32_t)st.st_size;     // saturated, as hostfs.cc
             out[n].size64 = (uint64_t)st.st_size;
@@ -388,6 +390,26 @@ int hostfs_page(const char *path, const char *after, bool after_dir, HostPageEnt
         *total = c;
     }
     return c < 0 ? -1 : k;
+}
+// T393: hostfs.cc's page with everything in the folder, the dot files too
+int hostfs_page_all(const char *path, const char *after, bool after_dir, HostPageEntry *out, int n, int *total)
+{
+    char d[600];
+    fpath(d, sizeof(d), path);
+    DIR *dp = opendir(d);
+    if (!dp) return -1;
+    HostPage x = { after ? after : "", after_dir, out, n, 0, 0 };
+    while (struct dirent *e = readdir(dp)) {
+        char full[900];
+        struct stat st;
+        snprintf(full, sizeof(full), "%s/%s", d, e->d_name);
+        if (strcmp(e->d_name, ".") && strcmp(e->d_name, "..") && !stat(full, &st)) {
+            hostpage_add(&x, e->d_name, S_ISDIR(st.st_mode), (uint64_t)st.st_size);
+        }
+    }
+    closedir(dp);
+    if (total) *total = x.total;
+    return x.got;
 }
 struct RigSetIo : public SetIo {
     int read(const char *, char *, int) override { return -1; }

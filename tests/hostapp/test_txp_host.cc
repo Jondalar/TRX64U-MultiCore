@@ -455,6 +455,8 @@ int hostfs_page(const char *path, const char *after, bool, HostPageEntry *out, i
     if (total) *total = k;
     return k || vfs.dirs.count(path) ? k : -1;
 }
+int hostfs_page_all(const char *path, const char *after, bool after_dir, HostPageEntry *out, int n, int *total) { return hostfs_page(path, after, after_dir, out, n, total); }
+bool webfile_up_below(const char *) { return false; }      // no web page here
 struct NoIo : SetIo {
     int read(const char *, char *, int) override { return -1; }
     int read_at(const char *, uint32_t, void *, int) override { return -1; }
