@@ -322,8 +322,7 @@ int main(int argc, char **argv)
     if (msg.find("Not enough") == std::string::npos) { printf("  got: %s\n", msg.c_str()); }
     CHECK(taken().empty());
 
-    hostapps_reset();
-    os.join_all();
+    host.room_ = 0xFFFFFFFFu;
     // ---- S5: the page Apps (F6) has the application that asks, RETURN starts it, its screens have the keys and F10 closes them
     hostapps_open_page();
     CHECK(hostapps_screen() && !hostapps_apphost()->session());
@@ -343,5 +342,7 @@ int main(int argc, char **argv)
     CHECK(hostapps_key(KEY_F6));
     CHECK(!hostapps_screen());
 
+    hostapps_reset();
+    os.join_all();
     DONE("test_hostapps");
 }

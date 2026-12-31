@@ -32,7 +32,7 @@ INC=(-I"$H" -I"$SRC" -I"$ROOT/uicore" -I"$ROOT/app/video" -I"$ROOT/app/edit" -I"
 [ -f "$T/sha256.o" ] || cc -c -w -I"$H" -I"$SRC" -o "$T/sha256.o" "$SRC/sha256.c"
 # coreapp/src and uicore as an archive, as the board links the base (Makefile `sdkbase`): the linker takes the objects that are referenced
 mkdir -p "$T/base"
-CXXF=(-std=gnu++14 -pthread -w -fno-exceptions)
+CXXF=(-std=gnu++14 -pthread -w -fno-exceptions -DVIDEOMODE_NO_BOARD=1 -DSCREENS_STUB_NO_RIG=1)
 for f in "$SRC"/*.cc "$ROOT"/uicore/*.cc "$ROOT/app/edit/lineedit.cc" "$ROOT/app/video/videomode.cc" "$ROOT/app/video/edid.cc"; do
   c++ "${CXXF[@]}" "${INC[@]}" -c "$f" -o "$T/base/$(basename "$f" .cc).o" 2> "$T/base/$(basename "$f" .cc).err" || rm -f "$T/base/$(basename "$f" .cc).o"
 done

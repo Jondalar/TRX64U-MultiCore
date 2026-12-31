@@ -51,3 +51,8 @@ const char *ops_state(CoreCtx *c, const char *name) { return ops_of(c)->state(c,
 #include "libtab.h"
 const LibBlock *const g_libblk[1] = { 0 };               // the generated table of the board's blocks: none here
 const unsigned g_libblk_n = 0;
+#ifdef SCREENS_STUB_NO_RIG                               // test_hostapps.cc, test_hostzip.cc: no rig that answers the board's mode calls
+#include "videomode.h"
+void video_apply(int, int) { }
+bool video_read_edid(uint8_t *, int, int *) { return false; }
+#endif

@@ -26,7 +26,7 @@ for f in "$ROOT/apps/unzip/src/unzip.c" "$ROOT/apps/miniz/src/miniz.c" "$ROOT/ap
   cc -std=gnu99 -w -c "${INC[@]}" "$f" -o "$o"
   objs+=("$o")
 done
-CXXF=(-std=gnu++14 -pthread -w -fno-exceptions)
+CXXF=(-std=gnu++14 -pthread -w -fno-exceptions -DVIDEOMODE_NO_BOARD=1 -DSCREENS_STUB_NO_RIG=1)
 for f in "$SRC"/*.cc "$ROOT"/uicore/*.cc "$ROOT/app/edit/lineedit.cc" "$ROOT/app/video/videomode.cc" "$ROOT/app/video/edid.cc"; do
   c++ "${CXXF[@]}" "${INC[@]}" -c "$f" -o "$T/base/$(basename "$f" .cc).o" 2> "$T/base/$(basename "$f" .cc).err" || rm -f "$T/base/$(basename "$f" .cc).o"
 done
