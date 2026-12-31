@@ -32,81 +32,145 @@ What works already: a release gets into the index without a person when the core
 
 ## §2 Scenarios
 
-"Starts" means: with no key pressed, in the same power-on. A, B, C, D are versions of one core, each newer than the one before.
+"Starts" means: with no key pressed, in the same power-on. In the table A is the installed version, and B, C are newer ones.
+
+The scenarios keep to the form `tests/ui/runner.py` reads: `Background` and `Scenario`, one step per line, values in quotes, one wording for one step. `I set`, `I press` and `the menu is shown` are steps it has; the others are new and listed below.
 
 ```gherkin
-Scenario Outline: S1 - five power-ons, nobody touches a key
-  Given the setting is on, A of <core> is installed and starts by itself, and its registry entry asks for updates
-  When  the board is switched on with A in the index               Then A starts
-  When  it is switched on with B in the index                      Then B is installed and starts
-  When  it is switched on with B still in the index                Then B starts, nothing is downloaded, no core file, record or menu line is written, and the check writes nothing to the flash
-  When  it is switched on with C in the index and no network       Then B starts
-  When  it is switched on with a network and D in the index        Then D is installed and starts
-  And   the line keeps its name, its place and its default config, and `<id>.cor.old` is B
-  Examples:
-    | core                                |
-    | a core on our SDK                   |
-    | a whole firmware packed as a `.cor` |
-    | a core of a registry the user added |
+Feature: The core that starts by itself is up to date (T405)
 
-Scenario: S4 - the user has not allowed it
-  Given the setting is off, as on a new installation and after an update from 0.4.0, and B is in the index
-  When  the board is switched on
-  Then  A starts without any added wait
-  And   no connection is made
+  Background:
+    Given the core "demo" version "1.0.0" is installed and starts by itself
+    And the registry entry of "demo" asks for updates
+    And I set "Allow cores to update themselves" to "On"
+    And the network is "up"
 
-Scenario: S5 - the author does not ask
-  Given the setting is on, and the entry of the core has no `autoupdate = true`, or has it no longer
-  When  the board is switched on with B in the index
-  Then  A starts
-  And   nothing is downloaded
+  Scenario: S1 - five power-ons, nobody touches a key
+    Given the registry lists "demo" version "1.0.0"
+    When the board is powered on
+    Then the core "demo" version "1.0.0" starts
+    And nothing is downloaded
+    Given the registry lists "demo" version "1.1.0"
+    When the board is powered on
+    Then the core "demo" version "1.1.0" starts
+    When the board is powered on
+    Then the core "demo" version "1.1.0" starts
+    And nothing is downloaded
+    And nothing is written
+    Given the registry lists "demo" version "1.2.0"
+    And the network is "no address"
+    When the board is powered on
+    Then the core "demo" version "1.1.0" starts
+    Given the registry lists "demo" version "1.3.0"
+    And the network is "up"
+    When the board is powered on
+    Then the core "demo" version "1.3.0" starts
+    And the older version of "demo" is "1.1.0"
+    And the boot menu line of "demo" keeps its name, place and default config
 
-Scenario: S8 - the core starts with a patch
-  Given the setting is on, and the line's default config is a patch that fits the installed core
-  When  the board is switched on with a newer core and a newer patch in the index
-  Then  the core starts with its patch
-  And   core and patch are byte for byte as before, and no connection is made
+  Scenario: S4 - the user has not allowed it
+    Given I set "Allow cores to update themselves" to "Off"
+    And the registry lists "demo" version "1.1.0"
+    When the board is powered on
+    Then the core "demo" version "1.0.0" starts
+    And no connection is made
 
-Scenario: S9 - the network does not answer
-  Given the setting is on, and there is no address, no time, no name, no TLS, a 404, or a server that stops answering
-  When  the board is switched on with B in the index
-  Then  A starts within D5's limits (the lookup of a name can take up to 14 s longer), and the start line says why there was no update
-  And   the next power-on with a network installs and starts B
+  Scenario: S5 - the author does not ask
+    Given the registry entry of "demo" does not ask for updates
+    And the registry lists "demo" version "1.1.0"
+    When the board is powered on
+    Then the core "demo" version "1.0.0" starts
+    And nothing is downloaded
 
-Scenario: S11 - the user wants the menu
-  Given the check or the download is running
-  When  C= or fire is pressed
-  Then  the menu comes, during the lookup of a name when that ends
-  And   A is unchanged and starts with RETURN
+  Scenario: S8 - the core starts with a patch
+    Given the core "demo" starts with the patch "demo-patch"
+    And the registry lists "demo" version "1.1.0"
+    When the board is powered on
+    Then the core "demo" version "1.0.0" starts
+    And no connection is made
+    And the file "demo.cor" is unchanged
+    And the file "demo-patch.txp" is unchanged
 
-Scenario: S15 - the power goes during the replace
-  Given B is downloaded and checked, and the power goes at any file operation of the replace
-  When  the board is switched on without a network
-  Then  A or B starts, whole, and its line fits
-  And   the menu does not come up with "missing" or "changed"
+  Scenario: S9 - the network does not answer
+    Given the registry lists "demo" version "1.1.0"
+    And the network is "no address"
+    When the board is powered on
+    Then the core "demo" version "1.0.0" starts
+    And the start line says "No update: no network"
+    Given the network is "up"
+    When the board is powered on
+    Then the core "demo" version "1.1.0" starts
 
-Scenario: S16 - the menu cannot be saved
-  Given B was installed, and its line could not be written
-  When  the board is switched on with C in the index
-  Then  B starts, and the start line says "menu not saved"
-  And   C is not installed until the menu can be saved
+  Scenario: S11 - the user wants the menu
+    Given the registry lists "demo" version "1.1.0"
+    And the network is "silent"
+    When the board is powered on
+    And I press C=
+    Then the menu is shown
+    And the file "demo.cor" is unchanged
+    When I press RETURN
+    Then the core "demo" version "1.0.0" starts
 
-Scenario: S18 - back to the version before
-  Given B has replaced A, and the user goes back to A in F5
-  When  the board is switched on twice, with B and then with C in the index
-  Then  A starts both times
-  When  the user presses RETURN on the core in F5
-  Then  C is installed, and the core updates itself again
+  Scenario: S15 - the power goes during the replace
+    Given the registry lists "demo" version "1.1.0"
+    And the power goes at file operation "1" of the replace
+    When the board is powered on
+    Given the network is "no address"
+    When the board is powered on
+    Then the core "demo" starts in version "1.0.0" or "1.1.0"
+    And the boot menu line of "demo" fits its file
 
-Scenario: S23 - the author asks, and withdraws
-  Given a release job that names its core for automatic updates
-  When  it publishes the release                       Then the index has `autoupdate` for that core
-  When  a later release does not name the core         Then the index has it no longer
+  Scenario: S16 - the menu cannot be saved
+    Given the boot menu cannot be saved
+    And the registry lists "demo" version "1.1.0"
+    When the board is powered on
+    Then the core "demo" version "1.1.0" starts
+    Given the registry lists "demo" version "1.2.0"
+    When the board is powered on
+    Then the core "demo" version "1.1.0" starts
+    And the start line says "No update: menu not saved"
+    Given the boot menu can be saved
+    When the board is powered on
+    Then the core "demo" version "1.2.0" starts
+
+  Scenario: S18 - back to the version before
+    Given the registry lists "demo" version "1.1.0"
+    When the board is powered on
+    Then the core "demo" version "1.1.0" starts
+    When I go back to the older version of "demo"
+    And the board is powered on
+    Then the core "demo" version "1.0.0" starts
+    And the start line says "No update: held"
+    Given the registry lists "demo" version "1.2.0"
+    When the board is powered on
+    Then the core "demo" version "1.0.0" starts
+    When I install "demo" from the registry
+    Given the registry lists "demo" version "1.3.0"
+    When the board is powered on
+    Then the core "demo" version "1.3.0" starts
 ```
+
+The new steps, each written once in the step library:
+
+| Step | What it does |
+|---|---|
+| `the core "<id>" version "<v>" is installed and starts by itself` | a clean medium with the made-up core, its source record and its line as the default |
+| `the core "<id>" starts with the patch "<id>"` | a patch that fits the installed core, as the line's default config |
+| `the registry lists "<id>" version "<v>"`, `the registry entry of "<id>" asks for updates` / `does not ask for updates` | writes the made-up index |
+| `the network is "<state>"` | `up`, `no address`, `no time`, `no name`, `no TLS`, `404`, `silent`, `slow`; counts what is asked for |
+| `the boot menu cannot be saved` / `can be saved`, `the power goes at file operation "<n>" of the replace` | faults of the medium; the power goes once |
+| `the board is powered on` | a new start on the same medium; the counters of the checks begin at 0 |
+| `I go back to the older version of "<id>"`, `I install "<id>" from the registry` | the operation `cores.previous` and F5's RETURN |
+| `the core "<id>" version "<v>" starts`, `the core "<id>" starts in version "<v>" or "<v>"` | which file the start hands over |
+| `the start line says "<text>"` | row 2 of the start's text |
+| `no connection is made`, `nothing is downloaded`, `nothing is written` | the counters since the power-on; the index is no download, and `boot.state` and the start log are not counted as written |
+| `the file "<name>" is unchanged`, `the older version of "<id>" is "<v>"`, `the boot menu line of "<id>" fits its file` / `keeps its name, place and default config` | read from the medium |
+
+`I press` needs C= and fire in its key table (`KEYS` in `tests/ui/steps.py`). The runner drives the core app today. Whether it gets a host mode is T247's Q1; until then the same steps are functions of the unit test in `tests/hostapp`.
 
 | # | Solves | Scenario | Test | Where it runs |
 |---|---|---|---|---|
-| S1 | P1 | As above, for each example. | unit test per example; the whole start with the made-up registry of `emu_t379.py` | `tests/hostapp`; ue2emu |
+| S1 | P1 | As above; the same for a whole firmware packed as a `.cor`, and for a core of a registry the user added. | unit test per kind of core; the whole start with the made-up registry of `emu_t379.py` | `tests/hostapp`; ue2emu |
 | S2 | P1 | `Auto` updates the core of the default line, `Last` the one started last. | unit test | `tests/hostapp` |
 | S3 | P1 | Two real cores of different kinds that ask for updates: a release gets into the index by its own job and starts at the next power-on, for one of them on three days in a row. | start log | board |
 | S4 | P2 | As above; the same when the setting is on and one of D2's checks without a network fails. The setting can be changed from board, page and terminal and survives power off. | unit test; start log | `tests/hostapp`; board |
@@ -114,13 +178,13 @@ Scenario: S23 - the author asks, and withdraws
 | S6 | P2 | A start from the menu, a core's own restart, a core's way back to the menu, `boot=menu`, C= or fire held, the wizard: no check, all as today. | unit test of the sequence | `tests/hostapp` |
 | S7 | P2 | No update for a core without a source record, of a removed registry, on another medium than the line's, under another file name, held, or with an entry that is hidden, gone, the same, older or not comparable. | unit test, one row each | `tests/hostapp` |
 | S8 | P2 | As above; the same for a maker's firmware, with and without a patch. | unit test | `tests/hostapp` |
-| S9 | P3 | As above, one row per cause. | unit test with the fake port and clock of `https/stub.cc`; no address and 404 also in the emulator | `tests/hostapp`; ue2emu |
+| S9 | P3 | As above, once per state of the network (`no address` to `silent`), within D5's limits; the lookup of a name can take up to 14 s longer. | unit test with the fake port and clock of `https/stub.cc`; no address and 404 also in the emulator | `tests/hostapp`; ue2emu |
 | S10 | P3 | A line too slow for D5 is given up after 20 s, a download that slows down later after 180 s at the most. | unit test with the fake clock | `tests/hostapp` |
-| S11 | P3 | As above, during the check and during the download. A key during the renames does not cut them. | unit test; emulator | `tests/hostapp`; ue2emu |
+| S11 | P3 | As above, with C= and with fire, during the check and during the download; during the lookup of a name the menu comes when that ends. A key during the renames does not cut them. | unit test; emulator | `tests/hostapp`; ue2emu |
 | S12 | P3 | The screen names the core, says that it looks for an update and shows the percentage. Each reason of D9 gives its text on the start line; a core that is current, does not ask, starts with a patch or is a maker's firmware gives none. | unit test, one row per reason; pictures, `ux-review` PASS | `tests/hostapp`; ue2emu |
 | S13 | P3 | M0, before the build: D5's times by cable and by WiFi, 10 cold starts each, without kept TLS sessions. All reach the index within the limits, else the limits change. | start log of a test build | board |
 | S14 | P4 | Wrong size or SHA-256, not a `.cor`, the other FPGA part, no room: the installed file is untouched and starts, no `.part` stays. | unit test | `tests/hostapp` |
-| S15 | P4 | As above, with the setting on and off; also from a USB stick that comes up late, with an installer's line without a date, and when F5 opens first on its kept list. A new file with the right size and date but wrong content is not started: A comes back. Negative control: without D6's repair the start stops. | unit test with a cut after every operation | `tests/hostapp` |
+| S15 | P4 | As above, once per file operation, with the setting on and off; also from a USB stick that comes up late, with an installer's line without a date, and when F5 opens first on its kept list. A new file with the right size and date but wrong content is not started: A comes back. Negative control: without D6's repair the start stops. | unit test with a cut after every operation | `tests/hostapp` |
 | S16 | P4 | As above; B also starts in the power-on that installed it. By hand, F5 and the way back do not replace this core and say so; other cores, and a damaged installed file, are replaced as today. | unit test | `tests/hostapp` |
 | S17 | P4 | Three updates in a row, at power-on and by F5: one `.cor`, one `.cor.old`, no `.part`. The core's folder (settings, ROMs, saves, configs), other cores and other lines are as before, the host's flash image is not written, and updates at power-on do not write `registry.idx` and `tls.sessions`. "Cores and ROMs" shows `.cor.old` with its core. | unit test | `tests/hostapp` |
 | S18 | P5 | As above, and U leaves the core out while it is held. With B in the index, RETURN after going back and forward again only ends the hold. Negative control: without the hold B is back at the next power-on. | unit test; emulator | `tests/hostapp`; ue2emu |
@@ -128,7 +192,7 @@ Scenario: S23 - the author asks, and withdraws
 | S20 | P4 | A `.cor` deleted by hand beside its `.cor.old`, with or without the `.part` of a cut download, stays deleted: "missing", as today. DEL in F5 removes `.cor`, `.cor.old` and the hold. | unit test | `tests/hostapp` |
 | S21 | P5 | The way back works from board, page and terminal, and all three show the older version and the hold. | tests of the operation | `tests/hostapp`, `tests/hostweb` |
 | S22 | P6 | The hosts 0.3.5 to 0.4.0 read an index with the field and give the same rows as without it. | `old_readers.sh` (T379 S4) | `tests/hostapp` |
-| S23 | P6 | As above. The registry takes `autoupdate = true` for the kind `core` only and refuses another type. | registry tests | registry CI |
+| S23 | P6 | The registry takes `autoupdate = true` for the kind `core` only and refuses another type. A release job that names its core puts it into the index; a later release that does not name it takes it out. | registry tests | registry CI |
 
 The tests use made-up entries and files; only S3 and S13 need the internet.
 
