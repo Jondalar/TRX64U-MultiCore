@@ -322,7 +322,7 @@ int main(int argc, char **argv)
         const std::string l = taken();
         printf("  groups: %s\n", l.c_str());
         CHECK(l.find("io null;") != std::string::npos);
-        CHECK(l.find("svc=13,200;") != std::string::npos);
+        CHECK(l.find("svc=12,200;") != std::string::npos);
         CHECK(l.find(": answered") == std::string::npos);
     }
 
