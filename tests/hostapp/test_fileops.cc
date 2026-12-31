@@ -542,7 +542,7 @@ static void review_tests()
         }
         cfg.n = 0;
         fb_delete_question(b, cfg, true, q, sizeof(q));
-        CHECK(!strcmp(q + strlen(q) - strlen(end), end) && strstr(q, "...nnn") && strstr(q, " and the 1200 files in it."));
+        CHECK(!strcmp(q + strlen(q) - strlen(end), end) && strstr(q, "...nnn") && strstr(q, " (1200 files)."));
         delete f;
     }
 }
