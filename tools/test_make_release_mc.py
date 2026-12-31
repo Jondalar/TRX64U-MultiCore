@@ -64,10 +64,12 @@ class ReleaseBundleTest(unittest.TestCase):
         open(self.ue2, "wb").write(b"UE2" * 100)
         self.out = os.path.join(self.d, "dist")
 
-    def run_it(self, *extra):
+    def run_it(self, *extra, cors=None):
         cmd = ["bash", os.path.join(HERE, "make_release_mc.sh"), "--id", "main-deadbeef",
                "--bit", self.bit, "--app", self.app, "--bit-commit", "a" * 40,
-               "--app-commit", "b" * 40, "--cor", self.cor, "--out", self.out] + list(extra)
+               "--app-commit", "b" * 40, "--out", self.out] + list(extra)
+        for c in [self.cor] if cors is None else cors:
+            cmd += ["--cor", c]
         return subprocess.run(cmd, capture_output=True, text=True)
 
     def test_takes_the_pipeline_update(self):
@@ -174,6 +176,17 @@ class ReleaseBundleTest(unittest.TestCase):
         self.assertEqual(self._sd_names(d), ["cores/vc20/extra/x.toml"])         # the other core's SD files stay, diag's go
         self.assertNotIn("avprobe", open(os.path.join(d, "SHA256SUMS")).read())
         self.assertNotIn("diag.cor", open(os.path.join(d, "INSTALL.md"), encoding="utf-8").read())
+
+    def test_release_bundle_without_any_core_is_made(self):
+        # T239.4 D21: the package of a tag holds diag alone, which stays out of a release; the bundle is made all the same
+        diag, sd = self._diag_inputs()
+        r = self.run_it("--update", self.cfw, "--update-ue2", self.ue2, "--sd", sd, "--release", cors=[diag])
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        d = os.path.join(self.out, "trx64mc-main-deadbeef")
+        self.assertEqual([f for f in os.listdir(d) if f.endswith(".cor")], [])
+        self.assertTrue(os.path.exists(os.path.join(d, "INSTALL.md")))
+        r = self.run_it("--update", self.cfw, "--update-ue2", self.ue2, cors=[])      # a pre-release without a core stays an error
+        self.assertNotEqual(r.returncode, 0)
 
     def test_only_a_core_with_the_sd_key_delivers_a_folder(self):
         # the lane delivers cores/<id>/<[app] sd> only when the key is set

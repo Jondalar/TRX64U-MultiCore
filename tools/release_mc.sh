@@ -17,13 +17,13 @@
 # e.g. main-51e89821, or v0.2.1-<sha8> for the build of the tag v0.2.1. `latest` takes the newest main-<sha8> one (tools/builds.sh latest). The download needs
 # no token, but without one GitHub allows 60 API requests an hour (one per file); the tool hands the token of a gh login to it. The notes, bundle.toml
 # and the tag are read with gh api, which needs that login.
-# Since D42, D43 and D47 the pre-release is the tester bundle itself: every .cor (trx64u.cor and trx64uk.cor included), the update files, the .u2a apps,
+# Since D42, D43 and D47 the pre-release is the tester bundle itself: every .cor, the update files, the .u2a apps,
 # INSTALL.md, ROMS.txt, SHA256SUMS and the two archives, one per FPGA (T53 D6). Nothing is packed, rebuilt or rewritten here; the release holds the bytes of the pre-release.
 #
 # What it does, in this order:
 #   1. downloads every asset of the pre-release, each file checked against the SHA-256 GitHub and SHA256SUMS list (tools/builds.sh), then all of them
 #      against SHA256SUMS (the lines of the archives included);
-#   2. tools/check_public_tree.py --allow-trx --files on every file: no ROM byte of the private list outside the two TRX64 .cor (the fourth exception);
+#   2. tools/check_public_tree.py --allow-trx --files on every file: no ROM byte of the private list in any of them;
 #   3. reads the host key out of the .txu (tools/txu_pack.py inspect) and checks every .cor (tools/cor_pack.py check: a large core is a full bitstream and carries no host key);
 #   4. the version x.y.z is the version of the .txu without its -dev+<sha8> (ci/version.sh: the build of a tag is x.y.z, any other build x.y.z-dev+<sha8>,
 #      bundle.toml names x.y.z) and has to equal the bundle.toml of the commit. With --publish the .txu has to carry the plain x.y.z: a release is made from the
@@ -80,7 +80,7 @@ echo "    $(echo "$files" | wc -w | tr -d ' ') files downloaded, SHA256SUMS ok"
 assets=()
 for f in $files; do assets+=("$PKG/$f"); done
 
-python3 -I "$ROOT/tools/check_public_tree.py" --allow-trx --files "${assets[@]}" || die "pre-release $VER holds private content outside the TRX64 .cor: release stopped"
+python3 -I "$ROOT/tools/check_public_tree.py" --files "${assets[@]}" || die "pre-release $VER holds private content: release stopped"
 
 TXU="" TXU100=""
 for a in "${assets[@]}"; do case "$(basename "$a")" in trx64host_update_*_50T.txu) TXU="$a";; trx64host_update_*_100T.txu) TXU100="$a";; esac; done
@@ -99,7 +99,7 @@ for c in "${assets[@]}"; do
     python3 "$ROOT/tools/cor_pack.py" check "$c" > /dev/null || die "FAIL $(basename "$c") fails tools/cor_pack.py check"
     n=$((n + 1))
 done
-[ "$n" -gt 0 ] || die "pre-release $VER holds no .cor"
+# T239.4 D21: a release carries no core of its own, so n may be 0
 echo "    $n .cor checked (host of the .txu: $HOST_KEY)"
 
 # version and commit: the .txu names x.y.z-dev+<sha8> (a build of main) or x.y.z (a build of a tag); the notes of the pre-release name the full commit

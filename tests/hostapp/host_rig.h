@@ -633,9 +633,17 @@ bool hs_app_flash_set(bool flash) { g_rig_app_flash = flash; return true; }
 bool g_rig_core_check;                                   // T297 D17: [Start] Check the core copy, Off
 bool hs_core_check(void) { return g_rig_core_check; }
 bool hs_core_check_set(bool on) { g_rig_core_check = on; return true; }
+int g_rig_pause = VID_SYNC_PAUSE_DEFAULT, g_rig_confirm = VID_CONFIRM_DEFAULT;     // T395: host.cfg [Video] "Sync pause", "Confirm time"
+int hv_sync_pause(void) { return g_rig_pause; }
+bool hv_sync_pause_set(int i) { g_rig_pause = i; return true; }
+int hv_confirm_time(void) { return g_rig_confirm; }
+bool hv_confirm_time_set(int i) { g_rig_confirm = i; return true; }
 bool g_rig_joymenu;                                      // T287 D1: [Input] Joystick in menus, Off (false) as host.cfg's default
 bool hs_joystick_menu(void) { return g_rig_joymenu; }
 bool hs_joystick_menu_set(bool on) { g_rig_joymenu = on; return true; }
+static char g_rig_home[160];                         // T403: host.cfg [File Browser] Home directory
+const char *hs_home(void) { return g_rig_home; }
+bool hs_home_set(const char *p) { snprintf(g_rig_home, sizeof(g_rig_home), "%s", p); return true; }
 int g_rig_led[3];                                        // T385: [LED] LED 1..3, 0 (Auto) as host.cfg's default
 int hs_led(int n) { return g_rig_led[n]; }
 bool hs_led_set(int n, int v) { g_rig_led[n] = v; return true; }

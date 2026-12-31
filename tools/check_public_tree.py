@@ -193,7 +193,7 @@ def private_rows(src):
 
 
 # D22 / CLAUDE.md, fourth exception: which .cor may carry which file (a cor= tag in ci/private.txt). Since T285 no .cor does: trx64g.cor, the only one, left the
-# package, and neither trx64u.cor nor trx64uk.cor holds a window of a private file (measured with --files). A future exception is a tuple here.
+# package. A future exception is a tuple here.
 COR_ALLOWED = ()
 
 

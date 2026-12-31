@@ -60,7 +60,9 @@ static const KeyRow g_rows[] = {
     ROW(KS_SHEET, PRINT, MI_SHEET_LETTER, 0, 0, 0, 0),
 
     // an application's screens
+    ROW(KS_APP, K(KEY_MENU), MI_SWALLOW, 0, 0, 0, 0),                  // T324: the board's menu button closes no application (before the closing keys)
     CLOSEKEYS(KS_APP, MI_APP_CLOSE),
+    ROW(KS_APP, K(KEY_CBM_LARROW), MI_APP_CLOSE, 0, 0, 0, 0),         // T324: C= + left arrow closes every application's screen
     ROW(KS_APP, K(KEY_UP), MI_APP_GRID, 0, 0, 0, 0),
     ROW(KS_APP, K(KEY_DOWN), MI_APP_GRID, 0, 0, 0, 0),
     ROW(KS_APP, K(KEY_LEFT), MI_APP_GRID, 0, 0, 0, 0),
@@ -118,6 +120,7 @@ static const KeyRow g_rows[] = {
     ROW(KS_MAIN, K(KEY_CTRL_K), MI_CTRL, 'K', 0, 0, 0),
     ROW(KS_MAIN, K(KEY_CBM_SPACE), MI_FIND_OPEN, 0, 0, 0, 0),         // T192.4: C= SPACE
     ROW(KS_MAIN, K(KEY_ESCAPE), MI_BACK, 0, 0, 0, 0),
+    ROW(KS_MAIN, K(KEY_MENU), MI_CLOSE, 1, 0, 0, 0),                    // arg 1: the menu button, which closes no application (T324)
     CLOSEKEYS(KS_MAIN, MI_CLOSE),
     ROW(KS_MAIN, K('/'), MI_SLASH, 0, 0, 0, 0),
     ROW(KS_MAIN, PRINT, MI_CHAR, 0, 0, 0, 0),

@@ -8,6 +8,7 @@
 #include "host_core.h"
 #include "host_core_flow.h"
 #include "keyboard.h"
+#include "hostsetup.h"
 
 static int g_fail, g_nfake, g_lists;
 static uint32_t g_heap = 0xFFFFFFFFu;
@@ -218,9 +219,105 @@ static void marks(void)
     CHECK(!hc_marks().count(), "a medium cannot be marked");
 }
 
+// T403 S2, S3, S7, S8, S10: a made-up tree. "/" lists the media SD and Usb0, /SD the folder games, every other folder 40 folders d00 .. d39.
+static int tree_list(const char *path, HostDirEntry *out, int max, int *total)
+{
+    const bool big = !strcmp(path, "/SD/big");                   // longer than the memory budget allows
+    int n = !strcmp(path, "/") ? 2 : !strcmp(path, "/SD") ? 1 : big ? 3000 : 40;
+    for (int i = 0; i < n && i < max; i++) {
+        memset(&out[i], 0, sizeof(out[i]));
+        out[i].dir = true;
+        if (n == 2) strcpy(out[i].name, i ? "Usb0" : "SD");
+        else if (n == 1) strcpy(out[i].name, "games");
+        else snprintf(out[i].name, sizeof(out[i].name), big ? "d%04d" : "d%02d", i);
+    }
+    if (total) *total = n;
+    return n < max ? n : max;
+}
+static bool g_home_there = true;
+static bool tree_home_ok(const char *) { return g_home_there; }
+static const char *cursor(void) { return hc_nav().bl[hc_nav().bsel].name; }
+static void key(int act) { hc_nav_act(HCX_BROWSE, act); }
+static void up_and_home(void)
+{
+    HcNavPlatform p = { tree_list, fake_exists, fake_arm_end, fake_key_local, 0, fake_gone, 0, 0, tree_home_ok };
+    hc_nav_init(&p);
+    hc_nav_reset();
+    hc_nav_geometry(5, 13, 1);
+    char why[200] = {0};
+    // S8: into the 30th folder and LEFT, the same with RETURN on "..", over several levels and from a medium's top to the media
+    hc_browse_goto("/SD/games", why, 200);
+    for (int i = 0; i < 30; i++) key(HCA_CURSOR_DOWN);
+    CHECK(!strcmp(cursor(), "d29"), "%s", cursor());
+    key(HCA_BROWSE_OPEN);
+    CHECK(!strcmp(hc_nav().bpath, "/SD/games/d29") && hc_nav().bsel == 0, "%s %d", hc_nav().bpath, hc_nav().bsel);
+    key(HCA_BROWSE_UP);
+    const int first = hc_nav_browse_first(13);
+    CHECK(!strcmp(cursor(), "d29") && hc_nav().bsel >= first && hc_nav().bsel < first + 13, "%s, row %d of window %d", cursor(), hc_nav().bsel, first);
+    key(HCA_BROWSE_OPEN);
+    key(HCA_BROWSE_OPEN);                                          // RETURN on ".."
+    CHECK(!strcmp(cursor(), "d29"), "%s", cursor());
+    key(HCA_BROWSE_UP);
+    CHECK(!strcmp(hc_nav().bpath, "/SD") && !strcmp(cursor(), "games"), "%s", cursor());
+    key(HCA_BROWSE_UP);
+    CHECK(!strcmp(hc_nav().bpath, "/") && !strcmp(cursor(), "SD"), "%s", cursor());
+    // S10: the folder is gone: the first row
+    hc_browse_goto("/SD/games/gone", why, 200);
+    key(HCA_BROWSE_UP);
+    CHECK(hc_nav().bsel == 0, "row %d", hc_nav().bsel);
+    HcNavPlatform pc = p;                                          // ... and behind the end of a cut list
+    pc.free_heap = fake_heap;
+    hc_nav_init(&pc);
+    g_heap = (uint32_t)sizeof(HostDirEntry) * 4 * 1000;
+    hc_browse_goto("/SD/big/d2000", why, 200);
+    key(HCA_BROWSE_UP);
+    CHECK(hc_nav().bmore > 0 && hc_nav().bsel == 0, "row %d, more %d", hc_nav().bsel, hc_nav().bmore);
+    g_heap = 0xFFFFFFFFu;
+    hc_nav_init(&p);
+
+    // S2: F3 from another view, nothing open: the home folder; ".." leads up to the media, where the home folder is the last row
+    hs_home_set("/SD/games/d07");
+    hc_nav_reset();
+    hc_browse_home_enter();
+    hc_nav_go(HCV_BROWSE);
+    CHECK(!strcmp(hc_nav().bpath, "/SD/games/d07") && !strcmp(cursor(), ".."), "%s", hc_nav().bpath);
+    key(HCA_BROWSE_OPEN);
+    CHECK(!strcmp(hc_nav().bpath, "/SD/games") && !strcmp(cursor(), "d07"), "%s", cursor());
+    key(HCA_BROWSE_UP);
+    key(HCA_BROWSE_UP);
+    CHECK(hc_nav().bn == 3 && !strcmp(hc_nav().bl[2].name, "[Home]") && hc_browse_is_home_row(2) && !hc_browse_is_home_row(0), "rows %d", hc_nav().bn);
+    hc_nav_set_bsel(2);
+    key(HCA_BROWSE_OPEN);
+    CHECK(!strcmp(hc_nav().bpath, "/SD/games/d07"), "%s", hc_nav().bpath);
+    hc_browse_goto("/", why, 200);
+    hc_browse_goto("/[Home]", why, 200);                           // the row as the web page names it
+    CHECK(!strcmp(hc_nav().bpath, "/SD/games/d07"), "%s", hc_nav().bpath);
+    // a folder that is open already wins
+    hc_browse_goto("/Usb0", why, 200);
+    hc_nav_go(HCV_MENU);
+    hc_browse_home_enter();
+    CHECK(!strcmp(hc_nav().bpath, "/Usb0"), "%s", hc_nav().bpath);
+    // S3: the folder or its medium is not there: the media, no error, the setting stays
+    hc_nav_reset();
+    g_home_there = false;
+    hc_browse_home_enter();
+    hc_nav_go(HCV_BROWSE);
+    CHECK(!strcmp(hc_nav().bpath, "/") && !hc_nav().note[0] && !strcmp(hs_home(), "/SD/games/d07"), "%s '%s'", hc_nav().bpath, hc_nav().note);
+    g_home_there = true;
+    // S7: a chooser goes to the view itself (hc_ui_go, no F3 intent): the media
+    hc_nav_reset();
+    hc_nav_go(HCV_BROWSE);
+    CHECK(!strcmp(hc_nav().bpath, "/"), "%s", hc_nav().bpath);
+    hs_home_set("");
+    hc_browse_load();
+    CHECK(hc_nav().bn == 2, "no [Home] row: %d", hc_nav().bn);
+    printf("  T403: up keeps the place, F3 opens the home folder\n");
+}
+
 int main()
 {
     marks();
+    up_and_home();
     unreadable();
     read_in_part();
     HcNavPlatform p = { fake_list, fake_exists, fake_arm_end, fake_key_local, 0, fake_gone, fake_heap };

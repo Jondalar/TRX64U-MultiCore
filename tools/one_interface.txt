@@ -89,6 +89,7 @@ config.create config.create
 config.settings nav
 browse.rename files.rename
 browse.mkdir files.mkdir
+browse.home files.set_home
 browse.add menu.add
 browse.start files.start
 browse.copy files.copy
@@ -114,6 +115,10 @@ set.led3 settings.set
 set.led3_prev settings.set
 set.hdmi_next settings.set
 set.hdmi_prev settings.set
+set.syncpause settings.set
+set.syncpause_prev settings.set
+set.confirmtime settings.set
+set.confirmtime_prev settings.set
 set.av settings.set
 set.av_prev settings.set
 set.avcol settings.set

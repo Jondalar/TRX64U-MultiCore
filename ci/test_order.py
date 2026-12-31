@@ -22,8 +22,6 @@ class OrderTest(unittest.TestCase):
         self.tmp = tempfile.mkdtemp()
         self.keys = os.path.join(self.tmp, "keys")
         open(self.keys, "w").write("\n".join(NAMES) + "\n")
-        self.imports = os.path.join(self.tmp, "imports")
-        open(self.imports, "w").close()
         self.plan = os.path.join(self.tmp, "plan.json")
         json.dump({"version": 1}, open(self.plan, "w"))
 
@@ -32,7 +30,7 @@ class OrderTest(unittest.TestCase):
 
     def run_order(self, children=None, cors=None, plan=None, expect_rc=0, cores=None, host_bits=False, bits_t100=None, **extra):
         env = {"PATH": os.environ["PATH"], "PLAN_JSON_FILE": plan or self.plan, "WORK_ORDER_OUT": os.path.join(self.tmp, "wo.json"), "GITHUB_OUTPUT": os.path.join(self.tmp, "out"),
-               "ORDER_KEYS": self.keys, "ORDER_IMPORTS": self.imports, "MC_BUILDS_REPO": self.gh.repo, "BUILDS_API": self.gh.base, "ORDER_SHA": "a" * 40, "GH_TOKEN": "tok",
+               "ORDER_KEYS": self.keys, "MC_BUILDS_REPO": self.gh.repo, "BUILDS_API": self.gh.base, "ORDER_SHA": "a" * 40, "GH_TOKEN": "tok",
                "VIVADO_HOST": "builder", "EVENT": "push", "ORDER_TRUSTED": self.keys, "ORDER_PARITY": os.path.join(self.tmp, "parity.txt"), "RUN_REF": "refs/heads/integration", **extra}
         if children is not None:
             env["CHILDREN"] = json.dumps(children)
@@ -125,19 +123,6 @@ class OrderTest(unittest.TestCase):
         wo, _ = self.run_order(children=["cor", "package"], cores=["diag"], host_bits=True, bits_t100=["host_100t", "diag_100t"])
         self.assertEqual((wo["entries"], self.outputs["host_missing"], self.outputs["bits_missing"]), ([big[0]], "false", '["host_100t"]'))
 
-    def test_collect_waits_for_a_missing_import(self):                                    # T239.5 D28: collect fetches the imports too
-        kw = dict(children=["cor", "package"], cores=["third"], host_bits=True)
-        for n in NAMES:
-            self.gh.add_release("bit-" + n, {"SHA256SUMS": b"x"})
-        self.run_order(**kw)
-        self.assertEqual((self.outputs["missing"], self.outputs["collect_missing"]), ("false", "false"))
-        open(self.imports, "w").write("imp-trx64u-0123456789abcdef\n")                 # an import not yet published: only collect waits
-        self.run_order(**kw)
-        self.assertEqual((self.outputs["missing"], self.outputs["collect_missing"], self.outputs["bits_missing"]), ("false", "true", "[]"))
-        self.gh.add_release("bit-imp-trx64u-0123456789abcdef", {"SHA256SUMS": b"x"})
-        self.run_order(**kw)
-        self.assertEqual(self.outputs["collect_missing"], "false")
-
     # T278 D12: Vivado on Hetzner
     HZ = {"VIVADO_HOST": "", "HETZNER_READY": "true"}
 
@@ -158,18 +143,8 @@ class OrderTest(unittest.TestCase):
         o = self.outputs
         self.assertEqual((wo["entries"], wo["lanes"], o["missing"], o["hz_server"], o["hz_publish"]), ([], [], "true", "true", "true"))
         self.assertEqual(json.loads(o["hz_lanes"]), {"host": [NAMES[1]], "large:diag": [NAMES[2]]})
-        self.assertEqual((json.loads(o["hz_entries"]), o["hz_imports"]), ([NAMES[1], NAMES[2]], "[]"))
+        self.assertEqual(json.loads(o["hz_entries"]), [NAMES[1], NAMES[2]])
         self.assertEqual((o["host_missing"], o["bits_missing"], o["collect_missing"]), ("false", "[]", "false"))      # nobody waits for the builder
-
-    def test_hetzner_imports_need_no_server(self):
-        self.publish(*NAMES)
-        imp = "imp-trx64u-0123456789abcdef"
-        open(self.imports, "w").write(imp + "\n")
-        self.run_order(children=["package"], VIVADO_HOST="hetzner", HETZNER_READY="true")
-        o = self.outputs
-        self.assertEqual((o["missing"], o["hz_server"], o["hz_publish"], o["hz_lanes"], json.loads(o["hz_imports"])), ("true", "false", "true", "{}", [imp]))
-        self.run_order(children=["cor"], cors=["large:diag"], VIVADO_HOST="hetzner")      # a run that makes no package fetches no import
-        self.assertEqual((self.outputs["hz_publish"], self.outputs["hz_imports"]), ("false", "[]"))
 
     def test_hetzner_not_set_up_is_red_with_what_to_do(self):                             # T278 D14
         for v in ("", "false"):
@@ -186,7 +161,7 @@ class OrderTest(unittest.TestCase):
             r = self.run_order(children=["package"], expect_rc=1, RUN_REF="refs/" + ref, **self.HZ)
             self.assertIn("push this as hw/%s (" % name, r.stderr)
             self.assertEqual(len(r.stderr.strip().splitlines()), 1)
-        self.publish(*NAMES)                                                              # the parity build and an import need the environment too
+        self.publish(*NAMES)                                                              # the parity build needs the environment too
         open(os.path.join(self.tmp, "parity.txt"), "w").write("%s %s\n" % ("a" * 40, NAMES[0]))
         self.run_order(children=["package"], expect_rc=1, RUN_REF="refs/heads/topic", **self.HZ)
 

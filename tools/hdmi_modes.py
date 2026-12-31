@@ -6,6 +6,8 @@
   tools/hdmi_modes.py selftest   the negative controls: each must be caught (exit 0 only when every mutation is detected)
   host-table | host-gen | host-check | host-selftest   the same for the host edition (T164 WP1, host/hdmi_modes.vh, 9 rows);
                                  `check` and `selftest` run both editions
+  amiga-table                    the table of the Amiga edition; amiga-gen <file>: write it (host/hdmi_modes_amiga.vh of trx64-mc/amiga);
+  amiga-check [<file>]           check the Amiga edition's rows and that <file> is what amiga-gen writes
 
 Source of the timings and pixel clocks: Gideon's table, vendor/gideon/software/u64/hdmi_scan.cc:65-79 (sm_*), read-only. The
 clock chain is OURS (host/top.v): dot4x -> mmcm_ref x31.25/26 -> CDCE (cdce_i2c.v, I2C 0x64) -> GTP REFCLK = TMDS clock f_t
@@ -328,33 +330,30 @@ CEA = {1: (640, 480, 800, 525, 1), 17: (720, 576, 864, 625, 1), 4: (1280, 720, 1
 HOST_MODES = {key(f, h): MODES[(f, h)] + (CEA.get(MODES[(f, h)][0], (0,) * 5)[4],) for f in (0, 1) for h in range(6)}   # + aspect (0 = none: PC rows)
 HOST_NAMES = ("vic", "pclk", "ha", "hfp", "hs", "hbp", "hpol", "va", "vfp", "vs", "vbp", "vpol", "gear", "asp")
 
-# T188 D1/D2: the Amiga edition. The Amiga cores (cores/amiga, cores/amiga1200) carry their own copy of the host files (T164 3a Q1), so their
-# copy of hdmi_modes.vh can hold other timings in the 50 Hz television rows 0..2 without touching the host or any other core. The rows are
-# bent so that the HDMI frame is the Amiga frame: f_core = dot4x x 9/10 (amiga_ce.v: 9 ticks in 10 clocks) / (8 x 227 x 313) (the 28 MHz
+# T188 D1/D2, T390 D2: the Amiga edition. The Amiga cores (trx64-mc/amiga) carry their own copy of the host files (T164 3a Q1), with rows of their
+# own for Frame follow. They have the raster of the 50 Hz television rows 0..2 and the pixel clock of the Amiga frame: f_core = dot4x x 9/10 (amiga_ce.v: 9 ticks in 10 clocks) / (8 x 227 x 313) (the 28 MHz
 # tick / 8 = CCK, 227 CCK per line, 313 lines: agnus_beamcounter.v long_frame is 1 after reset, a non-interlaced frame is vtotal + 1 lines; D4).
-# The TMDS clock is the CDCE ratio N/M of the reference (125/104 of dot4x). With 313 (prime) in f_core an EXACT N/M (N <= 4095, M <= 511, register
-# rules) exists in the search window (htot -60..+100, vtot -2..+25 of the CEA raster, front porches only) for none of the three rows (D4,
-# 2026-11-13). So `amiga_nm` takes the N/M of the smallest relative error the register rules accept; a raster is only allowed with AMIGA_TOL
-# (1 ppm = a beat of 5.5 h or more, which the follow loop of hdmi_timing absorbs anyway), and among those the one of smallest relative deviation
-# from the CEA raster (|dh|/htot + |dv|/vtot) was chosen; the check re-proves each of them.
-AMIGA_RAW = {0: {"hfp": 15}, 1: {"hfp": 438, "vfp": 4}, 2: {"hfp": 526}}   # row -> the changed porches (576p 867 x 625, 720p 1978 x 749, 1080p 2638 x 1125)
+# The TMDS clock is the CDCE ratio N/M of the reference (125/104 of dot4x). None gives the Amiga frame exactly (313 is prime), so `amiga_nm` takes
+# the one of the smallest error that is not slower: hdmi_timing's follower makes the first lines of the frame one pixel longer for the rest. AMIGA_TOL
+# (25 ppm) keeps their number (error x htot x vtot: 39, 20 and 12) inside the vertical blanking (45, 30 and 49 lines), so all active lines are equally long.
+AMIGA_RAW = {0: {}, 1: {}, 2: {}}          # row -> porches changed against the host's row: none (T390 D2)
 # T234 (redo, Alex 2026-11-17 late): the Amiga copies keep the host's rows 0..2 untouched (Frame follow Off, the default, the path of before T188) and
-# carry T188's Amiga rows as rows 12, 13, 14 (AMIGA_BASE + m), which mode_req.v runs for a request of row 0..2 only while Frame follow is On.
+# carry the Amiga rows as rows 12, 13, 14 (AMIGA_BASE + m), which mode_req.v runs for a request of row 0..2 only while Frame follow is On.
 AMIGA_BASE = 12
 AMIGA_EXTRA = frozenset(AMIGA_BASE + m for m in AMIGA_RAW)
 # T316 D3 (Alex, 2026-12-15: "In my cores ONLY the Amiga"): the Amiga edition also has 1280 x 1024 at 50 Hz, row 5, the timing of MODES[(0, 5)] as it is (a PC row
 # like the host's: no T188 bend, not followed); Q5 stays for every other table.
 AMIGA_PC50 = frozenset({5})
 F_CORE = DOT4X * F(9, 10) / (8 * 227 * 313)
-AMIGA_TOL = F(1, 1000000)
+AMIGA_TOL = F(25, 1000000)
 
 def amiga_nm(ratio):
-    """The CDCE setting of the N/M of smallest relative error to `ratio` (M <= 511, N <= 4095) that the register rules accept: (setting, error)."""
+    """The CDCE setting of the N/M nearest to `ratio` and not below it (M <= 511, N <= 4095) that the register rules accept: (setting, relative error)."""
     best = None
     for M in range(1, 512):
-        N = int(round(ratio * M))
+        N = math.ceil(ratio * M)
         if not 1 <= N <= 4095: continue
-        e = abs(F(N, M) / ratio - 1)
+        e = F(N, M) / ratio - 1
         if best is None or e < best[1]:
             c = cdce_exact(F(N, M), REF)
             if c: best = (c, e)
@@ -379,7 +378,7 @@ def lock_for(fam, gear, htot, vtot):
     return cdce_exact(F(gear * htot * vtot, VIC_FRAME[fam]) / REF_PER_DOT4X, REF_OF[fam])
 
 def amiga_mode(m):
-    """HOST_MODES[m] with the T188 porch of row m (50 Hz rows 0..2 only); the pixel clock is the one of the Amiga frame."""
+    """HOST_MODES[m] with the porches of AMIGA_RAW (50 Hz rows 0..2 only); the pixel clock is the one of the Amiga frame."""
     vic, pclk, ha, hfp, hs, hbp, hpol, va, vfp, vs, vbp, vpol, gear, asp = HOST_MODES[m]
     ch = AMIGA_RAW[m]
     hfp, vfp = ch.get("hfp", hfp), ch.get("vfp", vfp)
@@ -398,7 +397,7 @@ def host_compute(amiga=False, extra=frozenset()):
         if am:
             c, e = amiga_nm(F_CORE * gear * htot * vtot / REF) or (None, None)
             if c is None: raise SystemExit("amiga row %d: no CDCE setting for %dx%d" % (m, htot, vtot))
-            c.update(err=float(e), mode_ratio=(c["N"], c["M"]))
+            c.update(err=float(e) * 1e6, mode_ratio=(c["N"], c["M"]))
         else:
             c = cdce_for(pclk * gear, strict=False)
         f_t = c["fvco"]
@@ -432,12 +431,12 @@ def host_limits(rows):
             g = CEA.get(r["vic"])
             if g is None: bad.append("%s: VIC %d is not in the CEA table of this tool" % (n, r["vic"]))
             else:
-                if (r["ha"], r["va"], r["htot"], r["vtot"]) != g[:4] and not r.get("amiga"): bad.append("%s: raster %dx%d (total %dx%d) is not CEA VIC %d %s" % (n, r["ha"], r["va"], r["htot"], r["vtot"], r["vic"], g[:4]))
+                if (r["ha"], r["va"], r["htot"], r["vtot"]) != g[:4]: bad.append("%s: raster %dx%d (total %dx%d) is not CEA VIC %d %s" % (n, r["ha"], r["va"], r["htot"], r["vtot"], r["vic"], g[:4]))
                 if r["asp"] != g[4]: bad.append("%s: AVI aspect %d, VIC %d wants %d (Q10: 4:3 for 576p/480p)" % (n, r["asp"], r["vic"], g[4]))
         elif r["asp"] != 0: bad.append("%s: a PC row (VIC 0) carries no aspect" % n)
         if r["locked"]:
             if r["ha"] != 1920: bad.append("%s: locked, but Q4 keeps the VIC raster path at 1080p" % n)
-            if r.get("amiga"): pass         # T188: the Amiga frame is the reference of this row, not the VIC frame (proved in amiga_limits)
+            if r.get("amiga"): pass         # T188: the Amiga frame is the reference of this row, not the VIC frame (proved in host_decode)
             elif r["lk"] is None: bad.append("%s: locked, but no CDCE setting makes the frame exactly the VIC frame (cannot lock)" % n)
             else:
                 C, V = r["gear"] * r["htot"] * r["vtot"], VIC_FRAME[r["fam"]]
@@ -459,9 +458,9 @@ def host_vh(rows, amiga=False):
     L = ["// GENERATED by tools/hdmi_modes.py %s - do not edit. T164 WP1: the 9 HDMI modes of the host (all cores)." % ("amiga-gen" if amiga else "host-gen")]
     if amiga:
         L += ["// Amiga edition (cores/amiga, cores/amiga1200 only). Rows 0..11 are the host's own rows, untouched (T234: Frame follow Off, the default, the",
-              "// path of before T188). Rows 12, 13, 14 are T188's (576p, 720p, 1080p at 50 Hz with the raster and the CDCE ratio at which one HDMI frame is",
-              "// the Amiga frame, dot4x x 9/10 / (8 x 227 x 313), within 1 ppm); mode_req.v runs them for a request of row 0..2 only while Frame follow is On,",
-              "// and hdmi_timing follows the core on them. Row 14 has no hm_cdce_lock (a frame-buffer core's row). Row 5 is 1280x1024 at 50 Hz (T316 D3: this",
+              "// path of before T188). Rows 12, 13, 14 are the Amiga's (T188, T390 D2): the raster of rows 0..2 and the CDCE ratio nearest to the Amiga frame,",
+              "// dot4x x 9/10 / (8 x 227 x 313), and not slower (0 .. 25 ppm); mode_req.v runs them for a request of row 0..2 only while Frame follow is On,",
+              "// and hdmi_timing follows the core on them, the first lines of the frame one pixel longer. Row 14 has no hm_cdce_lock (a frame-buffer core's row). Row 5 is 1280x1024 at 50 Hz (T316 D3: this",
               "// edition only), the timing of the tool's table as it is: no T188 bend, not followed."]
     L += [
          "// mode index m = family * 6 + hdmi: family 0 = 50 Hz, 1 = 60 Hz; hdmi 0 576p/480p, 1 720p, 2 1080p, 3 800x600, 4 1024x768, 5 1280x1024",
@@ -536,8 +535,8 @@ def host_decode(text, amiga=False):
         want = 50.0 if fam == 0 else 60.0
         if abs(hz - want) / want > 0.005 and not (fam == 1 and abs(hz - want * 1000 / 1001) / want < 0.005):
             bad.append("%s: the CDCE gives %.3f MHz, the row runs %d clocks per frame = %.3f Hz, not %g Hz (the PLL bytes of another mode?)" % (n, float(ft) / 1e6, gear * htot * vtot, hz, want))
-        if am and abs(ft / (gear * htot * vtot) / F_CORE - 1) > AMIGA_TOL:
-            bad.append("%s: Amiga edition, the row runs %s Hz, more than 1 ppm from the Amiga frame %s Hz" % (n, float(ft / (gear * htot * vtot)), float(F_CORE)))
+        if am and not 0 <= ft / (gear * htot * vtot) / F_CORE - 1 <= AMIGA_TOL:
+            bad.append("%s: Amiga edition, the row runs %s Hz, not 0 .. 25 ppm above the Amiga frame %s Hz" % (n, float(ft / (gear * htot * vtot)), float(F_CORE)))
         if amiga and not am and f != [int(x) for x in re.findall(r"\d+'[db](\d+)", HOST_ROWTXT.get(m, ""))]:
             bad.append("%s: Amiga edition, a row outside T188's 12..14 differs from the host's (the default path must stay the host's; row 5 from the tool's table, T316)" % n)
         if f[0] and num(asp[m]) != CEA.get(f[0], (0, 0, 0, 0, -1))[4]: bad.append("%s: hm_aspect does not match VIC %d" % (n, f[0]))
@@ -586,8 +585,22 @@ def amiga_follow_check(rows):
     if "assign drive_dbg = {a_frame_done, 255'd0};" not in l2: bad.append("T188 D3: layer2_amiga.v does not drive the frame event on drive_dbg[255]")
     return bad
 
+def amiga_file_check(path):
+    """T390 D2: the file is what `amiga-gen` writes, its rows are inside every limit, rows 12..14 run the Amiga frame, every other row is the host's."""
+    global HOST_ROWTXT
+    import re
+    HOST_ROWTXT = {int(m): v for m, v in re.findall(r"4'd(\d+): hm_row = \{([^}]*)\}", host_vh(host_compute(extra=AMIGA_PC50)))}
+    rows = host_compute(amiga=True)
+    cur = open(path).read()
+    bad = host_limits(rows) + host_chip_limits(rows) + host_decode(cur, amiga=True)
+    if cur != host_vh(rows, amiga=True): bad.append("%s is not what `amiga-gen` writes" % os.path.basename(path))
+    for b in bad: print("FAIL:", b)
+    if not bad: print("PASS hdmi_modes amiga: rows 12..14 have the raster of rows 0..2 and run the Amiga frame %.6f Hz, %s ppm above it; every other row is the host's" %
+                      (float(F_CORE), ", ".join("%.2f" % r["c"]["err"] for r in rows if r["amiga"])))
+    return 1 if bad else 0
+
 def amiga_check():
-    """T188: the two Amiga copies are what `amiga-gen` writes, every T188 row is exactly the Amiga frame, every other row is the host's.
+    """T188: the two Amiga copies are what `amiga-gen` writes, every T188 row runs the Amiga frame, every other row is the host's.
     The copies live in the repository of the Amiga cores since T336 S9 (trx64-mc/amiga); where they are not in the tree the check has nothing to read and says so."""
     if not all(os.path.exists(p) for p in AMIGA_VH):
         print("SKIP hdmi_modes amiga: cores/amiga and cores/amiga1200 are not in this tree (trx64-mc/amiga, T336 S9)")
@@ -613,7 +626,7 @@ def amiga_check():
                  "vm_mode = 4'd2,", "mode_pix = 4'd2,", "reg [3:0] mp1 = 4'd2;"):
         if need not in mr["amiga1200"]: bad.append("T234: mode_req.v lacks `%s` (Frame follow Off = the host's rows and power-up of before T188; On = rows 12..14)" % need)
     for b in bad: print("FAIL:", b)
-    if not bad: print("PASS hdmi_modes amiga: rows 0..11 are the host's (Frame follow Off, the default), row 5 the tool's 1280x1024 at 50 Hz (T316); rows 12..14 run the Amiga frame %.6f Hz within 1 ppm (CDCE ratio decoded from both core copies, Frame follow On)" % float(F_CORE))
+    if not bad: print("PASS hdmi_modes amiga: rows 0..11 are the host's (Frame follow Off, the default), row 5 the tool's 1280x1024 at 50 Hz (T316); rows 12..14 run the Amiga frame %.6f Hz, at most 25 ppm above it (CDCE ratio decoded from both core copies, Frame follow On)" % float(F_CORE))
     return 1 if bad else 0
 
 def host_check():
@@ -704,7 +717,7 @@ def host_selftest():
     import re
     HOST_ROWTXT = {int(m): v for m, v in re.findall(r"4'd(\d+): hm_row = \{([^}]*)\}", host_vh(host_compute(extra=AMIGA_PC50)))}
     atxt = host_vh(host_compute(amiga=True), amiga=True)
-    tests += 1                                     # T188: one more line in the Amiga 1080p frame breaks the frame (more than 1 ppm off)
+    tests += 1                                     # T188: one more line in the Amiga 1080p frame breaks the frame (more than 25 ppm off)
     report("T188 vtot of 1080p one line more", bool(host_decode(re.sub(r"(4'd14: hm_row = \{[^}]*?)11'd4, 11'd5, 11'd36", r"\g<1>11'd5, 11'd5, 11'd36", atxt, count=1), amiga=True)) and not host_decode(atxt, amiga=True))
     tests += 1                                     # T234: the default 1080p50 row (row 2) bent in the Amiga copy
     report("T234 default 1080p50 row bent", bool(host_decode(atxt.replace("4'd2: hm_row = {7'd31, 4'd1, 12'd1920, 12'd528", "4'd2: hm_row = {7'd31, 4'd1, 12'd1920, 12'd526", 1), amiga=True)))
@@ -729,8 +742,9 @@ if __name__ == "__main__":
         open(HOST_VH, "w").write(host_vh(host_compute())); print("wrote", HOST_VH)
     elif cmd == "amiga-table": host_table(host_compute(amiga=True))
     elif cmd == "amiga-gen":
-        for pth in AMIGA_VH: open(pth, "w").write(host_vh(host_compute(amiga=True), amiga=True)); print("wrote", pth)
-    elif cmd == "amiga-check": sys.exit(amiga_check())
+        if len(sys.argv) != 3: sys.exit("usage: tools/hdmi_modes.py amiga-gen <file>")
+        open(sys.argv[2], "w").write(host_vh(host_compute(amiga=True), amiga=True)); print("wrote", sys.argv[2])
+    elif cmd == "amiga-check": sys.exit(amiga_file_check(sys.argv[2]) if len(sys.argv) > 2 else amiga_check())
     elif cmd == "check": sys.exit(check() | host_check() | amiga_check())
     elif cmd == "selftest": sys.exit(selftest() | host_selftest())
     elif cmd == "host-check": sys.exit(host_check())

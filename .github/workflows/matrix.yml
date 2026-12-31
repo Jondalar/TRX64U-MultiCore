@@ -69,7 +69,6 @@ jobs:
       vivado_host: ${{ steps.order.outputs.vivado_host }}      # T278 D12: hetzner, builder or none (a fork's pull request)
       hz_lanes: ${{ steps.order.outputs.hz_lanes }}            # {lane: [missing entries]}, the work of the server
       hz_entries: ${{ steps.order.outputs.hz_entries }}
-      hz_imports: ${{ steps.order.outputs.hz_imports }}
       hz_publish: ${{ steps.order.outputs.hz_publish }}
       hz_server: ${{ steps.order.outputs.hz_server }}
       hz_left: ${{ steps.left.outputs.left }}                  # the run before left a server: this run's keeper adopts it
@@ -513,8 +512,8 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  # the releases bit-<entry> in the builds repository, in the builder's form (ci/publish_bits.py checks every entry first), and the imports (trx64u.cor, trx64uk.cor), which need no
-  # Vivado and no server. GitHub-hosted, with the App's installation token for the builds repository only. It runs also when a lane or another job is red: what is done is published.
+  # the releases bit-<entry> in the builds repository, in the builder's form (ci/publish_bits.py checks every entry first).
+  # GitHub-hosted, with the App's installation token for the builds repository only. It runs also when a lane or another job is red: what is done is published.
   hz_publish:
     permissions:     # T239.5 D25: the stop step cancels the run
       contents: read
@@ -544,17 +543,6 @@ jobs:
         with:
           name: hetzner-bits
           path: ${{ runner.temp }}/hetzner-bits
-      - name: The imports (ci/imports.py pack, from the releases their pins name)
-        if: ${{ needs.dispatch.outputs.hz_imports != '[]' }}
-        env:
-          IMPORTS: ${{ needs.dispatch.outputs.hz_imports }}
-        run: |
-          set -eu
-          # a failed one does not stop the finished lanes from being published: ci/publish_bits.py is red with its name
-          for e in $(python3 -I -c 'import json, sys; print(*json.loads(sys.argv[1]))' "$IMPORTS"); do
-            GITHUB_REF_TYPE=tag python3 -I ci/imports.py pack "$e" --store "$RUNNER_TEMP/store" --out "$RUNNER_TEMP/hetzner-bits/$e" ||
-              { echo "::error::the import $e was not packed"; rm -rf "$RUNNER_TEMP/hetzner-bits/$e"; }
-          done
       - name: App token (the builds repository's releases; ci/ephemeral/apptoken.sh)
         id: app
         env:
@@ -1541,7 +1529,7 @@ jobs:
           python3 -c "import os, urllib.request as u; r = u.Request(os.environ['RUN_URL'], method='POST', headers={'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'Accept': 'application/vnd.github+json'});
           print('cancel the run:', u.urlopen(r).status)" || echo "cancel the run: refused (a fork's token cannot)"
 
-  # D14: the whole package, 11 (first half): the bitstream entries of every lane and the imports (T239.1 D40: kept in GitHub's cache by the run's entry names; D41:
+  # D14: the whole package, 11 (first half): the bitstream entries of every lane (T239.1 D40: kept in GitHub's cache by the run's entry names; D41:
   # only a job that fetches releases waits at the environment bitstreams).
   collect:
     permissions:     # T239.5 D25: the stop step cancels the run
@@ -1551,7 +1539,7 @@ jobs:
     needs: [dispatch, approve, hz_publish]
     if: ${{ !cancelled() && needs.dispatch.result == 'success' && needs.dispatch.outputs.package == 'true' && needs.approve.result != 'failure' && needs.approve.result != 'cancelled' && (needs.dispatch.outputs.hz_publish != 'true' || needs.hz_publish.result == 'success') }}
     runs-on: ubuntu-latest
-    # T239.5 D28: the environment (the builder's release) only where an entry or an import this job fetches is missing; an empty name is no environment
+    # T239.5 D28: the environment (the builder's release) only where an entry this job fetches is missing; an empty name is no environment
     environment: ${{ needs.dispatch.outputs.collect_missing == 'true' && 'bitstreams' || '' }}
     container:
       image: ghcr.io/jondalar/trx64u-build@sha256:706a976b56de400970d5af3bac9358d063c1d87defe6a3630d3ed26c5bae0c08
@@ -1585,7 +1573,7 @@ jobs:
         run: |
           echo "FETCH_KEYS=$CI_HANDOFF/entry-names.txt" >> "$GITHUB_ENV"
           echo "CI_ENTRY_NAMES=$CI_HANDOFF/entry-names.txt" >> "$GITHUB_ENV"
-      - name: 11 Entry names (every lane's and the imports')
+      - name: 11 Entry names (every lane's)
         id: bitnames
         run: |
           ci/lane.sh package names
@@ -1601,7 +1589,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FETCH_KEYS: ${{ env.CI_TEMP }}/handoff/entry-names.txt
         run: ci/fetch_bits.sh
-      - name: 11 Collect (the host, every large core, the imports)
+      - name: 11 Collect (the host, every large core)
         run: ci/lane.sh package collect
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:

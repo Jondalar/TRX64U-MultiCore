@@ -259,7 +259,7 @@ static bool g_wiz_pass;                       // T299: a coach step hands a key 
 int hc_ui_ctx(void)
 {
     if (hv_state()->pending) {
-        return HCX_PICTURE;                   // the 8 s question first: a picture changed while the overlay is open is kept or reverted by a key, and reverts by itself otherwise
+        return HCX_PICTURE;                   // the picture question first: a picture changed while the overlay is open is kept or reverted by a key, and reverts by itself otherwise
     }
     if (hc_find_open()) {
         return HCX_FIND;                      // T192.4: the overlay owns every key
@@ -637,6 +637,12 @@ void hc_ui_settings_change(int kind, int dir)
         row_set(kind, next_of(v, 3, hc_cfg().vid_avcol, dir));
         break;
     }
+    case SK_SYNCPAUSE:                                   // T395: LEFT and RIGHT / RETURN step through the values
+        row_set(kind, VID_SYNC_PAUSE[(hv_sync_pause() + (dir < 0 ? VID_SYNC_PAUSE_COUNT - 1 : 1)) % VID_SYNC_PAUSE_COUNT].name);
+        break;
+    case SK_CONFIRM:
+        row_set(kind, VID_CONFIRM_TIME[(hv_confirm_time() + (dir < 0 ? VID_CONFIRM_COUNT - 1 : 1)) % VID_CONFIRM_COUNT].name);
+        break;
     case SK_PROTECT: row_set(kind, flashprot_enabled() ? "off" : "on"); break;
     case SK_FTP: row_set(kind, ftp_state_now().on ? "off" : "on"); break;
     case SK_NTP: row_set(kind, ntp_state_now() ? "off" : "on"); break;
@@ -1707,7 +1713,13 @@ void hc_ui_input(int k, HcUiResult *res)
     HcKeyArm key_arm;                       // T192 D21: the arm ends with this key (yes when it is the confirming one)
     switch (act) {
     case HCA_NAV_MENU: hc_ui_go(HCV_MENU); res->redraw = true; return;
-    case HCA_NAV_BROWSE: hc_ui_go(HCV_BROWSE); res->redraw = true; return;
+    case HCA_NAV_BROWSE:
+        if (!(v.view == HCV_DOWNLOAD && hc_dl_reading())) {      // T403 D2: hc_ui_go stays on F5 then
+            hc_browse_home_enter();
+        }
+        hc_ui_go(HCV_BROWSE);
+        res->redraw = true;
+        return;
     case HCA_NAV_DOWNLOAD: hc_ui_go(HCV_DOWNLOAD); res->redraw = true; return;
     case HCA_NAV_EDIT:
         if (setloc_menu_text(' ')[0] && setloc_state() != SETS_THERE && setloc_medium() != SETM_FLASH) {     // T358 S8: the boot menu is on a medium that is not there: nothing to edit and nothing that could be saved
@@ -1877,7 +1889,11 @@ void hc_ui_input(int k, HcUiResult *res)
                 g_env.open_file(g_env.ctx, path);
                 res->redraw = true;
             }
-        } else if (act == HCA_BROWSE_FORMAT && hc_browse_at_media() && v.bsel < v.bn) {
+        } else if (act == HCA_BROWSE_HOME) {                     // T403 D1: the folder that is shown; on the list of media the key clears
+            if (!env_busy()) {
+                key_op("files.set_home", v.bpath);
+            }
+        } else if (act == HCA_BROWSE_FORMAT && hc_browse_at_media() && v.bsel < v.bn && !hc_browse_is_home_row(v.bsel)) {
             key_op("files.format", v.bl[v.bsel].name);
         } else if (act == HCA_BROWSE_START) {
             if (hc_browse_sel_bundle(path, sizeof(path))) {

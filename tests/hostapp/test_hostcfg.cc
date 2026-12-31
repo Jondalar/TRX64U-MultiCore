@@ -3,6 +3,7 @@
 // in miniature (same FTP item: id 0x24, "FTP File Service", Disabled / Enabled, default Enabled).
 #include "hostcfg.h"
 #include "hostsetup.h"
+#include "hostvideo.h"
 #include "setloc.h"
 #include "regsetup.h"
 #include "cfgfile.h"
@@ -92,12 +93,18 @@ static ConfigStore *boot(uint32_t id, const char *name, bool fresh_boot = true)
 static void counters(void) { fake.reads = fake.writes = 0; fwrites = 0; }
 
 // T294, T297 D16: hostsetup_board.cc registers three stores; each case starts from none (register_store would hand back a store left over from the case before)
+// T395: the board file of the picture's store names them; nothing here runs them
+bool video_read_edid(uint8_t *, int, int *) { return false; }
+void video_apply(int, int) {}
+
 static void drop_host_stores(ConfigManager *cm)
 {
     if (ConfigStore *s = cm->find_store("Setup")) cm->remove_store(s);
     if (ConfigStore *s = cm->find_store("Start")) cm->remove_store(s);
 if (ConfigStore *s = cm->find_store("Input")) cm->remove_store(s);   // T287
+    if (ConfigStore *s = cm->find_store("File Browser")) cm->remove_store(s);   // T403
     if (ConfigStore *s = cm->find_store("LED")) cm->remove_store(s);     // T385
+    if (ConfigStore *s = cm->find_store("Video")) cm->remove_store(s);   // T395
     if (ConfigStore *s = cm->find_store("Registry")) cm->remove_store(s);   // T239.4.2
     if (ConfigStore *s = cm->find_store("Flash")) cm->remove_store(s);      // T327 D6
 }
@@ -499,6 +506,30 @@ int main()
         printf("T287 S1 [Input]: Joystick in menus Off by default, On read back, a failed write keeps the value\n");
     }
 
+    // T403 S1 (D4): [File Browser] Home directory: none by default, saved and read back at the next start, cleared; a failed write or a path too long keeps the value
+    {
+        ConfigManager *cm = ConfigManager::getConfigManager();
+        flen = -1;
+        read_err = 0;
+        hostcfg_install(&memio);
+        InitFunction::executeAll();
+        CHECK(!strcmp(hs_home(), ""));
+        CHECK(hs_home_set("/SD/games/My Demos") && !strcmp(hs_home(), "/SD/games/My Demos") && has("[File Browser]") && has("Home directory=/SD/games/My Demos"));
+        drop_host_stores(cm);
+        hostcfg_install(&memio);                                         // the next start reads it back
+        InitFunction::executeAll();
+        CHECK(!strcmp(hs_home(), "/SD/games/My Demos"));
+        write_err = 1;
+        CHECK(!hs_home_set("/Usb0") && !strcmp(hs_home(), "/SD/games/My Demos"));
+        write_err = 0;
+        char longer[HS_HOME_MAX + 3] = "/SD/";
+        memset(longer + 4, 'a', sizeof(longer) - 5);
+        CHECK(!hs_home_set(longer) && !strcmp(hs_home(), "/SD/games/My Demos"));
+        CHECK(hs_home_set("") && !strcmp(hs_home(), ""));
+        drop_host_stores(cm);
+        printf("T403 S1 [File Browser]: Home directory read back, a failed write and a long path keep the value\n");
+    }
+
     // T385 S3, S4 (D1, D2): [LED] LED 1..3: Auto by default, the host's own register byte follows a saved change at once and is written again at the next start; a write
     // that does not land (the negative control) keeps the row and the register; an old file without [LED] reads Auto
     {
@@ -527,6 +558,34 @@ int main()
         CHECK(hs_led(0) == 0 && !has("[LED]") && cfgstub_u64_io[0x10] == 0x00);
         drop_host_stores(cm);
         printf("T385 S3 [LED]: Auto by default, the register follows a saved value, a failed write keeps both\n");
+    }
+
+    // T395 S2, S3, S8: [Video] Sync pause and Confirm time: the defaults with no entry, a saved choice read back at the next start, a failed write keeps the value,
+    // an unknown value (the test build's "5 s") is the default
+    {
+        ConfigManager *cm = ConfigManager::getConfigManager();
+        drop_host_stores(cm);
+        set_file("[Video]\nSystem=PAL 50 Hz\n");
+        read_err = 0;
+        hostcfg_install(&memio);
+        InitFunction::executeAll();
+        CHECK(hv_sync_pause() == VID_SYNC_PAUSE_DEFAULT && VID_SYNC_PAUSE[hv_sync_pause()].ms == 600);
+        CHECK(hv_confirm_time() == VID_CONFIRM_DEFAULT && VID_CONFIRM_TIME[hv_confirm_time()].ms == 12000);
+        CHECK(hv_sync_pause_set(3) && hv_confirm_time_set(2) && has("Sync pause=1 s") && has("Confirm time=20 s"));
+        drop_host_stores(cm);
+        hostcfg_install(&memio);                                         // power off and on
+        InitFunction::executeAll();
+        CHECK(hv_sync_pause() == 3 && hv_confirm_time() == 2);
+        write_err = 1;
+        CHECK(!hv_sync_pause_set(0) && hv_sync_pause() == 3);
+        write_err = 0;
+        drop_host_stores(cm);
+        set_file("[Video]\nSync pause=5 s\nConfirm time=1 min\n");
+        hostcfg_install(&memio);
+        InitFunction::executeAll();
+        CHECK(hv_sync_pause() == VID_SYNC_PAUSE_DEFAULT && hv_confirm_time() == VID_CONFIRM_DEFAULT);
+        drop_host_stores(cm);
+        printf("T395 S2/S3/S8 [Video]: defaults, saved and read back, unknown is the default\n");
     }
 
     // T327 D6, S7: [Flash] Application slot: 512 clusters in a new installation and in an old file without the section (nothing written for it), 640 written and read

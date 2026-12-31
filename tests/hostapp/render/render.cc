@@ -1569,7 +1569,7 @@ static void scenarios_t139(const char *out)
     hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);
     hostui_test_key('m');
     hostui_test_key(KEY_LEFT); hostui_test_key(KEY_LEFT);                // /Usb0, then the media level
-    hostui_test_key(KEY_DOWN);                                           // SD
+    hostui_test_key(KEY_UP);                                             // T403: the cursor came up onto Usb0; SD is the row above
     hostui_test_key(KEY_RIGHT);                                          // rows: .. / cores / t139 / readme.txt
     hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);
     hostui_test_key(KEY_RIGHT);
@@ -1590,7 +1590,8 @@ static void scenarios_t139(const char *out)
     hostui_test_key(KEY_DOWN);                                           // sub highlighted
     hostui_test_key(KEY_RETURN);                                         // enters sub: the file is where it was and the pick goes on
     CHECK(hostui_test_pick() && fsize("/SD/t139/src.bin") == -1 && fsize("/SD/t139/sub/src.bin") == 150000);
-    hostui_test_key(KEY_LEFT);                                           // back in /SD/t139, ".." highlighted
+    hostui_test_key(KEY_LEFT);                                           // back in /SD/t139, sub highlighted (T403)
+    hostui_test_key(KEY_UP);                                             // ".."
     hostui_test_key(KEY_RETURN);                                         // into the current folder
     CHECK(!hostui_test_pick() && same_as("/SD/t139/src.bin", 150000, 2) && fsize("/SD/t139/sub/src.bin") == -1);
     CHECK(strstr(dump(), "Moved src.bin to /SD/t139"));
@@ -1668,7 +1669,7 @@ static void scenarios_t139(const char *out)
     CHECK(has("view=4 ") && has("foot='UP/DOWN select    LEFT/RIGHT or RETURN change    1-5 tab    V picture    C colour test'"));
     char se[1024];
     hostui_test_settings(se, sizeof(se));
-    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|LED 1=Auto|LED 2=Auto|LED 3=Auto|Setup=open|Cores and ROMs=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
+    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Sync pause=0.6 s|Confirm time=12 s|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|LED 1=Auto|LED 2=Auto|LED 3=Auto|Setup=open|Cores and ROMs=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
           (printf("settings: %s\n", se), false));                       // T290 D8 S18: one row for the boot behaviour, no autostart rows
     g_saves = 0; g_state_saves = 0;
     hostui_test_key(KEY_RETURN);                                         // Auto -> Last
@@ -1795,7 +1796,7 @@ static void scenarios_t139(const char *out)
                 hostui_test_key(keys[i]);
                 CHECK(g_esp_calls == c0 && g_esp_off_calls == o0 && has("Not done. Nothing was changed.") && !has("RETURN = yes, <- = no"));
                 hostui_test_settings(se, sizeof(se));
-                CHECK(strstr(se, r ? "sel=13|" : "sel=12|"));                    // still on the row (T328: the three actions end tab 1)
+                CHECK(strstr(se, r ? "sel=15|" : "sel=14|"));                    // still on the row (T328: the three actions end tab 1)
             }
         }
         g_esp_ok = false;                                                  // a refusal says why
@@ -1953,7 +1954,7 @@ static void scenarios_t148(const char *out)
     hostui_test_key(KEY_F8);
     set_pick("Cores and ROMs");
     hostui_test_settings(cm, sizeof(cm));
-    CHECK(strstr(cm, "Cores and ROMs=open|") && strstr(cm, "sel=10|"));    // tab 1: the eleventh row (Cores and ROMs follows Setup, T328 D5: Bug report, Power cycle and Power off come after the divider)
+    CHECK(strstr(cm, "Cores and ROMs=open|") && strstr(cm, "sel=12|"));    // tab 1: the thirteenth row (Cores and ROMs follows Setup, T328 D5: Bug report, Power cycle and Power off come after the divider)
     hostui_test_key(KEY_RETURN);                                          // opens the page
     hostui_test_cm(cm, sizeof(cm));
     CHECK(strstr(cm, "mode=1 "));
@@ -3639,7 +3640,7 @@ static void scenarios_t328(const char *out)
     // S4, S5, S8, S9, S10: the tabs
     {
         hostui_test_key(KEY_F8);
-        static const int want_n[HC_SET_TABS] = { 14, 7, 9, 3, 1 };   // tab 2 with Web PIN and Access key (T360), tab 3 with MultiCore folder (T358) and Check the core copy (T297 D17)
+        static const int want_n[HC_SET_TABS] = { 16, 7, 9, 3, 1 };   // tab 2 with Web PIN and Access key (T360), tab 3 with MultiCore folder (T358) and Check the core copy (T297 D17)
         bool strip = true, rows = true, sel = true, nogap = true, info = true;
         for (int tab = 1; tab <= HC_SET_TABS; tab++) {
             hostui_test_key('0' + tab);
@@ -3710,7 +3711,7 @@ static void scenarios_t328(const char *out)
         std::string tab1 = d.substr(t1, t2 - t1);
         bool order = tab1.find("settings.cores|") < tab1.find("settings.report|") && tab1.find("settings.report|") < tab1.find("settings.power_cycle|") && tab1.find("settings.power_cycle|") < tab1.find("settings.power_off|");
         bool div = tab1.find("settings.report|") != std::string::npos && tab1.find("|DIV ", tab1.find("settings.report|")) != std::string::npos && tab1.find("DIV ") < tab1.find("settings.power_cycle|");
-        t328("S6", order && div && hc_set_divider(0) == 11, "tab 1: Bug report, Power cycle, Power off are the last rows, the divider stands before Bug report (index 11)");
+        t328("S6", order && div && hc_set_divider(0) == 13, "tab 1: Bug report, Power cycle, Power off are the last rows, the divider stands before Bug report (index 13)");
     }
     // S7: RETURN and the letter do the same
     {
@@ -4280,7 +4281,7 @@ static void nolock_scenario(const char *out)
     hostui_test_key(KEY_F8);
     char se[1024], p[512];
     hostui_test_settings(se, sizeof(se));
-    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|LED 1=Auto|LED 2=Auto|LED 3=Auto|Setup=open|Cores and ROMs=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
+    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Sync pause=0.6 s|Confirm time=12 s|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|LED 1=Auto|LED 2=Auto|LED 3=Auto|Setup=open|Cores and ROMs=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
           (printf("settings: %s\n", se), false));
     CHECK(!strstr(se, "Protect Flash"));
     hostui_test_key('3');                                                                       // T328, T327 S7: the flash tab without Protect
@@ -4396,9 +4397,9 @@ static void modes_pages(const char *out)
             page(tn);
             int x1, y1, x2, y2, px1, py1, px2, py2, nrows = 0, last_y2 = 0, first_y1 = 0, second_y1 = 0;
 #if HOSTAPP_FLASH_LOCK
-            const int want_rows[HC_SET_TABS] = { 14, 7, 9, 3, 1 };   // tab 2 with Web PIN and Access key (T360), tab 3 with MultiCore folder (T358) and Check the core copy (T297 D17)
+            const int want_rows[HC_SET_TABS] = { 16, 7, 9, 3, 1 };   // tab 2 with Web PIN and Access key (T360), tab 3 with MultiCore folder (T358) and Check the core copy (T297 D17)
 #else
-            const int want_rows[HC_SET_TABS] = { 14, 7, 8, 3, 1 };
+            const int want_rows[HC_SET_TABS] = { 16, 7, 8, 3, 1 };
 #endif
             MCHECK(hostui_test_set_geo(-3, &px1, &py1, &px2, &py2));
             if (tab == 1) {                                               // the Boot behaviour note is up: it stands in place of the info text, not over it
@@ -4413,10 +4414,10 @@ static void modes_pages(const char *out)
                 second_y1 = y1;
                 const int pitch = second_y1 - first_y1;
                 printf("T53 F8 tab %d row pitch %-8s %d\n", tab, md.name, pitch);
-                {   // measured with the fourteen rows of tab 1 (T385), the seven of tab 2 and the nine of tab 3 (0.4.0); tabs 1 to 3 have a pitch of their own under their data boxes,
+                {   // measured with the sixteen rows of tab 1 (T395), the seven of tab 2 and the nine of tab 3 (0.4.0); tabs 1 to 3 have a pitch of their own under their data boxes,
                     // tab 4 has the pitch of the longest tab without a data box
-                    static const struct { const char *mode; int t1, t2, t3, t4; } want_p[] = { { "1080p", 20, 22, 21, 40 }, { "720p", 20, 22, 21, 40 }, { "800x600", 26, 29, 29, 37 },
-                                                                                          { "1024x768", 20, 22, 21, 40 }, { "576p", 21, 27, 24, 37 }, { "480p", 19, 19, 19, 32 } };
+                    static const struct { const char *mode; int t1, t2, t3, t4; } want_p[] = { { "1080p", 19, 22, 21, 40 }, { "720p", 19, 22, 21, 40 }, { "800x600", 22, 29, 29, 37 },
+                                                                                          { "1024x768", 19, 22, 21, 40 }, { "576p", 19, 27, 24, 37 }, { "480p", 19, 19, 19, 32 } };
                     for (auto &wp : want_p)
                         if (!strcmp(wp.mode, md.name)) MCHECK(pitch == (tab == 1 ? wp.t1 : tab == 2 ? wp.t2 : tab == 3 ? wp.t3 : wp.t4));
                 }
@@ -4433,6 +4434,8 @@ static void modes_pages(const char *out)
                     MCHECK(hostui_test_set_geo(-21, &b1[0], &b1[1], &b1[2], &b1[3]) && hostui_test_set_geo(-22, &b2[0], &b2[1], &b2[2], &b2[3]));
                     MCHECK(b1[1] > strip_y2 && b2[1] > b1[3] && b2[3] < first_y1 && b1[0] >= px1 && b1[2] <= px2 && b2[0] >= px1 && b2[2] <= px2);      // the two boxes stand one under the other, between the strip and the rows
                     MCHECK(b2[3] <= py2);
+                } else if (tab == 1 && !strcmp(md.name, "480p")) {          // T395: sixteen rows leave no room for the Board box at 480p
+                    MCHECK(first_y1 > strip_y2 && !hostui_test_set_geo(-21, &x1, &y1, &x2, &y2));
                 } else if (tab == 1 && hc_set_tab_has_data(0)) {             // T53 D4: tab 1's Board box (two columns of two lines) between the strip and the rows; no value is cut, none leaves the box
                     int b1[4];
                     MCHECK(hostui_test_set_geo(-21, &b1[0], &b1[1], &b1[2], &b1[3]) && !hostui_test_set_geo(-22, &x1, &y1, &x2, &y2));
@@ -4751,7 +4754,7 @@ static void modes_pages(const char *out)
 }
 
 
-// T164 Q7: "every mode change asks on the screen, 8 s". The question is a line of the page the change was made on; the label's text alone does not show that anything
+// T164 Q7: "every mode change asks on the screen" (for the Confirm time, T395: 12 s by default). The question is a line of the page the change was made on; the label's text alone does not show that anything
 // was drawn (the bench of T105 read the note out of the page's state and passed while the board showed nothing), so the line's own rectangle is looked at in the frame:
 // pixels that are not the rectangle's background. Returns -1 when the line is hidden or its page is.
 extern bool hostui_test_note_rect(int *x1, int *y1, int *x2, int *y2, char *text, int tn);
@@ -4987,14 +4990,14 @@ static void picnote_case(const char *out, const char *name, int view, int want, 
     printf("PICNOTE %-18s mode %d: box %d '%s' / '%s' / '%s' / '%s' key %d above %d bottom %d off %d,%d\n", name, g_gw_mode, (int)shown, t0, l0, l1, kt, ky, up, by, cx, cy);
     snprintf(p, sizeof(p), "%s/picnote_%s.png", out, name);
     png_out(p, 1, hostui_test_canvas_w(), hostui_test_canvas_h(), 0, 0);
-    PCHECK(shown && !strcmp(t0, "Keep this picture?") && strstr(l1, "In 8 s") && strstr(kt, "RETURN keeps it") && strstr(kt, "LEFT or <- goes back now"));
+    PCHECK(shown && !strcmp(t0, "Keep this picture?") && strstr(l1, "In 12 s") && strstr(kt, "RETURN keeps it") && strstr(kt, "LEFT or <- goes back now"));
     PCHECK(shown && ky - up >= 20 && ky + 20 <= by && by < hostui_test_canvas_h());          // one blank line before the key, the key inside the box, the box on the canvas
     PCHECK(shown && abs(cx) <= 2 && abs(cy) <= 2);                                          // in the middle of the screen
     g_hv_ms += 3000;
     hostui_test_pump();                                             // the loop's tick: the count runs
     shown = hostui_test_pq(t0, l0, l1, kt, sizeof(t0), &ky, &up, &by, &cx, &cy);
     printf("PICNOTE %-18s +3 s: '%s'\n", name, l1);
-    PCHECK(shown && strstr(l1, "In 5 s"));
+    PCHECK(shown && strstr(l1, "In 9 s"));
     // any input keeps it and is spent on that (T192.2-S15): a key, or an intent that arrives as a remote "go to the Network page" (it would leave the page, it keeps the picture)
     hostui_test_key(view == 1 ? HC_ACT_KEY(HCA_NAV_NET) : KEY_UP);
     int px = note_px(txt, sizeof(txt));
@@ -5002,7 +5005,7 @@ static void picnote_case(const char *out, const char *name, int view, int want, 
     PCHECK(!hostui_test_pq(t0, l0, l1, kt, sizeof(t0), &ky, &up, &by, &cx, &cy));              // the box is gone with the key
     PCHECK(g_saved_hdmi == want);
 }
-// T187 D5: the host's Picture page with the mode-request gateware: the 8-second question names both modes, LEFT / ESC go back at once, the timeout goes back,
+// T187 D5: the host's Picture page with the mode-request gateware: the question names both modes, LEFT / ESC go back at once, the timeout goes back,
 // the page stays open with the cursor on the rejected mode and "now" on the old one, RETURN keeps the new one.
 static void pm_goto(int hdmi)
 {
@@ -5036,7 +5039,7 @@ static void pmpage_case(void)
     PCHECK(g_gw_wr == wr0 && hv_state()->hdmi == old && !hv_state()->pending);       // browsing asked nothing of the gateware
     hostui_test_key(KEY_RETURN);
     PCHECK(hv_state()->hdmi == tgt && hv_state()->pending && g_gw_wr == wr0 + 1);
-    PCHECK(hostui_test_pq(t0, l0, l1, kt, sizeof(t0), &ky, &up, &by, &cx, &cy) && strstr(l0, tn) && strstr(l0, " Hz") && strstr(l1, "In 8 s") && strstr(l1, on)
+    PCHECK(hostui_test_pq(t0, l0, l1, kt, sizeof(t0), &ky, &up, &by, &cx, &cy) && strstr(l0, tn) && strstr(l0, " Hz") && strstr(l1, "In 12 s") && strstr(l1, on)
            && strstr(kt, "RETURN keeps it") && strstr(kt, "LEFT or <- goes back now"));
     hostui_test_key(KEY_LEFT);                                           // goes back at once, nothing stored
     PCHECK(hv_state()->hdmi == old && !hv_state()->pending && g_saved_hdmi == -1 && !hostui_test_pq(t0, l0, l1, kt, sizeof(t0), &ky, &up, &by, &cx, &cy));
@@ -5047,7 +5050,7 @@ static void pmpage_case(void)
     PCHECK(hv_state()->hdmi == old && g_saved_hdmi == -1 && hostui_test_pm(0, 0, 0, 0, 0, 0) == 1);
     hostui_test_key(KEY_RETURN);                                         // asked again, no key: the timeout goes back
     PCHECK(hv_state()->hdmi == tgt);
-    g_hv_ms += 8100;
+    g_hv_ms += 12100;
     hostui_test_pump();
     PCHECK(hv_state()->hdmi == old && !hv_state()->pending && g_saved_hdmi == -1 && hostui_test_pm(cn, sizeof(cn), &sl, &rw, 0, 0) == 1 && !strcmp(cn, tn));
     hostui_test_key(KEY_RETURN);                                         // the question again: RETURN keeps it, the page stays on the new mode
@@ -5111,7 +5114,7 @@ static void pmfix_case(const char *out, const PmFix &f)
         for (int i = 0; i < trow; i++) { hostui_test_key(KEY_DOWN); }
         hostui_test_key(KEY_RETURN);
         PCHECK(hv_state()->hdmi == tgt && hv_state()->pending && g_gw_wr == wr0 + 1);         // one apply, the question is up
-        PCHECK(hostui_test_pq(t0, l0, l1, kt, sizeof(t0), &ky, &up, &by, &cx, &cy) && strstr(l0, video_hdmi_name(tgt)) && strstr(l1, "In 8 s") && strstr(l1, video_hdmi_name(old)));
+        PCHECK(hostui_test_pq(t0, l0, l1, kt, sizeof(t0), &ky, &up, &by, &cx, &cy) && strstr(l0, video_hdmi_name(tgt)) && strstr(l1, "In 12 s") && strstr(l1, video_hdmi_name(old)));
         snprintf(p, sizeof(p), "%s/pm_%s_question.png", out, f.name);
         png_out(p, 1, hostui_test_canvas_w(), hostui_test_canvas_h(), 0, 0);
         hostui_test_key(KEY_LEFT);
@@ -5151,7 +5154,7 @@ static void pmfix(const char *out)
     };
     for (size_t i = 0; i < sizeof(fx) / sizeof(fx[0]); i++) { pmfix_case(out, fx[i]); }
 }
-// T187: the other end of the question: nobody answers, the 8 seconds run out, the old mode comes back and the toast says so (picture of that screen)
+// T187: the other end of the question: nobody answers, the 12 seconds run out, the old mode comes back and the toast says so (picture of that screen)
 static void picnote_revert_case(const char *out, const char *name)
 {
     char p[512], txt[200], wn[64], cn[64];
@@ -5174,8 +5177,8 @@ static void picnote_revert_case(const char *out, const char *name)
     char t0[96], l0[96], l1[96], kt[96];
     int ky = 0, up = 0, by = 0, cx = 99, cy = 99;
     PCHECK(mode_is(VID_HDMI_800x600) && hostui_test_pq(t0, l0, l1, kt, sizeof(t0), &ky, &up, &by, &cx, &cy));
-    g_hv_ms += 9000;
-    hostui_test_pump();                                             // the loop's tick: 8 s without a key
+    g_hv_ms += 13000;
+    hostui_test_pump();                                             // the loop's tick: 12 s without a key
     note_px(txt, sizeof(txt));
     printf("PICNOTE %-18s reverted: mode %d note '%s'\n", name, g_gw_mode, txt);
     snprintf(p, sizeof(p), "%s/picnote_%s.png", out, name);

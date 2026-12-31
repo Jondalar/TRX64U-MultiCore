@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-# PROVENANCE: TRX64-Ultimate ci/publish_bits.py (its spec U27; Alex Damhuis' code in both repositories), T278 D12. Changed: the entry kinds, their checks, the imports.
-"""T278 D6, D12: the release of a bitstream entry built by Vivado on Hetzner, and of an import (ci/imports.py), in the form the builder publishes: tag and name
+# PROVENANCE: TRX64-Ultimate ci/publish_bits.py (its spec U27; Alex Damhuis' code in both repositories), T278 D12. Changed: the entry kinds, their checks.
+"""T278 D6, D12: the release of a bitstream entry built by Vivado on Hetzner, in the form the builder publishes: tag and name
 bit-<entry> in the builds repository, a pre-release (not a draft, not latest) on the repository's default branch, one asset per file of the entry, the reports (*.rpt, *.log,
 *.log.gz, *.steps.txt) in one reports.tar.gz (plain members, mode 644, owner 0, time 0, in name order), and SHA256SUMS over every other asset in name order. ci/fetch_bits.py
 takes such a release as it takes the builder's.
 
   ci/publish_bits.py --dir DIR --sha FULL-SHA --entries JSON
-    DIR       DIR/<entry>/ per entry: the artifact of job hz_vivado (ci/ephemeral/vivado_build.sh), the imports of `ci/imports.py pack`
+    DIR       DIR/<entry>/ per entry: the artifact of job hz_vivado (ci/ephemeral/vivado_build.sh)
     --entries the dispatcher's list (ci/order.py hz_entries); every one must stand in the file BITS_KEYS
-    env  BITS_KEYS      the dispatcher's entry-names.txt (the entry names of this tree and the imports')
+    env  BITS_KEYS      the dispatcher's entry-names.txt (the entry names of this tree)
          BUILDS_TOKEN   an installation token of the GitHub App with Contents: write on the builds repository
          MC_BUILDS_REPO default from ci/pkg.env; PUBLISH_API default https://api.github.com (tests)
 
 The files of a gateware entry come from a machine that ran the commit's code, so nothing is taken before it passed: plain files with names GitHub keeps, no link, no directory;
 `from` is this commit's abbreviated hash; the bitstreams are exactly the ones of the entry's kind (bits_of) and not empty; host and large cores: manifest.json names the entry's key,
-the SHA-256 of the bitstream and of every file, and a WNS that is not below zero; aux: wns.txt, one line per design, none below zero. An import is <id>.cor and *.u2a files only.
+the SHA-256 of the bitstream and of every file, and a WNS that is not below zero; aux: wns.txt, one line per design, none below zero.
 The release is made as a draft, every upload's digest compared with the file, SHA256SUMS last, then published (a published release is immutable). A release that is published
 already (the builder, or an earlier run) is left as it is; when publishing fails and the release is found published afterwards, that one stands. Any other failure deletes the
 draft. An entry that was not built (a lane failed) or that GitHub's API refused does not stop the others: they are published, then the script ends red with the names that are missing.
@@ -36,7 +36,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import publish_release as pr  # noqa: E402  (the API client and the upload of the pre-release, one source)
 
-ENTRY = re.compile(r"^(host|aux|mono-[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*|imp-[A-Za-z0-9_]+)-([0-9a-f]{16})$")
+ENTRY = re.compile(r"^(host|aux|mono-[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*)-([0-9a-f]{16})$")
 AUX = ["ddr2_test", "hdmi_test"]
 NAME_OK = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,99}$")
 REPORT_SUFFIXES = (".rpt", ".log", ".log.gz", ".steps.txt")
@@ -85,12 +85,6 @@ def collect(entry, d, sha):
             raise BitsError("%s: %s is larger than %d MiB" % (entry, n, pr.MAX_ASSET >> 20))
         files[n] = p
     kind, key = ENTRY.match(entry).groups()
-    if kind.startswith("imp-"):
-        cor = kind[4:] + ".cor"
-        odd = [n for n in files if n != cor and not n.endswith(".u2a")]
-        if odd or cor not in files or not all(os.path.getsize(p) for p in files.values()):
-            raise BitsError("%s: an import is %s and *.u2a files, not %s" % (entry, cor, " ".join(sorted(files)) or "nothing"))
-        return sorted(files.items()), [], "ci/imports.py"
     fr = open(files.get("from", os.devnull)).read()
     if not (fr.endswith("\n") and re.match(r"^[0-9a-f]{8,40}$", fr.strip()) and sha.startswith(fr.strip())):
         raise BitsError("%s: its file from is not this commit (%s)" % (entry, sha[:8]))
