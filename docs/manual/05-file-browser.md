@@ -57,20 +57,20 @@ with **RETURN**.
 
 5.2.3 The footer line shows the keys that work for the selection:
 
-Every footer starts with `UP/DOWN select` and ends with `V picture`; on a file or a folder the next words are `SPACE mark`. A list longer than its window adds `+/- PAGE`, and `SHIFT +/- 4 pages` where the line has room for it (it adds no line). A footer that is wider than one line takes two. The panel on the right, the file's foot and its config count are read when the keys have rested for a moment: while you hold a key down the panel shows the name and the size, and no file is opened. A letter key pressed right after a move acts on the selected file at once.
+Every footer starts with `UP/DOWN select` (not at 480p, where the room is for the other keys) and ends with `V picture`; on a file or a folder the next words are `SPACE mark`. A list longer than its window adds `+/- PAGE`, and `SHIFT +/- 4 pages` where the line has room for it (it adds no line). A footer that is wider than one line takes two, and the bar grows with it. The panel on the right, the file's foot and its config count are read when the keys have rested for a moment: while you hold a key down the panel shows the name and the size, and no file is opened. A letter key pressed right after a move acts on the selected file at once.
 
 | Selection | Footer between the two |
 |---|---|
 | A medium | `RETURN open    F format as exFAT` (a network drive: `RETURN open`, it has no format) |
-| A folder | `RETURN open    C copy    M move    DEL twice deletes    E rename    N new folder    H MultiCore folder    LEFT up a folder` |
-| Marked rows (any selection) | `C= A all    C= N none    C copy    M move    DEL twice deletes    LEFT up a folder` |
+| A folder | `RETURN open    C copy    M move    DEL delete    E rename    N new folder    H MultiCore folder    LEFT up a folder` |
+| Marked rows (any selection) | `C= A all    C= N none    C copy    M move    DEL delete    LEFT up a folder` |
 | `..` or an empty folder | `RETURN open folder    N new folder    LEFT up a folder` |
-| A `.cor` | `RETURN open    A add    S start    C copy    M move    E rename    N new folder    DEL twice deletes    LEFT up`. With configs: `RIGHT configs` after `S start` |
-| A `.cfw` or `.ue2` | `A add    S start    P package    R restore    C copy    M move    E rename    N new folder    DEL twice deletes    LEFT up` |
-| A backup `.cor` | `A add    S start    R restore    C copy    M move    E rename    N new folder    DEL twice deletes    LEFT up` |
-| A `.txu` | `U update    C copy    M move    E rename    N new folder    DEL twice deletes    LEFT up a folder` |
-| A `.zip` (or another file an application takes) | `RETURN actions    C copy    M move    E rename    N new folder    DEL twice deletes    LEFT up a folder` |
-| Another file | `RETURN open folder    C copy    M move    E rename    N new folder    DEL twice deletes    LEFT up a folder` |
+| A `.cor` | `RETURN open    A add    S start    C copy    M move    E rename    N new folder    DEL delete    LEFT up`. With configs: `RIGHT configs` after `S start` |
+| A `.cfw` or `.ue2` | `A add    S start    P package    R restore    C copy    M move    E rename    N new folder    DEL delete    LEFT up` |
+| A backup `.cor` | `A add    S start    R restore    C copy    M move    E rename    N new folder    DEL delete    LEFT up` |
+| A `.txu` | `U update    C copy    M move    E rename    N new folder    DEL delete    LEFT up a folder` |
+| A `.zip` (or another file an application takes) | `RETURN actions    C copy    M move    E rename    N new folder    DEL delete    LEFT up a folder` |
+| Another file | `C copy    M move    E rename    N new folder    DEL delete    LEFT up a folder` |
 
 ## 5.3 Right panel
 
@@ -154,8 +154,8 @@ as in 4.5. A `.cfw` or `.ue2` asks `Start full firmware?` first. A refused file 
 
 ## 5.6 Copy and move
 
-5.6.1 The host copies and moves files and folders. A folder goes with everything in it. To act on several rows at once, mark them with **SPACE**: a marked row shows `* ` before its name,
-and the line of the path says how many are marked (`3 marked`). **C**, **M** and **DEL** then act on the marked rows; every other key stays with the selected row. The marks belong to the folder shown: another folder drops
+5.6.1 The host copies and moves files and folders. A folder goes with everything in it. To act on several rows at once, mark them with **SPACE**: a marked row shows `*` in the icon column and its name in the accent colour,
+and the line of the path says how many are marked (`3 marked`). A marked row has `*` in the icon column (files have no icon there, folders `>`) and its name in the accent colour. **C**, **M** and **DEL** then act on the marked rows; every other key stays with the selected row. The marks belong to the folder shown: another folder drops
 them. A cancelled target pick brings back the folder and its marks. After a job, only what was left out stays marked.
 
 5.6.2 To copy or move a file:
@@ -232,7 +232,7 @@ The recovery copy (`Flash:/trx/hostrecovery.app` and its two side files) is not 
 
 1. Select the file or folder, or mark the rows.
 2. Press **DEL**. The note line shows `DEL again deletes <name>. Any other key cancels.` (`DEL again deletes <name>. Menu entry <name> points at this file. Any other key cancels.` when menu entries use the file).
-   For a folder with content it reads `DEL again deletes <name> and the <n> files in it.`, for marked rows `DEL again deletes the <n> marked files.`, each followed by the menu entries that use one of them.
+   For a folder with content it reads `DEL again deletes <name> (<n> files). Other keys cancel.`, for marked rows `DEL again deletes the <n> marked files. Other keys cancel.`; menu entries that use one of them are named before `Other keys cancel.`. A long name is cut in the middle.
 3. Press **DEL** again.
 
 5.7.2 With several entries the question reads `<n> menu entries point at this file (<name>, ...).` (`point at them` for a folder or marked rows). After the delete the note reads `Deleted <name>. <n> menu entry now shows as missing.` (`entries now show`); without entries `Deleted <name>`.
@@ -322,7 +322,7 @@ what is left: `Nothing was written. The medium is as it was.`, `The medium is bl
 
 ## 5.11 Apps (F6)
 
-5.11.1 **F6** opens the page `Apps`: the applications of the folder `cores/apps` that have screens of their own and ask to be listed there, with name and version. **UP**, **DOWN** select, **RETURN** starts one, **<-**, **RUN/STOP**, **F10** or **F6** again leave the page; **F1**, **F3**, **F5**, **F7** and **F8** leave it for their view. With no such application it says `No application asks to be shown here.`
+5.11.1 **F6** opens the page `Apps`: the applications of the folder `cores/apps` that have screens of their own and ask to be listed there, with name and version. The foot reads `UP/DOWN select    RETURN open    <- back` (`<- back` alone on the empty page). **UP**, **DOWN** select, **RETURN** starts one, **<-**, **RUN/STOP**, **F10** or **F6** again leave the page; **F1**, **F3**, **F5**, **F7** and **F8** leave it for their view. With no such application it says `No application here yet. Start one from the File Browser: RETURN on its file.`
 
 5.11.2 An application that does not ask to be listed starts as before: from a file of its own kind, or with **RETURN** on its `.u2a` in the File Browser.
 
