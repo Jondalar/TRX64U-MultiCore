@@ -1,6 +1,6 @@
 # T371 — The C264 core plays the real SIDs in the board's two sockets
 
-**Status:** BUILT for 0.7.0 of the C264 core (2026-12-30): the fault of 0.6.0 is found and repaired (§9), the SIDKick pico is recognised on the board (F2). Open: F3, a tune through the chip, with Alex (S13). Ticket #543.
+**Status:** BUILT for 0.7.0 of the C264 core (2026-12-30): the fault of 0.6.0 is found and repaired (§9), the SIDKick pico is recognised on the board (F2). Open: F3, a tune through the chip, with Alex (S13); §10, the SIDKick's mode, decided 2026-12-31. Ticket #543.
 **Repo:** trx64-mc/c264, branch `sid-sockets` (from `28a1f24` of `reseed-sid`, `ac66358` and `72968ce` merged), commits `7b0b2f0` to the head. Nothing in TRX64U-MultiCore.
 **Number:** T371.
 **Origin:** Alex, 2026-12-26 (translated): the sockets go into 0.6.0, "it works great in trx64u, so it can be copied from there"; as on a real C64: choose, detect the right SID, in the socket and so on.
@@ -186,3 +186,25 @@ the reader only warn, as both can be harmless. The probe reads A5 A5 when nothin
 **F2 PASS, 2026-12-30 12:28** (board, started and read over the network, the bitstream of 7a41c9d): result 0. Socket 1 answers `53 4B 10 09 03 0F` in every look (supply untouched, 9 V, supply off, the other SID clock, slow accesses)
 and the detection says `SIDKick Pico`, the unchanged one of 0.6.0 too. Socket 2 stays `None`: its bytes are 00. With the lock closed every read is FF. No second fault in the read path. The core's own branch has the socket rows
 back and is 0.7.0; the bitstream stays the same. Next is F3 with Alex: does it play?
+
+## §10 The SIDKick's emulation mode (Alex, 2026-12-31, for 0.7.0; changes §4's first line for the SIDKick only)
+
+Alex heard a demo's music sound chopped through the SIDKick pico and missed a setting for its filter; asked whether TRX64U's `Emulation Mode` goes into 0.7.0: "Ja bitte." Whether the mode is
+the cause is not known; the row lets a person hear it in the core.
+
+- **D9 One row in F5 Audio, `SIDKick mode`,** shown only while a SIDKick (pico or Teensy) was detected: `As in the chip` (default), `6581`, `8580`, `8580 DigiBoost`, `None`. The last four are TRX64U's
+  values 0 to 3 of its `Emulation Mode`. `As in the chip` writes nothing, so nobody's chip changes by the update.
+- **D10 The bytes are the firmware's** (`sid_device_sidkick.cc`, `effectuate`): `$1F`=FF, `$1E`=00, `$1D`=mode, `$1F`=FD, 5 ms. `$1D`=FC (which its comment calls "update") is never written. The mode in the
+  chip is read at the start (`at_open_config`: 64 reads of `$1D`, byte 0, bits 1:0) and named in the socket's state row.
+- **D11 Never between the machine's own writes:** in config mode the chip takes a program's writes for settings. The sequence runs before the machine starts, or while it is held.
+- **D12** The mode is written after the supply and before the chip is heard; a chip that is not a SIDKick never gets these bytes.
+
+| # | Scenario | Proof |
+|---|---|---|
+| M1 | Each of the four modes gives exactly the bytes of D10 at the chosen socket; `As in the chip` gives none | unit `c264_sidsock` |
+| M2 | A change while a program plays: no access of the machine lies inside the sequence | unit, and the bench if the gateware has to hold it |
+| M3 | The row is there with a SIDKick and hidden with every other chip and with an empty socket; the value survives a restart | unit, goldens |
+| M4 | The mode the chip is in is read and shown | unit, board |
+| M5 | The demo with each mode | board, Alex |
+
+Out: DigiBoost strength, volume and the second SID's type of the SIDKick; the pages of the other chips (§4).
