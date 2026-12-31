@@ -117,6 +117,20 @@ Decided while building, for Alex to see (none of these is a decision of Alex's):
 
 Known limit, present before this spec: the File Browser holds a name's first 55 characters. A longer name cannot be copied, moved, deleted or marked from the board or by a tick box; a path given to `files.*` is whole.
 
+Review fixes (2026-12-31, decided while building, for Alex to see):
+
+11. Hidden files (a name that starts with `.`, the hidden attribute) are copied, moved, deleted and counted with their folder; no list shows them. The walk is `hostfs_page_all` (`FileManager::walk_directory` with `all`), and
+    "is the folder empty" counts them too. The hidden attribute itself is not carried by a copy.
+12. The host's private files (the passwords, the TLS sessions, `flashdrive.bak`) are seen by that walk only: move and delete of the folder are refused, a copy leaves them out as before.
+13. The move of the MultiCore folder takes the hidden files of the `cores` folder along (copied, read back, deleted like any file), so nothing is lost and the old place can be cleared. A `._` file is not read as a settings
+    text. Private files are left where they are, as before. The settings folder `trx` is moved by its file names; other files in it stay, as before. The tidy step moves only the host's own patches, reports and updates, never hidden files.
+14. A move or delete is refused while the web page uploads into the folder or the file (`An upload goes into that folder now; wait for it.`); in a list only that item is left out.
+15. A row whose name is cut refuses every key that would use its name, also opening a folder and RIGHT, with `The name is longer than 55 characters.`
+16. The delete question shortens the file's name (its end stays) and a menu entry's name (its first 24 characters) so that the question ends with its last words.
+17. A tree is read in pages of 128 entries, and `files.delete` looks at it once before its job (a `DEL` of the board not at all: the key looked and the job looks again).
+
+Proofs of 11 to 17: `tests/hostapp/test_hostops.cc` (`t393_review`), `test_fileops.cc` (`review_tests`, two more controls), `test_mcmove.cc` ("hidden files", one more control), `tests/netshare/test_filemanager_remote.cc` (the two walks).
+
 ## §6 Questions for Alex
 
 **Q1 decided: 2, folders with everything in them too** (Alex, 2026-12-30: "Ja, darfst du so starten", to the five assumptions named before the night).

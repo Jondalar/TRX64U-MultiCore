@@ -1424,6 +1424,120 @@ static void effects(void)
     snprintf(g_root, sizeof(g_root), "%s", main_root);
 }
 
+// T393 review: hidden files, an upload below, a cut name, the longest question
+static void hidden3(const std::string &d) { put((d + "/.DS_Store").c_str(), 30, 7); put((d + "/._x").c_str(), 31, 8); put((d + "/sub/.hid").c_str(), 32, 9); }
+static bool has_hidden3(const std::string &d) { return there((d + "/.DS_Store").c_str()) && there((d + "/._x").c_str()) && there((d + "/sub/.hid").c_str()); }
+static int row_of(const std::string &name, bool cut)
+{
+    for (int i = 0; i < hc_nav().bn; i++) if (name == hc_nav().bl[i].name && hc_nav().bl[i].cut == cut) return i;
+    CHECK(!"the row is not there");
+    return 0;
+}
+static bool note_is(const char *t) { return !strcmp(hc_nav().note, t) || (printf("  note '%s'\n", hc_nav().note), false); }
+static void t393_review(const char *ENT)
+{
+    const std::string G = A + "/g";
+    // hidden files: copy, move to another medium, move on the same one, delete
+    t393_files();
+    hidden3(G);
+    fresh(ENT);
+    CHECK(OP("files.copy", "{\"from\":\"" + G + "\",\"to\":\"" + B + "\"}").status == 200);
+    passes(100);
+    CHECK(has_hidden3(B + "/g") && has_hidden3(G));
+    CHECK(OP("files.move", "{\"from\":\"" + G + "\",\"to\":\"/SD/t393g\"}").status == 200);
+    passes(100);
+    CHECK(has_hidden3("/SD/t393g") && !there(G.c_str()));
+    CHECK(OP("files.move", "{\"from\":\"/SD/t393g\",\"to\":\"/SD/t393h\"}").status == 200);
+    passes(100);
+    CHECK(has_hidden3("/SD/t393h") && !there("/SD/t393g"));
+    at_file((B).c_str(), "g");
+    KEY(KEY_DELETE);
+    CHECK(note_is("DEL again deletes g and the 5 files in it. Any other key cancels."));
+    KEY(KEY_DELETE);
+    CHECK(!there((B + "/g").c_str()));
+    put((A + "/only/.DS_Store").c_str(), 5, 1);                              // a folder that looks empty
+    at_file(A.c_str(), "only");
+    KEY(KEY_DELETE);
+    KEY(KEY_DELETE);
+    CHECK(!there((A + "/only").c_str()));
+    rmtree("/SD/t393h");
+    // a private file of the host inside, not seen in any list: refused
+    put((A + "/p/a").c_str(), 5, 1);
+    put((A + "/p/trx/netdrives.pw").c_str(), 5, 2);
+    CHECK(OP("files.delete", "{\"path\":\"" + A + "/p\"}").status >= 400);
+    CHECK(OP("files.move", "{\"from\":\"" + A + "/p\",\"to\":\"" + B + "\"}").status >= 400);
+    CHECK(there((A + "/p/a").c_str()) && there((A + "/p/trx/netdrives.pw").c_str()));
+    // the web page uploads into g: neither moved nor deleted
+    t393_files();
+    fresh(ENT);
+    {
+        static HttpReq q;
+        memset(&q, 0, sizeof(q));
+        snprintf(q.method, sizeof(q.method), "PUT");
+        snprintf(q.path, sizeof(q.path), "/v1/web/fs/file");
+        snprintf(q.query, sizeof(q.query), "path=%s/up.bin", G.c_str());
+        q.content_length = 10;
+        CHECK(webfile_plan(&q, 0) == 0 && q.sink && q.sink->open("") == 0);
+        CHECK(webfile_up_below(G.c_str()));
+        const Resp m = OP("files.move", "{\"from\":\"" + G + "\",\"to\":\"" + B + "\"}");
+        CHECK(m.status >= 400 && in(m, "An upload goes into that folder now; wait for it."));
+        CHECK(OP("files.delete", "{\"path\":\"" + G + "\"}").status >= 400);
+        at_file(A.c_str(), "g");
+        KEY(KEY_DELETE);
+        CHECK(note_is("An upload goes into that folder now; wait for it."));
+        KEY('m');
+        go_to(B.c_str());
+        KEY(KEY_RETURN);
+        CHECK(!hostui_test_job_active() && note_is("An upload goes into that folder now; wait for it."));
+        KEY(KEY_ESCAPE);
+        CHECK(there((G + "/1.bin").c_str()) && !there((B + "/g").c_str()));
+        q.sink->abort();
+        q.sink->free_self();
+        CHECK(!webfile_up_below(G.c_str()));
+    }
+    // a name of 55 characters and one of 70 that begins with it: the list shows both alike; the cut one is not touched, the other one is
+    const std::string L = A + "/long", n55(55, 'a'), n70 = n55 + std::string(15, 'b');
+    put((L + "/" + n55).c_str(), 5, 1);
+    put((L + "/" + n70).c_str(), 6, 2);
+    fresh(ENT);
+    at_file(L.c_str(), n55.c_str());
+    const char *const WHY = "The name is longer than 55 characters.";
+    for (int k : { (int)KEY_SPACE, (int)KEY_DELETE, (int)'c', (int)'m', (int)'e' }) {
+        hc_nav_set_bsel(row_of(n55, true));
+        hc_note_clear();
+        KEY(k);
+        CHECK(note_is(WHY) && !hc_marks().count() && hc_nav().br_mode == HCB_NORMAL && !hostui_test_job_active());
+    }
+    KEY(KEY_DELETE);
+    KEY(KEY_DELETE);
+    CHECK(there((L + "/" + n55).c_str()) && there((L + "/" + n70).c_str()));
+    passes(100);
+    hostui_test_api_pass();
+    CHECK(INTENT("{\"do\":\"op\",\"item\":\"browse.delete\",\"target\":\"#" + std::to_string(row_of(n55, true)) + "\"}").status >= 400);
+    passes(20);
+    CHECK(there((L + "/" + n55).c_str()) && there((L + "/" + n70).c_str()));
+    hc_nav_set_bsel(row_of(n55, false));
+    KEY(KEY_CTRL_A);
+    CHECK(hc_marks().count() == 1 && note_is(WHY));
+    KEY(KEY_DELETE);
+    KEY(KEY_DELETE);
+    CHECK(!there((L + "/" + n55).c_str()) && there((L + "/" + n70).c_str()));
+    // the longest question of one file: 55 characters, a menu entry of 47
+    put((L + "/" + n55).c_str(), 5, 1);
+    const std::string ent = "default=0\ncore=" + L + "/" + n55 + "|" + std::string(47, 'E') + "||0\n";
+    if ((L + "/" + n55).size() <= BOOT_PATH_MAX) {
+        fresh(ent.c_str());
+        at_file(L.c_str(), n55.c_str());
+        hc_nav_set_bsel(row_of(n55, false));
+        KEY(KEY_DELETE);
+        const std::string note = hc_nav().note;
+        CHECK((note.size() < HC_NOTE_MAX - 1 && note.find("Menu entry EEE") != std::string::npos && note.find("points at this file. Any other key cancels.") != std::string::npos) ||
+              (printf("  note '%s'\n", hc_nav().note), false));
+    } else {
+        CHECK(!"the path does not fit a menu entry");
+    }
+    rmtree("/Usb0/t393");
+}
 // T393: several files and whole folders in one go, with the board's keys, the page's intents and the operations, through the real screen and job
 static void t393_files(void)
 {
@@ -1564,6 +1678,7 @@ static void t393(void)
     CHECK(!there((B + "/g").c_str()));
     rmtree("/SD/t393g");
     rmtree("/Usb0/t393");
+    t393_review(ENT);
 }
 
 int main(int argc, char **argv)

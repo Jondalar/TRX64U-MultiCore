@@ -198,7 +198,9 @@ t_test_fileops() {
      's|} else if (I.dir \&\& under(to, src)) {|} else if (false) {|'
      's|I.why = fb_refuse(src, op);|I.why = 0;|'
      's@r = op == FB_MOVE ? fo_move(fs, plan, replace, buf, buflen, h.progress, h.ctx) : fo_copy(fs, plan, replace, buf, buflen, h.progress, h.ctx);@r = fo_copy(fs, plan, replace, buf, buflen, h.progress, h.ctx); if (op == FB_MOVE) { fs.remove(src); }@'
-     's|if (r == FO_EXISTS \&\& !all \&\& !yes) {|if (false) {|')
+     's|if (r == FO_EXISTS \&\& !all \&\& !yes) {|if (false) {|'
+     's@(secret || hostown(path, false)@(hostown(path, false)@'
+     's|    I.why = why;|    (void)why;|')
   for one in "${!M[@]}"; do
     sed "${M[$one]}" "$H/fobatch.cc" > "$T/fobatch_m$one.cc"
     cmp -s "$T/fobatch_m$one.cc" "$H/fobatch.cc" && { echo "FAIL control $one changed nothing"; return 1; }
@@ -928,7 +930,8 @@ t_test_mcmove() {
   local -a M=('s/return same && off == n;/return true;/' 's/if (!pl->again \&\& !journal_write(e, \*pl))/if (false)/' 's/ok = fix_settings(e, j.settings/ok = true || fix_settings(e, j.settings/'
               's/|| !d.e->fs->stat(n, \&b) || b.dir ||/||/' 's/if (!pointer_names(e, j.to) \&\& !write_pointer/if (false \&\& !write_pointer/' 's/mc_path(pl->to, MC_COPYING, c.to/mc_path(pl->to, "cores", c.to/'
               's/ok = ok \&\& d > 0 \&\& e->fs->remove(dst);/;/'
-              's/|| !seen_same(d.pl, path, a) ||/||/' 's/if (!have \&\& !del \&\& !cfgswap_absent(e->fs, src))/if (false)/' 's/if (n < 0) {/if (false) {/')
+              's/|| !seen_same(d.pl, path, a) ||/||/' 's/if (!have \&\& !del \&\& !cfgswap_absent(e->fs, src))/if (false)/' 's/if (n < 0) {/if (false) {/'
+              's/return e.all ? e.all : e.page;/return e.page;/')
   local file
   for one in "${!M[@]}"; do
     file=mcmove.cc; [ "$one" = 9 ] && file=fowalk.h                    # "a folder that cannot be read stops the move" is the walk's check

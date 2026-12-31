@@ -75,7 +75,7 @@ struct Io : SetIo {
 };
 static Io io;
 static int vols(SetVolume *v, int max) { return io.volumes(v, max); }
-static int page(const char *path, const char *after, bool after_dir, HostPageEntry *out, int n, int *)
+static int page_of(bool all, const char *path, const char *after, bool after_dir, HostPageEntry *out, int n)
 {
     if (!F.count(path)) { return -1; }
     const bool broken = bad_dir.size() && !strcasecmp(path, bad_dir.c_str());
@@ -84,6 +84,7 @@ static int page(const char *path, const char *after, bool after_dir, HostPageEnt
         for (Files::iterator i = F.begin(); i != F.end() && k < n; ++i) {
             if (i->second.dir != (d == 1) || strcasecmp(up(i->first).c_str(), path)) { continue; }
             const string nm = i->first.substr(strlen(path) + 1);
+            if (!all && nm[0] == '.') { continue; }                  // hostfs_page's lists leave hidden files out, hostfs_page_all does not
             if (after[0] && (after_dir ? d == 1 && strcasecmp(nm.c_str(), after) <= 0 : d == 1 || strcasecmp(nm.c_str(), after) <= 0)) { continue; }
             snprintf(out[k].name, sizeof(out[k].name), "%s", nm.c_str());
             out[k].dir = d == 1;
@@ -93,11 +94,13 @@ static int page(const char *path, const char *after, bool after_dir, HostPageEnt
     }
     return k;
 }
+static int page(const char *path, const char *after, bool after_dir, HostPageEntry *out, int n, int *) { return page_of(false, path, after, after_dir, out, n); }
+static int page_all(const char *path, const char *after, bool after_dir, HostPageEntry *out, int n, int *) { return page_of(true, path, after, after_dir, out, n); }
 bool hostfs_stat(const char *p, uint32_t *size, uint32_t *mtime) { if (!F.count(p) || F[p].dir) { return false; } *size = (uint32_t)F[p].d.size(); *mtime = F[p].mtime; return true; }
 
 static uint32_t waited;
 static uint8_t buf[512];
-static McEnv env() { McEnv e = { &fs, page, &io, vols, 0, buf, sizeof(buf), 0, 0 }; return e; }
+static McEnv env() { McEnv e = { &fs, page, page_all, &io, vols, 0, buf, sizeof(buf), 0, 0 }; return e; }
 static const char *CORES[] = { "amiga", "c64", "nes" };
 
 static string menu(const string &cores)
@@ -464,6 +467,22 @@ int main()
     CHECK(mc_unfinished(env(), &un) == 1 && !strcmp(un.vol, "USB0") && F.count("/USB0/MultiCore/cores.new"));
     CHECK(mc_drop_copy(env()) && !F.count("/USB0/MultiCore/cores.new") && !mc_unfinished(env(), &un));
     whole("the copy removed");
+
+    for (const char *to : { "/USB0/MultiCore", "/SD/MultiCore" }) {      // T393 review: hidden files of the cores folder go along, the old place is cleared; a private file stays
+        where = "hidden files";
+        world("", false);
+        file("/SD/cores/.DS_Store", "ds");
+        file("/SD/cores/amiga/._kick.rom", "meta " + string("/SD/cores/amiga/x"));
+        file("/SD/cores/amiga/.hidden/save", "save");
+        const bool other = to[1] == 'U';
+        if (other) { file("/SD/cores/nes/trx/netdrives.pw", "pw"); }
+        CHECK(go(MCW_ALL, to, &pl));
+        const string c = string(to) + "/cores";
+        CHECK(F.count(c + "/.DS_Store") && F[c + "/amiga/._kick.rom"].d == "meta /SD/cores/amiga/x" && F[c + "/amiga/.hidden/save"].d == "save");
+        mc_delete_old(env(), &pl);
+        CHECK(!F.count("/SD/cores/.DS_Store") && !F.count("/SD/cores/amiga") && pl.kept == 0);
+        CHECK(other ? F.count("/SD/cores/nes/trx/netdrives.pw") && !F.count(c + "/nes/trx/netdrives.pw") : !F.count("/SD/cores"));
+    }
 
     where = "twins";
     world("", false);

@@ -463,6 +463,90 @@ static void batch_tests()
     }
 }
 
+// T393 review: hidden files go along (the board's walk, hostfs_page_all, lists everything, as ram_page does), the host's private files never, a refused item stays out, the question fits
+static void review_tests()
+{
+    {   // hidden files are copied, moved and deleted with the folder, and counted
+        RamFs *f = disk(); tree(f); FoBatch b; Run r;
+        f->files["/SD/in/g/.DS_Store"] = pattern(100, 7);
+        f->files["/SD/in/g/._x"] = pattern(120, 8);
+        f->dirs.insert("/SD/in/g/.h");
+        f->files["/SD/in/g/.h/y"] = pattern(130, 9);
+        setup(b, FB_COPY, "/Usb0/out", "g");
+        r.go(b, *f);
+        CHECK(b.done == 6 && same(f, "/Usb0/out/g/.DS_Store", 100, 7) && same(f, "/Usb0/out/g/._x", 120, 8) && same(f, "/Usb0/out/g/.h/y", 130, 9));
+        Run r2;
+        b.begin(FB_MOVE, "/Usb0/out", "/SD/out"); b.add("g"); CHECK(b.scan(*f, ram_page));
+        r2.go(b, *f);
+        CHECK(!b.left && same(f, "/SD/out/g/._x", 120, 8) && !f->dirs.count("/Usb0/out/g") && !f->dirs.count("/Usb0/out/g/.h") && !f->files.count("/Usb0/out/g/.DS_Store"));
+        Run r3;
+        setup(b, FB_DELETE, "", "g");
+        CHECK(b.files() == 6);
+        r3.go(b, *f);
+        CHECK(!b.left && !f->dirs.count("/SD/in/g"));
+        delete f;
+    }
+    {   // a private file of the host (the flash drive's backup): a move and a delete of the folder are refused, a copy leaves it behind
+        RamFs *f = disk(); tree(f); FoBatch b; Run r;
+        f->files["/SD/in/g/sub/flashdrive.bak"] = Bytes(9, 1);
+        setup(b, FB_MOVE, "/Usb0/out", "g");
+        CHECK(!b.doable());
+        r.go(b, *f);
+        Run r1;
+        setup(b, FB_DELETE, "", "g");
+        CHECK(!b.doable());
+        r1.go(b, *f);
+        CHECK(same(f, "/SD/in/g/1", 2000, 4) && f->files.count("/SD/in/g/sub/flashdrive.bak") && !f->dirs.count("/Usb0/out/g"));
+        Run r2;
+        setup(b, FB_COPY, "/Usb0/out", "g");
+        r2.go(b, *f);
+        CHECK(b.done == 3 && !b.left && !f->files.count("/Usb0/out/g/sub/flashdrive.bak"));
+        delete f;
+    }
+    {   // an item the caller refuses (an upload below it) is left out whole, the others go
+        RamFs *f = disk(); tree(f); FoBatch b; Run r;
+        setup(b, FB_DELETE, "", "a", "g");
+        b.refuse(1, "An upload goes into that folder now; wait for it.");
+        CHECK(b.doable() == 1 && b.files() == 1);
+        r.go(b, *f);
+        CHECK(b.done == 1 && b.left == 1 && !f->files.count("/SD/in/a") && same(f, "/SD/in/g/sub/3", 3000, 6) && b.first_text && b.failed.has("g"));
+        delete f;
+    }
+    {   // the longest question ends with its last words, in the buffer the screen has
+        RamFs *f = disk(); FoBatch b;
+        const std::string nm(150, 'n'), in = "/SD/in/" + nm;
+        f->dirs.insert(in);
+        for (int i = 0; i < 1200; i++) f->files[in + "/f" + std::to_string(i)] = Bytes(1, 1);
+        setup(b, FB_DELETE, "", nm.c_str());
+        static BootCfg cfg;
+        memset(&cfg, 0, sizeof(cfg));
+        char q[160];
+        const char *end = "Any other key cancels.";
+        for (int n = 1; n <= BOOT_MAX; n += BOOT_MAX - 1) {
+            cfg.n = n;
+            for (int i = 0; i < n; i++) {
+                snprintf(cfg.e[i].name, sizeof(cfg.e[i].name), "%s", std::string(BOOT_NAME_MAX, 'E').c_str());
+                snprintf(cfg.e[i].path, sizeof(cfg.e[i].path), "%s", "/SD/in/");
+                memset(cfg.e[i].path + 7, 'n', 80);
+            }
+            // the entries lie below the folder: a path of BOOT_PATH_MAX is shorter than the folder's name here, so a short folder of the same kind
+            f->dirs.insert("/SD/in/k"); f->files["/SD/in/k/x"] = Bytes(1, 1);
+            for (int i = 0; i < n; i++) snprintf(cfg.e[i].path, sizeof(cfg.e[i].path), "/SD/in/k/x");
+            const std::string lng = "k";
+            FoBatch s; s.begin(FB_DELETE, "/SD/in", ""); s.add(lng.c_str()); CHECK(s.scan(*f, ram_page));
+            fb_delete_question(s, cfg, true, q, sizeof(q));
+            CHECK(strlen(q) < sizeof(q) - 1 && !strcmp(q + strlen(q) - strlen(end), end) && strstr(q, "EEE..."));
+            FoBatch t; t.begin(FB_DELETE, "/SD/in", ""); t.add(nm.c_str()); t.add("a"); CHECK(t.scan(*f, ram_page));
+            fb_delete_question(t, cfg, true, q, sizeof(q));
+            CHECK(!strcmp(q + strlen(q) - strlen(end), end));
+        }
+        cfg.n = 0;
+        fb_delete_question(b, cfg, true, q, sizeof(q));
+        CHECK(!strcmp(q + strlen(q) - strlen(end), end) && strstr(q, "...nnn") && strstr(q, " and the 1200 files in it."));
+        delete f;
+    }
+}
+
 static RamFs *fresh()
 {
     RamFs *f = new RamFs;
@@ -684,6 +768,7 @@ int main()
         delete f;
     }
     batch_tests();
+    review_tests();
     printf(fails ? "FAILED %d\n" : "test_fileops: all ok\n", fails);
     return fails != 0;
 }
