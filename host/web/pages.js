@@ -101,7 +101,7 @@ function subView(h) {
     .map(o => btn('bop', esc(o.title), o.id, 'start' + (o.destructive ? ' warn' : ''), s.items?.find(i => i.act === o.id)?.enabled === false)).join('')
   const lines = (s.lines || []).map(l => `<div class="meta">${esc(l)}</div>`).join('')
   return `<div class="systabs">${btn('bback', '◂ System', '', 'start')}<h2>${t}</h2></div>
- <div class="panel"><section>${(s.items || []).map(line).join('') || '<p class="meta">Nothing here.</p>'}${lines ? `<p></p>${lines}` : ''}</section>${ops ? `<section><div class="tools">${ops}</div></section>` : ''}</div>${pre === 'cores.' ? '<div class="drop">Drop ROM files here: each goes to the cores that need it. <button data-a="upload">Choose files</button><input id="upload" type="file" multiple hidden></div>' : ''}`
+ <div class="panel"><section>${(s.items || []).map(line).join('') || '<p class="meta">Nothing here.</p>'}${lines ? `<p></p>${lines}` : ''}</section>${ops ? `<section><div class="tools">${ops}</div></section>` : ''}</div>${pre === 'cores.' ? '<div class="drop">Drop ROM files here: each goes to the cores that need it. <button data-a="upload">Choose files</button></div>' : ''}`
 }
 export function sysView(h) {
   if (subScreen(h)) return subView(h)
@@ -144,7 +144,7 @@ export function sysView(h) {
   const D = X.data?.tab === tab ? X.data : 0, M = D?.map                // the data boxes of the board's tab, made by the functions that fill the board's own
   const dat = D ? D.boxes.map(b => `<div class="panel"><section>${M !== undefined ? row('Drive', `<span class="dmap">${[...M].map(c => `<i class="c${c}"></i>`).join('') || 'no map'}</span>`) + `<div class="row"><span class="meta">${D.leg.map((w, k) => `<i class="c${k}"></i>${esc(w)}`).join(' ')}</span></div>` : ''}${b.map(([l, v, t]) => row(esc(l), `<span class="t${t}">${esc(v)}</span>`)).join('')}</section></div><p></p>`).join('') : ''
   let body = dat + `<div class="panel"><section>${parts.join('') || '<p class="meta">Nothing on this tab.</p>'}</section></div>`
-  if (tab === 0) body += `<p></p><div class="panel"><section><div class="label">Host</div>${row('Update the host', btn('hostupdate', 'Choose a .txu file', '', 'start') + '<input id="txu" type="file" accept=".txu" hidden>')}</section></div>`
+  if (tab === 0) body += `<p></p><div class="panel"><section><div class="label">Host</div>${row('Update the host', btn('hostupdate', 'Choose a .txu file', '', 'start'))}</section></div>`
   const hp = h.net.snap?.shelp
   return tabs + body + (hp ? `<p class="meta">${esc(hp)}</p>` : '')
 }

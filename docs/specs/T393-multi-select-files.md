@@ -140,6 +140,12 @@ Review fixes (2026-12-31, decided while building, for Alex to see):
 
 Proofs of 11 to 17: `tests/hostapp/test_hostops.cc` (`t393_review`), `test_fileops.cc` (`review_tests`, two more controls), `test_mcmove.cc` ("hidden files", one more control), `tests/netshare/test_filemanager_remote.cc` (the two walks).
 
+The page against the real app in ue2emu (2026-12-31, decided while building, for Alex to see):
+
+18. The tick boxes, `Mark all` and `None` name the row in the intent's `args` (the app reads `args`, not the top level).
+19. While a pick for marked files runs, the page walks to the target with `browse.up` / `browse.open`; `open browse:<path>` sends the board's F3 and dropped the pick and the marks.
+20. The page rebuilds its view only when the HTML differs, and its two file inputs live outside the view: before, a redraw replaced an open file input and the chosen files were lost.
+
 ## §6 Questions for Alex
 
 **Q1 decided: 2, folders with everything in them too** (Alex, 2026-12-30: "Ja, darfst du so starten", to the five assumptions named before the night).
