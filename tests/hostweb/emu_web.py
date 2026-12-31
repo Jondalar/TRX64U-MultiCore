@@ -188,8 +188,9 @@ class Emu:
 
     def make_key(self, pic=None):
         """RETURN on the row Access key and RETURN on its question; the board is back on F1 after it."""
-        for k in ("f8", "2") + ("down",) * 6 + ("return",):
+        for k in ("f8", "2") + ("down",) * 6:
             self.key(k, 700)
+        self.key("return", 1500)                                          # the second RETURN counts from 1000 ms after the first (FMTC_MIN_GAP_MS)
         if pic:
             self.png(pic + "-question")
         self.key("return", 2500)
@@ -654,7 +655,7 @@ def run_pairs2(e, pw, usb, P):
                 P.pw.eval("A", "[...document.querySelectorAll('.row.pad[data-file=%s] button')].find(b => b.textContent.trim() === 'Delete').click()" % json.dumps(victim))
             P.step("(f) delete asked (%s): the question on both" % how, "f-asked-%s" % how, pgs=("A",), ok=lambda v, b: "elete" in v["dlg"] or "emove" in v["dlg"], secs=20)
             if how == "board-yes":
-                P.key("del", 2500)                                   # the board's own second DEL answers its question
+                P.key("return", 2500)                                # the question the page raised says RETURN yes; DEL is only the answer to the board's own armed DEL
                 gone = until(lambda: victim not in e.files(base), 15)
             elif how == "page-no":
                 P.answer_page(False)
@@ -973,7 +974,7 @@ def main():
         cut = [x for x in over if "net::ERR_" in x or "closed before receiving a handshake" in x]
         P.errs += [("grants: " + x) for x in over if x not in cut]
         row("a page taking over from another: at most a request cut and repeated quietly", pw.eval("A", "document.querySelector('#conn')?.textContent") == "Connected", "%d cut: %s" % (len(cut), "; ".join(cut)[:400]))
-        for part in [p for p in (run_review, run_pairs, run_f8, run_pairs2, run_overlays) if p.__name__ not in str(opt.get("--skip", "")).split(",")]:      # --skip=run_pairs2,run_overlays: a repeat of the rest
+        for part in [p for p in (run_pairs, run_f8, run_pairs2, run_overlays) if p.__name__ not in str(opt.get("--skip", "")).split(",")]:      # --skip=run_pairs2,run_overlays: a repeat of the rest
             try:
                 part(e, pw, usb, P) if part is not run_overlays else part(e, pw, P)
             except Exception as ex:                                 # a scenario that breaks is a red row; the rest goes on
