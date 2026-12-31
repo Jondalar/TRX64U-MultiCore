@@ -372,7 +372,7 @@ function filesView() {
     : `<section class="panel q"><b>${VERB[P2.verb]}${P2.from ? ' ' + esc(base(P2.from)) : ''}: open the folder, then use it.</b><div class="tools">${btn('usefolder', 'Use this folder', '', 'primary', S.path === '/')}${btn('nopick', 'Cancel', '', 'start')}</div></section>`
   const pk = net.snap?.mode === 'pick' ? `<section class="panel q"><b>Choose the folder in the list, then use it.</b><div class="tools">${btn('pickhere', 'Use this folder', '', 'primary')}${btn('pickcancel', 'Cancel', '', 'start')}</div></section>` : ''
   const ins = net.snap?.mode === 'inspect' ? `<section class="panel q"><b>${esc(net.snap?.status?.text || 'Pick a .cfw or .ue2 file and inspect it.')}</b><div class="tools">${btn('pickboard', 'Inspect the selected file', '', 'primary')}${btn('bkey', 'Back (ESC)', 'esc', 'start')}</div></section>` : ''
-  return `${pp}${pk}${ins}<div class="drop">Drop files here to upload to ${esc(S.path || '/')} or <button data-a="upload">Choose files</button><input id="upload" type="file" multiple hidden></div>
+  return `${pp}${pk}${ins}<div class="drop">Drop files here to upload to ${esc(S.path || '/')} or <button data-a="upload">Choose files</button></div>
  ${ups ? `<div class="panel">${ups}</div><p></p>` : ''}
  <div class="panel">${nav}${bar}${media || items || (L ? '<section>No files here.</section>' : '<section>Loading…</section>')}
  ${L?.cut ? '<section class="warn">The folder could not be read to its end. This is what was read.</section>' : ''}${L && L.items.length < L.total ? `<section>${btn('more', 'Load more (' + (L.total - L.items.length) + ' left)')}</section>` : ''}</div>
@@ -407,15 +407,21 @@ function stateView() {
   return ''
 }
 
-let shownState = ''
+let shownState = '', shownMain = '', shownNav = ''
+// The board announces a new state many times a second, also when nothing on the page changes. What is the same is left in place: a replaced element closes an open list and loses a click.
+// redraw() for the moments when the page's own elements differ from what was drawn (a tick box, a list's choice, a dragged row).
+const redraw = () => { shownMain = '' }
+// The file choosers stand outside the drawn page: a chooser that a redraw replaced while it was open would lose what was chosen.
+for (const [id, accept, many] of [['upload', '', true], ['txu', '.txu', false]]) document.body.append(Object.assign(document.createElement('input'), { type: 'file', id, accept, multiple: many, hidden: true }))
 function render() {
   if (dialog.open) return
   if (S.drag) { if (S.tab === 'F7' && !bd?.open && !S.error && !stateView()) return; dragEnd() }       // the list stays as it is while a row is in the hand; the drop draws it
   $('#host').textContent = net.hello ? ['C64 Ultimate', net.hello.version].filter(Boolean).join(' · ') : ''
   $('#conn').textContent = net.taken ? 'Other device' : { online: net.token ? 'Connected' : 'No access', offline: 'Offline', away: 'Host away', connecting: 'Connecting' }[net.conn]
-  $('nav').innerHTML = net.taken ? '' : Object.entries(pages).map(([k, v]) => btn('tab', `<kbd>${k}</kbd>${v}`, k, S.tab === k ? 'active' : '')).join('')
+  const nav = net.taken ? '' : Object.entries(pages).map(([k, v]) => btn('tab', `<kbd>${k}</kbd>${v}`, k, S.tab === k ? 'active' : '')).join('')
+  if (nav !== shownNav) $('nav').innerHTML = shownNav = nav
   const st = stateView()
-  if (st) { if (st !== shownState) $('main').innerHTML = shownState = st; return }       // unchanged: what the person types into the key's field stays
+  if (st) { if (st !== shownState) $('main').innerHTML = shownState = st; redraw(); return }       // unchanged: what the person types into the key's field stays
   shownState = ''
   let body
   if (S.error) {
@@ -428,7 +434,8 @@ function render() {
   const count = S.menu && (S.tab === 'F1' || S.tab === 'F7') ? S.menu.entries.length + ' / 256' : ''
   const find = S.tab === 'F1' || S.tab === 'F7' ? `<input type="search" placeholder="Search the host" aria-label="Search the host" id="search" value="">` : S.tab === 'F5' && S.reg?.state === 'list' ? `<input type="search" placeholder="Search cores" aria-label="Search cores" id="search" value="${esc(S.search)}">${P.regTools(H)}` : ''
   const extra = S.tab === 'F3' && S.vols ? `<select aria-label="Drive" id="drive">${S.vols.map(x => `<option value="${esc(x.path)}" ${x.path === S.vol ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''
-  $('main').innerHTML = banner() + `<div class="heading"><h1>${pages[S.tab]}<small>${count}</small></h1><div class="tools">${find}${extra}</div></div>` + body
+  const main = banner() + `<div class="heading"><h1>${pages[S.tab]}<small>${count}</small></h1><div class="tools">${find}${extra}</div></div>` + body
+  if (main !== shownMain) $('main').innerHTML = shownMain = main
   quietToast()
 }
 
@@ -547,7 +554,7 @@ async function action(a, n, el) {
     case 'mkdir': { const d = (net.snap?.path || S.path || '/').replace(/\/$/, ''); return ask('New folder in ' + (d || '/'), [['Name', '']], 'Make', v => act('files.mkdir', { name: d + '/' + v })) }
     case 'copy': case 'move': return pickFor(a, n)                       // choose the folder in the list, then Use this folder
     case 'delete': return act('files.delete', { path: n })                      // the board asks; the question shows on both
-    case 'mcopy': case 'mmove': case 'mdelete': return board({ do: 'op', item: 'browse.' + a.slice(1), ident: S.marked[0] })      // T393: the board's own keys on its marks
+    case 'mcopy': case 'mmove': case 'mdelete': return board({ do: 'op', item: 'browse.' + a.slice(1), args: { ident: S.marked[0] } })      // T393: the board's own keys on its marks
     case 'mall': return board({ do: 'op', item: 'browse.mark_all' })
     case 'mnone': return board({ do: 'op', item: 'browse.mark_none' })
     case 'mcuse': return act('folder.use', { path: S.path })                      // T358 D16: the folder that is open holds cores: the board asks
@@ -592,7 +599,14 @@ async function moveTo(id, to) {                                    // T360 D19: 
   follow('menu.move'); render()
   try { await op('menu.move', { entry: e.id, to }) } catch (x) { waitFor = null; notDone(x); refresh() }
 }
-const cdTo = p => board({ do: 'open', target: 'browse:' + p })          // a folder of F3: the board's screen goes there and the page follows its path
+async function cdTo(p) {                                          // a folder of F3: the board's screen goes there and the page follows its path
+  if (net.snap?.mode !== 'pick') return board({ do: 'open', target: 'browse:' + p })
+  // T393 D3: `open` is the board's F3 key and ends a pick that holds marks. While the board picks, the page walks as its keys do: up, then into each folder
+  const at = () => net.snap?.path || '/', holds = d => d === '/' || p === d || p.startsWith(d + '/')
+  const step = async b => { const was = at(); return !!await board(b) && until(() => at() !== was, 5000) }
+  while (!holds(at())) if (!await step({ do: 'op', item: 'browse.up' })) return
+  while (at() !== p) if (!await step({ do: 'op', item: 'browse.open', args: { ident: p.slice(at() === '/' ? 1 : at().length + 1).split('/')[0] } })) return
+}
 async function more() {
   const L = S.list
   try {
@@ -663,7 +677,7 @@ document.onclick = e => {
   const sr = e.target.closest('[data-sysrow]')
   if (sr) return board({ do: 'select', item: sr.dataset.sysrow })                                   // a click on a row of F8 moves the board's cursor there
   const mk = e.target.closest('input[data-mark]')
-  if (mk) return board({ do: 'op', item: 'browse.mark', ident: mk.dataset.mark }).then(r => { if (!r) render() })        // T393: the tick box shows the board's mark
+  if (mk) return board({ do: 'op', item: 'browse.mark', args: { ident: mk.dataset.mark } }).then(r => { if (!r) { redraw(); render() } })        // T393: the tick box shows the board's mark
   const fr = e.target.closest('[data-file]')
   const view = () => { if (innerWidth <= 980) $('aside')?.scrollIntoView({ block: 'nearest' }) }
   if (g) { selectRow('reg', g.dataset.reg, { do: 'select', item: 'reg:' + g.dataset.reg }); view(); return }
@@ -684,8 +698,8 @@ document.oninput = e => {
 }
 document.onchange = e => {
   const { id, value } = e.target
-  if (id === 'upload') return uploads([...e.target.files])
-  if (id === 'txu') return e.target.files[0] && hostUpdate(e.target.files[0])
+  if (id === 'upload' || id === 'txu') { const files = [...e.target.files]; e.target.value = ''; return id === 'upload' ? uploads(files) : files[0] && hostUpdate(files[0]) }
+  redraw()
   if (id === 'regfilter') { S.regFilter = value; return render() }
   if (id === 'drive') return cdTo(value)
   if (id === 'boot') return act('settings.set', { name: 'settings.boot', value }, 'Power on: ' + value)
@@ -717,7 +731,7 @@ for (const type of ['dragover', 'dragleave', 'drop']) document.addEventListener(
 let drag = null
 function dragEnd() {
   if (!drag) return
-  cancelAnimationFrame(drag.raf); drag.ghost?.remove(); drag = null; S.drag = false
+  cancelAnimationFrame(drag.raf); drag.ghost?.remove(); drag = null; S.drag = false; redraw()
   document.body.classList.remove('dragging')
 }
 function dragLoose() {

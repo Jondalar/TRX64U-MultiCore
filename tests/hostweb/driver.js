@@ -1,6 +1,6 @@
 // T360 D13: a headless browser that stays open and is driven from outside, one call at a time (tests/hostweb/pwrig.py starts it in the Playwright container on the builder).
 // node driver.js <base url of the host> <control port>
-// POST /rpc {"page": "A", "fn": "click", "args": ["selector"]}  -> {"ok": true, "v": result}.  fn "open" {width, token} makes a page with its own context (own storage), "shot" answers {png: base64},
+// POST /rpc {"page": "A", "fn": "click", "args": ["selector"]}  -> {"ok": true, "v": result}.  fn "document" {html, csp} serves that document at / in place of the application's page, "open" {width, token} makes a page with its own context (own storage), "shot" answers {png: base64},
 // "eval" runs an expression in the page, "close" closes the page; every other fn is a method of the page, dotted names reach its members ("keyboard.press"). An argument
 // {"__gen": {"name", "size"}} is a file made here (byte i = (i*7 + (i>>8)) & 255), {"__b64": "..."} a file sent. "log" answers what the pages wrote to their console.
 const http = require('http')
@@ -29,6 +29,10 @@ const fix = a => a && typeof a === 'object' && a.__gen ? { name: a.__gen.name, m
           p.on('request', r => { const u = r.url(); if (!u.startsWith(base) && !u.startsWith('ws://' + base.slice(7)) && !u.startsWith('data:') && !u.startsWith('blob:')) log.push(id + ' EXTERNAL ' + u) })
           if (o.token) await c.addInitScript(t => localStorage.setItem('trx64-web-token', t), o.token)
           await p.goto(base + '/')
+          out = { ok: true }
+        } else if (m.fn === 'document') {                  // the page's document from this tree in place of the application's: {html (base64), csp}; the API stays the board's
+          await pages[id].route(base + '/', r => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', headers: { 'Content-Security-Policy': args[0].csp }, body: Buffer.from(args[0].html, 'base64') }))
+          await pages[id].reload()
           out = { ok: true }
         } else if (m.fn === 'close') { await ctxs[id].close(); delete pages[id]; delete ctxs[id]; out = { ok: true } }
         else if (m.fn === 'shot') out = { ok: true, png: (await pages[id].screenshot({ fullPage: false })).toString('base64') }
