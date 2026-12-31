@@ -1,6 +1,6 @@
 # T385 — Three LEDs at the P6 header have a function chosen once in the host, and every core puts its sound on the optical S/PDIF output
 
-**Status:** PROPOSED (2026-12-30), revised 2026-12-30.
+**Status:** BUILT (2026-12-31): gateware, host, diag and the F8 rows; not on a board, no emulator pictures or UX review yet.
 **Repo:** `trx64-mc/sdk-foundation` (large-core host block, menu-host block, base app, host libraries), TRX64U-MultiCore (host, diag, benches, manual), and every core repository (its own copy of the host files).
 **Number:** T385 (registry: the table in `TODO.md`).
 **Origin:** #430 (a tester on Lemon64: LEDs at P6, a function for each) and #450 (a user on Lemon64: no S/PDIF output). Alex, 2026-12-30, on #450 (translated): "Let us just build it and then ask around who could test it."
@@ -197,6 +197,17 @@ Application part (D1, D2, D4, D6, D20), 2026-12-31. All "decided while building,
 - **The host writes its bytes** in `hostsetup_board.cc`: when the store `[LED]` registers (every host start) and after a saved change.
 - **The values are written with capitals** (`Drive idle`), as the spec's table has them; `settings.set` takes any case.
 - **Not built:** the manual's note which level line 3 needs (D7: not known). `docs/dev/core-guide.md` had D20's bit 2 already.
+
+**Vivado (2026-12-31, run 52858539252 of the matrix, built on the builder from 37eecd536), all four routed with their constraints met:**
+
+| Bitstream | Slice LUTs | WNS | WHS | Before (run 52841317330) |
+|---|---|---|---|---|
+| host, XC7A50T | 15,038 of 32,600 (46.13 %) | 0.123 ns | 0.051 ns | 14,883, WNS 0.061 ns |
+| diag, XC7A50T | 15,962 of 32,600 (48.96 %) | 0.163 ns | 0.057 ns | 16,021, WNS 0.146 ns |
+| host, XC7A100T | 14,994 of 63,400 (23.65 %) | 0.123 ns | 0.051 ns | not compared |
+| diag, XC7A100T | 15,966 of 63,400 (25.18 %) | 0.139 ns | 0.014 ns | not compared |
+
+`spdif_out` takes 48 to 49 LUT and 66 flip-flops in the fabric (D16 estimated 70 and 75). The reports of the bitstream hold no IO table: that H22's flip-flop sits in the pad is not read off a report.
 
 **Proof.** S3: `tests/hostapp/run_hostcfg.sh` (store, register bytes, the refused write), `test_hostops.cc` (keys and by name), pictures from the menu
 simulator at 480p and 1080p; the ue2emu pictures and the UX review are open. S4: `tests/coreapp/test_hostlayer.cc`.
