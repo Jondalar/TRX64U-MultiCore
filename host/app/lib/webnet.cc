@@ -9,6 +9,8 @@
 #include "ops_glue.h"
 #include "hostops.h"
 #include "wsproto.h"
+#include "svclocal.h"
+#include "hostreport.h"
 #include "uic.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -175,6 +177,9 @@ static int guard(const HttpReq &q)
     if (strpbrk(q.path, "?#")) {
         return 400;
     }
+    if (q.local) {                             // T324 D10: an application on the board: no network, no key
+        return 0;
+    }
     if (!uic_host_ok(q.host)) {
         return WEBNET_NAME;
     }
@@ -195,7 +200,7 @@ static int guard(const HttpReq &q)
 // row Access key of F8). No count of guesses here.
 static bool still_in(const HttpReq &q)
 {
-    return !g_uic || !g_uic->port.file_load || !needs_token(q) || uic_token_ok(g_uic, q.tok_q) || uic_token_ok(g_uic, q.tok_bearer) || uic_token_ok(g_uic, q.tok_x);
+    return q.local || !g_uic || !g_uic->port.file_load || !needs_token(q) || uic_token_ok(g_uic, q.tok_q) || uic_token_ok(g_uic, q.tok_bearer) || uic_token_ok(g_uic, q.tok_x);
 }
 
 bool webnet_authorized(const HttpReq &q) { return guard(q) == 0; }
@@ -387,9 +392,11 @@ static int serve_gate(const HttpReq &q, View *v, char *out, int cap)
         if (!web_form_field(q.body, "index", val, sizeof(val)) || atoi(val) < 0 || atoi(val) >= v->s.n || !val[0]) {
             return respond_error(out, cap, 400);
         }
-        in.kind = UD_OP;
-        snprintf(in.item, sizeof(in.item), "entry.remove");
-        snprintf(in.target, sizeof(in.target), "#%d", atoi(val));
+        in.kind = UD_OP;                                      // another name for the operation menu.remove (T389 3.2)
+        char id[16];
+        webapi_make_id(atoi(val), v->s.path[atoi(val)], id);
+        snprintf(in.item, sizeof(in.item), "menu.remove");
+        snprintf(in.args, sizeof(in.args), "{\"entry\":\"%s\"}", id);
     } else {
         char qid[12], choice[8];
         if (!web_form_field(q.body, "q", qid, sizeof(qid)) || !web_form_field(q.body, "choice", choice, sizeof(choice)) || (strcmp(choice, "yes") && strcmp(choice, "no"))) {
@@ -446,15 +453,7 @@ static int serve_web(const HttpReq &q, const View *v, char *out, int cap)
     }
     char *b = out + BODY_AT;
     int c = cap - BODY_AT - 1, st = 404, n;
-    if (!strcmp(q.path, "/v1/web/menu")) {
-        n = webapi_menu(&v->s, b, c, &st);
-    } else if (!strcmp(q.path, "/v1/web/fs/volumes")) {
-        n = webapi_volumes(b, c, &st);
-    } else if (!strcmp(q.path, "/v1/web/fs/list")) {
-        n = webapi_list(q.query, b, c, &st);
-    } else if (!strcmp(q.path, "/v1/web/registry") || !strcmp(q.path, "/v1/web/roms") || !strcmp(q.path, "/v1/web/settings")) {
-        n = webapi_model(&v->s, !strcmp(q.path, "/v1/web/registry") ? 1 : !strcmp(q.path, "/v1/web/roms") ? 2 : 3, q.query, b, c, &st);
-    } else if (!strcmp(q.path, "/v1/web/icon")) {
+    if (!strcmp(q.path, "/v1/web/icon")) {
         uint32_t tag = 0;
         if (c < 2048) {
             return -1;
@@ -479,7 +478,7 @@ static int serve_web(const HttpReq &q, const View *v, char *out, int cap)
         n = snprintf(b, c, "{\"ok\":true}");
         st = 200;
     } else {
-        return respond_error(out, cap, 404);
+        return respond_error(out, cap, 404, "This page is from another version of the host. Load it again.");
     }
     if (n < 0) {
         return -1;
@@ -715,13 +714,37 @@ static int serve_in(const HttpReq &q, char *out, int cap, bool *ws)
     return r;
 }
 
+// T324 D10: the requests of an application come on its own task, the network's on the transport's: one at a time (web_request_snap, the page's question)
+static void (*g_lock_take)(), (*g_lock_give)();
+void webnet_set_lock(void (*take)(), void (*give)()) { g_lock_take = take; g_lock_give = give; }
+
 int webnet_serve(const HttpReq &q, char *out, int cap, bool *ws)
 {
-    const int r = serve_in(q, out, cap, ws);
+    if (g_lock_take) {
+        g_lock_take();
+    }
+    int r = serve_in(q, out, cap, ws);
     if (r > 0 && !(ws && *ws) && strncmp(out, "HTTP/1.1 4", 10) && strncmp(out, "HTTP/1.1 5", 10) && !still_in(q)) {       // a refusal stays what it is
-        return deny(out, cap, 401);                      // a key that ended meanwhile is refused now
+        r = deny(out, cap, 401);                         // a key that ended meanwhile is refused now
+    }
+    if (g_lock_give) {
+        g_lock_give();
     }
     return r;
+}
+
+static int local_serve(void *, const HttpReq &q, char *out, int cap)
+{
+    bool ws = false;
+    return webnet_serve(q, out, cap, &ws);
+}
+
+LocalSvc *webnet_local_svc()
+{
+    static const LocalPort port = { 0, local_serve, webnet_serve_bad, webnet_service,
+                                    HOST_REPORT_OUT_MAX > WEB_PAGE_MAX ? HOST_REPORT_OUT_MAX : WEB_PAGE_MAX };      // out_max as webui.cc's
+    static LocalSvc svc(port);
+    return &svc;
 }
 
 // ---- WebSocket: JSON-RPC 2.0, the one method `hello` (the service layer plugs in behind it) -------------------------------------

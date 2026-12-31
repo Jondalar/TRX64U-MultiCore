@@ -7,6 +7,7 @@
 #define COREAPP_LEDLOAD_H
 
 #include "ctx.h"
+#include "ledshare.h"    // T385: the host's choice for each LED (LED_HOST_*), which wins over the selector below
 
 // The selector values of host/case_leds.v: LED 1 in the low nibble, LED 2 in the high nibble.
 enum { LED_SRC_ON = 0, LED_SRC_DRIVE_A_ACT = 4 };

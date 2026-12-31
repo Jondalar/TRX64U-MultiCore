@@ -176,7 +176,6 @@ static int p_load(char *b, int cap) { if (!g_have_file) return -1; int n = (int)
 static bool p_save(const char *b, int n) { g_file.assign(b, n); g_have_file = true; return true; }
 
 // ---- helpers -----------------------------------------------------------------------------------------------------------------------------
-static int g_stub_web_arg = -1;
 static std::string g_sub[5][2] = { { "@A@", "" }, { "@V1@", "" }, { "@V2@", "" }, { "@PG@", "" }, { "@PO@", "" } };
 
 static UicReply submit(const char *js_in)
@@ -496,21 +495,6 @@ static void behaviour()
     ks = popped();
     CHECK(ks.size() == 2 && ks[0] == HC_ACT_KEY(HCA_NAV_EDIT) && ks[1] == HC_ACT_KEY(HCA_ENTRY_MOVE_UP));
     CHECK(M.log.size() == 1 && M.log[0] == "focus entry 1");
-    // T360 D19: a drop on the web page is one intent: the row is focused, then the entry goes to its place; a name that is not at that place is refused
-    drain_keys();
-    r = submit("{\"do\":\"op\",\"item\":\"web.menu.move\",\"args\":{\"ident\":\"no such entry\",\"row\":\"1\",\"to\":\"0\"}}");
-    CHECK_S(reply_r(r), "gone");
-    r = submit("{\"do\":\"op\",\"item\":\"web.menu.move\",\"args\":{\"ident\":\"x\",\"row\":\"1\"}}");
-    CHECK_S(reply_r(r), "bad");
-    M.v = HVW_EDIT;
-    M.log.clear();
-    r = submit(("{\"do\":\"op\",\"item\":\"web.menu.move\",\"args\":{\"ident\":\"" + M.entries[1] + "\",\"row\":\"1\",\"to\":\"0\"}}").c_str());
-    CHECK_S(reply_r(r), "taken");
-    pump();
-    ks = popped();
-    CHECK(ks.size() == 1 && ks[0] == HC_ACT_KEY(HCA_WEB_MOVE) && g_stub_web_arg == 0 && M.log.size() == 1 && M.log[0] == "focus entry 1");
-    drain_keys();
-
     // the settings: set by id, by field key, by short name; a refusal carries the model's word
     drain_keys();
     M.v = HVW_SET;
@@ -1139,194 +1123,10 @@ const HcCfgOv &hc_cfgov(void) { return g_stub_ov; }
 void hc_cfgov_created(const char *name) { g_stub_ov_made = name; }
 int g_stub_name_kind = -1;
 char g_stub_name_path[220];
-void hc_ui_web_arg(int a) { g_stub_web_arg = a; }
 void hc_ui_web_name(int kind, const char *path) { g_stub_name_kind = kind; snprintf(g_stub_name_path, sizeof(g_stub_name_path), "%s", path); }
+const char *video_hdmi_name(int) { return "720p50"; }          // app/video is not linked here (the choices of settings.hdmi)
 // T360: the page's file operations that the board has no row action for (new folder, rename) and the add to the menu, as intents
 extern char g_stub_add_path[220];
-static void web_fs_ops()
-{
-    delete g_wfs;
-    g_wfs = new RamFs;
-    g_wfs->dirs = { "/SD", "/SD/g", "/USB1", "/Flash" };
-    static WebFileEnv env;
-    env = { g_wfs, 0, 0, 0 };
-    webfile_set_env(&env);
-    hc_cfg_reset("default=-1\ncore=/SD/g/a.cor|Alpha|aa|100|7|1\n");
-    auto op = [](const std::string &item, const std::string &args) { return submit(("{\"do\":\"op\",\"item\":\"" + item + "\",\"args\":" + args + "}").c_str()); };
-    hostapi_fs_changed();
-    // T360 D13: new folder and rename open the board's own text entry (hc_ui_web_name); the name typed there is committed by hostapi_name_commit with the page's rules
-    g_stub_name_kind = -1;
-    UicReply r = op("web.fs.mkdir", "{\"path\":\"/SD\"}");
-    CHECK(r.r == UR_TAKEN && g_stub_name_kind == 1 && !strcmp(g_stub_name_path, "/SD") && !g_wfs->dirs.count("/SD/new"));      // nothing is made before the name is typed
-    const char *why = "";
-    hostapi_fs_changed();
-    CHECK(hostapi_name_commit(1, "/SD", "new", &why) == 0 && g_wfs->dirs.count("/SD/new"));
-    CHECK(hostapi_fs_changed() && !hostapi_fs_changed());                          // the board's browser reloads once
-    CHECK(hostapi_name_commit(1, "/SD", "new", &why) == 409 && !hostapi_fs_changed());
-    CHECK(hostapi_name_commit(1, "/SD", "a:b", &why) == 400);
-    CHECK(op("web.fs.mkdir", "{}").r == UR_BAD);
-    CHECK(op("web.fs.mkdir", "{\"path\":\"/SD/../x\"}").r == UR_BAD);
-    g_wfs->files["/SD/g/a.cor"] = Bytes(5000, 7);
-    g_stub_name_kind = -1;
-    r = op("web.fs.rename", "{\"path\":\"/SD/g/a.cor\"}");
-    CHECK(r.r == UR_TAKEN && g_stub_name_kind == 0 && !strcmp(g_stub_name_path, "/SD/g/a.cor") && g_wfs->files.count("/SD/g/a.cor"));
-    CHECK(op("web.fs.rename", "{\"path\":\"/SD/g/none.cor\"}").r == UR_GONE);
-    CHECK(hostapi_name_commit(0, "/SD/g/a.cor", "b.cor", &why) == 0 && g_wfs->files.count("/SD/g/b.cor") && !g_wfs->files.count("/SD/g/a.cor"));
-    CHECK(op("web.fs.delete", "{\"path\":\"/SD/g/b.cor\"}").r == UR_GONE);                     // delete, copy and move are the board's own (browse.delete, browse.copy, browse.move)
-    // add to the boot menu: a job after the reply (the probe and the SHA take seconds)
-    g_wfs->files["/SD/g/new.cor"] = Bytes(100, 3);
-    g_wfs->files["/SD/g/bad.cor"] = Bytes(100, 4);
-    r = op("web.menu.add", "{\"path\":\"/SD/g/new.cor\"}");
-    CHECK(r.r == UR_TAKEN && hc_in_menu("/SD/g/new.cor") < 0);                      // not inside the intent
-    hostapi_pass(false);
-    CHECK(hc_in_menu("/SD/g/new.cor") >= 0 && !strcmp(g_stub_add_path, "/SD/g/new.cor"));
-    CHECK(op("web.menu.add", "{\"path\":\"/SD/g/new.cor\"}").r == UR_REFUSED);       // in the menu already
-    CHECK(op("web.menu.add", "{\"path\":\"/SD/g/none.cor\"}").r == UR_GONE);
-    CHECK(op("web.menu.add", "{\"path\":\"/SD/g/../x.cor\"}").r == UR_BAD);
-    CHECK(op("web.menu.add", "{}").r == UR_BAD);
-    r = op("web.menu.add", "{\"path\":\"/SD/g/bad.cor\"}");
-    hostapi_pass(false);
-    CHECK(r.r == UR_TAKEN && hc_in_menu("/SD/g/bad.cor") < 0);                      // the probe refused it: nothing added
-    // not while a flow runs
-    CHECK(hostapi_flow_begin("update", "x", false));
-    CHECK(op("web.fs.mkdir", "{\"path\":\"/SD\"}").r == UR_BLOCKED);
-    hostapi_flow_end(true, "");
-}
-
-static void web_ops()
-{
-    static const char *MENU = "default=1\ncore=/SD/a.cor|Alpha|aa|100|7|1\ncore=/SD/b.cor|Beta|bb|200|8|2\ncore=/SD/c.cor|Gamma|cc|300|9|3\n";
-    hc_cfg_reset(MENU);
-    auto id = [](int i) { char b[16]; webapi_entry_id(&hc_cfg(), i, b); return std::string(b); };
-    auto names = [] { std::string o; for (int i = 0; i < hc_cfg().n; i++) o += std::string(i ? "," : "") + hc_cfg().e[i].name; return o; };
-    auto op = [](const std::string &item, const std::string &args) { return submit(("{\"do\":\"op\",\"item\":\"" + item + "\",\"args\":" + args + "}").c_str()); };
-    // T360 D13: the board's own row actions reach any row by its place and name, not only the window of the snapshot: select by position with a check, by name, an op with `ident`/`row`
-    M.entries = { "Alpha", "Beta", "Gamma" };
-    M.v = HVW_MENU;
-    UicReply r = submit("{\"do\":\"select\",\"item\":\"#2\",\"value\":\"Gamma\"}");
-    CHECK(r.r == UR_TAKEN);
-    CHECK(submit("{\"do\":\"select\",\"item\":\"#2\",\"value\":\"Beta\"}").r == UR_GONE);        // the list is not what the page read: refused
-    CHECK(submit("{\"do\":\"select\",\"item\":\"=\",\"value\":\"Beta\"}").r == UR_TAKEN);
-    CHECK(submit("{\"do\":\"select\",\"item\":\"=\",\"value\":\"Nobody\"}").r == UR_GONE);
-    CHECK(submit("{\"do\":\"select\",\"item\":\"#9\"}").r == UR_GONE);
-    r = op("entry.default", "{\"ident\":\"Gamma\",\"row\":\"2\"}");
-    CHECK(r.r == UR_TAKEN);
-    CHECK(op("entry.default", "{\"ident\":\"Gamma\",\"row\":\"1\"}").r == UR_GONE);            // a different place: not Gamma
-    CHECK(op("entry.default", "{\"ident\":\"Nobody\"}").r == UR_GONE);
-    drain_keys();
-    CHECK(op("web.menu.start", "{\"id\":\"" + id(0) + "\"}").r == UR_GONE);                 // the board starts a core with its own entry.start and the config overlay
-    CHECK(op("web.menu.nothing", "{}").r == UR_GONE);
-}
-
-// T360: the page's F5 and F8 through the service: a fake of the app's models (HostWebModel); the questions, the jobs, the bridge from a network task
-static struct { bool updated; std::string upd_path; bool open, closed; } W;
-static bool w_open(void) { W.open = true; return true; }
-static void w_close(void) { W.open = false; W.closed = true; }
-static bool w_is_open(void) { return W.open; }
-static int w_json(char *o, int c) { return snprintf(o, c, "{\"state\":\"list\",\"rows\":[]}"); }
-static int w_roms(const char *p, char *o, int c, int *st) { *st = 200; return snprintf(o, c, "{\"path\":\"%s\"}", p); }
-static bool w_update(const char *p) { W.updated = true; W.upd_path = p; return true; }
-static bool w_busy(void) { return false; }
-// T360 E: the configs and the settings editor reach the app's model with what the page sent; F8's rows carry the board's tab
-static struct { int op, entry; std::string path, a, b, c; int ops_status; } C;
-static int w_cfg_op(int op, const char *p, int entry, const char *a, const char *b, const char *c, const char **why) { C.op = op; C.path = p; C.entry = entry; C.a = a; C.b = b; C.c = c; *why = C.ops_status ? "refused by the model" : ""; return C.ops_status; }
-static bool w_set_tab(const char *f, int *tab) { if (!strcmp(f, "settings.ftp")) { *tab = 1; return true; } if (!strcmp(f, "settings.boot")) { *tab = 0; return true; } return false; }
-static const char *w_tab_title(int t) { static const char *n[] = { "Host menu", "Network", "Flash", "Registries", "Network drives" }; return n[t]; }
-static int w_set_order(char *out, int cap) { return snprintf(out, cap, "\"order\":[{\"div\":1,\"rows\":[{\"id\":\"settings.boot\"},{\"id\":\"settings.source#1\",\"name\":\"a/b\"}]}]"); }
-static int w_set_data(int tab, char *out, int cap) { return snprintf(out, cap, ",\"data\":{\"tab\":%d,\"boxes\":[]}", tab); }
-static const HostWebModel g_wmodel = { w_busy, w_open, w_close, w_is_open, w_json, w_roms, w_update, w_cfg_op, w_set_tab, w_tab_title, 0, 0, 0, w_set_data, w_set_order };
-
-static void web_reg_sys()
-{
-    hostapi_set_web_model(&g_wmodel);
-    auto op = [](const std::string &item, const std::string &args) { return submit(("{\"do\":\"op\",\"item\":\"" + item + "\",\"args\":" + args + "}").c_str()); };
-    auto answer = [](const UicReply &r, const char *c) { return submit((std::string("{\"do\":\"answer\",\"q\":\"") + r.q + "\",\"choice\":\"" + c + "\"}").c_str()); };
-    W = {};
-    UicReply r;
-    CHECK(op("web.reg.install", "{\"id\":\"atari@0\"}").r == UR_GONE);                 // F5 is the board's own now: its keys, its questions
-    CHECK(op("web.sys.power", "{}").r == UR_GONE && op("web.sys.revoke", "{}").r == UR_GONE);
-    g_wfs->files["/SD/up/host.txu"] = Bytes(100, 1);
-    g_wfs->files["/SD/up/host.bin"] = Bytes(100, 1);
-    g_wfs->dirs.insert("/SD/up");
-    CHECK(op("web.sys.update", "{\"path\":\"/SD/up/host.bin\"}").r == UR_BAD);
-    CHECK(op("web.sys.update", "{\"path\":\"/SD/up/none.txu\"}").r == UR_GONE);
-    r = op("web.sys.update", "{\"path\":\"/SD/up/host.txu\"}");
-    CHECK(r.r == UR_TAKEN && !W.updated);
-    hostapi_pass(false);
-    CHECK(W.updated && W.upd_path == "/SD/up/host.txu");
-    // the named configs and the core settings (T360 E): every change reaches the model with the entry's core path and the page's names; a delete asks first
-    {
-        hc_cfg_reset("default=1\ncore=/SD/a.cor|Alpha|aa|100|7|1\ncore=/SD/b.cor|Beta|bb|200|8|2\n");
-        char ib[16];
-        webapi_entry_id(&hc_cfg(), 0, ib);
-        const std::string eid = ib;
-        C = {};
-        // the settings of a core: the page opens the board's settings overlay (HWC_EDIT with the entry's name and path and the config); the page sends no values, the keys are the board's
-        CHECK(op("web.cfg.edit", "{\"id\":\"" + eid + "\",\"config\":\"Day\"}").r == UR_TAKEN && C.op == 6 && C.a == "Alpha" && C.c == "Day" && C.path == hc_cfg().e[0].path && C.entry == 0);
-        CHECK(op("web.cfg.set", "{\"id\":\"" + eid + "\",\"key\":\"x\",\"value\":\"y\"}").r == UR_GONE);             // the page's own copy of the values is gone
-        // the configs themselves are the board's overlay now: the page's own create, rename, delete and auto are gone
-        CHECK(op("web.cfg.rename", "{\"id\":\"" + eid + "\"}").r == UR_GONE);
-        // "New config" of the open overlay: the board's text entry (kind 2), the config made from the saved settings by the model, the overlay told
-        g_stub_name_kind = -1;
-        CHECK(op("web.cfg.create", "{}").r == UR_BLOCKED && g_stub_name_kind == -1);                // no overlay open
-        g_stub_ov_open = true;
-        snprintf(g_stub_ov.path, sizeof(g_stub_ov.path), "%s", hc_cfg().e[0].path);
-        g_stub_ov.entry = 0;
-        g_stub_ov.fw = true;
-        CHECK(op("web.cfg.create", "{}").r == UR_REFUSED && g_stub_name_kind == -1);               // a firmware file has no configs
-        g_stub_ov.fw = false;
-        CHECK(op("web.cfg.create", "{}").r == UR_TAKEN && g_stub_name_kind == 2);
-        {
-            const char *why = "";
-            C = {};
-            CHECK(hostapi_name_commit(2, g_stub_ov.path, "Night", &why) == 0 && C.op == 1 && C.a == "Night" && C.b == "" && C.path == hc_cfg().e[0].path && g_stub_ov_made == "Night");
-            C.ops_status = 409;
-            g_stub_ov_made.clear();
-            CHECK(hostapi_name_commit(2, g_stub_ov.path, "Night", &why) == 409 && g_stub_ov_made.empty() && why[0]);   // a refusal stays in the entry with its words
-            C.ops_status = 0;
-        }
-        g_stub_ov_open = false;
-        CHECK(op("web.cfg.delete", "{\"id\":\"" + eid + "\"}").r == UR_GONE && op("web.cfg.auto", "{\"id\":\"" + eid + "\"}").r == UR_GONE);
-        C.ops_status = 404;                                                         // the model's refusal reaches the page with its words
-        r = op("web.cfg.edit", "{\"id\":\"" + eid + "\"}");
-        CHECK(r.r == UR_REFUSED && !strcmp(r.why, "refused by the model"));
-        CHECK(op("web.cfg.edit", "{\"id\":\"e99-0000\"}").r == UR_GONE);                                          // an entry the list does not have
-        CHECK(op("web.cfg.nothing", "{\"id\":\"" + eid + "\"}").r == UR_GONE);
-        C.ops_status = 0;
-        {                                                                           // the text of a setting typed at the board's entry reaches the model
-            const char *why = "";
-            C = {};
-            CHECK(hostapi_name_commit(3, "", "Drive 8", &why) == 0 && C.op == 7 && C.a == "Drive 8");
-            C.ops_status = 400;
-            CHECK(hostapi_name_commit(3, "", "x", &why) == 400 && why[0]);
-            C.ops_status = 0;
-        }
-        static char cb[32768];
-        int cs = 0, cn = 0;
-        M.v = HVW_BROWSE;                                                           // the boxes are the board's F8 only: not asked while the board is elsewhere
-        CHECK(hostapi_web_read(HWR_SETTINGS, "", cb, sizeof(cb), &cs, &cn) && std::string(cb, cn).find("\"data\"") == std::string::npos);
-        M.v = HVW_SET;
-        CHECK(hostapi_web_read(HWR_SETTINGS, "", cb, sizeof(cb), &cs, &cn) && std::string(cb, cn).find("\"tabs\":[\"Host menu\",\"Network\",\"Flash\",\"Registries\",\"Network drives\"]") != std::string::npos);
-        const std::string sj(cb, cn);
-        CHECK(sj.find("\"id\":\"settings.boot\"") != std::string::npos && sj.find("\"prev\":\"set.boot_prev\"") != std::string::npos);      // the board steps Boot to the left too
-        const size_t ftp = sj.find("\"id\":\"settings.ftp\"");
-        CHECK(ftp != std::string::npos && sj.find("\"tab\":1", ftp) < sj.find("}", ftp));
-        CHECK(sj.find("],\"order\":[{\"div\":1,\"rows\":[{\"id\":\"settings.boot\"},{\"id\":\"settings.source#1\"") != std::string::npos && sj.back() == '}');      // the board's own order follows the items
-        CHECK(sj.find("]}],\"data\":{\"tab\":") != std::string::npos && sj.back() == '}');      // T360 D14: the data boxes of the tab the board has up follow the order
-    }
-    // the bridge: the UI task reads directly; a network task queues and the pass answers; the settings list is the declaration with the model's values
-    static char buf[32768];
-    int st = 0, n = 0;
-    CHECK(hostapi_web_read(HWR_REGISTRY, "", buf, sizeof(buf), &st, &n) && st == 200 && std::string(buf, n).find("\"state\":\"list\"") != std::string::npos && W.open);
-    CHECK(hostapi_web_read(HWR_ROMS, "/SD/cores/a.cor", buf, sizeof(buf), &st, &n) && std::string(buf, n) == "{\"path\":\"/SD/cores/a.cor\"}");
-    CHECK(hostapi_web_read(HWR_SETTINGS, "", buf, sizeof(buf), &st, &n) && st == 200 && std::string(buf, n).find("\"id\":\"settings.boot\"") != std::string::npos);
-    g_ui = false;                                                                   // as a network task: queued, the UI task answers inside the wait
-    CHECK(hostapi_web_read(HWR_REGISTRY, "", buf, sizeof(buf), &st, &n) && st == 200 && std::string(buf, n).find("rows") != std::string::npos);
-    g_ui = true;
-    hostapi_set_web_model(0);
-    CHECK(hostapi_web_read(HWR_REGISTRY, "", buf, sizeof(buf), &st, &n) && st == 503);
-}
-
 int main()
 {
     HostApiPlatform plat = { p_lock, p_unlock, p_ui, p_sleep, p_entropy, p_now, p_load, p_save };
@@ -1343,11 +1143,8 @@ int main()
     printf("behaviour\n");
     behaviour();
     printf("web ops\n");
-    web_ops();
     printf("web file ops\n");
-    web_fs_ops();
     printf("web registry and system ops\n");
-    web_reg_sys();
     printf("token\n");
     token();
     printf("%d checks passed, %d failed\n", g_pass, g_fail);

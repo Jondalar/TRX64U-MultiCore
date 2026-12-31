@@ -42,10 +42,12 @@ extern "C" uint32_t get_fattime(void);
 extern "C" void heapcfg_report(uint32_t *start, uint32_t *size, uint32_t *word, uint32_t *reserve, uint32_t *region_end);   // heapcfg.c
 extern "C" bool rtc_time_valid(void);
 #include "libboard.h"
+#include "librtos.h"
 #include "webapi.h"
 #include "rest.h"
 #include "uiapp.h"
 #include "bundle.h"
+#include "panels.h"
 #include "apphost.h"
 #include "appsvc.h"
 #include "engines.h"
@@ -364,47 +366,12 @@ static void irq_guard(void)
 // The service layer's view of FreeRTOS (exec.h): the executor and the poll tasks run on it. Binary semaphores - the build has no counting
 // ones - so a give is remembered once; the executor and the waiting callers are written for that. Time is the tick (200 Hz), the same
 // clock the sleeps count in, so a period is a whole number of ticks.
-class BoardOs : public OsPort {
+class BoardOs : public RtosOs {
 public:
-    void *mutex_new() { return xSemaphoreCreateMutex(); }
-    void lock(void *m) { xSemaphoreTake((SemaphoreHandle_t)m, portMAX_DELAY); }
-    void unlock(void *m) { xSemaphoreGive((SemaphoreHandle_t)m); }
-    void *sem_new() { return xSemaphoreCreateBinary(); }
-    void give(void *s) { xSemaphoreGive((SemaphoreHandle_t)s); }
-    bool take(void *s, uint32_t ms)
-    {
-        return xSemaphoreTake((SemaphoreHandle_t)s, ms == OS_FOREVER ? portMAX_DELAY : pdMS_TO_TICKS(ms)) == pdTRUE;
-    }
-    bool task_new(const char *name, void (*fn)(void *), void *arg, int above_ui, uint32_t stack_words)
-    {
-        Entry *e = new Entry();
-        e->fn = fn;
-        e->arg = arg;
-        return xTaskCreate(&BoardOs::entry, name, stack_words, e, tskIDLE_PRIORITY + 1 + above_ui, NULL) == pdPASS;
-    }
-    void *self() { return (void *)xTaskGetCurrentTaskHandle(); }
-    uint32_t now_ms() { return (uint32_t)xTaskGetTickCount() * portTICK_PERIOD_MS; }
     void sleep_ms(uint32_t ms)
     {
         irq_guard();
-        if (!ms) {
-            taskYIELD();
-        } else {
-            vTaskDelay(pdMS_TO_TICKS(ms) + 1);
-        }
-    }
-
-private:
-    struct Entry {
-        void (*fn)(void *);
-        void *arg;
-    };
-    static void entry(void *p)
-    {
-        Entry *e = (Entry *)p;
-        e->fn(e->arg);
-        delete e;
-        vTaskDelete(NULL);
+        RtosOs::sleep_ms(ms);
     }
 };
 
@@ -532,7 +499,8 @@ static void collect_rom_names(void)
     rom_names[0] = 0;
     rom_names_gen = rx_generation();
     if (ctx.desc->romset && roms_api()) {
-        const char *file = roms_api()->loaded(&ctx), *ver = file[0] ? rx_version(ctx.desc, 0) : "";       // the member of the ROM set that went into the window, T378: and its version when it is a known dump
+        const char *file = roms_api()->loaded(&ctx);                             // the member of the ROM set that went into the window, with its version (T396 D4)
+        const char *ver = file[0] && !(ctx.desc->romset && ctx.desc->romset->version) ? rx_version(ctx.desc, 0) : "";       // T378: a set without a version in its files: the label of a known dump
         snprintf(rom_names, sizeof(rom_names), "%s%s%s%s", file, ver[0] ? " (" : "", ver, ver[0] ? ")" : "");
     }
     if (!ctx.desc->nroms) {
@@ -654,6 +622,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
     memset(&ctx, 0, sizeof(ctx));
     baseset_attach(&ctx, &board_set_port);        // the USB driver reads the mouse settings through it, the settings' operations act through the port
     power_attach(hw_esp32_rpc);                   // T305: Power cycle and Power off ask the ESP32 control module (power.h)
+    ctx.to_host = [](char *msg, int n) -> bool { lib_board_left(); return hw_return_to_host(msg, n); };   // T389 C9: machine.to_host
     // The picture and the REST gate came first (coreapp_open_early): the core app task opens them before the description waits for the bundle's medium.
     coreapp_open_early(h);                        // a no-op after the core app task; a caller that did not open them gets them here
     ui_set_desc(desc);
@@ -775,6 +744,9 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
     } else {
         settings_start(ctx.settings, fallback ? SS_FALLBACK : SS_NORMAL);
     }
+    for (int n = 0; n < LED_HOST_COUNT; n++) {          // T385 D6: the host's choice for each case LED, once at every start (a safe start too); Auto is 0x00
+        ctx.io->case_led_host(n, host_layer.led(n));
+    }
     {                                                   // the "Splash" setting (T153, Alex 2026-10-29): Off takes the start screen away as soon as the settings are known
         int ix = ctx.settings->find("Splash");
         if (ix >= 0 && ctx.settings->value(ix) == 0) {
@@ -821,6 +793,14 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
         bundle_read(&ctx, &bundle);                // the bundle's description (record 6) and where its libraries (record 7) lie
         if (bundle.why[0]) {
             printf("[core] %s\n", bundle.why);
+        }
+        if (bundle.ui) {                                    // T389: the core's panels and the descriptions of its operations (record 12)
+            char why[160];
+            if (uix_load(bundle.ui, (int)bundle.ui_n, why, sizeof(why))) {
+                printf("[core] %s\n", why);
+            }
+            delete[] bundle.ui;
+            bundle.ui = 0;
         }
         // gate fix 4 (T228 R10): a pad the core's record declares ([pad]) is a pad as the capability is: the XInput claim follows the descriptor the menu will be built from. This is the
         // first place that knows the record; a pad enumerated before it is claimed in every core (pad_board.cc).
@@ -909,6 +889,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
     static AppHost app_host(&ctx, lib_board_loader(), &app_index, &board_os, &core_lock, menu, &board_host);
     appsvc_init(&ctx);
     app_host.install();
+    app_host.set_text_hook([](bool on) { if (matrix_kb) { matrix_kb->set_report_ctrl(on); } });   // T324 D8: CTRL alone while a text screen is open
     app_host.set_machine_groups(appsvc_net(), appsvc_flash_read, appsvc_handover);
     if (!desc->hooks_lib) {
         hooks_attach();    // the table "corehooks" of a linked library of the core (core_hooks.h, libslot.h), if one exports it; a record that names its library took its table above
@@ -1177,6 +1158,9 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
         uiapp_init(&ctx, &env, uiapp_board_platform());
     }
     rest_started();                               // the token gate (rest_uic) and the executor are there: the start gate opens (rest.h)
+    if (lib_board_loader()) {
+        lib_board_loader()->set_local(rest_local_svc(&ctx));      // T324 D10: api->svc is rest_serve
+    }
 
     // T256: the overlay service is up from here (the splash is closed, the merged table of the core's elements is known); a library that shows an element before this gets OVL_E_NOSERVICE.
     auto start_overlay = [&]() {

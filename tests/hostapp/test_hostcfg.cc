@@ -7,6 +7,8 @@
 #include "regsetup.h"
 #include "cfgfile.h"
 #include "init_function.h"
+#include "u64.h"
+volatile uint8_t cfgstub_u64_io[0x20];                        // T385: what hostsetup_board.cc writes the LED bytes to
 #include "gitinfo.h"
 #include "filemanager.h"
 #include "network_interface.h"
@@ -95,6 +97,7 @@ static void drop_host_stores(ConfigManager *cm)
     if (ConfigStore *s = cm->find_store("Setup")) cm->remove_store(s);
     if (ConfigStore *s = cm->find_store("Start")) cm->remove_store(s);
 if (ConfigStore *s = cm->find_store("Input")) cm->remove_store(s);   // T287
+    if (ConfigStore *s = cm->find_store("LED")) cm->remove_store(s);     // T385
     if (ConfigStore *s = cm->find_store("Registry")) cm->remove_store(s);   // T239.4.2
     if (ConfigStore *s = cm->find_store("Flash")) cm->remove_store(s);      // T327 D6
 }
@@ -494,6 +497,36 @@ int main()
         CHECK(!hs_joystick_menu() && !has("[Input]"));
         drop_host_stores(cm);
         printf("T287 S1 [Input]: Joystick in menus Off by default, On read back, a failed write keeps the value\n");
+    }
+
+    // T385 S3, S4 (D1, D2): [LED] LED 1..3: Auto by default, the host's own register byte follows a saved change at once and is written again at the next start; a write
+    // that does not land (the negative control) keeps the row and the register; an old file without [LED] reads Auto
+    {
+        ConfigManager *cm = ConfigManager::getConfigManager();
+        flen = -1;
+        read_err = 0;
+        hostcfg_install(&memio);
+        cfgstub_u64_io[0x10] = cfgstub_u64_io[0x11] = cfgstub_u64_io[0x12] = 0x55;
+        InitFunction::executeAll();
+        CHECK(hs_led(0) == 0 && has("[LED]") && has("LED 1=Auto") && has("LED 3=Auto"));
+        CHECK(cfgstub_u64_io[0x10] == 0x00 && cfgstub_u64_io[0x11] == 0x00 && cfgstub_u64_io[0x12] == 0x00);
+        CHECK(hs_led_set(0, 3) && hs_led(0) == 3 && has("LED 1=Drive") && cfgstub_u64_io[0x10] == 0x84 && cfgstub_u64_io[0x11] == 0x00);
+        CHECK(hs_led_set(1, 6) && has("LED 2=Audio filter") && cfgstub_u64_io[0x11] == 0x91);
+        drop_host_stores(cm);
+        cfgstub_u64_io[0x10] = 0;
+        hostcfg_install(&memio);                                         // the next start reads it back and writes the bytes
+        InitFunction::executeAll();
+        CHECK(hs_led(0) == 3 && hs_led(1) == 6 && cfgstub_u64_io[0x10] == 0x84);
+        write_err = 1;
+        CHECK(!hs_led_set(0, 2) && hs_led(0) == 3 && cfgstub_u64_io[0x10] == 0x84);
+        write_err = 0;
+        drop_host_stores(cm);
+        set_file("[Video]\nSystem=PAL 50 Hz\n");                        // an update: no [LED], Auto, no [LED] written
+        hostcfg_install(&memio);
+        InitFunction::executeAll();
+        CHECK(hs_led(0) == 0 && !has("[LED]") && cfgstub_u64_io[0x10] == 0x00);
+        drop_host_stores(cm);
+        printf("T385 S3 [LED]: Auto by default, the register follows a saved value, a failed write keeps both\n");
     }
 
     // T327 D6, S7: [Flash] Application slot: 512 clusters in a new installation and in an old file without the section (nothing written for it), 640 written and read

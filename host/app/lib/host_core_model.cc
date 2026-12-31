@@ -15,6 +15,7 @@
 #include <string.h>
 #include <strings.h>
 #include "hostsetup.h"
+#include "ledshare.h"
 #include "find.h"
 #include "host_core_wiz.h"
 #include "host_core_webcfg.h"
@@ -538,6 +539,22 @@ public:
             touched();
             return 0;
         }
+        if (kind >= SK_LED1 && kind <= SK_LED3) {         // T385 D1: one of ledshare.h's values by name
+            const int led = kind - SK_LED1, v = ledshare_index(value);
+            if (v < 0) {
+                snprintf(why, n, "auto, off, power, drive, drive idle, hard disk or audio filter");
+                return 1;
+            }
+            if (!hs_led_set(led, v)) {
+                char b[96], m[48];
+                snprintf(m, sizeof(m), "%s: host.cfg could not be written", ledshare_item(led));
+                snprintf(why, n, "%s", hc_save_failed_text(b, sizeof(b), m));
+                return 1;
+            }
+            snprintf(why, n, "%s: %s - a core follows at its next start", ledshare_item(led), ledshare_labels()[v]);
+            touched();
+            return 0;
+        }
         if (kind == SK_BOOT) {                            // T290 D8: Auto, Last or Menu by name
             int m = !strcasecmp(value, "auto") || !strcmp(value, "0") ? BOOT_AUTO : !strcasecmp(value, "last") || !strcmp(value, "1") ? BOOT_LAST
                   : !strcasecmp(value, "menu") || !strcmp(value, "2") ? BOOT_MENU : -1;
@@ -682,6 +699,10 @@ public:
             snprintf(out, n, "%s", nv.bpath);
             return true;
         }
+        if (!strcmp(what, "marks")) {                       // T393: how many rows are marked, and the marks' revision
+            snprintf(out, n, "%d/%u", hc_marks().count(), hc_marks_rev());
+            return true;
+        }
         if (!strcmp(what, "bpath")) {                       // the browser's folder, whatever the view
             snprintf(out, n, "%s", nv.bpath);
             return true;
@@ -783,7 +804,10 @@ public:
                 hc_ui_go(HCV_BROWSE);
             }
             int at = -1;
-            for (int i = 0; i < nv.bn; i++) {
+            if (row >= 0 && row < nv.bn && !strcmp(nv.bl[row].name, ident)) {
+                at = row;                                          // the row itself: a cut name (T393) reads like the whole name of another file
+            }
+            for (int i = 0; at < 0 && i < nv.bn; i++) {
                 if (!strcmp(nv.bl[i].name, ident)) {
                     at = i;
                 }
@@ -882,6 +906,26 @@ public:
     }
 
     bool armed(uint32_t token) override { return hc_arm().act && hc_arm().token == token; }
+
+    bool arm_question(int act, int row, char *out, int n) override
+    {
+        if (act != HARM_FILE_DELETE || row < 0 || row >= nv.bn) {
+            return false;
+        }
+        const char *warn = 0;
+        if (hc_marks().count()) {
+            return !hc_fo_delete_list(nv.bpath, hc_marks(), false, out, n, &warn);
+        }
+        if (!nv.bl[row].dir || !strcmp(nv.bl[row].name, "..")) {
+            return false;
+        }
+        const HcFoRow r = { true, nv.bpath, nv.bl[row].name, true };
+        char path[200];
+        snprintf(path, sizeof(path), "%s%s%s", nv.bpath, strcmp(nv.bpath, "/") ? "/" : "", nv.bl[row].name);
+        FoNames one;
+        one.add(nv.bl[row].name);
+        return hc_fo_delete_folder(r, path) && !hc_fo_delete_list(nv.bpath, one, false, out, n, &warn);
+    }
 
     uint32_t arm_open(char *note, int n, int *act) override
     {

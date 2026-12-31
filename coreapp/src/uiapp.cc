@@ -1,4 +1,5 @@
 #include "uiapp.h"
+#include "ui.h"
 #include "webapi.h"
 #include "ops_glue.h"
 #include "libfiles.h"
@@ -7,6 +8,7 @@
 #include "rest.h"
 #include "settings.h"
 #include "settings_ops.h"
+#include "romsetspec.h"
 #include "picture.h"
 #include "picmodes.h"
 #include "contrib.h"
@@ -784,7 +786,12 @@ public:
                 w.ks("title", it->title);
                 if (it->sub[0]) w.ks("sub", it->sub);
                 if (it->chip[0]) w.ks("chip", it->chip);
-                if (it->value[0]) w.ks("value", it->value);
+                int si = !strncmp(ident, "set:", 4) && g_ctx->settings ? g_ctx->settings->find(ident + 4) : -1;
+                const Setting *st = si >= 0 ? &g_ctx->desc->settings[si] : 0;
+                const bool offers = st && !st->kind && st->nvalues > 1 && st->nvalues <= 24 && choices_len(*st) < w.cap - w.p - SNAP_TAIL - 700 - (last - i) * SNAP_ROW;   // the page offers them at once, when the rows behind still fit; without them it steps, as the board does
+                const bool set_choice = offers && g_ctx->desc->romset && st->values == g_ctx->desc->romset->labels->item;   // T396 D6: the row cuts a long name, the page's list needs the value as it stands among the choices
+                const char *value = set_choice ? st->values[g_ctx->settings->value(si)] : it->value;
+                if (value[0]) w.ks("value", value);
                 if (it->tone >= 0) w.ks("tone", tone_name(it->tone));
                 if (it->bkey) { char k[2] = { it->bkey, 0 }; w.ks("bkey", k); }
                 if (it->slot[0]) w.ks("slot", it->slot);
@@ -793,22 +800,18 @@ public:
                 if (it->dirty) w.kb("dirty", true);
                 if (it->primary) w.kb("primary", true);
                 if (it->toggle) { w.kb("toggle", true); w.kb("on", it->on); }
-                if (!strncmp(ident, "set:", 4)) {
-                    int si = g_ctx->settings ? g_ctx->settings->find(ident + 4) : -1;
-                    if (si >= 0) {
-                        const Setting &s = g_ctx->desc->settings[si];
-                        w.kb("live", s.when == WHEN_LIVE);
-                        if (s.kind) {
-                            w.kb("typed", true);             // a text, a file, a folder: RETURN opens its own field
-                        } else if (s.nvalues > 1 && s.nvalues <= 24 && choices_len(s) < w.cap - w.p - SNAP_TAIL - 700 - (last - i) * SNAP_ROW) {      // the page offers them at once, when the rows behind still fit; without them it steps, as the board does
-                            w.kopen("choices", '[');
-                            for (int v = 0; v < s.nvalues; v++) {
-                                w.sep();
-                                w.str(s.values[v]);
-                            }
-                            w.close(']');
-                            w.ks("key", s.key);
+                if (st) {
+                    w.kb("live", st->when == WHEN_LIVE);
+                    if (st->kind) {
+                        w.kb("typed", true);             // a text, a file, a folder: RETURN opens its own field
+                    } else if (offers) {
+                        w.kopen("choices", '[');
+                        for (int v = 0; v < st->nvalues; v++) {
+                            w.sep();
+                            w.str(st->values[v]);
                         }
+                        w.close(']');
+                        w.ks("key", st->key);
                     }
                 }
             } else if (c == C_LIBRARY) {
@@ -1122,7 +1125,7 @@ public:
                     return;
                 }
                 const char *body = in.args[0] ? in.args : "{}";
-                if (!uiapp_op_destructive(in.item)) {
+                if (!uiapp_op_destructive(in.item) || rest_body_yes(in.item, body)) {       // T389 §6: the answer came with the call
                     OpResult res;
                     int rc = rest_op_exec(g_ctx, in.item, "", body, (int)strlen(body), &res);
                     snprintf(r->why, sizeof(r->why), "%s", res.msg);
@@ -1374,6 +1377,36 @@ public:
 
     void set_text(const char *text) override { act()->replace_text(text); }
 
+    // T389 W5: what an operation asked of the board's screen (ctx.h): the tour plays in the menu, the board leaves for the host a moment after the caller had its answer.
+    void host_wishes()
+    {
+        if (!g_ctx) {
+            return;
+        }
+        if (g_ctx->want_tour) {
+            g_ctx->want_tour = false;
+            if (!is_open()) {
+                g_env.open_menu(g_env.user);
+            }
+            act()->tour_start();                              // a menu that is not on an idle page says nothing: the request is spent
+            uic_note(&g_svc);
+        }
+        if (!g_ctx->want_host) {
+            leave_at_ = 0;
+        } else if (!leave_at_) {
+            leave_at_ = g_ctx->io->now_ms() + 500;
+        } else if ((int32_t)(g_ctx->io->now_ms() - leave_at_) >= 0) {
+            g_ctx->want_host = false;
+            leave_at_ = 0;
+            char why[100] = "";
+            if (g_ctx->to_host && !g_ctx->to_host(why, sizeof(why))) {     // a success does not come back
+                snprintf(g_ctx->notice, sizeof(g_ctx->notice), "%s", why);          // the caller had "Back to the host menu" already: the board says why it stayed
+                g_ctx->notice_pending = true;
+            }
+        }
+    }
+    uint32_t leave_at_ = 0;
+
     void tick(uint32_t) override
     {
         MenuCtl *m = act();
@@ -1405,6 +1438,8 @@ public:
         if (!m->busy() && idle && libfiles_job()) {
             m->show_files_job();
         }
+        host_wishes();
+        m = act();
         g_busy = m->busy() ? "A job is running: wait for its end or cancel it." : idle ? 0 : "Something is open at the board: answer it or close it first.";
         if (is_open() && m->pump(g_quiet)) {                  // the controller's own clock (T192.3 leak 9): a job's chunk, a wizard's press, the relist, the toast that ran out
             g_pumped = true;
@@ -1450,6 +1485,7 @@ static bool service_core(const CoreCtx *c)
 
 void uiapp_init(CoreCtx *c, const UiAppEnv *env, const UiAppPlatform *plat)
 {
+    ui_row_of_id = uiapp_row_of_id;                                   // T299: the coach's item anchor (ui.cc)
     g_env = *env;                                     // before the gate: uiapp_local_key calls give_key while the service is not up
     if (g_up || !service_core(c)) {
         return;

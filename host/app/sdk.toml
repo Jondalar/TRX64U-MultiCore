@@ -40,13 +40,13 @@ headers = ["bitpatch.h", "boardinfo.h", "cfgseesaw.h", "cfw.h", "corecopy.h", "c
 
 [[library]]
 name = "hostcore"
-sources = ["coretable.cc", "host_core_flow_fileops.cc", "host_core_flow_wifi.cc", "host_core_flow_zip.cc", "hostapi_board.cc", "hostdecl.cc", "hostdomain.cc", "hostfs.cc", "hostlog_diag.cc", "ndaccess_board.cc", "hostreport.cc", "hostreport_live.cc", "hostzip_board.cc", "host_core_flow_check.cc", "host_core_flow_move.cc", "host_core_flow_roms.cc"]
-headers = ["cfgswap.h", "coretable.h", "coretouch.h", "host_core_flow_check.h", "host_core_flow_fileops.h", "host_core_flow_move.h", "host_core_flow_roms.h", "host_core_flow_util.h", "host_core_flow_wifi.h", "host_core_flow_zip.h", "host_core_job.h", "host_core_nav_rw.h", "hostdecl.h", "hostdomain.h", "hostfs.h", "hostmodel.h", "hostpage.h", "hostreport.h", "hostreport_live.h", "hostzip_board.h", "keyfile.h"]
+sources = ["coretable.cc", "host_core_flow_fileops.cc", "fobatch.cc", "host_core_flow_wifi.cc", "hostapps.cc", "hostapps_board.cc", "hostapi_board.cc", "hostdecl.cc", "hostdomain.cc", "hostfs.cc", "hostlog_diag.cc", "ndaccess_board.cc", "hostreport.cc", "hostreport_live.cc", "host_core_flow_check.cc", "host_core_flow_move.cc", "host_core_flow_roms.cc"]
+headers = ["cfgswap.h", "coretable.h", "coretouch.h", "host_core_flow_check.h", "host_core_flow_fileops.h", "fobatch.h", "fonames.h", "fowalk.h", "host_core_flow_move.h", "host_core_flow_roms.h", "host_core_flow_util.h", "host_core_flow_wifi.h", "hostapps.h", "hostapps_board.h", "host_core_job.h", "host_core_nav_rw.h", "hostdecl.h", "hostdomain.h", "hostfs.h", "hostmodel.h", "hostpage.h", "hostreport.h", "hostreport_live.h", "keyfile.h"]
 
 [[library]]
 name = "webui"
-sources = ["webapi.cc", "webfile.cc", "webfsops.cc", "webnet.cc", "webpkg.cc", "webui.cc"]
-headers = ["webapi.h", "webfile.h", "webfsops.h", "webnet.h", "webpkg.h", "webui.h", "webui_pkg.inc"]
+sources = ["webapi.cc", "webfsops.cc", "webnet.cc", "webpkg.cc", "webui.cc"]
+headers = ["webapi.h", "webfsops.h", "webnet.h", "webpkg.h", "webui.h", "webui_pkg.inc"]
 
 # T239.4.2 P1-P3, D9: the host's half of HTTPS. https_board.cc is the port of the registry app's TLS client (apps/registry/src/https.cc, mbedTLS 3.6.8) to lwIP,
 # the RTC and lwIP's SNTP client (https_port.h); the client and the gate (https.h) are the app's, which the host reaches through regapp.h

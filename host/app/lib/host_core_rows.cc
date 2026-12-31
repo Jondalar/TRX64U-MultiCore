@@ -3,6 +3,7 @@
 #include <ctype.h>
 #include <stdlib.h>
 #include "host_core_rows.h"
+#include "fsif.h"
 #include "setloc.h"
 #include "host_core_cfgov.h"
 #include "host_core_brread.h"
@@ -29,6 +30,7 @@
 #include <stdarg.h>
 #include "host_core_cm.h"
 #include "hostsetup.h"
+#include "ledshare.h"
 #include "host_core_dl.h"
 #include "host_core_fh.h"
 #include "boardinfo.h"
@@ -71,6 +73,23 @@ CorSource *open_src(const char *path)
 }  // namespace
 
 HcStatus &hc_status(void) { return g_st; }
+void (*hc_file_labels)(const char *path, char *out, int n);
+
+// T324 D11: the labels of the applications' actions for the file in the cursor.
+static bool app_labels(char *out, int n)
+{
+    char path[FS_PATH_MAX];
+    out[0] = 0;
+    if (hc_file_labels && hc_browse_sel_file(path, sizeof(path))) {
+        hc_file_labels(path, out, n);
+    }
+    return out[0] != 0;
+}
+static bool has_app_actions(void)
+{
+    char labels[120];
+    return app_labels(labels, sizeof(labels));
+}
 void hc_rows_init(const HcRowsPlatform *p)
 {
     memset(&g_pl, 0, sizeof(g_pl));
@@ -367,12 +386,14 @@ bool hc_browse_row(int k, HcBrowseRow *r)
         r->mark[1] = 0;
         hc_browse_more_text(r->name, sizeof(r->name));
         r->size[0] = 0;
+        r->marked = false;
         return true;
     }
     if (k < 0 || k >= v.bn) {
         return false;
     }
-    r->mark[0] = v.bl[k].dir ? '>' : '*';
+    r->marked = !v.bl[k].cut && hc_marked(v.bl[k].name);
+    r->mark[0] = r->marked ? '*' : v.bl[k].dir ? '>' : ' ';             // the icon column: a mark stands there alone
     r->mark[1] = 0;
     snprintf(r->name, sizeof(r->name), "%s", v.bl[k].name);
     r->size[0] = 0;
@@ -423,6 +444,9 @@ static const char *browse_foot_base(void)
     if (hc_browse_at_media()) {
         return hc_foot(media_is_medium() ? HCF_BR_MEDIA : HCF_BR_NOMED);       // T352: F formats a medium; a network drive is none
     }
+    if (hc_marks().count()) {
+        return hc_foot(HCF_BR_MARKS);                      // T393 D2: the keys that act on the marks
+    }
     if (hc_browse_sel_bundle(path, sizeof(path))) {
         // T348 D2: the foot knows what has been read (hc_brread_*); until the keys have rested it is the plain one, and no file is opened to choose it
         if (cfw_is_name(path)) {
@@ -441,7 +465,7 @@ static const char *browse_foot_base(void)
     if (v.bsel >= 0 && v.bsel < v.bn && !v.bl[v.bsel].dir && hc_txp_name(v.bl[v.bsel].name)) {
         return hc_foot(HCF_BR_TXP);                                                        // T271 D12: P registers a .txp
     }
-    return v.bsel >= 0 && v.bsel < v.bn ? (txu_is_name(v.bl[v.bsel].name) ? hc_foot(HCF_BR_TXU) : (hc_is_zip_name(v.bl[v.bsel].name) ? hc_foot(HCF_BR_ZIP) : hc_foot(HCF_BR_FILE))) : hc_foot(HCF_BR_PLAIN);
+    return v.bsel >= 0 && v.bsel < v.bn ? (txu_is_name(v.bl[v.bsel].name) ? hc_foot(HCF_BR_TXU) : (has_app_actions() ? hc_foot(HCF_BR_APP) : hc_foot(HCF_BR_FILE))) : hc_foot(HCF_BR_PLAIN);
 }
 
 // T209 D4: a list longer than its window names its paging keys, as the foot's last words ("+/- page", lowercase like every other word of a host foot).
@@ -450,6 +474,9 @@ const char *hc_browse_foot(void)
     static char buf[320];
     const char *base = browse_foot_base();
     const HcNav &v = hc_nav();
+    if (g_compact && !strncmp(base, "UP/DOWN select    ", 18)) {          // 480p: the cursor keys are not named, two lines hold the rest
+        base += 18;
+    }
     if (hc_browse_nrows() <= hc_nav_browse_rows() || hc_fo_replace_pending()) {
         return base;
     }
@@ -828,7 +855,7 @@ void hc_browse_panel(HcPanel *p)
         p->msg_vis = false;
         p->err_vis = true;
         if (v.bsel >= 0 && v.bsel < v.bn && !v.bl[v.bsel].dir) {
-            char sz[24], t[200];
+            char sz[24], t[200], labels[120];
             ui_size_text(sz, sizeof(sz), v.bl[v.bsel].size64);
             if (txu_is_name(v.bl[v.bsel].name)) {                   // T152: a MultiCore update says what it is and how it is installed (read when the keys have rested, T348 D2: the size till then)
                 char tp[200];
@@ -841,8 +868,10 @@ void hc_browse_panel(HcPanel *p)
                 }
             } else if (hc_txp_name(v.bl[v.bsel].name)) {                 // T271 D12
                 snprintf(t, sizeof(t), "%s\nApp patch. P registers it: every core it fits then offers it in its Config menu.", sz);
+            } else if (app_labels(labels, sizeof(labels))) {                // T324 D11
+                snprintf(t, sizeof(t), "%s\nRETURN: %s", sz, labels);
             } else if (hc_is_zip_name(v.bl[v.bsel].name)) {
-                snprintf(t, sizeof(t), "%s\nZip archive. Z unpacks it into this folder or into a folder named after it.", sz);
+                snprintf(t, sizeof(t), "%s\nZip archive.", sz);
             } else {
                 snprintf(t, sizeof(t), "%s\nNot a boot menu file: the boot menu takes .cor bundles and .cfw firmware.", sz);
             }
@@ -1068,7 +1097,7 @@ bool hc_pin_text(char *pin) { return g_pl.pin_text && g_pl.pin_text(pin); }
 const char *hc_set_id(int kind)
 {
     static const char *const id[] = { "boot", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol", "setup", "coreapp", "power_cycle", "power_off", "joymenu", "format", "eth",
-                                      "appslot", "fhbackup", "freelost", "compact", "delcopy", "showtest", "regadd", "ntp", "webkey", "mcfolder", "webpin", "corecheck", "source", "source", "source", "source", "source", "source", "source", "source",
+                                      "appslot", "fhbackup", "freelost", "compact", "delcopy", "showtest", "regadd", "ntp", "webkey", "mcfolder", "webpin", "corecheck", "led1", "led2", "led3", "source", "source", "source", "source", "source", "source", "source", "source",
                                       "ndadd", "drive", "drive", "drive", "drive", "drive", "drive", "drive", "drive" };
     static_assert(sizeof(id) / sizeof(id[0]) == SK_COUNT && SK_SRCEND - SK_SRC0 == HC_REG_SRC_MAX && SK_COUNT - SK_ND0 == HC_ND_MAX, "one id per kind; a row per source and per drive");
     return kind >= 0 && kind < SK_COUNT ? id[kind] : "";
@@ -1090,6 +1119,9 @@ int hc_set_kinds_of_tab(int tab, int *k)
         k[n++] = SK_AV;
         k[n++] = SK_AVCOL;
         k[n++] = SK_JOYMENU;                     // T287 D1: whether a joystick moves the menus
+        k[n++] = SK_LED1;                        // T385 D1: what each case LED shows, for the host and every core
+        k[n++] = SK_LED2;
+        k[n++] = SK_LED3;
         k[n++] = SK_SETUP;                       // T294 D6
         k[n++] = SK_CORES;
         k[n++] = SK_REPORT;                      // D5: the three actions end the tab, after the divider
@@ -1249,6 +1281,14 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         help = hs_joystick_menu() ? "On: a joystick in a control port moves the menus too, as an Amiga mouse in a port does. The host follows at once, a core at its next start."
                                   : "Off: only the keyboard moves the menus; a joystick or mouse in a port does not. The host follows at once, a core at its next start.";
         break;
+    case SK_LED1:
+    case SK_LED2:
+    case SK_LED3:
+        name = hc_set_name(kind);
+        snprintf(v, sizeof(v), "%s", ledshare_labels()[hs_led(kind - SK_LED1)]);
+        help = kind == SK_LED3 ? "What the third LED line at P6 shows; Auto: off. The host follows at once, a core at its next start."
+                               : "What this LED at P6 shows; Auto: as before, the core sets it. The host follows at once, a core at its next start.";
+        break;
     case SK_PROTECT:
         name = hc_set_name(SK_PROTECT);
         snprintf(v, sizeof(v), "%s", flashprot_enabled() ? "on" : "off");
@@ -1327,7 +1367,7 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
     case SK_REPORT:
         name = hc_set_name(SK_REPORT);
         snprintf(v, sizeof(v), "%s", g_rep_last[0] ? g_rep_last : "write to SD/USB");
-        help = "RETURN writes report/<date-time>.txt in the MultiCore folder, else on the SD card or a USB stick: versions, settings, the cores in the menu and the last log lines. No passwords or keys. The same text is at /v1/report.";
+        help = "RETURN writes report/<date-time>.txt to the MultiCore folder, SD card or USB stick: versions, settings, cores, last log lines. No passwords or keys. Also at /v1/report.";   // T385: three lines at 480p (tab 1 has fourteen rows)
         break;
     case SK_POWER_CYCLE:
         name = hc_set_name(SK_POWER_CYCLE);
@@ -1431,7 +1471,7 @@ const char *hc_set_key_name(int kind)
 {
     static const char *const n[] = { "settings.boot", "settings.hdmi", "settings.protect", "settings.wifi", "settings.ftp",
                                      "settings.esp", "settings.cores", "settings.report", "settings.av", "settings.avcol", "settings.setup", "settings.coreapp", "settings.power_cycle", "settings.power_off", "settings.joymenu", "settings.format", "settings.eth",
-                                     "settings.appslot", "settings.fhbackup", "settings.freelost", "settings.compact", "settings.delcopy", "settings.showtest", "settings.regadd", "settings.ntp", "settings.webkey", "settings.mcfolder", "settings.webpin", "settings.corecheck",
+                                     "settings.appslot", "settings.fhbackup", "settings.freelost", "settings.compact", "settings.delcopy", "settings.showtest", "settings.regadd", "settings.ntp", "settings.webkey", "settings.mcfolder", "settings.webpin", "settings.corecheck", "settings.led1", "settings.led2", "settings.led3",
                                      "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source",
                                      "settings.ndadd", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive" };
     return kind >= 0 && kind < SK_COUNT ? n[kind] : "";

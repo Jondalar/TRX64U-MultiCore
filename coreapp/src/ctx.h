@@ -113,11 +113,17 @@ struct CoreCtx {
     CoreDialogs *dialogs;
     // T104.3: the operation `app.open` asks the application host (apphost.h) to open an application; null: this build has none. The answer is the operation's.
     int (*app_open)(CoreCtx *c, const char *app, const char *action, const char *file, char *msg, int msglen);
+    // T324 D4: the operation `app.close` asks the same host to close the application that is open; set with app_open.
+    int (*app_close)(CoreCtx *c, char *msg, int msglen);
     // T228 R21: the action an application adds to one file when its actions are listed ("Run with App", FW user_file_interaction.cc:55-76), null: none. The application sets it.
     const FileAction *(*file_app_action)(CoreCtx *c, const char *name, uint64_t size, bool dir);
     // T180 D4: the picture while a write-back runs ("Saving media..."); the application sets it, null: nothing to show (the media code calls it
     // through MediaSaving, engines.h; saving_depth makes nested write-backs one display).
     void (*saving)(CoreCtx *c, bool on);
+    // T389 W5, at the end of the struct: what an operation asks of the board's screen, done by the UI service on the menu's task (uiapp.cc).
+    bool (*to_host)(char *msg, int n);    // the way back to the host menu (does not come back when it works); null: this build has none
+    bool want_host;                       // machine.to_host: the board leaves once the caller has had its answer
+    bool want_tour;                       // tour.start: the menu opens and plays the core's tour
     int saving_depth;
     // T226 S1: the picture while a cartridge / ROM image is read in ("Loading cartridge..."); the application sets it, null: nothing to show (MediaLoading, engines.h).
     void (*loading)(CoreCtx *c, bool on);

@@ -379,7 +379,10 @@ register pair, and the operation `pad.port` picks port 1 or 2; trx64u uses it wi
 
 **Volume.** Generic (section 4), only with `audio_master` in the TOML A. **LED Load Indicator.** The setting `{ "LED Load Indicator", ..., WHEN_LIVE,
 "led.load" }` selects case LED 1 = drive A activity once (`ledload.h`). The 1541 rows carry it (`cbm1541_desc.h`); `cpc` and
-`amiga` declare it themselves. The core must put its floppy/hard-disk activity on `drive_leds_n`.
+`amiga` declare it themselves. The core must put its floppy/hard-disk activity on `drive_leds_n` (low = on: bit 0 floppy or hard disk, bit 1 the hard disk
+alone, bit 2 the machine lamp, such as an audio filter; 1 for what the machine has not, T385). The host's F8 rows `LED 1` to `LED 3` win over the
+selector, LED by LED: the base reads them from `host.cfg` and writes them at every start (`ledshare.h`, `CoreIo::case_led_host`); a core does nothing
+for them beyond `drive_leds_n`.
 
 **Bug report.** *System, Bug report* writes `<date>.txt` to `/sd/report` (else the first USB medium): software versions, the core's settings, the registers
 named in `report_regs` (`ReportReg { name, reg, bytes }`; only registers whose read changes nothing, never a FIFO or a mailbox) and the application log

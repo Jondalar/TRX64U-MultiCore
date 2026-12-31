@@ -4,6 +4,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include "appindex.h"
 #include "check.h"
 #include "cores.h"
 #include "fakes.h"
@@ -95,7 +96,7 @@ int main()
 
     // ---- the lists
     std::string s = list(&c, "", "");
-    CHECK_STR(s.c_str(), "{\"name\":\"\",\"items\":[\"settings\",\"configs\",\"media\",\"apps\",\"files\"],\"next\":null}");
+    CHECK_STR(s.c_str(), "{\"name\":\"\",\"items\":[\"settings\",\"configs\",\"media\",\"apps\",\"files\",\"panels\"],\"next\":null}");
 
     s = list(&c, "settings", "");
     printf("%s\n", s.c_str());
@@ -113,7 +114,7 @@ int main()
     s = list(&c, "media", "");
     printf("%s\n", s.c_str());
     CHECK(has(s, "{\"type\":\"slot\",\"name\":\"Slot\",\"file\":\"game.tst\"},{\"type\":\"slot\",\"name\":\"Tape\",\"file\":null}"));
-    CHECK(has(s, "{\"type\":\"drive\",\"name\":\"sd\",\"path\":\"/sd\",\"writable\":true}"));
+    CHECK(has(s, "{\"type\":\"drive\",\"name\":\"sd\",\"path\":\"/sd\",\"writable\":true,\"free\":"));    // and what is free on it (T389 W5)
 
     U2a3Header h;
     memset(&h, 0, sizeof(h));
@@ -128,7 +129,19 @@ int main()
     fs.put("/sd/cores/apps/unzip.u2a", app);
     s = list(&c, "apps", "");
     printf("%s\n", s.c_str());
-    CHECK(has(s, "\"items\":[{\"name\":\"unzip\",\"version\":\"1.2\",\"path\":\"/sd/cores/test/apps/unzip.u2a\"}],\"next\":null"));
+    CHECK(has(s, "\"items\":[{\"name\":\"unzip\",\"version\":\"1.2\",\"path\":\"/sd/cores/test/apps/unzip.u2a\",\"apps_page\":false}],\"next\":null"));
+    // T324 D15: a file whose manifest the packer wrote apps_page into has the mark, in the list and in the index
+    const char mark[] = "{\"apps_page\":true}";
+    h.manifest_offset = sizeof(h);
+    h.manifest_size = sizeof(mark);
+    strcpy(h.name, "term");
+    std::vector<uint8_t> shown((uint8_t *)&h, (uint8_t *)&h + sizeof(h));
+    shown.insert(shown.end(), mark, mark + sizeof(mark));
+    fs.put("/sd/cores/apps/term.u2a", shown);
+    CHECK(has(list(&c, "apps", ""), "\"path\":\"/sd/cores/apps/term.u2a\",\"apps_page\":true}"));
+    AppIndex idx;
+    CHECK(idx.adhoc(&fs, "/sd/cores/apps/term.u2a", 0) && idx.find("term")->apps_page);
+    CHECK(idx.adhoc(&fs, "/sd/cores/apps/unzip.u2a", 0) && !idx.find("unzip")->apps_page);
 
     fs.put_size("/sd/my games/one.tst", 1234);
     fs.put_size("/sd/my games/sub/two.tst", 1);
@@ -205,6 +218,20 @@ int main()
         CHECK(od != 0);
         if (od && !(od->flags & OD_INTERNAL)) CHECK(od->title && od->help);
         if (od && od->word) CHECK(words.insert(od->word).second);
+    }
+    // T389 S1: each of the core's 72 functions (section 1.2) is there by name. C27 is the operation of a file's action, C71 the client's own search; C26 is a route (test_webcore389).
+    static const char *const fn_ops[] = {
+        "machine.warm_reset", "machine.cold_reset", "machine.restart", "machine.reload_roms", "board.power_cycle", "board.power_off", "machine.read_mem", "machine.write_mem",
+        "machine.to_host", "window.mount", "window.eject", "sectors.mount_folder", "disk.create", "media.flush_for_core", "config.save", "config.load",
+        "files.copy", "files.move", "files.delete", "files.mkdir", "files.rename", "files.set_home",
+        "settings.save", "settings.discard", "settings.reset_to_host", "settings.load_file",
+        "pad.map.begin", "app.open", "stream.start", "stream.stop", "wifi.toggle", "diag.save_log", "diag.clear_log", "diag.save_edid", "diag.bug_report", "tour.start",
+    };
+    const std::set<std::string> there = registered_in_source();
+    for (const char *n : fn_ops) {
+        const bool has_it = there.count(n) || r->find_op(n);                 // some register by a macro of their name (power.cc)
+        if (!has_it) printf("S1: no operation %s\n", n);
+        CHECK(has_it);
     }
     DONE("test_lists389");
 }

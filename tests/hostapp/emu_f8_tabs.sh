@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # T53 D4: the five F8 System tabs of the host application, pictured at 480p, 720p and 1080p in ue2emu (the layout evidence of tab 1's Board box: every other tab keeps
 # the pitch it had without the box, tab 1 has its own). The same keys a person presses: SPACE ends the boot menu's countdown, F8, then the digit of the tab; on tab 1 DOWN
-# ten times puts the selection on the last row.
+# thirteen times puts the selection on the last row.
 #
 #   EMU_CAPS=<capability word> tests/hostapp/emu_f8_tabs.sh <hostapp_emu.elf> <out dir>
 #
@@ -33,7 +33,7 @@ for scr in $screens; do
     {
         printf 'wait 15000\nkey space\nwait 800\nkey f8\nwait 2000\npng %s-tab1.png\n' "$P"
         printf 'key 2\nwait 1500\npng %s-tab2.png\nkey 3\nwait 3000\npng %s-tab3.png\nkey 4\nwait 4000\npng %s-tab4.png\nkey 5\nwait 3000\npng %s-tab5.png\n' "$P" "$P" "$P" "$P"
-        printf 'key 1\nwait 1500\n'; for _ in 1 2 3 4 5 6 7 8 9 10; do printf 'key down\nwait 300\n'; done
+        printf 'key 1\nwait 1500\n'; for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13; do printf 'key down\nwait 300\n'; done
         printf 'wait 800\npng %s-tab1-last.png\nquit\n' "$P"
     } > "$P.ctl"
     cp "$kit/flash.bin" "$P-flash.bin" && python3 -I "$ROOT/tests/updater/fatwrite.py" --caps "$caps" section "$P-flash.bin" trx/host.cfg Setup Wizard=none "Version=$hostver" > /dev/null \

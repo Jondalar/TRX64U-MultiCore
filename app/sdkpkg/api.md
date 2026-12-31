@@ -22,9 +22,9 @@
 1.2.4 An image names the majors it knows (`abi_min` to `abi_max`). The loader refuses an image whose range does not hold 4. A file built for base API 3 is refused with a sentence that names the major it was built for and asks to build it again.
 1.2.5 An image states the lowest minor it needs as a `needs` entry named `base`. The loader refuses an image whose `base` entry is above the minor of the base.
 1.2.6 `api->abi_major` and `api->abi_minor` report the version of the running base.
-1.2.7 Every symbol of this document is part of base 3.0, unless its section says base 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 4.0 (1.2.10), 4.1, 4.2, 4.3, 4.4, 4.5 or 4.6. Two things came with 3.1: `api->lib` and the members LibRecord.exports and LibRecord.exports_size (base 4.0 removed the two members). Four things came with 3.2: the base serves the poll of a library that loads after the core has started (6.10), the budget record of a file and its refusals (section 8), the account of an image, which now also holds what the operations of the image take from `api->mem` later (4.2.2, 8.5), and the named exports of a library (section 9) with the table `C64Api` (base 4.0 removed the table). Base 3.3 added the groups `api->sync`, `api->settings`, `api->ctx`, `api->io` and `api->board` (4.12 to 4.16), the members `ms_timer`, `yield`, `delay_us`, `wall_time`, `app_version` and `app_git` of `api->sys` (4.1.8 to 4.1.13), `list_long` of `api->fs` (4.4.24), the states `set.<key>` and `net.gated` (4.13.5), the members `connect` and `resolve` of `api->net` (4.8.13, 4.8.14) and `need` of `api->lib` (4.10.3). Base 3.4 added the members `exit_to_machine` and `goto_screen` of `api->overlay` (4.17.18, 4.17.19) and the group `api->wb`, the write-back service for libraries (4.18). Base 3.5 (SDK 0.5.0, T262) added the member `ask_list` of `api->ctx` (4.14.14), the node kind `LN_LIST` (6.19), the sources of the F3 search (6.20) and, in the menu record, the node keys `pick = "@state"`, `busy`, `more`, `search`, `find` and `fields` (6.7.3), the tab key `show` (6.11.7) and the key row key `legend` (6.18.3). Base 3.6 (SDK 0.5.1, T262 D4) added the members `browse_at` and `browse_sheet` of `api->ctx` (4.14.15, 4.14.16), the value `SVCFS_SIZE_UNKNOWN` of `SvcFsEntryLong.size` (4.4.24.6) and, in the menu record of a library, the key table `[[key]]` (6.18.5). The groups `api->net` and `api->job` are in the table that a library sees when it registers; every allocation, file, socket and job is on the account of the image whose code makes the call (4.2.2.1, 4.6.3, 4.8.2); the jobs of a library do not see the stop of an application (4.6.5, 4.6.13.3); the poll of a library with `when_frozen` runs while the machine is frozen (6.10.9). A library that depends on one of the additions of 3.1 to 3.6 writes `needs base >= 3.1`, `needs base >= 3.2`, `needs base >= 3.3`, `needs base >= 3.4`, `needs base >= 3.5` or `needs base >= 3.6`. A library built against 3.4 or 3.5 loaded and ran on 3.6 unchanged: every addition is a new member at the end of a table, a new value of an enum, or a new key of a text. Base 4.0 is a new major: a library or an application of major 3 is refused (1.2.10). Base 4.1 (SDK 0.6.1, T268) added the member `token_ok` of `api->net` (4.8.16); a library that calls it writes `needs base >= 4.1`. Base 4.1 also added the values `CBM1541_FORMAT_D71` and `CBM1541_FORMAT_G71` of `cbm1541_api.h` (T170 D8: the 1571's images) and the member `set_enabled` of `MouseApi` (`mouse_api.h`, T269 D10: the operation `mouse.mode`), and plays a core's own tour, `tours/menu.toml`, with the headers `tour.h` and `coretour.h` (9.9, T299). Base 4.2 (T312) adds the answer `SLOT_MORE` of `slot_mount` and the member `slot_steps` at the end of `CoreHooks` (`core_hooks.h`, 9.7.4, 9.7.11), `U2A_BASE_MINOR` 2 (`libfmt.h`), the key `job` of a `[[filetype.action]]` (6.8.7, bit 3 of the action's flags in the record), the member `queue_full` of `OpResult` (`ops.h`, 5.4.6: in the padding after `msg`, the struct keeps the size and layout of 4.1) and the operation `config.load_job` of the menu's config job (4.14.9.3); no other public header changes. A library that answers `SLOT_MORE` sets `slot_steps` and checks that `api->abi_minor` is 2 or more (9.7.11.2); a library built against 4.1 or earlier, whose table ends before `slot_steps`, is never stepped. Base 4.3 (T323, SDK 0.6.6) adds the member `set_text` at the end of `api->settings` (4.13.20). Base 4.4 (T333) adds seven members at the end of `api->io`: `keys_tap`, `keys_press`, `keys_release`, `keys_release_all`, `joy_set`, `joy_release_all` and `input_held` (4.15.20 to 4.15.25), the machine's keys and joystick lines on the sources of REST's `POST /v1/machine:input`; `U2A_BASE_MINOR` 4. A library that must also run on 4.3 tests `SVC_HAS(api->io, keys_tap)` before it calls one. Base 4.5 (T335) adds the group `api->screen` (4.19) after `api->wb` and the member `freeze_start` at the end of `CoreHooks` (9.7.15), `U2A_BASE_MINOR` 5; a library that calls the group tests `LIB_API_COVERS(api, screen)` and writes `needs base >= 4.5`. Base 4.6 (T358 D10) changes one rule of the file service (4.4.3): the base writes no `/Flash/boot.cfg` for a core, and a file named `lib_attempt` is the one exception below `/flash` for a core whose `.cor` lies there; `U2A_BASE_MINOR` 6, no member of a call table changes, a library built against 4.5 loads and runs on 4.6 unchanged.
+1.2.7 Every symbol of this document is part of base 3.0, unless its section says base 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 4.0 (1.2.10), 4.1, 4.2, 4.3, 4.4, 4.5, 4.6 or 4.7. Two things came with 3.1: `api->lib` and the members LibRecord.exports and LibRecord.exports_size (base 4.0 removed the two members). Four things came with 3.2: the base serves the poll of a library that loads after the core has started (6.10), the budget record of a file and its refusals (section 8), the account of an image, which now also holds what the operations of the image take from `api->mem` later (4.2.2, 8.5), and the named exports of a library (section 9) with the table `C64Api` (base 4.0 removed the table). Base 3.3 added the groups `api->sync`, `api->settings`, `api->ctx`, `api->io` and `api->board` (4.12 to 4.16), the members `ms_timer`, `yield`, `delay_us`, `wall_time`, `app_version` and `app_git` of `api->sys` (4.1.8 to 4.1.13), `list_long` of `api->fs` (4.4.24), the states `set.<key>` and `net.gated` (4.13.5), the members `connect` and `resolve` of `api->net` (4.8.13, 4.8.14) and `need` of `api->lib` (4.10.3). Base 3.4 added the members `exit_to_machine` and `goto_screen` of `api->overlay` (4.17.18, 4.17.19) and the group `api->wb`, the write-back service for libraries (4.18). Base 3.5 (SDK 0.5.0, T262) added the member `ask_list` of `api->ctx` (4.14.14), the node kind `LN_LIST` (6.19), the sources of the F3 search (6.20) and, in the menu record, the node keys `pick = "@state"`, `busy`, `more`, `search`, `find` and `fields` (6.7.3), the tab key `show` (6.11.7) and the key row key `legend` (6.18.3). Base 3.6 (SDK 0.5.1, T262 D4) added the members `browse_at` and `browse_sheet` of `api->ctx` (4.14.15, 4.14.16), the value `SVCFS_SIZE_UNKNOWN` of `SvcFsEntryLong.size` (4.4.24.6) and, in the menu record of a library, the key table `[[key]]` (6.18.5). The groups `api->net` and `api->job` are in the table that a library sees when it registers; every allocation, file, socket and job is on the account of the image whose code makes the call (4.2.2.1, 4.6.3, 4.8.2); the jobs of a library do not see the stop of an application (4.6.5, 4.6.13.3); the poll of a library with `when_frozen` runs while the machine is frozen (6.10.9). A library that depends on one of the additions of 3.1 to 3.6 writes `needs base >= 3.1`, `needs base >= 3.2`, `needs base >= 3.3`, `needs base >= 3.4`, `needs base >= 3.5` or `needs base >= 3.6`. A library built against 3.4 or 3.5 loaded and ran on 3.6 unchanged: every addition is a new member at the end of a table, a new value of an enum, or a new key of a text. Base 4.0 is a new major: a library or an application of major 3 is refused (1.2.10). Base 4.1 (SDK 0.6.1, T268) added the member `token_ok` of `api->net` (4.8.16); a library that calls it writes `needs base >= 4.1`. Base 4.1 also added the values `CBM1541_FORMAT_D71` and `CBM1541_FORMAT_G71` of `cbm1541_api.h` (T170 D8: the 1571's images) and the member `set_enabled` of `MouseApi` (`mouse_api.h`, T269 D10: the operation `mouse.mode`), and plays a core's own tour, `tours/menu.toml`, with the headers `tour.h` and `coretour.h` (9.9, T299). Base 4.2 (T312) adds the answer `SLOT_MORE` of `slot_mount` and the member `slot_steps` at the end of `CoreHooks` (`core_hooks.h`, 9.7.4, 9.7.11), `U2A_BASE_MINOR` 2 (`libfmt.h`), the key `job` of a `[[filetype.action]]` (6.8.7, bit 3 of the action's flags in the record), the member `queue_full` of `OpResult` (`ops.h`, 5.4.6: in the padding after `msg`, the struct keeps the size and layout of 4.1) and the operation `config.load_job` of the menu's config job (4.14.9.3); no other public header changes. A library that answers `SLOT_MORE` sets `slot_steps` and checks that `api->abi_minor` is 2 or more (9.7.11.2); a library built against 4.1 or earlier, whose table ends before `slot_steps`, is never stepped. Base 4.3 (T323, SDK 0.6.6) adds the member `set_text` at the end of `api->settings` (4.13.20). Base 4.4 (T333) adds seven members at the end of `api->io`: `keys_tap`, `keys_press`, `keys_release`, `keys_release_all`, `joy_set`, `joy_release_all` and `input_held` (4.15.20 to 4.15.25), the machine's keys and joystick lines on the sources of REST's `POST /v1/machine:input`; `U2A_BASE_MINOR` 4. A library that must also run on 4.3 tests `SVC_HAS(api->io, keys_tap)` before it calls one. Base 4.5 (T335) adds the group `api->screen` (4.19) after `api->wb` and the member `freeze_start` at the end of `CoreHooks` (9.7.15), `U2A_BASE_MINOR` 5; a library that calls the group tests `LIB_API_COVERS(api, screen)` and writes `needs base >= 4.5`. Base 4.6 (T358 D10) changes one rule of the file service (4.4.3): the base writes no `/Flash/boot.cfg` for a core, and a file named `lib_attempt` is the one exception below `/flash` for a core whose `.cor` lies there; `U2A_BASE_MINOR` 6, no member of a call table changes, a library built against 4.5 loads and runs on 4.6 unchanged. Base 4.7 (T324 D10) adds the group `api->svc` (4.20) after `api->screen`, `U2A_BASE_MINOR` 7; a file that calls it writes `needs base >= 4.7`, and an older base refuses it at load by that.
 1.2.8 A section of a group or a type states its version in the line `Since base`.
-1.2.9 There is one base minor per release of the SDK, not one per change. A minor that a release of the SDK has shipped never changes again. Until then everything that is added to the API stays under the minor of the coming release. Base 4.5 (T335) is the minor of the coming release. Base 4.4 (T333, SDK 0.6.8), base 4.3 (SDK 0.6.6 and 0.6.7), base 4.2 (SDK 0.6.4 and 0.6.5), base 4.1 (SDK 0.6.1 to 0.6.3, in 0.6.3's state), base 4.0 (SDK 0.6.0), base 3.6 (SDK 0.5.1 and 0.5.2), base 3.5 (SDK 0.5.0), base 3.4 (SDK 0.4.6 and 0.4.7), base 3.3 (SDK 0.4.0 to 0.4.5, in 0.4.5's state), base 3.2 (SDK 0.2.0) and base 3.1 are released.
+1.2.9 There is one base minor per release of the SDK, not one per change. A minor that a release of the SDK has shipped never changes again. Until then everything that is added to the API stays under the minor of the coming release. Base 4.7 (T324) is the minor of the coming release. Base 4.6 (SDK 0.8.0) and 4.5 are released. Base 4.4 (T333, SDK 0.6.8), base 4.3 (SDK 0.6.6 and 0.6.7), base 4.2 (SDK 0.6.4 and 0.6.5), base 4.1 (SDK 0.6.1 to 0.6.3, in 0.6.3's state), base 4.0 (SDK 0.6.0), base 3.6 (SDK 0.5.1 and 0.5.2), base 3.5 (SDK 0.5.0), base 3.4 (SDK 0.4.6 and 0.4.7), base 3.3 (SDK 0.4.0 to 0.4.5, in 0.4.5's state), base 3.2 (SDK 0.2.0) and base 3.1 are released.
 1.2.10 Base 4.0 (SDK 0.6.0, T239.3 P2-6, D57 and D58) is a new major. Removed: api->trx with `SvcRing` (4.7), api->c64 (4.9), api->lib->find (4.10.2), the members LibRecord.exports and LibRecord.exports_size (6.1), the base's own export `c64` with `C64Api` (3.2.10, 9.4), the loading of a library file at run time (2.4.10: a `.u2a` of kind lib is refused, record 7 of a `.cor` holds menu records and no files, the folder `<root>/trx/lib` is not read) and the eviction of a library to make room for an application. Added: the linking of libraries through the TOML B (2.4), the slot table `libslot.h` (2.4.9), `api->lib->need` bound to the linked exports (4.10.3), `api->net->announce` (4.8.15) and the offer of `CART_APP_NEED` where the TOML A of the core has the block `c64cart`. `U2A3_NEEDS_MAX` is 8. The dialogs of a core's own application, `CoreDialogs` (9.8, T260, D54), are part of 4.0. A library or an application of major 3 is refused: build it again against base 4.0. There is no fallback to the calls that went.
 
 | Symbol | Contract |
@@ -99,6 +99,8 @@ Since base 3.0.
 2.2.9 The base runs one application at a time. A request for another application is refused with `OPE_BUSY` and a sentence that names the open application and asks to close it first, while the first has screens open, or still runs and is not resident.
 2.2.10 When the first application is resident and has no screens open, the base asks it to end and waits up to 4 seconds.
 2.2.11 An application that has to stop when the person closes its screens polls `api->job->stop_requested`.
+2.2.12 `apps_page = true` in the `app.toml` of an application asks for it to be shown on the page `Apps`. It is a top-level key: write it above the first table. Without the key, or with `false`, the application is not shown there; it starts from a file and by name as before.
+2.2.13 The packer does not put the key into the menu record. It writes it into the manifest of the `.u2a` as `{"apps_page":true}`, so a base that does not know it loads the file. The list `apps` has `apps_page`, `true` or `false`, in every item. The packer refuses the key in a library, a value that is not a boolean, and the key together with `--manifest`.
 
 ### 2.3 `AppCtx`
 
@@ -129,6 +131,21 @@ Since base 4.0 (T239.3 D31, D58).
 2.4.9 The slot table is `libslot.h`. `LibSlot` is `{ lib, name, major, table, at_start }`. `g_libslot[]` and `g_libslot_n` hold one slot for each export, in the order of the TOML B. `lib_slot(i, &size)` returns the table of slot `i` and its size, or null and 0 for a slot past the table and for a table function that answers null. `libslots.h` has `LIBSLOT_<name>`, `LIBSLOT_<name>_MAJOR` and `LIBSLOT_COUNT`. A library that uses an export of another library calls `lib_slot(LIBSLOT_<name>, &size)` and lists that library in its `needs`: `libtab.py lint` refuses a source that names a slot of a library its `needs` do not list. A slot that the TOML B does not export is no macro, so the source does not compile. A library that uses an export only where the app has it writes `#ifdef LIBSLOT_<name>`. The generic application takes an export by its name with `libtab_export(name, major, &size)`.
 2.4.10 A `.u2a` file of kind lib is refused by `LibLoader::load` with the code `LIB_BAD_FILE` and the sentence `"<name>" is a library file: base 4.0 loads no library file; a library is linked into the core's app through its TOML B.` The file index of the apps folders logs `[app] <path>: "<name>" is a library file; base 4.0 loads no library file` and does not list the file. The folder `<root>/trx/lib` is not read.
 2.4.11 Record 7 of a `.cor` file holds menu records, not files. Its version is 2: `"TRXL"`, a `u32` 2, a `u32` count, and for each entry `char name[16]` (NUL padded), a `u32` length and the menu record, padded with zeros to a multiple of 4. A record 7 of version 1 is refused with the sentence `base 4.0 loads no library file`. At start the base hands each library with `register` its record by name, logs `[lib] <name> (linked) : ok` or `[lib] <name> (linked) : refused: <why>`, and counts the libraries registered and refused.
+
+### 2.5 The sample application
+
+Since base 4.7. The package's folder `example-app/` is one application that has what an application with screens has. `make` in that folder builds `sample.u2a` with `mk/app.mk`; in the folder `cores/apps` of a medium it runs in a core's menu and in the host application, and the host shows it on the page `Apps` (2.2.12).
+
+| File | What it holds |
+|---|---|
+| `app.toml` | `apps_page = true`; the two tabs of its screens (the area `APP`); a list node (6.19), two state lines and two buttons; the text screen (`layout = "terminal"`, 9.6.5); the action on `.txt` files (`[[file_action]]` with `app` and `action`). |
+| `Makefile` | `APP_REG = 1` (the application has `lib_register`), `APP_NEEDS = base>=4.7` (it uses `api->svc`). |
+| `sample.cc` | `lib_register` with the operations, the states and the text grid; `app_main`, which shows a message about the file it was opened from and returns. |
+
+2.5.1 The list is the text of a state, one row a line (6.19.2). The button "Change order" turns the list around; the application keeps that only while it is open.
+2.5.2 "Ask the board" starts a job that asks `GET /v1/info` through `api->svc->request` (4.20) and shows the `version` of the answer. The call waits, so it is not made from the operation itself.
+2.5.3 The text screen keeps the lines typed with RETURN, moves its cursor with LEFT, RIGHT and CLR/HOME, and names the key it got last. F10, Scroll Lock or the menu button closes it (the C64 keyboard has only the button); every other key, RUN/STOP included, is the application's (9.6.7).
+2.5.4 The settings of an application's record (`[[setting]]`) make no row on its own screens (6.9): a value the person changes there is a state line with a button, as "Order" is.
 
 ## 3. The root: `LibApi`
 
@@ -165,7 +182,8 @@ Since base 3.0.
 3.2.9 Removed in base 4.0 (T239.3 D57): api->trx, the ring table api->trx->ring and api->c64 are no members of `LibApi`, and there is no fallback. What they gave is the core's own: its TOML A and the driver table for the registers, the export `ring` of the ring library of the core, `api->net->announce` (4.8.15) for `trx->announce`, the operation `machine.warm_reset` for `reset_c64` (`api->ops->call`), and `api->io->ram_read` and `api->io->ram_write` (4.15.9) for the memory of the C64.
 3.2.10 Removed in base 4.0 (T239.3 D57): the base answers no name with a table of its own. The export `c64` and `C64Api` are gone (9.4).
 3.2.11 The core is handed to the base later too. Until then `api->io` is null, and the calls of `api->settings` and `api->ctx` answer as for a bad index (4.13.1, 4.14). `api->sync` and `api->board` work, except `video_set_system` and `case_led_select`, which do nothing. `api->sys->delay_us` and `wall_time` work (4.1.10.3).
-3.2.12 A loader that has no core does not fill the five groups of base 3.3: `api->sync`, `api->settings`, `api->ctx`, `api->io` and `api->board` are null, and it offers base 3.2. A file that needs `base>=3.3` is refused there (`LIB_NEEDS`). The zip reader of the host application is such a loader. A library of base 3.3 therefore always finds `api->sync` and `api->board` when the loader accepted it, and tests `api->io` only.
+3.2.12 A loader that has no core does not fill the five groups of base 3.3: `api->sync`, `api->settings`, `api->ctx`, `api->io` and `api->board` are null, and it offers base 3.2. A file that needs `base>=3.3` is refused there (`LIB_NEEDS`). The registry application's loader in the host application is such a loader. A library of base 3.3 therefore always finds `api->sync` and `api->board` when the loader accepted it, and tests `api->io` only.
+3.2.13 The host application runs applications too (T324). Its loader has every group, `api->svc` included (4.20). There is no core: `api->io` is null; `api->settings` answers as for a bad index; `api->overlay`, `api->wb` and `api->screen` answer that the service is not there; `api->ctx` has no core folder and no media slot. An application with screens of its own is drawn there as in a core: the base draws it on a screen of its own, over the host's, and it has the keys until it closes. The page `Apps` (F6) of the host lists the applications with screens that ask for it (2.2.12).
 
 | Member | Group | Present |
 |---|---|---|
@@ -185,6 +203,7 @@ Since base 3.0.
 | `api->overlay` | `SvcOverlay` | After the start (the loader that has a core), else null. Since base 3.3. |
 | `api->wb` | `SvcWb` | After the start (the loader that has a core), else null. Since base 3.4. |
 | `api->screen` | `SvcScreen` | After the start (the loader that has a core), else null. Since base 4.5. |
+| `api->svc` | `SvcSvc` | After the start, since base 4.7 (4.20). |
 
 ## 4. The call tables
 
@@ -260,7 +279,7 @@ Since base 3.3.
 
 4.1.10.1 `void delay_us(uint32_t us)` waits `us` microseconds by looping. The unit is 10 us, rounded down. Below 10 it returns at once.
 4.1.10.2 The task does not sleep, and no other task of its priority runs meanwhile. The call is for a few microseconds up to a few milliseconds (the handshakes of the SID chips, SIO timing). A longer wait is `sleep_ms`.
-4.1.10.3 It waits in `lib_register` of a library registered at core start too: the base has the machine's `CoreIo` for this call from the start. It does nothing in a loader that has no machine, such as the zip reader of the host application (3.2.12). Any task may call it.
+4.1.10.3 It waits in `lib_register` of a library registered at core start too: the base has the machine's `CoreIo` for this call from the start. It does nothing in a loader that has no machine, such as the registry application's loader in the host application (3.2.12). Any task may call it.
 
 #### 4.1.11 `api->sys->wall_time`
 
@@ -353,6 +372,7 @@ Since base 3.0 (T256 D13 documents them).
 4.3.3.5 `app.open` (arguments `app`, `action`, `file`, all strings; `action` and `file` may be empty) opens an application by name, as a menu row of an application does. The host takes the request at its next pass of the menu loop and loads the image there; the call does not wait for the application and returns 0 with the message `Opening <app> ...`.
 4.3.3.6 Only while the menu is open does the host take the request up (`AppHost::service`): a call made while the menu is closed waits until the menu opens. One request waits; a second call before the first is taken returns `OPE_BUSY`. One application is open at a time: while the screens or the task of another transient application are up the call returns `OPE_BUSY` with `Close <name> first.`; a resident application that is open is asked to end when another one is opened.
 4.3.3.7 `OPE_NOT_FOUND` says that the apps folder has no such application, `OPE_FAILED` that the core does not offer it, `OPE_UNSUPPORTED` that the build has no applications. The target `app:name[:action]` of `api->overlay->goto_screen` (4.17.19) makes the same request and opens the menu first.
+4.3.3.8 `app.close` closes the application that is open: its questions are answered as cancelled and its task is asked to stop. With none open the call fails with `No application is open.`; else it returns 0 at once with the message `Closing <name> ...`, for every caller, the application itself included, and the host closes at its next pass of the menu loop. How it went is said on the status line: `<name> closed.`, or what the application left as its reply; an application that does not end within 4 seconds stays, with a message that it is still working. The list `apps` of the service names the applications in the apps folders, each with `name`, `version` and `path`. A core and the host application answer all three; in the host the request is taken up as soon as no job of the host runs, with the menu open or not.
 
 ### 4.4 `api->fs` (`SvcFs`)
 
@@ -1212,6 +1232,8 @@ Since base 3.3.
 
 4.16.8.1 `void case_led_select(uint8_t v)` writes the source select of the two case LEDs: the high nibble for LED 1, the low nibble for LED 0, each a source code of the board. The task holds the core lock.
 
+4.16.8.2 The host's rows `LED 1` to `LED 3` win over this selection, LED by LED (T385): while a row is not `Auto`, that LED shows what the row says and the call has no effect on it. The application writes the rows' bytes itself at every start; a library has no call for them.
+
 ### 4.17 `api->overlay` (`SvcOverlay`)
 
 Since base 3.3.
@@ -1548,6 +1570,36 @@ Since base 4.4.
 Since base 4.4.
 
 4.19.15.1 `const char *error(int code)` returns the words of an `SCR_*` code, for the log.
+
+### 4.20 `api->svc` (`SvcSvc`)
+
+Since base 4.7.
+
+The board's own interface for an application (T324 D10, T386 D16): the operations, lists, states and events a network client has, without network and key. The base hands a request to the function that answers the network's request, so the answer has the same bytes. The header is `svc_local.h`. A file that uses the group writes `needs base >= 4.7`; an older base refuses it at load: `"terminal" needs base 4.7, this base is 4.6.`
+
+#### 4.20.1 `api->svc->request`
+
+4.20.1.1 `int request(const char *method, const char *address, const char *body, char *out, int cap, int *status)`. `method` is `GET` or `POST`. `address` is the path with its query as a client sends it, percent-encoded (`/v1/list/files?path=%2FSD`). `body` is a JSON object or a form of at most 1024 bytes, null or `""` for none.
+4.20.1.2 `out` holds the body of the answer with a zero behind it, `*status` (may be null) its HTTP status. The result is the length of the body, or a code of 4.20.3. The answers of `/v1/report` and of a long list need several ten KB; a list comes in pages as over the network.
+4.20.1.3 A `yes` sent along (`"yes":true`, `yes=true`) does not count: an operation that asks opens its question, status 202, and the person at the board answers it. The base draws it over the application's screen (in the host its own screen comes up until the answer).
+4.20.1.4 The group presses no key and answers no question, whether one is open or not: a `POST` or `PUT` to `/v1/answer` or `/v1/machine:input`, and to `/v1/ui/intent` with any `do` but `op` and `cancel`, is answered 403 and nothing is done; so is `cancel` while a question is open. What is left are the operations (`op`, `POST /v1/ops/<name>`), the lists and the states. `GET /v1/ui/state` shows an open question.
+4.20.1.5 Files up and down (`/v1/web/fs/...`), uploads and the WebSockets are not part of the group.
+4.20.1.6 The call waits for the answer. Call it from `app_main` or a job. On the menu's task (`lib_register`, the callback of an operation or a screen) it returns `SVCL_E_TASK`.
+
+#### 4.20.2 `api->svc->event`
+
+4.20.2.1 `int event(char *out, int cap)` gives the next message the UI socket would send a client with `push` `note`: `{"t":"hello",...}` first, then the events, `{"t":"note","rev":N}` when something changed, and `{"t":"resync",...}` when the client fell behind, after which it starts again. The snapshot is read with `request("GET", "/v1/ui/state", ...)`.
+4.20.2.2 The result is the length of the message, 0 when there is none, or a code of 4.20.3. `cap` is 512 at least. The call never waits.
+
+#### 4.20.3 Codes
+
+| Code | Value | Meaning |
+|---|---|---|
+| `SVCL_E_NOSERVICE` | -1 | there is no service here |
+| `SVCL_E_TASK` | -2 | called on the menu's task |
+| `SVCL_E_ARG` | -3 | a method, an address or a buffer that is none |
+| `SVCL_E_FIT` | -4 | the answer does not fit `cap` |
+| `SVCL_E_MEM` | -5 | no memory |
 
 ## 5. Operation types
 
@@ -2320,6 +2372,22 @@ Since base 3.3.
 9.6.2 The base calls `render` and then `sig` on every draw pass of the screen, also on a pass that redraws nothing, and reads the rows only when `sig` changed (or the screen is drawn afresh); the other drawing calls come after `render`. A table whose `size` does not cover the members up to `sig`, or that has a null member among them, is no grid. Without a grid the screen is empty.
 9.6.3 `enter` is called once when the node is entered; `tick` is called on every pass of the menu loop while the node is shown and no key is waiting, and a `true` answer redraws. Both are optional. They run on the task of the menu, one after the other with the drawing calls.
 9.6.4 The base registers no grid itself. A library exports one under the name the TOML of the core uses (`textgrid` is the name of the monitor of TRX64-Ultimate); a core that links no such library shows an empty screen.
+9.6.5 An application has a text screen too: a tab of its own screens with the layout `terminal` and `grid = "<export name>"`. It hands the table over in `export_list` of the record its `lib_register` fills (name, major 1), not through `APP_EXPORTS`, which packer and loader take for libraries only. The base looks at the open application first, then at the linked libraries, and draws, enters and ticks the grid as above.
+9.6.6 A character cell is 12 pixels wide on a canvas of 960 pixels and more, 9 from 720 and 8 below; the grid is always 80 columns. Rows are drawn closer together when they do not fit the height.
+9.6.7 On such a screen every key goes to the operation the tab names in `keys` (the argument `key`), RUN/STOP, TAB and CTRL alone (`KEY_CTRL_TAP`) included; the base turns CTRL alone on while the screen is up and off when it closes. F10, Scroll Lock, the Menu key of a USB keyboard and the board's menu button close the screen, in a core and in the host; the C64 keyboard has only the button. On every other screen of an application RUN/STOP closes it.
+9.6.8 The argument `key` is the key's code. A printable key is its ASCII code (0x20 to 0x7E). The others that a text screen commonly reads are these.
+
+| Code | Key |
+|---|---|
+| 0x08 | DEL, Backspace |
+| 0x09 | TAB |
+| 0x0D | RETURN |
+| 0x11 | RUN/STOP |
+| 0x12, 0x91 | cursor down, up |
+| 0x13 | CLR/HOME |
+| 0x1B | ESC |
+| 0x1D, 0x9D | cursor right, left |
+| 0x1F8 | CTRL alone |
 
 ### 9.7 The core hooks
 
@@ -2394,3 +2462,36 @@ A file holds at most 12 steps (`TOUR_STEPS`) and 8192 bytes (`TOUR_FILE_MAX`); a
 9.9.8 The panel and the mark follow the host's coach (T299 §3, placement rules 1-5, `tour_place`): the mark is a 3-pixel frame around the element grown by 3 pixels; the panel never meets the mark, the status line, the key bar, the selected row nor the row of the element, and stays 12 pixels (`TOUR_INSET`) inside the content pane, at most 400 pixels wide (`TourSize`, up to `TOUR_SIZES`: the app also offers the content's width on the 480p canvas, fewer lines, and a narrow size of 200 pixels for a gap between two columns). It goes beside the mark (below, right, above, left) only where it covers no text, with a connector across the gap when no line of text lies between; else where it covers the least row text (a row's name, value and tags: `TourPlace.cover`), then the least of the page's own lines (title, subtitle, hint: `cover_page`), and has no connector. A step whose element is not on the page shows its panel in the middle unless the middle hides row text. The element is found again whenever the step, its hint, the page or the selection moved, so the mark follows a scroll and another output mode.
 9.9.8.1 `coretour_first_start(ctx)` is the application's test for a first start: the settings file is not there and the medium says so (a folder of its path can be listed). A medium that does not answer is no first start; the settings file is written after the first start's tour only when it is still not there.
 9.9.9 A tour plays with the base 4.1 and later. A base before 4.1 does not read the file; the core runs as before.
+
+## 10. What a client of a running core sees (T389; the SDK after 0.10.1)
+
+10.1 A client (the web page, a terminal) asks the board over HTTP: `GET /v1/ops` (the operations, with title, help and word), `GET /v1/state`, `POST /v1/ops/<name>` and `GET /v1/list/<name>`. The lists of a core are `settings`, `configs`, `media`, `apps`, `files` and `panels`. A drive of `media` carries `size` and `contents` of its medium and the bytes `free` when the medium says them.
+
+10.2 Panels (`desc.toml`):
+
+```toml
+[[panel]]
+title = "DRIVES"
+rows = [
+  { label = "Drive 8", state = "drive.drive_a.image" },
+  { label = "Speed", setting = "CPU Speed" },
+]
+```
+
+A row is a state or a setting, not both; `hex = 4` shows a number in hex with four digits; a path is shown as the file's name; a secret setting shows `set`. At most 6 panels with 6 rows. `GET /v1/list/panels` gives `{"items":[{"title":..,"rows":[{"label":..,"value":..|null}]}]}` in the order of the file. A core without `[[panel]]` gets two from the base: `MACHINE` (core, picture, uptime) and `MEDIA` (its slots, SD, USB0).
+
+10.3 The words of a core's own operations (`desc.toml`):
+
+```toml
+[[command]]
+op = "example.save"
+title = "Save the picture"
+help = "Writes the picture of the machine into a file."
+word = "/shot"          # optional: what a person types in a terminal
+```
+
+10.4 `tools/cor_pack.py` writes both into record 12 of the `.cor` (manifest `ui_size`, `ui_sha256`). Record 6 is not changed: a host or an application built before does not know record 12 and skips it.
+
+10.5 Files while the core runs, the same address as the host's: `GET /v1/web/fs/check?path=&size=[&overwrite=1]`, `PUT /v1/web/fs/file?path=[&overwrite=1]` (answer 201 `{"ok":true,"size":N,"path":".."}`) and `GET /v1/web/fs/file?path=`. The access key guards them like every other route. An upload is written beside its name and takes it only when it is complete. A core whose `desc.toml` has `no_network` has none of this.
+
+10.6 Operations of the base that a client uses in place of a key: `machine.to_host` (writes changed media back, answers, then returns to the host's menu), `tour.start` (the menu opens at the board and plays the core's tour), `files.mkdir` (a `name` with a `/` is a full path) and `files.set_home` (optional `path`). `diag.bug_report` is there in every core.

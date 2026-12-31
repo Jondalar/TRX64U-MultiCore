@@ -26,6 +26,7 @@ crypto_ecc: host
 esp_ctl: host
 trng: host
 case_leds: host
+spdif_out: host
 ui_buttons: host
 host_gain: host
 host_dna: host

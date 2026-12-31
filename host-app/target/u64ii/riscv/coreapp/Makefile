@@ -147,9 +147,12 @@ SRCS_CC	 =  u64ii_init.cc \
 			memops.cc \
 			svcjson.cc \
 			svc.cc \
+			panels.cc \
+			webfile.cc \
 			opdesc.cc \
 			svclists.cc \
 			httpreq.cc \
+			svclocal.cc \
 			rest.cc \
 			rpc.cc \
 			rpccontract.cc \
@@ -220,6 +223,9 @@ SRCS_CC	 =  u64ii_init.cc \
 			appsvc.cc \
 			appindex.cc \
 			apphost.cc \
+			appspage.cc \
+			appops.cc \
+			applist.cc \
 			trxview.cc \
 			trxbrowse.cc \
 			trxpick.cc \

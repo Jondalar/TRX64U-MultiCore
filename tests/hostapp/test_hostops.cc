@@ -2,6 +2,10 @@
 // and the one door (UD_OP). Every answer is written to <out>/bodies.txt, one a line; the caller reads each as JSON.
 //   test_hostops <out> <tree of render/mktree.py>
 #include <algorithm>              // before integer.h, whose min/max macros break it
+#include <atomic>
+#include <chrono>
+#include <mutex>
+#include <thread>
 #include "fw_part.h"
 #include "host_rig.h"
 #include "host_core_dl.h"
@@ -20,9 +24,14 @@
 #include "host_core_flow_util.h"
 #include "host_core_nd.h"
 #include "host_core_cfgov.h"
+#include "host_core_webcfg.h"
+#include "host_core_setov.h"
 #include "host_core_txp.h"
 #include "ntpstate.h"
 #include "ftpstate.h"
+#include "hostapps.h"
+#include "../coreapp/fakes.h"
+#include "../coreapp/hostos.h"
 #include <dirent.h>
 #include <functional>
 #include <sys/stat.h>
@@ -35,6 +44,7 @@ extern const char *hostui_test_cfg_path(int i);
 extern void hostui_test_api_init(void);
 extern void hostui_test_api_stall(bool on);
 extern int hostui_test_api_pass(void);
+extern int hostui_test_browse_rows(char *out, int max);
 extern void hostui_test_board_key(int k);
 extern void hostui_test_ui_task(bool on);
 extern void hostui_test_web_model(void);
@@ -45,6 +55,13 @@ extern bool hostui_test_job_step(void);
 extern int hostui_test_job_state(void);
 extern int hostui_test_up_writes(void);
 extern Flash *hostui_test_flash;
+extern void hostui_test_apps(HostAppsEnv env);
+extern void hostui_test_loop_pass(void);
+extern bool hostui_test_apps_screen(void);
+extern bool hostui_test_apps_page(void);
+extern void hostui_test_view(int v);
+extern int hostui_test_fm_page(char *out, int max);
+extern bool hostui_test_pq(char *title, char *l0, char *l1, char *key, int n, int *key_y, int *above_y2, int *box_y2, int *cx_off, int *cy_off);
 class CountFlash : public Flash {                // what an update that is not answered with yes may not touch
 public:
     int writes = 0;
@@ -175,14 +192,14 @@ static void lists(void)
     Resp o = GETR("/v1/ops");
     CHECK(o.status == 200);
     const OpRegistry *r = ops_of(hostops_ctx());
-    CHECK(r->nops() == 61 && r->nstates() == 16);
+    CHECK(r->nops() == 63 && r->nstates() == 16);
     for (int i = 0; i < r->nops(); i++) {                                     // S1: every operation is described
         const Resp one = GETR(std::string("/v1/ops/") + r->op_at(i)->name);
         CHECK(one.status == 200 && in(o, r->op_at(i)->name) && in(one, "\"title\":\"") && in(one, "\"help\":\"") && (in(one, "\"word\":\"/") || in(one, "\"word\":\"!")));
     }
     CHECK(GETR("/v1/ops/no.such").status == 404 && OP("no.such").status == 404);
     o = GETR("/v1/info");
-    CHECK(o.status == 200 && in(o, "\"api\":2") && in(o, "\"app\":\"host\"") && in(o, "\"ops\":61"));
+    CHECK(o.status == 200 && in(o, "\"api\":2") && in(o, "\"app\":\"host\"") && in(o, "\"ops\":63"));
 
     o = GETR("/v1/state");
     CHECK(o.status == 200 && in(o, "host.version") && in(o, "\"menu.entries\"") && in(o, "question.open"));
@@ -191,15 +208,22 @@ static void lists(void)
     o = GETR("/v1/list");
     for (const char *n : { "menu", "media", "files", "cores", "registry", "netdrives", "roms", "configs", "wifi", "settings" }) CHECK(in(o, (std::string("\"") + n + "\"").c_str()));
     CHECK(GETR("/v1/list/no.such").status == 404);
+    // T389 D11, S10: the host's own panels (host/app/panels.toml), with the values of its states
+    CHECK(in(o, "\"panels\""));
+    {
+        const auto p = GETR("/v1/list/panels");
+        CHECK(p.status == 200 && in(p, "\"title\":\"BOARD\"") && in(p, "\"title\":\"MEDIA\"") && in(p, "\"title\":\"NETWORK\"") && in(p, "\"title\":\"FLASH DRIVE\""));
+        CHECK(in(p, "{\"label\":\"Host\",\"value\":\""));
+    }
 
     // S1: one writer: what a list has is, byte for byte, in the page's own address
     o = GETR("/v1/list/menu");
-    CHECK(o.status == 200 && count(items(o), "\"id\":") == hostui_test_cfg_n() && in(GETR("/v1/web/menu"), items(o).c_str()) && in(o, ("\"auto\":\"" + id_of(0) + "\"").c_str()));
+    CHECK(o.status == 200 && count(items(o), "\"id\":") == hostui_test_cfg_n() && in(o, ("\"auto\":\"" + id_of(0) + "\"").c_str()));
     CHECK(count(items(GETR("/v1/list/menu?from=2")), "\"id\":") == 1);
     o = GETR("/v1/list/media");
-    CHECK(o.status == 200 && in(o, "SD") && in(GETR("/v1/web/fs/volumes"), items(o).c_str()));
+    CHECK(o.status == 200 && in(o, "SD"));
     o = GETR("/v1/list/files?path=/Usb0/many");
-    CHECK(o.status == 200 && in(o, "m1.cor") && in(GETR("/v1/web/fs/list?path=/Usb0/many"), items(o).c_str()));
+    CHECK(o.status == 200 && in(o, "m1.cor"));
     CHECK(GETR("/v1/list/files?path=/Usb0/nowhere").status == 404 && GETR("/v1/list/files").status == 400);
     {                                                                         // more than one page of 100: the walk by `next` gives every file once
         for (int i = 0; i < 130; i++) { char p[60]; snprintf(p, sizeof(p), "/Usb0/lots/f%03d.txt", i); put(p, 3, 1); }
@@ -214,7 +238,7 @@ static void lists(void)
         CHECK(calls >= 1 && count(all, "f0") + count(all, "f1") == 130 && count(all, "f129.txt") == 1 && count(all, "f100.txt") == 1);
     }
     o = GETR("/v1/list/cores");
-    CHECK(o.status == 200 && in(o, "\"state\":\"") && in(GETR("/v1/web/registry"), items(o).c_str()));
+    CHECK(o.status == 200 && in(o, "\"state\":\""));
     o = GETR("/v1/list/registry");
     CHECK(o.status == 200 && count(items(o), "\"url\":") >= 1 && in(o, "\"official\":true"));
     o = GETR("/v1/list/netdrives");
@@ -233,7 +257,7 @@ static void lists(void)
     CHECK(o.status == 200 && in(o, "home \\\"net\\\"") && in(o, "\"rssi\":-50") && in(o, "WPA2 PSK"));
     g_naps = 0;
     o = GETR("/v1/list/settings");
-    CHECK(o.status == 200 && in(o, "\"settings.boot\"") && in(GETR("/v1/web/settings"), items(o).c_str()));
+    CHECK(o.status == 200 && in(o, "\"settings.boot\""));
 }
 
 static void operations(void)
@@ -275,6 +299,39 @@ static void operations(void)
     kb_push(KEY_RETURN);
     loop();
     CHECK(hostui_test_cfg_n() == 1 && !hostui_test_job_active() && !in(GETR("/v1/state/question.open"), "Remove"));
+
+    // T389 W4: every value the list settings offers for a setting is one settings.set takes (the page's selects)
+    fresh();
+    const std::string set = items(GETR("/v1/list/settings"));
+    for (size_t at = 0; (at = set.find("{\"id\":\"", at)) != std::string::npos;) {
+        const std::string id = set.substr(at + 7, set.find('"', at + 7) - at - 7);
+        const size_t next = set.find("{\"id\":\"", at + 7);
+        const std::string row = set.substr(at, next == std::string::npos ? next : next - at);
+        at += 7;
+        size_t c = row.find("\"choices\":[");
+        if (c == std::string::npos || row.find("\"enabled\":true") == std::string::npos) {
+            continue;
+        }
+        const std::string all = row.substr(c + 11, row.find(']', c) - c - 11);
+        for (size_t q = 0; (q = all.find('"', q)) != std::string::npos;) {
+            const size_t e = all.find('"', q + 1);
+            const std::string v = all.substr(q + 1, e - q - 1);
+            q = e + 1;
+            const Resp r2 = OP("settings.set", "{\"name\":\"" + id + "\",\"value\":\"" + v + "\"}");
+            CHECK(r2.status == 200 || (printf("choice %s=%s\n", id.c_str(), v.c_str()), false));
+        }
+    }
+
+    // T389 §6: the answer comes with the call, and does not count for the flash
+    fresh();
+    r = OP("menu.remove", entry(2, ",\"yes\":true"));
+    CHECK(!in(r, "\"q\":\""));
+    loop();
+    CHECK(hostui_test_cfg_n() == 2 && !hostui_test_job_active());
+    r = OP("flash.format", "{\"yes\":true}");
+    CHECK(r.status == 202 && in(r, "\"q\":\""));
+    answer("no");
+    loop();
 
     // settings, the three without a set before among them
     fresh();
@@ -584,9 +641,15 @@ static void asking(void)               // S4
     answer("no");
     passes(50);
     CHECK(there("/Usb0/w2/del.bin") && hostui_test_cfg_n() == n && g_esp_calls == esp && g_flashfmt_calls == fmt && g_rig_fh_copy);
-    CHECK(OP("files.delete", "{\"path\":\"/Usb0/w2/del.bin\"}").status == 202 && hostui_test_job_active() && ANSWER("choice", "yes"));
+    CHECK(OP("files.delete", "{\"path\":\"/Usb0/w2/del.bin\"}").status == 202 && hostui_test_job_active() && hostapi_asking() && ANSWER("choice", "yes"));
     passes(50);
-    CHECK(!there("/Usb0/w2/del.bin") && OP("files.delete", "{\"path\":\"/Usb0/w2/del.bin\"}").status == 404 && OP("files.delete", "{\"path\":\"/Usb0/w2\"}").status == 409);
+    CHECK(!there("/Usb0/w2/del.bin") && OP("files.delete", "{\"path\":\"/Usb0/w2/del.bin\"}").status == 404);
+    Resp deep = OP("files.delete", "{\"path\":\"/Usb0/w2\"}");                               // T393: the walk has the whole name, as on the board: its path is too long, nothing is asked
+    CHECK(deep.status == 409 && in(deep, "path too long") && there(("/Usb0/w2/" + lng + ".bin").c_str()));
+    std::remove((std::string(g_root) + "/Usb0/w2/" + lng + ".bin").c_str());
+    CHECK(OP("files.delete", "{\"path\":\"/Usb0/w2\"}").status == 202 && in(GETR("/v1/ui/state"), "Delete w2 and the "));      // T393 D9: a folder with its content, after its question
+    answer("no");
+    passes(50);
 
     // format: the medium's name as a text, a wrong one asks again, then the last question
     const int f0 = g_fmt_calls;
@@ -724,8 +787,14 @@ static void install(void)              // S5
     passes(200);
     r = GETR("/v1/ui/state");
     printf("  home: %s\n", r.body.substr(r.body.find("\"dialog\"")).c_str());
+    static std::string during;                                                 // the answered question is gone while the file comes: asked again it would answer "no" after 60 s and end the download
+    static int chunk;
+    during.clear(); chunk = 0;
+    g_rig_chunk = [] { if (++chunk == 20) during = GETR("/v1/ui/state").body; };
     CHECK(in(r, "Where do the cores go?") && in(r, "\"id\":\"Usb0\"") && ANSWER("choice", "Usb0"));
     passes(200);
+    g_rig_chunk = 0;
+    CHECK(during.find("Receiving from") != std::string::npos && during.find("Where do the cores go?") == std::string::npos);
     CHECK(!hostui_test_job_active() && there(("/Usb0" + file.substr(3)).c_str()));
 
     // F5's own questions, raised at the board
@@ -816,9 +885,9 @@ static void w3(void)
 {
     fresh();
     for (const char *n : { "menu.rename", "menu.check", "menu.check_all", "config.default", "config.rename", "config.delete", "config.create", "config.get", "config.set", "config.take",
-                           "settings.pick_medium", "files.info", "files.rename", "files.mkdir", "files.start", "files.unzip", "firmware.convert", "folder.use", "folder.move", "cores.download",
+                           "settings.pick_medium", "files.info", "files.rename", "files.mkdir", "files.start", "app.open", "app.close", "firmware.convert", "folder.use", "folder.move", "cores.download",
                            "cores.remove", "cores.update_all", "cores.read", "registry.add", "registry.remove", "netdrive.add", "netdrive.set", "netdrive.remove", "netdrive.test", "roms.clean",
-                           "access.pin", "access.key_new", "esp.inspect", "setup.start", "picture.test", "wifi.scan", "wifi.last", "wifi.disconnect", "wifi.forget" }) {
+                           "access.pin", "access.key_new", "roms.drop", "esp.inspect", "setup.start", "picture.test", "wifi.scan", "wifi.last", "wifi.disconnect", "wifi.forget" }) {
         const OpDesc *d = svc_desc(n);
         CHECK(ops_of(hostops_ctx())->find_op(n) && d && d->title[0] && d->help[0] && d->word[0]);
     }
@@ -831,7 +900,7 @@ static void w3(void)
     CHECK(OP("files.rename", "{\"path\":\"/SD/w3dir/a.bin\",\"name\":\"c.bin\"}").status == 404);
     CHECK(OP("menu.start", entry(0, ",\"config\":\"x\",\"mode\":\"safe\"")).status == 400 && OP("menu.start", entry(0, ",\"mode\":\"odd\"")).status == 400);
     CHECK(OP("files.start", "{\"path\":\"/SD/w3dir/b.bin\"}").status == 409);
-    CHECK(OP("firmware.convert", "{\"path\":\"/SD/w3dir/b.bin\"}").status == 400 && OP("files.unzip", "{\"path\":\"/SD/w3dir/b.bin\"}").status == 400);
+    CHECK(OP("firmware.convert", "{\"path\":\"/SD/w3dir/b.bin\"}").status == 400);
     CHECK(GETR("/v1/list/flash").status == 200 && GETR("/v1/list/configs?entry=" + id_of(0)).status == 200);
     printf("  config list: %s\n", GETR("/v1/list/config?entry=" + id_of(1)).body.substr(0, 200).c_str());
     CHECK(OP("access.pin", "{\"pin\":\"12\"}").status == 400);
@@ -993,6 +1062,10 @@ static void by_key_and_call(void)
          [] { CHECK(OP("files.move", "{\"from\":\"/Usb0/s2/from/a.bin\",\"to\":\"/Usb0/s2/to\"}").status == 200); });
     same("F3: delete (DEL)", F, before_files, [] { at_file("/Usb0/s2/from", "a.bin"); KEY(KEY_DELETE); KEY(KEY_DELETE); },
          [] { CHECK(OP("files.delete", "{\"path\":\"/Usb0/s2/from/a.bin\"}").status == 202); passes(5); ANSWER("choice", "yes"); });
+    same("F3: rename (E)", F, before_files, [] { at_file("/Usb0/s2/from", "a.bin"); KEY('e'); type_in("b.bin"); CHECK(!strcmp(hc_nav().bl[hc_nav().bsel].name, "b.bin")); },     // T389 D9
+         [] { CHECK(OP("files.rename", "{\"path\":\"/Usb0/s2/from/a.bin\",\"name\":\"b.bin\"}").status == 200); });
+    same("F3: new folder (N)", F, before_files, [] { at_file("/Usb0/s2/from", "a.bin"); KEY('n'); type_in("work"); CHECK(!strcmp(hc_nav().bl[hc_nav().bsel].name, "work")); },
+         [] { CHECK(OP("files.mkdir", "{\"name\":\"/Usb0/s2/from/work\"}").status == 200); });
     same("F3: add (A)", "", before_files, [] { at_file("/Usb0/many", "m2.cor"); KEY('a'); }, [] { CHECK(OP("menu.add", "{\"path\":\"/Usb0/many/m2.cor\"}").status == 200); });
     same("F7: auto (A)", "", before_files, [] { at_entry(1); KEY('a'); }, [] { CHECK(OP("menu.default", entry(1)).status == 200); });
     same("F7: up (+)", "", before_files, [] { at_entry(2); KEY('+'); }, [] { CHECK(OP("menu.move", entry(2, ",\"to\":1")).status == 200); });
@@ -1032,32 +1105,6 @@ static void by_key_and_call(void)
     same("F3: convert (P)", "/Usb0 /SD", [] { rmtree("/SD/cores"); rmtree("/Usb0/cores"); fresh(); }, [] { at_file("/Usb0/fw", "vendor.ue2"); hostui_test_ui_task(true); hostui_test_key('p'); hostui_test_ui_task(false); say_yes(); },
          [] { CHECK(OP("firmware.convert", "{\"path\":\"/Usb0/fw/vendor.ue2\"}").status == 200); say_yes(); });
 
-    // Z on a .zip: the bench's application plays the packer, its last page is compared
-    snprintf(g_root, sizeof(g_root), "%s", main_root);
-    if (const char *fx = getenv("ZIP_FIXDIR")) {
-        std::string pg[2];
-        hostui_cv_hook = [](int phase, uint64_t, uint64_t) { if (phase < 0) kb_push(phase == -2 ? 'f' : KEY_RETURN); };
-        put("/Usb0/s2zip/set.zip", 20, 1);
-        put("/SD/cores/apps/x", 1, 1);
-        sh(std::string("cp '") + fx + "/unzip.u2a' '%s/SD/cores/apps/unzip.u2a'");
-        for (int w = 0; w < 2; w++) {
-            fresh();
-            hc_ui_go(HCV_MENU);
-            g_bench_ticks += 400;
-            at_file("/Usb0/s2zip", "set.zip");
-            if (w) CHECK(OP("files.unzip", "{\"path\":\"/Usb0/s2zip/set.zip\"}").status == 200);
-            else { hostui_test_ui_task(true); hostui_test_key('z'); hostui_test_ui_task(false); }
-            passes(200);
-            pg[w] = page_now();
-            drop_job();
-        }
-        hostui_cv_hook = 0;
-        const bool ok = pg[0] == pg[1] && pg[0].find("Extracted 3 files into /Usb0/zip/set") != std::string::npos;
-        printf("S2 F3: unzip (Z)              %s\n", ok ? "key and call: the same" : "DIFFERENT");
-        if (!ok) printf("-- key %s\n-- call %s\n", pg[0].c_str(), pg[1].c_str());
-        CHECK(ok);
-    }
-
     // the settings of a stock firmware for another one
     snprintf(g_root, sizeof(g_root), "%.390s_t304", main_root);
     static const char *const TC = "default=0\ncore=/Usb0/fw/c64u-1.1.0.cor|Commodore 1.1.0||0\ncore=/Usb0/fw/c64u-1.2.1.ue2|C64 Ultimate 1.2.1||0\n";
@@ -1076,7 +1123,7 @@ static void by_key_and_call(void)
     snprintf(g_root, sizeof(g_root), "%s", main_root);
 
     // F8: a row steps its value, the call names it
-    for (const char *k : { "settings.boot", "settings.coreapp", "settings.corecheck", "settings.joymenu", "settings.av", "settings.avcol", "settings.ftp", "settings.ntp", "settings.appslot", "settings.fhbackup", "settings.showtest" }) {
+    for (const char *k : { "settings.boot", "settings.coreapp", "settings.corecheck", "settings.joymenu", "settings.led1", "settings.av", "settings.avcol", "settings.ftp", "settings.ntp", "settings.appslot", "settings.fhbackup", "settings.showtest" }) {
         fresh();
         KEY(KEY_F8);
         const int kind = hc_set_kind_of(k);
@@ -1214,6 +1261,30 @@ static void effects(void)
     CHECK(ANSWER("choice", "yes"));
     passes(50);
     CHECK(!in(GETR("/v1/list/configs?entry=" + id_of(0)), "\"Yours\"") && !hc_cfg().e[0].defcfg[0]);
+
+    // T389 D9: the same from the board: N makes a config in the list, S opens the settings of the core and they are written by config.set
+    KEY(KEY_F1);
+    KEY(KEY_RIGHT);
+    CHECK(hc_cfgov_is_open());
+    KEY('n');
+    type_in("Board");
+    CHECK(hc_cfgov_is_open() && !strcmp(hc_cfgov_cur_name(), "Board") && in(GETR("/v1/list/configs?entry=" + id_of(0)), "\"Board\""));
+    KEY(KEY_ESCAPE);                                              // a call gets `busy` while a list is open: read with the list closed
+    const std::string get = entry(0, ",\"key\":\"System Mode\",\"config\":\"Board\"");
+    const Resp before = OP("config.get", get);
+    CHECK(before.status == 200);
+    at_config("Board");
+    KEY('s');
+    CHECK(hc_setov_is_open() && !hc_cfgov_is_open());
+    HcSetView sv; hc_setov_view(&sv);                            // down to the row, by its name
+    for (int i = 0; i < sv.total && strcmp(sv.row[sv.sel].name, "System Mode"); i++) { hc_setov_key(KEY_DOWN); hc_setov_view(&sv); }
+    CHECK(!strcmp(sv.row[sv.sel].name, "System Mode") && hc_setov_key(KEY_RIGHT) == HC_SETOV_TAKEN);
+    CHECK(hc_setov_key(KEY_ESCAPE) == HC_SETOV_CLOSED);
+    hc_web_cfg_back();                                            // the screen does this: the list is there again
+    CHECK(hc_cfgov_is_open() && !strcmp(hc_cfgov_cur_name(), "Board"));
+    KEY(KEY_ESCAPE);
+    const Resp after = OP("config.get", get);
+    CHECK(after.status == 200 && after.body != before.body);
 
     // menu.start with its two modes
     snprintf(g_root, sizeof(g_root), "%s", main_root);
@@ -1376,6 +1447,409 @@ static void effects(void)
     snprintf(g_root, sizeof(g_root), "%s", main_root);
 }
 
+// T393: several files and whole folders in one go, with the board's keys, the page's intents and the operations, through the real screen and job
+static void t393_files(void)
+{
+    rmtree("/Usb0/t393");
+    put("/Usb0/t393/from/a.bin", 500, 1);
+    put("/Usb0/t393/from/b.bin", 600, 2);
+    put("/Usb0/t393/from/c.bin", 700, 3);
+    put("/Usb0/t393/from/g/1.bin", 80, 4);
+    put("/Usb0/t393/from/g/sub/2.cor", 90, 5);
+    put("/Usb0/t393/to/z.bin", 9, 6);
+    put("/Usb0/t393/big/x.bin", 1, 1);
+}
+static const std::string A = "/Usb0/t393/from", B = "/Usb0/t393/to";
+static void at_marked3(void)                       // F3 on the source folder with a, b and c marked
+{
+    at_file(A.c_str(), "a.bin");
+    hc_mark_none();                                // fresh() keeps the navigation state: a mark the step before left in this folder would be taken off
+    KEY(KEY_SPACE);
+    KEY(KEY_SPACE);
+    KEY(KEY_SPACE);
+    CHECK(hc_marks().count() == 3 && hc_marked("a.bin") && hc_marked("b.bin") && hc_marked("c.bin"));
+}
+// T393 review: hidden files, an upload below, a cut name, the longest question
+static void hidden3(const std::string &d) { put((d + "/.DS_Store").c_str(), 30, 7); put((d + "/._x").c_str(), 31, 8); put((d + "/sub/.hid").c_str(), 32, 9); }
+static bool has_hidden3(const std::string &d) { return there((d + "/.DS_Store").c_str()) && there((d + "/._x").c_str()) && there((d + "/sub/.hid").c_str()); }
+static int row_of(const std::string &name, bool cut)
+{
+    for (int i = 0; i < hc_nav().bn; i++) if (name == hc_nav().bl[i].name && hc_nav().bl[i].cut == cut) return i;
+    CHECK(!"the row is not there");
+    return 0;
+}
+static bool note_is(const char *t) { return !strcmp(hc_nav().note, t) || (printf("  note '%s'\n", hc_nav().note), false); }
+static void t393_review(const char *ENT)
+{
+    const std::string G = A + "/g";
+    // hidden files: copy, move to another medium, move on the same one, delete
+    t393_files();
+    hidden3(G);
+    fresh(ENT);
+    CHECK(OP("files.copy", "{\"from\":\"" + G + "\",\"to\":\"" + B + "\"}").status == 200);
+    passes(100);
+    CHECK(has_hidden3(B + "/g") && has_hidden3(G));
+    CHECK(OP("files.move", "{\"from\":\"" + G + "\",\"to\":\"/SD/t393g\"}").status == 200);
+    passes(100);
+    CHECK(has_hidden3("/SD/t393g") && !there(G.c_str()));
+    CHECK(OP("files.move", "{\"from\":\"/SD/t393g\",\"to\":\"/SD/t393h\"}").status == 200);
+    passes(100);
+    CHECK(has_hidden3("/SD/t393h") && !there("/SD/t393g"));
+    at_file((B).c_str(), "g");
+    KEY(KEY_DELETE);
+    CHECK(note_is("DEL again deletes g (5 files). Other keys cancel."));
+    KEY(KEY_DELETE);
+    CHECK(!there((B + "/g").c_str()));
+    put((A + "/only/.DS_Store").c_str(), 5, 1);                              // a folder that looks empty
+    at_file(A.c_str(), "only");
+    KEY(KEY_DELETE);
+    KEY(KEY_DELETE);
+    CHECK(!there((A + "/only").c_str()));
+    rmtree("/SD/t393h");
+    // a private file of the host inside, not seen in any list: refused
+    put((A + "/p/a").c_str(), 5, 1);
+    put((A + "/p/trx/netdrives.pw").c_str(), 5, 2);
+    CHECK(OP("files.delete", "{\"path\":\"" + A + "/p\"}").status >= 400);
+    CHECK(OP("files.move", "{\"from\":\"" + A + "/p\",\"to\":\"" + B + "\"}").status >= 400);
+    CHECK(there((A + "/p/a").c_str()) && there((A + "/p/trx/netdrives.pw").c_str()));
+    // the web page uploads into g: neither moved nor deleted
+    t393_files();
+    fresh(ENT);
+    {
+        static HttpReq q;
+        memset(&q, 0, sizeof(q));
+        snprintf(q.method, sizeof(q.method), "PUT");
+        snprintf(q.path, sizeof(q.path), "/v1/web/fs/file");
+        snprintf(q.query, sizeof(q.query), "path=%s/up.bin", G.c_str());
+        q.content_length = 10;
+        CHECK(webfile_plan(&q, 0) == 0 && q.sink && q.sink->open("") == 0);
+        CHECK(webfile_up_below(G.c_str()));
+        const Resp m = OP("files.move", "{\"from\":\"" + G + "\",\"to\":\"" + B + "\"}");
+        CHECK(m.status >= 400 && in(m, "An upload goes into that folder now; wait for it."));
+        CHECK(OP("files.delete", "{\"path\":\"" + G + "\"}").status >= 400);
+        at_file(A.c_str(), "g");
+        KEY(KEY_DELETE);
+        CHECK(note_is("An upload goes into that folder now; wait for it."));
+        KEY('m');
+        go_to(B.c_str());
+        KEY(KEY_RETURN);
+        CHECK(!hostui_test_job_active() && note_is("An upload goes into that folder now; wait for it."));
+        KEY(KEY_ESCAPE);
+        CHECK(there((G + "/1.bin").c_str()) && !there((B + "/g").c_str()));
+        q.sink->abort();
+        q.sink->free_self();
+        CHECK(!webfile_up_below(G.c_str()));
+    }
+    // a name of 55 characters and one of 70 that begins with it: the list shows both alike; the cut one is not touched, the other one is
+    const std::string L = A + "/long", n55(55, 'a'), n70 = n55 + std::string(15, 'b');
+    put((L + "/" + n55).c_str(), 5, 1);
+    put((L + "/" + n70).c_str(), 6, 2);
+    fresh(ENT);
+    at_file(L.c_str(), n55.c_str());
+    const char *const WHY = "The name is longer than 55 characters.";
+    for (int k : { (int)KEY_SPACE, (int)KEY_DELETE, (int)'c', (int)'m', (int)'e' }) {
+        hc_nav_set_bsel(row_of(n55, true));
+        hc_note_clear();
+        KEY(k);
+        CHECK(note_is(WHY) && !hc_marks().count() && hc_nav().br_mode == HCB_NORMAL && !hostui_test_job_active());
+    }
+    KEY(KEY_DELETE);
+    KEY(KEY_DELETE);
+    CHECK(there((L + "/" + n55).c_str()) && there((L + "/" + n70).c_str()));
+    passes(100);
+    hostui_test_api_pass();
+    CHECK(INTENT("{\"do\":\"op\",\"item\":\"browse.delete\",\"target\":\"#" + std::to_string(row_of(n55, true)) + "\"}").status >= 400);
+    passes(20);
+    CHECK(there((L + "/" + n55).c_str()) && there((L + "/" + n70).c_str()));
+    hc_nav_set_bsel(row_of(n55, false));
+    KEY(KEY_CTRL_A);
+    CHECK(hc_marks().count() == 1 && note_is(WHY));
+    KEY(KEY_DELETE);
+    KEY(KEY_DELETE);
+    CHECK(!there((L + "/" + n55).c_str()) && there((L + "/" + n70).c_str()));
+    // the longest question of one file: 55 characters, a menu entry of 47
+    put((L + "/" + n55).c_str(), 5, 1);
+    const std::string ent = "default=0\ncore=" + L + "/" + n55 + "|" + std::string(47, 'E') + "||0\n";
+    if ((L + "/" + n55).size() <= BOOT_PATH_MAX) {
+        fresh(ent.c_str());
+        at_file(L.c_str(), n55.c_str());
+        hc_nav_set_bsel(row_of(n55, false));
+        KEY(KEY_DELETE);
+        const std::string note = hc_nav().note;
+        CHECK((note.size() < HC_NOTE_MAX - 1 && note.find("Menu entry EEE") != std::string::npos && note.find("points at this file. Other keys cancel.") != std::string::npos) ||
+              (printf("  note '%s'\n", hc_nav().note), false));
+    } else {
+        CHECK(!"the path does not fit a menu entry");
+    }
+    rmtree("/Usb0/t393");
+}
+
+static void t393(void)
+{
+    static const char ENT[] = "default=0\ncore=/SD/cores/trx64.cor|TRX64 Ultimate (C64)||0\ncore=/Usb0/t393/from/g/sub/2.cor|In the folder||0\n";
+    // S2, S3a, S3: copy, cancel, move of three marked
+    t393_files();
+    fresh(ENT);
+    at_marked3();
+    {                                                                              // D1: the screen's own labels, as the keys left them (no other key redraws first)
+        char rows[1024];
+        rows[0] = 0;
+        hostui_test_browse_rows(rows, sizeof(rows));
+        CHECK((strstr(rows, "*a.bin|") && strstr(rows, "*b.bin|") && strstr(rows, "*c.bin|")) || (printf("  rows:\n%s", rows), false));
+    }
+    KEY('c');
+    CHECK(hc_nav().br_mode == HCB_PICK);
+    go_to(B.c_str());
+    KEY(KEY_ESCAPE);
+    CHECK(hc_nav().br_mode == HCB_NORMAL && A == hc_nav().bpath && hc_marks().count() == 3);
+    KEY('c');
+    go_to(B.c_str());
+    KEY(KEY_RETURN);                               // on ".."
+    CHECK(!hostui_test_job_active() && text_of((B + "/a.bin").c_str()) == text_of((A + "/a.bin").c_str()) && there((B + "/b.bin").c_str()) && there((B + "/c.bin").c_str()));
+    CHECK(!hc_marks().count() && !strcmp(hc_nav().note, "3 copied"));
+    // S5: the files are there now. No leaves one out and goes on, All asks no more; what was left out stays marked
+    at_marked3();
+    KEY('m');
+    go_to(B.c_str());
+    KEY(KEY_RETURN);
+    CHECK(hostui_test_job_active() && hostui_test_job_state() == 1);
+    kb_push('n'); passes(100);
+    CHECK(hostui_test_job_active() && hostui_test_job_state() == 1);
+    kb_push('a'); passes(100);
+    CHECK(!hostui_test_job_active() && there((A + "/a.bin").c_str()) && !there((A + "/b.bin").c_str()) && !there((A + "/c.bin").c_str()));
+    CHECK(hc_marks().count() == 1 && hc_marked("a.bin") && (strstr(hc_nav().note, "2 moved, 1 left out: a.bin") || (printf("  note '%s'\n", hc_nav().note), false)));
+    // S3: move, nothing in the way
+    t393_files();
+    rmtree(B.c_str());
+    put("/Usb0/t393/to/z.bin", 9, 6);
+    fresh(ENT);
+    at_marked3();
+    KEY('m');
+    go_to(B.c_str());
+    KEY(KEY_RETURN);
+    CHECK(there((B + "/a.bin").c_str()) && there((B + "/c.bin").c_str()) && !there((A + "/a.bin").c_str()) && !there((A + "/b.bin").c_str()) && !there((A + "/c.bin").c_str()));
+    CHECK(!hc_marks().count());
+    // S4: DEL names the number; another key deletes nothing; DEL DEL deletes
+    t393_files();
+    fresh(ENT);
+    at_marked3();
+    KEY(KEY_DELETE);
+    CHECK(!strcmp(hc_nav().note, "DEL again deletes the 3 marked files. Other keys cancel.") || (printf("  note '%s'\n", hc_nav().note), false));
+    KEY(KEY_UP);
+    KEY(KEY_DELETE);
+    CHECK(there((A + "/a.bin").c_str()));
+    KEY(KEY_DELETE);
+    CHECK(!there((A + "/a.bin").c_str()) && !there((A + "/b.bin").c_str()) && !there((A + "/c.bin").c_str()) && there((A + "/g/1.bin").c_str()) && !hc_marks().count());
+    // F3 at the board: the folder under the cursor
+    at_file(A.c_str(), "g");
+    KEY(KEY_DELETE);
+    CHECK(!strcmp(hc_nav().note, "DEL again deletes g (2 files). Menu entry In the folder points at one of them. Other keys cancel.") || (printf("  note '%s'\n", hc_nav().note), false));
+    KEY(KEY_DELETE);
+    CHECK(!there((A + "/g").c_str()) && strstr(hc_nav().note, "1 menu entry now shows as missing."));
+    // S7, F8: the person stops during the job
+    t393_files();
+    fresh(ENT);
+    at_marked3();
+    KEY('m');
+    go_to(B.c_str());
+    hostui_test_ui_task(true);
+    hostui_test_key(KEY_RETURN);
+    hostui_test_ui_task(false);
+    for (int i = 0; i < 100 && !there((B + "/a.bin").c_str()); i++) passes(1);
+    kb_push(KEY_ESCAPE);
+    passes(100);
+    CHECK(!hostui_test_job_active() && there((B + "/a.bin").c_str()) && !there((B + "/c.bin").c_str()) && there((A + "/c.bin").c_str()));
+    CHECK((there((A + "/b.bin").c_str()) != there((B + "/b.bin").c_str())) && strstr(hc_nav().note, "Cancelled.") && hc_marks().count() >= 1);
+    // S10, D8: the page. It marks, the board shows it; the list `marks`; Delete with marks asks its own question
+    t393_files();
+    fresh(ENT);
+    at_file(A.c_str(), "a.bin");
+    hc_mark_none();
+    const int row = hc_nav().bsel;
+    CHECK(INTENT("{\"do\":\"op\",\"item\":\"browse.mark\",\"target\":\"#" + std::to_string(row) + "\"}").status == 200);
+    hostui_test_api_pass();                        // the key of the intent
+    CHECK(INTENT("{\"do\":\"op\",\"item\":\"browse.mark\",\"target\":\"#" + std::to_string(row + 1) + "\"}").status == 200);
+    hostui_test_api_pass();                        // the key of the intent
+    CHECK(hc_marks().count() == 2 && in(GETR("/v1/ui/state"), "\"marks\":\"2/"));
+    {
+        const Resp m = GETR("/v1/list/marks");
+        CHECK((in(m, "\"name\":\"a.bin\"") && in(m, "\"name\":\"b.bin\"")) || (printf("  marks %d %s\n", m.status, m.body.c_str()), false));
+    }
+    passes(100);
+    hostui_test_api_pass();
+    CHECK(INTENT("{\"do\":\"op\",\"item\":\"browse.delete\",\"target\":\"#" + std::to_string(row) + "\"}").status == 200);
+    passes(20);
+    CHECK(in(GETR("/v1/ui/state"), "Delete the 2 marked files?") && !in(GETR("/v1/ui/state"), "DEL again deletes the 2 marked files. Other keys cancel.\",\"choices"));
+    answer("yes");
+    passes(100);
+    CHECK(!there((A + "/a.bin").c_str()) && !there((A + "/b.bin").c_str()) && there((A + "/c.bin").c_str()));
+    // the operations take a folder: copy, move, delete (the question names it)
+    t393_files();
+    fresh(ENT);
+    CHECK(OP("files.copy", "{\"from\":\"" + A + "/g\",\"to\":\"" + B + "\"}").status == 200);
+    passes(100);
+    CHECK(text_of((B + "/g/sub/2.cor").c_str()) == text_of((A + "/g/sub/2.cor").c_str()) && there((A + "/g/1.bin").c_str()));
+    CHECK(OP("files.copy", "{\"from\":\"" + A + "\",\"to\":\"" + A + "/g/in\"}").status >= 400);       // F4
+    CHECK(OP("files.move", "{\"from\":\"" + A + "/g\",\"to\":\"/SD/t393g\"}").status == 200);
+    passes(100);
+    CHECK(there("/SD/t393g/sub/2.cor") && !there((A + "/g").c_str()));
+    CHECK(OP("files.delete", "{\"path\":\"" + B + "/g\"}").status == 202 && in(GETR("/v1/ui/state"), "Delete g and the 2 files in it?"));
+    answer("no");
+    passes(100);
+    CHECK(there((B + "/g/1.bin").c_str()));
+    CHECK(OP("files.delete", "{\"path\":\"" + B + "/g\"}").status == 202 && ANSWER("choice", "yes"));
+    passes(100);
+    CHECK(!there((B + "/g").c_str()));
+    rmtree("/SD/t393g");
+    rmtree("/Usb0/t393");
+    t393_review(ENT);
+}
+
+// ---- T324: applications on the host's screen, through the main loop's own order (hostui_test_loop_pass): the board's keys by menu_getch and on_key, a client's by the service -----
+namespace app324 {
+static std::mutex mu;
+static std::string got;                          // what the application was answered, in order
+static void said(const std::string &x) { std::lock_guard<std::mutex> l(mu); got += x + ";"; }
+static std::string taken() { std::lock_guard<std::mutex> l(mu); std::string r = got; got.clear(); return r; }
+struct Lib : LibHost {
+    void *alloc(uint32_t n) override { return malloc(n ? n : 1); }
+    void release(void *p) override { free(p); }
+    uint32_t addr_of(const void *p) override { return (uint32_t)(uintptr_t)p; }
+    void sync_code(void *, uint32_t) override { }
+    bool has_capability(const char *) override { return false; }
+    const char *core_name() override { return "host"; }
+    uint32_t room() override { return 8u << 20; }
+    int call_register(const Entry &, const LibApi *, LibRecord *) override { return 0; }
+    int call_main(const Entry &, const LibApi *api, AppCtx *ctx) override
+    {
+        if (!strcmp(ctx->action, "ask")) {
+            api->dlg->message("Test", "A message.");
+            said("message");
+            said(api->dlg->confirm("Test", "Yes or no?") ? "yes" : "no");
+            static const char *const items[3] = { "one", "two", "three" };
+            said("choose=" + std::to_string(api->dlg->choose("Pick", items, 3, 0)));
+            return 0;
+        }
+        while (!api->job->stop_requested()) { std::this_thread::sleep_for(std::chrono::milliseconds(2)); }
+        return 0;
+    }
+};
+struct Clock : FakeIo {
+    uint32_t now_ms() override { using namespace std::chrono; return (uint32_t)duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count(); }
+};
+template <class P> static bool pump(P p)
+{
+    for (int i = 0; i < 600; i++) {
+        hostui_test_loop_pass();
+        if (p()) return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    return false;
+}
+static std::vector<uint8_t> slurp(const std::string &p)
+{
+    std::vector<uint8_t> d;
+    if (FILE *f = fopen(p.c_str(), "rb")) {
+        for (int c; (c = fgetc(f)) != EOF;) d.push_back((uint8_t)c);
+        fclose(f);
+    }
+    return d;
+}
+static bool busy() { return hostapps_apphost()->busy(); }
+}  // namespace app324
+
+static void apps(const std::string &dir)
+{
+    using namespace app324;
+    printf("-- T324 applications and the host's screen\n");
+    fresh();
+    if (hc_wiz_is_open()) {                                                    // an earlier part left the setup up
+        answer("no");
+        hostui_test_api_pass();
+        g_bench_ticks += 1000;                                                 // the board's keys are not heard for 0.8 s after a client's answer
+    }
+    g_gw_model = true;                                                         // a new picture mode waits for its key
+    fresh_video(VID_SYS_PAL50, VID_HDMI_1080P);
+    static FakeFs fs;
+    static Lib lib;
+    static HostOs &os = *new HostOs;
+    static Clock io;
+    static SvcNet net;
+    fs.put("/SD/cores/apps/tapp.u2a", slurp(dir + "/tapp.u2a"));
+    fs.put("/SD/cores/apps/scr.u2a", slurp(dir + "/scr.u2a"));
+    HostAppsEnv env;
+    memset(&env, 0, sizeof(env));
+    env.fs = &fs; env.lh = &lib; env.os = &os; env.io = &io; env.net = &net;
+    hostui_test_apps(env);
+    hostui_test_view(1);                                                       // the File Browser lies under the application
+
+    // the application's own question, list and choice are the host's pages: the board's keys are the application's, not the File Browser's
+    CHECK(OP("app.open", "{\"app\":\"tapp\",\"action\":\"ask\"}").status == 200);
+    CHECK(pump([] { return hostui_test_apps_page() && hostapi_asking(); }));
+    const int bsel = hc_nav().bsel;
+    std::string seen;
+    kb_push(KEY_RETURN);
+    CHECK(pump([&] { seen += taken(); return seen.find("message;") != std::string::npos && hostui_test_apps_page(); }));
+    hostui_test_loop_pass();
+    kb_push('y');
+    CHECK(pump([&] { seen += taken(); return seen.find("yes;") != std::string::npos && hostui_test_apps_page(); }));
+    hostui_test_loop_pass();
+    kb_push(KEY_DOWN);
+    kb_push(KEY_RETURN);
+    CHECK(pump([&] { seen += taken(); return !busy(); }));
+    CHECK(seen == "message;yes;choose=1;" || (printf("  got %s\n", seen.c_str()), false));
+    CHECK(hc_nav().bsel == bsel && hc_nav().view == HCV_BROWSE);
+    CHECK(pump([] { return !hostui_test_apps_page(); }));
+
+    // nothing open: app.close says so
+    Resp r = OP("app.close");
+    CHECK(r.status != 200 && in(r, "No application is open."));
+
+    // a client's job over an application's screens: the screens step aside, the job asks and takes the answer, the application comes back
+    CHECK(OP("app.open", "{\"app\":\"scr\"}").status == 200);
+    CHECK(pump([] { return hostui_test_apps_screen(); }));
+    CHECK(OP("files.format", "{\"medium\":\"Usb0\"}").status == 200);
+    CHECK(pump([] { return hostui_test_job_active() && !hostui_test_apps_screen() && in(GETR("/v1/ui/state"), "\"kind\":\"text\""); }));
+    char page[2000];
+    hostui_test_fm_page(page, sizeof(page));
+    CHECK(strstr(page, "|open=1|"));
+    for (int i = 0; i < 6 && hostui_test_job_active(); i++) {
+        kb_push(KEY_ESCAPE);
+        for (int n = 0; n < 100; n++) hostui_test_loop_pass();
+    }
+    CHECK(!hostui_test_job_active());
+    CHECK(pump([] { return hostui_test_apps_screen(); }) && busy());
+
+    // the question about the picture is seen and answered over an application's screens
+    const int was = hc_picture_hdmi();
+    hostui_test_web_publish();
+    const std::string mode = "hdmi=" + std::to_string((int)VID_HDMI_720P);
+    send("POST /v1/video HTTP/1.1\r\nHost: x\r\nContent-Length: " + std::to_string(mode.size()) + "\r\n\r\n" + mode);
+    CHECK(pump([] { return hv_state()->pending && !hostui_test_apps_screen(); }));
+    CHECK(hostapi_asking());
+    hostui_test_loop_pass();
+    char t[96], l0[96], l1[96], k[96];
+    int y0, y1, y2, cx, cy;
+    CHECK(hostui_test_pq(t, l0, l1, k, sizeof(t), &y0, &y1, &y2, &cx, &cy));
+    kb_push(KEY_LEFT);                                                         // go back
+    CHECK(pump([] { return !hv_state()->pending && hostui_test_apps_screen(); }));
+    CHECK(hc_picture_hdmi() == was);
+
+    // app.close: asked for at once, done by the loop. From a client, then from the application's own row (the menu that runs the operation is the one it closes)
+    r = OP("app.close");
+    CHECK(r.status == 200 && in(r, "Closing scr ...") && busy());
+    CHECK(pump([] { return !busy() && !hostui_test_apps_screen(); }));
+    CHECK(OP("app.open", "{\"app\":\"scr\"}").status == 200);
+    CHECK(pump([] { return hostui_test_apps_screen(); }));
+    hostui_test_loop_pass();
+    kb_push(KEY_RETURN);                                                       // the row "Close"
+    CHECK(pump([] { return !busy() && !hostui_test_apps_screen(); }));
+
+    hostapps_reset();
+    os.join_all();
+    g_gw_model = false;
+}
+
 int main(int argc, char **argv)
 {
     test_use_part_50t();
@@ -1383,7 +1857,7 @@ int main(int argc, char **argv)
     if (argc < 3) return 2;
     snprintf(g_root, sizeof(g_root), "%s", argv[2]);
     g_bodies = fopen((std::string(argv[1]) + "/bodies.txt").c_str(), "wb");
-    static const WebFs fs = { hostfs_media, slow_page, hostfs_why, hostapi_web_read, 0, 0 };
+    static const WebFs fs = { hostfs_media, slow_page, hostfs_why, 0, 0 };
     webapi_set_fs(&fs);
     static const WebFileEnv fenv = { hostfs_fo(), no_private, nop, nop, 0, 0 };
     webfile_set_env(&fenv);
@@ -1395,6 +1869,7 @@ int main(int argc, char **argv)
     slow();
     hostui_test_api_loop(true);         // from here a request waits for the main loop's own passes
     questions();
+    t393();                            // early: the later parts leave pages open (Setup)
     wifi();
     asking();
     repair();
@@ -1404,6 +1879,7 @@ int main(int argc, char **argv)
     by_key_and_call();
     netdrives();
     effects();
+    apps(std::string(argv[1]) + "/apps");            // last: the applications' files take the place of the host's file system
     fclose(g_bodies);
     printf("test_hostops: %d checks, %d failed\n", checks, fails);
     return fails != 0;

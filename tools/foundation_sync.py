@@ -5,7 +5,8 @@ of the gateware blocks; this repository takes its copy from there).
     python3 tools/foundation_sync.py <commit> --foundation <checkout> [--check]
 
 DIRS are copied whole: a file the foundation holds is written, a file of such a directory the foundation does not hold is deleted. FILES are
-single files. The emulator suite (tests/ui) stays this repository's own. Both keep their paths: the foundation kept this repository's relative paths. The files are read with `git show <commit>:<path>`
+single files. OWN are folders inside DIRS that are this repository's own (T397: the first installer): neither taken from the foundation nor deleted
+here. The emulator suite (tests/ui) stays this repository's own. Both keep their paths: the foundation kept this repository's relative paths. The files are read with `git show <commit>:<path>`
 from the checkout (any branch; the commit must be in it). FOUNDATION (at the root) records the commit. Prints one line per file: new, changed,
 deleted; then the count of the files that stayed the same.
 --check writes nothing and exits 1 when any file would change.
@@ -29,6 +30,7 @@ DIRS = [
     "tests/coreapp", "tests/loader", "tests/netshare", "vendor/libsmb2",
 ]
 FILES = ["host/hdmi_modes.vh"]
+OWN = ["vendor/gideon/software/application/update_u2p/"]
 RECORD = "FOUNDATION"
 
 
@@ -41,21 +43,21 @@ def git(checkout, *a, text=True):
 
 
 def foundation_files(checkout, commit):
-    """{path: mode} of DIRS and FILES at commit"""
+    """{path: mode} of DIRS and FILES at commit, OWN aside"""
     out = git(checkout, "ls-tree", "-r", "--full-tree", commit, "--", *(DIRS + FILES))
     files = {}
     for line in out.splitlines():
         meta, path = line.split("\t", 1)
         mode, kind, _ = meta.split()
-        if kind == "blob":
+        if kind == "blob" and not path.startswith(tuple(OWN)):
             files[path] = mode
     return files
 
 
 def local_files():
-    """the files of DIRS and FILES that git tracks here"""
+    """the files of DIRS and FILES that git tracks here, OWN aside"""
     out = subprocess.run(["git", "-C", ROOT, "ls-files", "--", *(DIRS + FILES)], capture_output=True, text=True, check=True).stdout
-    return set(out.split())
+    return {p for p in out.split() if not p.startswith(tuple(OWN))}
 
 
 def main(argv=None):

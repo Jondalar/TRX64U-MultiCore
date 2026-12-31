@@ -455,6 +455,8 @@ int hostfs_page(const char *path, const char *after, bool, HostPageEntry *out, i
     if (total) *total = k;
     return k || vfs.dirs.count(path) ? k : -1;
 }
+int hostfs_page_all(const char *path, const char *after, bool after_dir, HostPageEntry *out, int n, int *total) { return hostfs_page(path, after, after_dir, out, n, total); }
+bool webfile_up_below(const char *) { return false; }      // no web page here
 struct NoIo : SetIo {
     int read(const char *, char *, int) override { return -1; }
     int read_at(const char *, uint32_t, void *, int) override { return -1; }
@@ -1249,7 +1251,15 @@ int main(int argc, char **argv)
     vfs.put("/Usb0/inbox/moved.cor", std::vector<uint8_t>(3000, 0x5a));
     g_touched.clear();
     CHECK(hc_fo_pick_start(g_fo, true, false, "/Usb0/inbox/moved.cor", "/Usb0/inbox", 0));
-    hc_fo_copy_to(g_fo, hc_fo_pick_move(), hc_fo_pick_src(), "/SD/cores");
+    CHECK(hc_fo_copy_to(g_fo, hc_fo_pick_move(), hc_fo_pick_src(), "/SD/cores"));      // T393 D4: the screen then runs the job
+    {
+        HcJob *j = hc_fo_job(g_fo);                                                       // stepped here: this program does not link the flows' runner
+        HcJobIn in;
+        in.key = -1;
+        while (!j->step(in)) { }
+        CHECK(j->ok);
+        delete j;
+    }
     CHECK(vfs.files.count("/SD/cores/moved.cor") && !vfs.files.count("/Usb0/inbox/moved.cor"));
     CHECK(g_touched.size() == 2 && g_touched[0] == "/SD/cores/moved.cor" && g_touched[1] == "/Usb0/inbox/moved.cor");
     printf("T319 S4: move named %d paths: %s, %s\n", (int)g_touched.size(), g_touched.size() > 0 ? g_touched[0].c_str() : "-", g_touched.size() > 1 ? g_touched[1].c_str() : "-");

@@ -10,7 +10,7 @@ The release on GitHub holds the host without cores. `<version>` is the version o
 | `TRX64-MC-Install-<version>.ue2` | The installer, one file for both FPGAs. Use it on a board that runs the Commodore firmware 1.1.0 |
 | `TRX64-MC-Install-<version>.cfw` | The same installer, with a pre-header. For a board whose file browser takes a `.cfw` |
 | `trx64host_update_<version>_50T.txu`, `trx64host_update_<version>_100T.txu` | The update of a host that runs already (2.1.4), one file per FPGA |
-| `unzip.u2a`, `registry.u2a`, `netdrives.u2a`, `trex_crt.u2a` | Applications: unpack a `.zip` (File Browser **Z**, core menus), F5 Download, network drives, cartridges in `trx64u`. The installer copies them to `apps` in the cores folder (2.4.6) |
+| `unzip.u2a`, `registry.u2a`, `netdrives.u2a`, `trex_crt.u2a` | Applications: unpack a `.zip` (File Browser **RETURN**, core menus), F5 Download, network drives, cartridges in `trx64u`. The installer copies them to `apps` in the cores folder (2.4.6) |
 | `hostrecovery.bin` | The host application for the recovery (14.5) |
 | `TRX64-MC-<version>-cable.zip` | The script for the USB-Blaster (14.6) |
 | `SHA256SUMS` | The checksums of the files above |

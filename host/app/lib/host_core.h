@@ -52,14 +52,14 @@ enum HcCtx {
 // cursor, the colour test's patterns).
 #define HC_ACT_LIST(X) \
     X(NONE, "") \
-    X(NAV_MENU, "nav.menu") X(NAV_BROWSE, "nav.browse") X(NAV_DOWNLOAD, "nav.download") X(NAV_EDIT, "nav.edit") X(NAV_NET, "nav.net") X(NAV_SETTINGS, "nav.settings") \
+    X(NAV_MENU, "nav.menu") X(NAV_BROWSE, "nav.browse") X(NAV_DOWNLOAD, "nav.download") X(NAV_EDIT, "nav.edit") X(NAV_NET, "nav.net") X(NAV_SETTINGS, "nav.settings") X(NAV_APPS, "nav.apps") \
     X(PICTURE_STEP, "picture.step") X(PICTURE_KEEP, "picture.keep") X(PICTURE_REVERT, "picture.revert") X(PM_APPLY, "picture.apply") \
     X(CURSOR_UP, "cursor.up") X(CURSOR_DOWN, "cursor.down") X(LIST_PAGE_DOWN, "list.page_down") X(LIST_PAGE_UP, "list.page_up") X(LIST_JUMP_DOWN, "list.jump_down") X(LIST_JUMP_UP, "list.jump_up") X(LIST_FIRST, "list.first") X(BACK, "back") \
     X(ENTRY_START, "entry.start") X(ENTRY_RECHECK, "entry.recheck") X(ENTRY_CHECK_ALL, "entry.check_all") X(SETLOC_PICK1, "setloc.pick1") X(SETLOC_PICK2, "setloc.pick2") X(ENTRY_MOVE_UP, "entry.move_up") X(ENTRY_MOVE_DOWN, "entry.move_down") \
     X(ENTRY_DEFAULT, "entry.default") X(ENTRY_REMOVE, "entry.remove") X(ENTRY_RENAME, "entry.rename") \
     X(BROWSE_OPEN, "browse.open") X(BROWSE_ENTER, "browse.enter") X(BROWSE_UP, "browse.up") \
-    X(BROWSE_ADD, "browse.add") X(BROWSE_START, "browse.start") X(BROWSE_COPY, "browse.copy") X(BROWSE_MOVE, "browse.move") X(BROWSE_DELETE, "browse.delete") \
-    X(BROWSE_CONVERT, "browse.convert") X(BROWSE_RESTORE, "browse.restore") X(BROWSE_UPDATE, "browse.update") X(BROWSE_FORMAT, "browse.format") X(BROWSE_UNZIP, "browse.unzip") X(BROWSE_MCFOLDER, "browse.mcfolder") \
+    X(BROWSE_ADD, "browse.add") X(BROWSE_START, "browse.start") X(BROWSE_COPY, "browse.copy") X(BROWSE_MOVE, "browse.move") X(BROWSE_DELETE, "browse.delete") X(BROWSE_MARK, "browse.mark") X(BROWSE_MARK_ALL, "browse.mark_all") X(BROWSE_MARK_NONE, "browse.mark_none") \
+    X(BROWSE_CONVERT, "browse.convert") X(BROWSE_RESTORE, "browse.restore") X(BROWSE_UPDATE, "browse.update") X(BROWSE_FORMAT, "browse.format") X(BROWSE_MCFOLDER, "browse.mcfolder") \
     X(BROWSE_PICK_CANCEL, "browse.pick_cancel") X(BROWSE_REPLACE, "browse.replace") X(BROWSE_REPLACE_CANCEL, "browse.replace_cancel") \
     X(SET_DEC, "set.dec") X(SET_INC, "set.inc") X(SET_ACTIVATE, "set.activate") \
     X(SET_TAB1, "set.tab1") X(SET_TAB2, "set.tab2") X(SET_TAB3, "set.tab3") X(SET_TAB4, "set.tab4") X(SET_TAB5, "set.tab5") \
@@ -68,8 +68,9 @@ enum HcCtx {
     X(WIFI_LAST, "wifi.last") X(WIFI_DISCONNECT, "wifi.disconnect") X(WIFI_FORGET, "wifi.forget") \
     X(CORES_DELETE, "cores.delete") X(CORES_IMPORT, "cores.import") X(CORES_YES, "cores.yes") X(CORES_NO, "cores.no") \
     X(NET_COLORS, "net.colors") \
-    X(CONFIG_LIST, "config.list") X(CONFIG_START, "config.start") X(CONFIG_RENAME, "config.rename") X(CONFIG_DELETE, "config.delete") X(CONFIG_DEFAULT, "config.default") \
-    X(WEB_START, "web.start") X(WEB_DEFAULT, "web.default") X(WEB_VIDEO, "web.video") X(WEB_MOVE, "web.move") \
+    X(CONFIG_LIST, "config.list") X(CONFIG_START, "config.start") X(CONFIG_RENAME, "config.rename") X(CONFIG_DELETE, "config.delete") X(CONFIG_DEFAULT, "config.default") X(CONFIG_CREATE, "config.create") X(CONFIG_SETTINGS, "config.settings") \
+    X(BROWSE_RENAME, "browse.rename") X(BROWSE_MKDIR, "browse.mkdir") \
+    X(START_LATER, "start.later") \
     X(FIND_OPEN, "find.open") X(FIND_KEY, "find.key") \
     X(COLORS_REPORT, "colors.report") X(COLORS_SINGLE, "colors.single") X(COLORS_MULTI, "colors.multi") X(COLORS_PATTERN, "colors.pattern") X(COLORS_CLOSE, "colors.close") \
     X(WIZ_NEXT, "wizard.next") X(WIZ_BACK, "wizard.back") \
@@ -91,7 +92,7 @@ int hc_act_by_name(const char *name);          // HCA_NONE when there is none
 
 // ---- the key map -------------------------------------------------------------------------------------------------------------------------
 #define HC_KEY_ANY (-2)                         // any key that no entry before it in the context names
-#define HC_KEY_NONE (-3)                        // no key (-3 and below, one each): an intent only the service queues (the old web page's commands, web.*)
+#define HC_KEY_NONE (-3)                        // no key: an intent only the service queues (start.later)
 // T348 D1: SHIFT with + / - jumps HC_JUMP_PAGES pages in every list. The screen turns the key and the SHIFT into one of these two codes (hc_jump_key), as the core menu's volume keys
 // are made (menu_volume_key): the key map then has no SHIFT in it, and no character is used twice.
 #define HC_KEY_JUMP_DOWN 0x10001
@@ -142,16 +143,18 @@ void hc_key_name(int ctx, int act, char *out, int cap);
 enum HcFoot {
     HCF_MENU = 0, HCF_BROWSE,                  // HCF_BROWSE: a boot-menu file (the longest of the browser's)
     HCF_BR_MEDIA, HCF_BR_PLAIN, HCF_BR_FILE, HCF_BR_DIR, HCF_BR_PICK_COPY, HCF_BR_PICK_MOVE, HCF_BR_ASK, HCF_BR_BACKUP, HCF_BR_TXU, HCF_BR_INSPECT, HCF_BR_CFW,
-    HCF_EDIT, HCF_DOWNLOAD, HCF_SET, HCF_CM_LIST, HCF_CM_ASK1, HCF_CM_ASK2, HCF_WM, HCF_CM_EMPTY, HCF_PM, HCF_CFG, HCF_BR_ZIP,
+    HCF_EDIT, HCF_DOWNLOAD, HCF_SET, HCF_CM_LIST, HCF_CM_ASK1, HCF_CM_ASK2, HCF_WM, HCF_CM_EMPTY, HCF_PM, HCF_CFG, HCF_BR_APP,
     HCF_MENU_PLAIN, HCF_BROWSE_PLAIN, HCF_CFG_PLAIN, HCF_EDIT_PLAIN, HCF_BR_TXP, HCF_CFG_PATCH, HCF_BR_ASK_REG, HCF_BR_PATCH, HCF_SET_ASK, HCF_SET_TAB, HCF_ET,          // T198 D9: the same without "configs", for a selected row that has none
     HCF_DL_NOU, HCF_DL_ASK, HCF_DL_HOME, HCF_DL_GATE, HCF_DL_BUSY, HCF_SET_REG, HCF_MENU_EMPTY, HCF_SET_ACT, HCF_SET_JOB, HCF_SET_WRITE, HCF_SET_ND, HCF_BR_NOMED,   // HCF_BR_NOMED: a root entry that is no medium to format (a network drive): the media foot without F; HCF_SET_ND: T352, F8 tab 5 (network drives); UX review 0.3.5 (T327 S7): F8 tab 3 on an action row (RETURN run) and while a flash job runs (<- stops); T328 D15, D16, D20-D22: F5 (HCF_DOWNLOAD names U, HCF_DL_NOU does not: D21), F8 tab 4 (D14, D16)
     HCF_BR_PICK_ROMS,          // T373: the folder pick of the ROM import
     HCF_CFG_TAKE,              // T382: the config overlay on "Take over settings from ..."
+    HCF_BR_MARKS,              // T393: the browser with marked rows
     HCF_N
 };
 const char *hc_foot(int foot);                 // generated once, kept
 // T296: `base` and the page keys of the context's list ("+/- page", or "PGDN/PGUP page" where the view takes + and - for itself), for a list longer than its window; `buf` holds it.
 const char *hc_foot_page(char *buf, int cap, const char *base, int ctx);
+const char *hc_foot_add(char *buf, int cap, const char *base, int ctx, int act, const char *word);   // T389 D9: base and one more "<key> <word>" (buf is not base)
 // T348 D1: the screen's measure. hc_foot_page adds "SHIFT +/- 4 pages" when fit(base, with) says the longer text still fits the line(s) the base has; none set: the jump is not named.
 void hc_foot_set_fit(bool (*fit)(const char *base, const char *with));
 // T299 S19: the segment of the bar of context `ctx` that names `act` ("A auto", "UP/DOWN select"); false when no footer of that context names it.
@@ -160,6 +163,7 @@ bool hc_seg_text(int ctx, int act, char *out, int cap);
 const char *hc_foot_of_view(int view);
 // "F1" .. "F8": the navigation key of a view, from the key map.
 const char *hc_nav_key(int view);
+const char *hc_apps_key(void);                              // T324 D15: the key of the page Apps, which is no view
 
 
 // ---- the boot menu: boot.cfg and the settings it holds --------------------------------------------------------------------------------------------

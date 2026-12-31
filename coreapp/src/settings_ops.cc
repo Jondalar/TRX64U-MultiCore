@@ -266,10 +266,10 @@ static int op_load_staged(CoreCtx *c, const OpArgs &, OpOut &o)
     int nset = c->desc->nsettings < SETTINGS_MAX ? c->desc->nsettings : SETTINGS_MAX;
     int linenr = 0;
     for (int pos = 0; pos < g_stage_len;) {
-        char line[128];
+        char line[256];                                     // as cfgfile_parse: a ROM's file name in a .cfg is long
         int n = 0;
         while (pos < g_stage_len && g_stage[pos] != 0x0A) {
-            if (g_stage[pos] != 0x0D && n < 127) {
+            if (g_stage[pos] != 0x0D && n < 255) {
                 line[n++] = g_stage[pos];
             }
             pos++;
@@ -382,7 +382,7 @@ static int op_load_staged(CoreCtx *c, const OpArgs &, OpOut &o)
 }
 static const ArgSpec path_arg[] = { ARG_PATH("path") };
 static const ArgSpec noop_args[] = { ARG_INT("value", -2000, 2000) };
-static const ArgSpec set_args[] = { ARG_STRING("key", 63), ARG_STRING("value", 63) };
+static const ArgSpec set_args[] = { ARG_STRING("key", 63), ARG_STRING("value", 127) };      // 127: a file name of a ROM set's choice (T396 D6)
 static const ArgSpec get_args[] = { ARG_STRING("key", 63) };
 
 void settings_register(OpRegistry &r)

@@ -124,7 +124,74 @@ Nothing. Anything not built is decided with Alex before the work and written her
 
 ## §5 Decisions taken while building
 
-(empty)
+**D14 size, measured (2026-12-30, pipeline image, `tools/dev.sh riscv`).** Before (branch point) → with W1/W2: `hostapp.app` 1,294,820 → 1,367,736 bytes (+72,916);
+`.text` 1,511,388 → 1,624,792, `.data` 620,696 → 635,132, `.bss` 1,665,572 → 1,700,388. The slot holds 1,834,996 bytes: 467,260 are left for the host, W3 included.
+With W3 and D8 (2026-12-31): `hostapp.app` 1,475,160 bytes (+107,424 over W1/W2), 359,836 left.
+With D10 (2026-12-31): `hostapp.app` 1,479,704 bytes (+4,544), 355,292 left.
+
+Decided while building, for Alex to see:
+
+1. **An application with screens of its own was refused in the host** until W3 drew them (below).
+2. **The operation `files.unzip` is gone** with the built-in flow (D11); a client calls `app.open` with `app = "unzip"`, an `action` of its `app.toml` and the file.
+3. **RETURN on a `.cor`, `.cfw`, `.ue2` or `.txu`** that no application takes does what it did. When one does, a page asks which action, with the host's own first (`Start` or `Install`).
+4. **`app.close` answers at once** (`Closing <name> ...`), as `app.open` does; the next pass of the menu loop closes, waits up to 4 s for the application and says how it went on the status line. A core runs every operation on the executor, a network client's too, and the menu waits for the executor: a caller that waited could have the menu it runs in deleted under it.
+5. **Page words**: a question's page has the application's name as its title; the progress page says "working    no key stops it".
+6. **`api->ctx->target_path` answers a path on the first medium**, as a core does with no folder open. `core_folder` and `media_source` answer false.
+7. **No File Browser row for a zip without an application**: RETURN says "No application in the folder cores/apps opens this file."
+8. **Built here although step 7 of the hand-over:** RETURN on a file, the choice of actions, the removal of the Unzip flow and of the key `Z`, and the labels in footer and panel.
+   Still open there: the manual and the texts.
+
+Not proven by a unit: T319 S4 (the folder an application wrote leaves the core table) - `hostui.cc` does it when the application ends; no bench of the host's screens runs an application.
+S12's board half (`librtos.h`) is compiled for RISC-V and runs on the board only.
+
+- **The entry of D15 (decided while building, for Alex to see).** `apps_page = true`, a top-level key of `app.toml`. `u2a_pack.py` takes it out of the menu record and writes `{"apps_page":true}` into the manifest of the `.u2a`, the one part of the file a base of 0.4.0 does not look into; a new header flag or record key would make it refuse the file. The list `apps` has `apps_page` (true or false) in every item, `AppEntry.apps_page` holds it. The packer refuses the key in a library and beside `--manifest`.
+  Checked: files with and without the entry load with the loader and the index of tag `v0.4.0` and of this change (scratch harness, not committed).
+
+**W3 and D8, built (2026-12-31).** Decided while building, for Alex to see:
+
+1. **The base's renderer is a block of its own** (`view`, `ui.cc`) that the host links, instead of five functions the host would answer itself (D7): the lists and prompts of an application are drawn only by `ui.cc`.
+2. **The page Apps and an application's screens are a full screen of the base**: the host's rail is not on them. A function key on the page leaves it for that view; F6 again leaves it.
+3. **The page reads the `AppIndex`**, not the JSON of the list `apps`, which has no `has_screens`.
+4. **The empty page** says "No application asks to be shown here."
+5. **No state chip in the host**: the word a core shows at the top right (RUNNING) is left out, the host has no machine.
+6. **A `[[setting]]` of an application's record makes no row on its own screens**, in the host as in a core: the record's settings go to the menu around the application, and the host has none. S9's "settings row" is a state row with an operation in the test application. Unchanged behaviour of the base.
+7. **S9 and S10 in the simulator**: `MENUSIM_APPS=<folder of tools/menusim/mk_apps.py's files> tools/menusim/run.sh --host --keys F6,...` runs two test applications with the real loader, index, application host and renderer; their code is native (`hostsim.cc`).
+
+S10's width of 640 pixels has no picture (the simulator's screen offers no mode of that width); 960 and 720 have. The UX review (S9) and the board are open.
+
+**D10, the group `svc`, built (2026-12-31).** `api->svc` is `request(method, address, body, out, cap, &status)` and `event(out, cap)` (`coreapp/src/svc_local.h`, api.md 4.20), base 4.7. It builds the request as the network's reader does and hands it to `rest_serve` in a core and `webnet_serve` in the host.
+
+Decided while building, for Alex to see:
+
+1. **A `yes` sent along does not count** through `svc`, for any operation: the question opens and the person at the board answers it. Over the network it still counts, except for firmware, flash, format and `/Flash`.
+2. **`svc` presses no key and answers no question, open or not** (a question can open between the look and the call). `POST`/`PUT` to `/v1/answer` and `/v1/machine:input` and every `/v1/ui/intent` but `op` get 403; `cancel` is left while no question is open. So `select`, `activate`, `set`, `key`, `history`, `back`, `open`, `answer` and `text` are refused; what they change is reached by operations. The base's popup is over the application's screen and takes the keys (core: unchanged behaviour). T386 3.6 has the terminal show the answers `[y] [n]` as its own text and pass on arrow keys and RETURN; as built, the person answers in the base's popup. If the terminal is to pass them on, this rule has to be opened for it.
+3. **The host's screen comes up over an application's screens while something on it waits for a person** (a question, a text field, a list, a page without a bar), and goes when it is answered. Before this, a question from the network was asked on a hidden screen.
+4. **`event()` is the UI socket with `push` `note`**: events and a note on a change; the snapshot is read with `request("GET", "/v1/ui/state")`.
+5. **Not part of `svc`:** files up and down, uploads, WebSockets; a body is at most 1024 bytes (the network's inline body).
+6. **On the menu's task the call is refused** (`SVCL_E_TASK`): an intent waits for that task. `app.close` of the application itself answers at once (item 4 above).
+7. **The host's requests take turns** (one lock over `webnet_serve`), and the files of a request are set up at the start, with or without a network.
+
+**W5 without the board and the UX review: the sample application (2026-12-31).** Decided while building, for Alex to see:
+
+1. **The folder is `app/sdkpkg/example-app/` and the application is `sample`**, not `example`: the example core's library has that name, and the loader refuses a second image of one name.
+2. **The setting is a state line with a button** ("Order" turns the list around), kept only while the application is open: a `[[setting]]` of an application's record makes no row on its screens (point 6 above), and a place to store it that exists in the host and in a core was not invented for a sample.
+3. **`svc` is called from a job**, on `GET /v1/info` (the version); from an operation the call would wait for itself.
+4. **The key codes of a text screen are written into api.md (9.6.8)**: the package ships no `keyboard.h`.
+5. `tools/sdk_check.sh` leaves `sample.u2a` beside the package, and `tools/dev.sh riscv` brings it home.
+6. **The host reads the board's menu button while an application is open** (`hostapps.cc`, as `KEY_MENU`), which D8 3 asks for and the host did not do: with the C64 keyboard alone a text screen could not be left there at all. A core did it already.
+
+Walked on the real images with `tests/hostapp/emu_t324.py` (ue2emu, 1080p60 and 480p60): 52 PASS, 0 FAIL, host and a core built from the SDK package by `tests/sdk_minimal/run.sh`. The sample's way into a core is its file action on a `.txt` file (and `app.open`); it adds no menu row. In a core booted without the host the sample's "Board version" row is empty: the answer's `version` is the core's version, which comes with the host's handover. `hostapp.app`: 1,493,056 bytes.
+
+The message "lib_register failed (1)" of the UX review was no fault of the host: `tools/menusim/mk_apps.py` packs the loader's fixture `testlib.at0.elf`, which is compiled for API major 3 (its first instructions compare `abi_major` with 3); the simulator never runs that code. Those two files stay for the simulator.
+
+**Review findings of 2026-12-31, fixed.**
+
+- The board's keys reach the application's own question, list and choice of an action (they are host pages, so the host took them for a question of its own). The question about the picture goes before them, is visible and is answered over an application's screens.
+- A job of the host's started while an application's screens or the page Apps are up: they step aside, the job draws and reads the keys, the application comes back after it.
+- After the host's screen is built again, the open config list and the question about the picture are drawn again.
+- An application's `svc` events end when it ends, also when its image stays loaded.
+- api.md 9.6.7: a text screen on a board with only the C64 keyboard needs an exit of its own.
+- Checked by `tests/hostapp/test_hostops.cc` (the loop's own order, keys through `menu_getch`), `test_hostapps.cc`, `test_webnet.cc`, `tests/coreapp/test_svc324.cc`.
 
 ## §6 Question for Alex
 

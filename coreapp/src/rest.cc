@@ -1,4 +1,6 @@
 #include "rest.h"
+#include "svclocal.h"
+#include "corereport.h"
 #include "webapi.h"
 #include "svc.h"
 #include "ops_glue.h"
@@ -268,11 +270,29 @@ int rest_op_exec(CoreCtx *c, const char *name, const char *query, const char *bo
         svc_fail(r, OPE_ARG, "%s", why);
         rc = OPE_ARG;
     } else {
+        svc_take_yes(a);                    // T389 §6: a call that brought it and was asked anyway (svc_yes_counts)
         rc = svc_call(c, name, a, r);
     }
     net_delete(a);
     net_delete(q);
     return rc;
+}
+bool rest_body_yes(const char *op, const char *body)
+{
+    HttpReq *q = net_new<HttpReq>();
+    JsonObj *a = net_new<JsonObj>();
+    bool yes = false;
+    if (q && a) {
+        memset(q, 0, sizeof(*q));
+        const int n = (int)strlen(body) < HTTP_BODY_MAX ? (int)strlen(body) : HTTP_BODY_MAX;
+        memcpy(q->body, body, n);
+        q->body_len = n;
+        char why[160];
+        yes = rest_args_of(*q, a, why, sizeof(why)) && svc_take_yes(a) && svc_yes_counts(op, *a);
+    }
+    net_delete(a);
+    net_delete(q);
+    return yes;
 }
 int svc_call_net(CoreCtx *c, const char *name, const JsonObj *args, OpResult *r)
 {
@@ -382,6 +402,9 @@ static int gate_of(const HttpReq &q)
     if (s_start_gate) {
         return GATE_START;
     }
+    if (q.local) {                                          // T324 D10: an application on the board: no network, no key
+        return GATE_OK;
+    }
     if (s_hooks.enabled && !s_hooks.enabled()) {
         return GATE_OFF;
     }
@@ -402,6 +425,12 @@ static int gate_of(const HttpReq &q)
         return key == 429 ? GATE_GUESS : key == 503 ? GATE_UNREAD : GATE_TOKEN;
     }
     return GATE_OK;
+}
+
+int rest_gate_http(const HttpReq &q)
+{
+    static const int code[] = { 0, 503, 503, 403, 403, 403, 401, 429, 503 };     // the order of the GATE_ values
+    return code[gate_of(q)];
 }
 
 bool rest_open(const HttpReq &q)
@@ -586,17 +615,18 @@ int rest_serve(CoreCtx *c, const HttpReq &q, char *out, int cap, bool *ws)
         if (!post) {
             return rest_respond_text(out, cap, 405, "GET describes an operation, POST calls it");
         }
-        // T389 §6 question 1: an answer sent with the call would be read here
-        if (rest_ui_op_destructive && rest_ui_op_ask && rest_ui_op_destructive(name)) {     // D18, D19a: no REST path runs a destructive operation unasked
+        JsonObj a;
+        char why[160];
+        const bool parsed = rest_args_of(q, &a, why, sizeof(why));
+        const bool yes = parsed && svc_take_yes(&a) && svc_yes_counts(name, a);             // T389 §6: the answer that came with the call
+        if (!yes && rest_ui_op_destructive && rest_ui_op_ask && rest_ui_op_destructive(name)) {     // D18, D19a: else no REST path runs a destructive operation unasked
             char b[300];
             int status = 202;
             rest_ui_op_ask(name, q.query, q.body, q.body_len, b, sizeof(b), &status);
             return rest_respond(out, cap, status, b, (int)strlen(b));
         }
-        JsonObj a;
-        char why[160];
         OpResult r;
-        if (!rest_args_of(q, &a, why, sizeof(why))) {
+        if (!parsed) {
             svc_fail(&r, OPE_ARG, "%s", why);
             return respond_result(out, cap, r);
         }
@@ -652,4 +682,20 @@ int rest_body_plan(CoreCtx *c, HttpReq *q)
     }
     const RestxApi *x = restx_api();
     return x && x->body_plan ? x->body_plan(c, q) : 0;                    // the Ultimate's routes plan their bodies; every other route takes the inline body
+}
+
+// ---- the group `svc` (T324 D10) ------------------------------------------------------------------------------------------------------
+static int local_serve(void *user, const HttpReq &q, char *out, int cap)
+{
+    bool ws = false;
+    return rest_serve((CoreCtx *)user, q, out, cap, &ws);
+}
+static UicService *local_service(void) { return rest_uic; }
+
+LocalSvc *rest_local_svc(CoreCtx *c)
+{
+    static const LocalPort port = { 0, local_serve, rest_serve_bad, local_service, CORE_REPORT_MAX + 4096 };      // out_max as restsrv.cc's
+    static LocalSvc svc(port);
+    svc.set_user(c);
+    return &svc;
 }

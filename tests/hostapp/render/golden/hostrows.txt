@@ -43,9 +43,12 @@ page settings|System|UP/DOWN select    LEFT/RIGHT or RETURN change    1-5 tab   
     settings.av|Analogue out|RGB|A/V port: RGB for SCART, S-Video for a monitor or TV, Off for no output. A core's Analog 'from Host' takes this. Saved at once.|
     settings.avcol|A/V colour|Auto|Colour system of the analogue picture: Auto is PAL at 50 Hz and NTSC at 60 Hz. A TV that shows PAL in black and white needs NTSC. Saved at once.|
     settings.joymenu|Joystick in menus|Off|Off: only the keyboard moves the menus; a joystick or mouse in a port does not. The host follows at once, a core at its next start.|
+    settings.led1|LED 1|Auto|What this LED at P6 shows; Auto: as before, the core sets it. The host follows at once, a core at its next start.|
+    settings.led2|LED 2|Auto|What this LED at P6 shows; Auto: as before, the core sets it. The host follows at once, a core at its next start.|
+    settings.led3|LED 3|Auto|What the third LED line at P6 shows; Auto: off. The host follows at once, a core at its next start.|
     settings.setup|Setup|open|The setup wizard of the first start: System Mode, the core folders, the ROMs of each core, the boot menu and the configs. RETURN opens it; <- ends it on any page.|
     settings.cores|Cores and ROMs|open|Each core's folder, its ROM files and saves. The page imports ROMs from a folder (I) and deletes the files that belong to no core (DEL).|SEL
-    settings.report|Bug report|20261030-140510.txt|RETURN writes report/<date-time>.txt in the MultiCore folder, else on the SD card or a USB stick: versions, settings, the cores in the menu and the last log lines. No passwords or keys. The same text is at /v1/report.|DIV 
+    settings.report|Bug report|20261030-140510.txt|RETURN writes report/<date-time>.txt to the MultiCore folder, SD card or USB stick: versions, settings, cores, last log lines. No passwords or keys. Also at /v1/report.|DIV 
     settings.power_cycle|Power cycle||RETURN asks first, then the ESP32 control module switches the board off and on, as the power button does. What is running ends.|
     settings.power_off|Power off||RETURN asks first, then the ESP32 control module switches the board off. What is running ends; the power button starts it again.|
   tab 2|Network|

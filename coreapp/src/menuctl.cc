@@ -25,6 +25,8 @@
 #include <ctype.h>
 #include "../../host-app/software/components/u64_str.h"   // u64_dec: the board's printf has no 64 bit conversion (T251 D1)
 
+int (*ui_row_of_id)(MenuCtl *, const char *) = 0;       // ui.h: here, because every build with a menu links this file (ui.cc is not in all of them)
+
 #define FOLDER_SHOW 60   // T266 D4: the longest path a folder row shows whole (the row's own limit); a longer one (F3 "Set as home folder" keeps 63) is cut in the middle
 
 
@@ -1299,6 +1301,9 @@ void MenuCtl::row(int i, char *left, int ln, char *right, int rn, bool *active, 
         }
         if (s.apply && !strcmp(s.apply, PICTURE_OP) && !strcasecmp(s.key, PICTURE_KEY)) {                  // T187 D5: the row opens the page of the modes; its value is the mode in force
             snprintf(right, rn, "%s >", s.values[v]);
+            break;
+        }
+        if (rx_set_row(c_, s, s.values[v], right, rn, sub, sn)) {         // T396 D4: the ROM set's choice: a long name cut, the file in use in the foot
             break;
         }
         snprintf(right, rn, "%s", s.values[v]);                          // T187 D3/D9: a setting that takes effect at the next reset has no second line; row_reset() says it, the row draws a mark
@@ -4772,6 +4777,9 @@ bool MenuCtl::follow_tick()
 void MenuCtl::app_start()
 {
     char eop[48];
+    if (text_screen() && layout_param("grid", eop, sizeof(eop))) {   // T324 D8: the application's grid starts what it needs
+        menu_grid_enter(eop);
+    }
     if (app_mode_ && layout_param("enter", eop, sizeof(eop))) {
         OpResult r;
         m_call(c_, eop, 0, 0, &r);
@@ -4806,6 +4814,18 @@ MenuCtl::Result MenuCtl::fkey_node(const char *name)
 }
 
 // ---- the screens -------------------------------------------------------------------------------------------------------------------------
+bool MenuCtl::text_screen() const
+{
+    char gn[40];
+    return app_mode_ && !busy_ && !entry_ && !pick_ && !fm_.view && layout_is("terminal") && layout_param("grid", gn, sizeof(gn));
+}
+
+bool MenuCtl::grid_tick()
+{
+    char gn[40];
+    return text_screen() && layout_param("grid", gn, sizeof(gn)) && menu_grid_tick(gn);
+}
+
 bool MenuCtl::screen() const
 {
     if (fm_.view) {
@@ -5606,6 +5626,12 @@ MenuCtl::Result MenuCtl::apply(const MenuIntent &in)
     return r;
 }
 
+// T324 D8: RUN/STOP belongs to an application's text screen while one is up.
+bool MenuCtl::text_screen_key(int k) const
+{
+    return k == KEY_BREAK && text_screen();
+}
+
 MenuCtl::Result MenuCtl::apply_run(const MenuIntent &in)
 {
     MenuIntent cur = in;
@@ -5616,6 +5642,9 @@ MenuCtl::Result MenuCtl::apply_run(const MenuIntent &in)
             return R_NONE;
         }
         MenuIntent next;
+        if (cur.id == MI_DECLINE && cur.stage == KS_APP_TERM && text_screen_key(cur.key)) {
+            cur.id = MI_APP_TERMKEY;                                 // T324 D8: RUN/STOP is the application's on its text screen
+        }
         if (cur.id == MI_DECLINE) {                                  // the stage does not hold this key (the monitor's closing keys, the sheet's tab digits): the next stage has it
             if (!resolve_from(cur.key, cur.stage + 1, 0, &next, cur.shift)) {
                 return R_NONE;
@@ -5992,6 +6021,10 @@ MenuCtl::Result MenuCtl::run_intent(const MenuIntent &in, bool *took)
         return R_REDRAW;
     case MI_APP_CLOSE: {
         char why[100];
+        if (text_screen_key(k)) {                       // T324 D8: RUN/STOP is the application's there; F10, Scroll Lock and Menu close
+            *took = false;
+            return R_NONE;
+        }
         if (locked(why, sizeof(why))) {                              // a step that cannot stop: R/S LOCKED, and the reason stays on the screen
             set_status(why, true);
             return R_REDRAW;

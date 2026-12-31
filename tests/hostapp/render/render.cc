@@ -737,8 +737,8 @@ static void scenarios_media(const char *out)
     hostui_test_browse_keep("/SD");                                                  // rows: .. / cores / readme.txt
     hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);
     hostui_test_browse_rows(rows, sizeof(rows));
-    CHECK(strstr(rows, ">cores|") && strstr(rows, "*readme.txt|1 KiB\n"));
-    CHECK(has("foot='UP/DOWN select    RETURN open folder    C copy    M move    DEL twice deletes    LEFT up a folder    V picture'"));
+    CHECK(strstr(rows, ">cores|") && strstr(rows, " readme.txt|1 KiB\n"));
+    CHECK(has("foot='UP/DOWN select    SPACE mark    C copy    M move    E rename    N new folder    DEL delete    LEFT up a folder    V picture'"));
     browse_right_rested(rp, sizeof(rp));
     CHECK(strstr(rp, "title=readme.txt|") && strstr(rp, "Not a boot menu file") && strstr(rp, "shown=0"));
     g_saves = 0;
@@ -746,7 +746,7 @@ static void scenarios_media(const char *out)
     CHECK(hostui_test_cfg_n() == 0 && g_saves == 0 && has("note=''") && g_stage_calls == stage0);   // nothing is offered, nothing happens
     hostui_test_browse_keep("/SD/cores");                                            // rows: .. / trx64.cor
     hostui_test_key(KEY_DOWN);
-    CHECK(has("foot='UP/DOWN select    RETURN open    A add    S start    C copy    M move    DEL twice deletes    LEFT up    V picture'"));
+    CHECK(has("foot='UP/DOWN select    SPACE mark    RETURN open    A add    S start    C copy    M move    E rename    N new folder    DEL delete    LEFT up    V picture'"));
     hostui_test_key(KEY_RETURN);                                                     // RETURN no longer adds
     CHECK(hostui_test_cfg_n() == 0 && g_saves == 0);
     hostui_test_key('a');
@@ -754,7 +754,7 @@ static void scenarios_media(const char *out)
     // a file of more than 4 GiB: its size is its own, not the saturated 4.0 GiB
     hostui_test_browse_keep("/Usb0/images");
     hostui_test_browse_rows(rows, sizeof(rows));
-    CHECK(strstr(rows, "*MegaAGS.hdf|8.3 GiB\n") && strstr(rows, "*notes.txt|1 KiB\n"));
+    CHECK(strstr(rows, " MegaAGS.hdf|8.3 GiB\n") && strstr(rows, " notes.txt|1 KiB\n"));
     hostui_test_key(KEY_DOWN);
     browse_right_rested(rp, sizeof(rp));
     CHECK(strstr(rp, "title=MegaAGS.hdf|") && strstr(rp, "err=8.3 GiB\nNot a boot menu file"));
@@ -854,7 +854,7 @@ static void areas(void)
     hostui_test_browse_at("/Usb0/scroll");
     const uint32_t BLW = CW_ / 2 - 8, BPH = 540 - 40 - 30 - 104;
     hostui_test_key(KEY_DOWN);                                              // the first key of a fresh view refills the manifest panel
-    area("F3 browse: selection move", hostui_test_key(KEY_DOWN), 2 * (4 * BLW + 8 * 24) + 6u * 1000 + 19000);   // + the T198 note of the F7 RIGHT before it, cleared by this key
+    area("F3 browse: selection move", hostui_test_key(KEY_DOWN), 2 * (4 * BLW + 8 * 24) + 6u * 1000 + 26000);   // + the T198 note of the F7 RIGHT before it, cleared by this key: the footer under it is drawn, and T393 made it longer (SPACE mark)
     for (int i = 0; i < 10; i++) hostui_test_key(KEY_DOWN);
     area("F3 browse: scroll one row", hostui_test_key(KEY_DOWN), BLW * BPH);
     area("F3 browse: last row (.cfw)", hostui_test_key(KEY_DOWN), BLW * BPH);
@@ -866,7 +866,7 @@ static void areas(void)
     // view switches: the new view's content once (the container is shown, the old one hidden), nothing besides the two
     // navigation entries and the footer line
     hostui_test_init(eight);
-    area("F3 switch from the menu", hostui_test_key(KEY_F3), VIEW + 35000);
+    area("F3 switch from the menu", hostui_test_key(KEY_F3), VIEW + 35000 + 960 * 10);    // the File Browser's two-line foot is 10 px taller than the menu's
     area("F5 switch (Download)", hostui_test_key(KEY_F5), VIEW + 35000);
     area("F7 switch (Edit menu)", hostui_test_key(KEY_F7), VIEW + 36000);   // T198: the Default config row
     area("F8 switch", hostui_test_key(KEY_F8), VIEW + 35000);
@@ -1179,7 +1179,7 @@ static void api_asked_review(void)
     CHECK(!open_question() && api_answer("yes").r == UR_GONE);
     hostui_test_api_pass();
     CHECK(hostui_test_cfg_n() == 3 && g_saves == 0);
-    // 3. the arm bails: '..', a folder with files - refused with the screen's words, no question open, no key queued
+    // 3. the arm bails: '..' is refused; a folder with files asks with its own words (T393 D9), and a no leaves it
     mkd("/Usb0/t192/full");
     put("/Usb0/t192/full/x.bin", 10, 3);
     hostui_test_init(CFG3);
@@ -1192,20 +1192,14 @@ static void api_asked_review(void)
         char js[120];
         snprintf(js, sizeof(js), "{\"do\":\"op\",\"item\":\"browse.delete\",\"target\":\"#%d\"}", i);
         r = api_try(js);
-        if (r.r == UR_REFUSED && strstr(r.why, "not empty")) dir_row = i;
         if (r.r == UR_ASKED) {
+            hostui_test_api_pass();
+            if (has("DEL again deletes full (1 file). Other keys cancel.")) dir_row = i;
             api_answer("no");
             hostui_test_api_pass();
         }
     }
-    CHECK(dir_row >= 0 && !open_question() && hostapi_pop_key() < 0);
-    {
-        char js[120];
-        snprintf(js, sizeof(js), "{\"do\":\"op\",\"item\":\"browse.delete\",\"target\":\"#%d\"}", dir_row);
-        CHECK(api_try(js).r == UR_REFUSED);
-        hostui_test_api_pass();
-        CHECK(has("note='The folder is not empty: only empty folders are deleted'") && fsize("/Usb0/t192/full/x.bin") == 10);
-    }
+    CHECK(dir_row >= 0 && !open_question() && hostapi_pop_key() < 0 && fsize("/Usb0/t192/full/x.bin") == 10);
     r = api_try("{\"do\":\"op\",\"item\":\"browse.delete\",\"target\":\"#99\"}");
     CHECK(r.r == UR_GONE && !open_question());
     // after the refusals the slot is free: the next ask works
@@ -1457,7 +1451,7 @@ static void api_asked_remove(void)
     r = api_js("{\"do\":\"op\",\"item\":\"browse.delete\",\"target\":\"#1\"}");
     CHECK(r.r == UR_ASKED);
     hostui_test_api_pass();
-    CHECK(has("note='DEL again deletes f.bin. Any other key cancels.'"));                       // the local note of the browser
+    CHECK(has("note='DEL again deletes f.bin. Other keys cancel.'"));                       // the local note of the browser
     CHECK(fsize("/Usb0/t192/f.bin") == 100);
     hostui_test_board_key(KEY_BACK);                                                             // BACK is DEL on the C64 keyboard
     hostui_test_api_pass();
@@ -1472,6 +1466,33 @@ static void api_asked_remove(void)
     CHECK(!strstr(rest, "not in the host app") && (!strcmp(rest, "waiting for the network") || !strcmp(rest, "on, port 80, no access key asked")));
 }
 
+// UX review 0.4.1: at 480p the File Browser's foot keeps every key and the path keeps its last folder, on a folder, a file and with marks.
+extern const char *hostui_test_browse_path(void);
+extern int hostui_test_foot_complete(void);
+extern const char *hostui_test_foot(void);
+extern void hostui_test_mode(int sys, int hdmi);
+static void scenarios_foot480(const char *out)
+{
+    mkd("/Usb0/u041"); mkd("/Usb0/u041/a folder with a long name"); mkd("/Usb0/u041/a folder with a long name/the last one");
+    mkd("/Usb0/u041/a folder with a long name/the last one/sub");
+    put("/Usb0/u041/a folder with a long name/the last one/file.bin", 100, 1);
+    hostui_test_init("default=0\n");
+    hostui_test_mode(VID_SYS_NTSC60, VID_HDMI_480_576);
+    hostui_test_browse_keep("/Usb0/u041/a folder with a long name/the last one");      // rows: .. / sub / file.bin
+    for (int k = 0; k < 3; k++) {
+        CHECK(hostui_test_foot_complete() && !strstr(hostui_test_foot(), "UP/DOWN select"));
+        CHECK(strstr(hostui_test_browse_path(), "/the last one"));
+        if (k < 2) {
+            hostui_test_key(KEY_DOWN);
+        }
+    }
+    hostui_test_key(' ');
+    CHECK(hostui_test_foot_complete() && strstr(hostui_test_foot(), "DEL delete"));
+    char p[512];
+    snprintf(p, sizeof(p), "%s/u041_browse_480.png", out); png(p, 1);
+    hostui_test_mode(VID_SYS_PAL50, VID_HDMI_1080P);
+}
+
 static void scenarios_t139(const char *out)
 {
     (void)out;
@@ -1483,9 +1504,9 @@ static void scenarios_t139(const char *out)
     hostui_test_init(cfg);
     hostui_test_browse_keep("/Usb0/t139");                               // rows: .. / dst / src.bin
     hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);
-    CHECK(has("foot='UP/DOWN select    RETURN open folder    C copy    M move    DEL twice deletes    LEFT up a folder    V picture'"));
+    CHECK(has("foot='UP/DOWN select    SPACE mark    C copy    M move    E rename    N new folder    DEL delete    LEFT up a folder    V picture'"));
     hostui_test_key(KEY_DELETE);
-    CHECK(has("note='DEL again deletes src.bin. Menu entry Amiga test points at this file. Any other key cancels.'"));   // S2
+    CHECK(has("note='DEL again deletes src.bin. Menu entry Amiga test points at this file. Other keys cancel.'"));   // S2
     CHECK(fsize("/Usb0/t139/src.bin") == 200000);                       // one DEL deletes nothing
     hostui_test_key('x');                                                // ... and another key cancels
     CHECK(fsize("/Usb0/t139/src.bin") == 200000 && has("note=''"));
@@ -1500,14 +1521,14 @@ static void scenarios_t139(const char *out)
     CHECK(has("note='Deleted src.bin. 1 menu entry now shows as missing.'"));
     hostui_test_browse_rows(st, sizeof(st));
     CHECK(!strstr(st, "src.bin") && strstr(st, ">dst|"));
-    // a folder: refused while it has something in it
+    // a folder with something in it (T393 D9): the arm names it and its files; another key cancels
     put("/Usb0/t139/dst/in.bin", 10, 3);
     hostui_test_browse_keep("/Usb0/t139");
     hostui_test_key(KEY_DOWN);                                           // dst
-    CHECK(has("foot='UP/DOWN select    RETURN open    DEL twice deletes if empty    H MultiCore folder    LEFT up a folder    V picture'"));
+    CHECK(has("foot='UP/DOWN select    SPACE mark    RETURN open    C copy    M move    DEL delete    E rename    N new folder    H MultiCore folder    LEFT up a folder    V picture'"));
     hostui_test_key(KEY_DELETE);
-    CHECK(has("note='The folder is not empty: only empty folders are deleted'") && fsize("/Usb0/t139/dst/in.bin") == 10);
-    hostui_test_key(KEY_DELETE);
+    CHECK(has("note='DEL again deletes dst (1 file). Other keys cancel.'") && fsize("/Usb0/t139/dst/in.bin") == 10);
+    hostui_test_key(KEY_UP);
     CHECK(fsize("/Usb0/t139/dst/in.bin") == 10);
     // ---- S3: copy; the target is picked with the browser
     put("/Usb0/t139/src.bin", 200000, 1);
@@ -1523,20 +1544,17 @@ static void scenarios_t139(const char *out)
     CHECK(!hostui_test_pick() && same_as("/Usb0/t139/dst/src.bin", 200000, 1) && same_as("/Usb0/t139/src.bin", 200000, 1));
     CHECK(has("note='Copied src.bin to /Usb0/t139/dst (read back, SHA-256 equal)'"));
     hostui_test_browse_rows(st, sizeof(st));
-    CHECK(strstr(st, "*src.bin|"));                                      // back in the folder it came from
-    // a file of that name is there: asked; another key leaves it, RETURN replaces it
+    CHECK(strstr(st, " src.bin|"));                                      // back in the folder it came from
+    // a file of that name is there: the job asks (T393 D4, D5); <- leaves it, RETURN writes over it. The answer is typed ahead: the bench runs the job inside the key
     put("/Usb0/t139/src.bin", 150000, 2);
     hostui_test_browse_keep("/Usb0/t139");
     hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);
-    hostui_test_key('c'); hostui_test_key(KEY_UP); hostui_test_key(KEY_RIGHT); hostui_test_key(KEY_RETURN);
-    CHECK(has("note='src.bin is already in /Usb0/t139/dst. RETURN replaces it, any other key cancels.'") && has("foot='RETURN replaces the file    any other key cancels'"));
-    CHECK(same_as("/Usb0/t139/dst/src.bin", 200000, 1));                 // nothing yet
-    hostui_test_key('x');
-    CHECK(same_as("/Usb0/t139/dst/src.bin", 200000, 1) && has("note='Not replaced. Nothing was changed.'"));
-    hostui_test_key(KEY_RETURN);                                         // the question is gone; this RETURN confirms the target again
-    CHECK(has("already in /Usb0/t139/dst"));
-    hostui_test_key(KEY_RETURN);
-    CHECK(same_as("/Usb0/t139/dst/src.bin", 150000, 2) && !hostui_test_pick());
+    hostui_test_key('c'); hostui_test_key(KEY_UP); hostui_test_key(KEY_RIGHT); kb_push(KEY_ESCAPE); hostui_test_key(KEY_RETURN);
+    CHECK(!hostui_test_pick() && kbn == 0 && same_as("/Usb0/t139/dst/src.bin", 200000, 1) && has("note='Not done. Nothing was changed.'"));
+    hostui_test_browse_keep("/Usb0/t139");
+    hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);
+    hostui_test_key('c'); hostui_test_key(KEY_UP); hostui_test_key(KEY_RIGHT); kb_push(KEY_RETURN); hostui_test_key(KEY_RETURN);
+    CHECK(!hostui_test_pick() && kbn == 0 && same_as("/Usb0/t139/dst/src.bin", 150000, 2));
     // no room: refused before a byte is written, the note says how much there is and how much is needed
     unlink((std::string(g_root) + "/Usb0/t139/dst/src.bin").c_str());
     g_fake_free = 1000;
@@ -1650,7 +1668,7 @@ static void scenarios_t139(const char *out)
     CHECK(has("view=4 ") && has("foot='UP/DOWN select    LEFT/RIGHT or RETURN change    1-5 tab    V picture    C colour test'"));
     char se[1024];
     hostui_test_settings(se, sizeof(se));
-    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|Setup=open|Cores and ROMs=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
+    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|LED 1=Auto|LED 2=Auto|LED 3=Auto|Setup=open|Cores and ROMs=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
           (printf("settings: %s\n", se), false));                       // T290 D8 S18: one row for the boot behaviour, no autostart rows
     g_saves = 0; g_state_saves = 0;
     hostui_test_key(KEY_RETURN);                                         // Auto -> Last
@@ -1777,7 +1795,7 @@ static void scenarios_t139(const char *out)
                 hostui_test_key(keys[i]);
                 CHECK(g_esp_calls == c0 && g_esp_off_calls == o0 && has("Not done. Nothing was changed.") && !has("RETURN = yes, <- = no"));
                 hostui_test_settings(se, sizeof(se));
-                CHECK(strstr(se, r ? "sel=10|" : "sel=9|"));                    // still on the row (T328: the three actions end tab 1)
+                CHECK(strstr(se, r ? "sel=13|" : "sel=12|"));                    // still on the row (T328: the three actions end tab 1)
             }
         }
         g_esp_ok = false;                                                  // a refusal says why
@@ -1935,7 +1953,7 @@ static void scenarios_t148(const char *out)
     hostui_test_key(KEY_F8);
     set_pick("Cores and ROMs");
     hostui_test_settings(cm, sizeof(cm));
-    CHECK(strstr(cm, "Cores and ROMs=open|") && strstr(cm, "sel=7|"));     // tab 1: the eighth row (Cores and ROMs follows Setup, T328 D5: Bug report, Power cycle and Power off come after the divider)
+    CHECK(strstr(cm, "Cores and ROMs=open|") && strstr(cm, "sel=10|"));    // tab 1: the eleventh row (Cores and ROMs follows Setup, T328 D5: Bug report, Power cycle and Power off come after the divider)
     hostui_test_key(KEY_RETURN);                                          // opens the page
     hostui_test_cm(cm, sizeof(cm));
     CHECK(strstr(cm, "mode=1 "));
@@ -2797,7 +2815,7 @@ static void scenarios_t137(const char *out)
     printf("t137 rows: %s\n", rows);
     CHECK(strstr(rows, "gideon.cfw|") && strstr(rows, "vendor.ue2|") && strstr(rows, "ours.cor|"));
     hostui_test_key(KEY_DOWN);                                               // gideon.cfw
-    CHECK(has("foot='UP/DOWN select    A add    S start    P package    R restore    C copy    M move    DEL twice deletes    LEFT up    V picture'"));
+    CHECK(has("foot='UP/DOWN select    SPACE mark    A add    S start    P package    R restore    C copy    M move    E rename    N new folder    DEL delete    LEFT up    V picture'"));
     browse_right_rested(rp, sizeof(rp));
     CHECK(strstr(rp, "P packages it as a .cor in the cores folder"));
     hostui_test_key('t');                                                    // T was the key of an earlier version: it does nothing now
@@ -2909,106 +2927,6 @@ static void scenarios_t137(const char *out)
     hostui_cv_hook = 0;
     snprintf(g_root, sizeof(g_root), "%s", main_root);
 }
-
-static int g_zip_pics;
-static const char *g_zip_out;
-static void zip_hook(int phase, uint64_t done, uint64_t total)
-{
-    if (phase == -2) {                                                   // the question "into a folder, here, one file" is up
-        lv_refr_now(NULL);
-        char pp[600]; snprintf(pp, sizeof(pp), "%s/unzip_ask.png", g_zip_out); png(pp, 2);
-        g_zip_pics++;
-        kb_push(g_zip_one ? 'o' : 'f');
-    } else if (phase == -3 || phase == -4) {                              // the application's page / its list is up: the footer is the page's key line
-        lv_refr_now(NULL);
-        CHECK(phase == -4 ? has("foot='UP/DOWN select    RETURN takes it    <- cancels'") : has("foot='any key continues'"));
-        char pp[600]; snprintf(pp, sizeof(pp), "%s/%s.png", g_zip_out, phase == -4 ? "unzip_one" : (g_zip_one ? "unzip_one_done" : "unzip_done")); png(pp, 2);
-        g_zip_pics++;
-        kb_push(KEY_RETURN);
-    } else if (phase == -1) {
-        if (g_zip_refuse_pic) {                                           // the refusal is up: its key line is the footer
-            g_zip_refuse_pic = false;
-            lv_refr_now(NULL);
-            CHECK(has("foot='any key returns to the File Browser'"));
-            char pp[600]; snprintf(pp, sizeof(pp), "%s/unzip_refused.png", g_zip_out); png(pp, 2);
-        }
-        kb_push('x');
-    }
-    (void)done; (void)total;
-}
-static void copyfile(const std::string &from, const std::string &to)
-{
-    FILE *a = fopen(from.c_str(), "rb"), *b = fopen(to.c_str(), "wb");
-    char buf[4096]; size_t n;
-    if (a && b) { while ((n = fread(buf, 1, sizeof(buf), a)) > 0) fwrite(buf, 1, n, b); }
-    if (a) fclose(a);
-    if (b) fclose(b);
-}
-static void scenarios_t197(const char *out)
-{
-    char p[512], pg[2048], rows[2048];
-    const char *fx = getenv("ZIP_FIXDIR");
-    if (!fx) { printf("T197: no ZIP_FIXDIR, the unzip pictures are skipped\n"); return; }
-    std::string apps = std::string(g_root) + "/SD/cores/apps", zdir = std::string(g_root) + "/Usb0/zip";
-    mkdir(apps.c_str(), 0755);
-    mkdir(zdir.c_str(), 0755);
-    copyfile(std::string(fx) + "/unzip.u2a", apps + "/unzip.u2a");
-    FILE *f = fopen((zdir + "/set.zip").c_str(), "wb"); fputs("PK dummy: the bench's application does not read it\n", f); fclose(f);
-    f = fopen((zdir + "/notes.txt").c_str(), "wb"); fputs("x\n", f); fclose(f);
-    g_zip_out = out;
-    g_saves = 0;
-    hostui_test_init(0);
-    hostui_cv_hook = zip_hook;
-    hostui_test_browse_keep("/Usb0/zip");                                    // rows: .. / notes.txt / set.zip
-    hostui_test_browse_rows(rows, sizeof(rows));
-    printf("t197 rows: %s\n", rows);
-    CHECK(strstr(rows, "set.zip|") && strstr(rows, "notes.txt|"));
-    hostui_test_key(KEY_DOWN);                                               // notes.txt: Z does nothing on a file that is no zip
-    CHECK(!has("Z unzip") && !strstr(hostui_test_browse_sub(), "Z unzip"));
-    hostui_test_fm_keep(true);
-    hostui_test_key('z');
-    hostui_test_fm_page(pg, sizeof(pg));
-    CHECK(!hostui_test_fmt_active() && !strstr(pg, "title=Unzip"));
-    hostui_test_fm_keep(false);
-    hostui_test_key(KEY_DOWN);                                               // set.zip
-    {
-        char rp[900];
-        browse_right_rested(rp, sizeof(rp));
-        CHECK(strstr(rp, "title=set.zip|") && strstr(rp, "Zip archive. Z unpacks it into this folder or into a folder named after it.") && !strstr(rp, "Not a boot menu"));
-        CHECK((printf("t197 sub: %s\n", hostui_test_browse_sub()), strstr(hostui_test_browse_sub(), "F format, Z unzip.")));
-    }
-    CHECK(has("foot='UP/DOWN select    Z unzip    C copy    M move    DEL twice deletes    LEFT up a folder    V picture'"));
-    lv_refr_now(NULL);
-    snprintf(p, sizeof(p), "%s/unzip_browse.png", out); png(p, 2);
-    // ---- the flow: question, bar, the application's page; the picture of each
-    hostui_test_fm_keep(true);
-    hostui_test_key('z');
-    hostui_test_fm_page(pg, sizeof(pg));
-    printf("t197 page: %s\n", pg);
-    CHECK(g_zip_pics == 2 && strstr(pg, "title=Unzip|") && strstr(pg, "l0=Extracted 3 files into /Usb0/zip/set|"));
-    CHECK(!hostui_test_fmt_active() && has("note='Unzipped'"));
-    // ---- O: the one-file picker, then the singular page
-    g_zip_one = true;
-    hostui_test_key('z');
-    hostui_test_fm_page(pg, sizeof(pg));
-    printf("t197 page: %s\n", pg);
-    CHECK(g_zip_pics == 5 && strstr(pg, "l0=Extracted 1 file into /Usb0/zip|"));
-    g_zip_one = false;
-    // ---- no application on the card: a page that says so, nothing else happens
-    unlink((apps + "/unzip.u2a").c_str());
-    g_zip_refuse_pic = true;
-    hostui_test_key('z');
-    hostui_test_fm_page(pg, sizeof(pg));
-    printf("t197 page: %s\n", pg);
-    CHECK(strstr(pg, "title=Cannot unzip set.zip|") && strstr(pg, "l0=Unzip is not installed.|") && strstr(pg, "Nothing was unpacked.") && !g_zip_refuse_pic && !hostui_test_fmt_active());
-    hostui_test_fm_keep(false);
-    rmdir(apps.c_str());
-    unlink((zdir + "/set.zip").c_str());
-    unlink((zdir + "/notes.txt").c_str());
-    rmdir(zdir.c_str());
-    hostui_cv_hook = 0;
-}
-
 
 // T137 P2/P3 at the UI: R in the File Browser restores the original firmware. The rules are benched in tests/hostapp/test_fwrestore.cc (the check, the order of
 // the write, the two confirmations); what is under test here is the UI around them: which files get the key, which pages come in which order, that a refusal
@@ -3721,7 +3639,7 @@ static void scenarios_t328(const char *out)
     // S4, S5, S8, S9, S10: the tabs
     {
         hostui_test_key(KEY_F8);
-        static const int want_n[HC_SET_TABS] = { 11, 7, 9, 3, 1 };   // tab 2 with Web PIN and Access key (T360), tab 3 with MultiCore folder (T358) and Check the core copy (T297 D17)
+        static const int want_n[HC_SET_TABS] = { 14, 7, 9, 3, 1 };   // tab 2 with Web PIN and Access key (T360), tab 3 with MultiCore folder (T358) and Check the core copy (T297 D17)
         bool strip = true, rows = true, sel = true, nogap = true, info = true;
         for (int tab = 1; tab <= HC_SET_TABS; tab++) {
             hostui_test_key('0' + tab);
@@ -3747,7 +3665,7 @@ static void scenarios_t328(const char *out)
         t328("S4", strip, "the four tabs 1 Host menu, 2 Network, 3 Flash, 4 Registries; the digit marks its tab");
         t328("S5", nogap, "the first row or data box starts under the strip with no title or line between (gap <= 24 px)");
         t328("S8", info, "the info line has the selected row's help on every tab that has rows");
-        t328("S4", rows && sel, "rows per tab 11, 7, 9 (8 without the lock) and 3; the selection index stays inside the shown rows");
+        t328("S4", rows && sel, "rows per tab 14, 7, 9 (8 without the lock) and 3; the selection index stays inside the shown rows");
     }
     // T360 D17: the row Access key: the key in full, in one piece, RETURN asks first and a held RETURN is no answer; the note names no key
     {
@@ -3792,7 +3710,7 @@ static void scenarios_t328(const char *out)
         std::string tab1 = d.substr(t1, t2 - t1);
         bool order = tab1.find("settings.cores|") < tab1.find("settings.report|") && tab1.find("settings.report|") < tab1.find("settings.power_cycle|") && tab1.find("settings.power_cycle|") < tab1.find("settings.power_off|");
         bool div = tab1.find("settings.report|") != std::string::npos && tab1.find("|DIV ", tab1.find("settings.report|")) != std::string::npos && tab1.find("DIV ") < tab1.find("settings.power_cycle|");
-        t328("S6", order && div && hc_set_divider(0) == 8, "tab 1: Bug report, Power cycle, Power off are the last rows, the divider stands before Bug report (index 8)");
+        t328("S6", order && div && hc_set_divider(0) == 11, "tab 1: Bug report, Power cycle, Power off are the last rows, the divider stands before Bug report (index 11)");
     }
     // S7: RETURN and the letter do the same
     {
@@ -4362,7 +4280,7 @@ static void nolock_scenario(const char *out)
     hostui_test_key(KEY_F8);
     char se[1024], p[512];
     hostui_test_settings(se, sizeof(se));
-    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|Setup=open|Cores and ROMs=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
+    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|LED 1=Auto|LED 2=Auto|LED 3=Auto|Setup=open|Cores and ROMs=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
           (printf("settings: %s\n", se), false));
     CHECK(!strstr(se, "Protect Flash"));
     hostui_test_key('3');                                                                       // T328, T327 S7: the flash tab without Protect
@@ -4478,9 +4396,9 @@ static void modes_pages(const char *out)
             page(tn);
             int x1, y1, x2, y2, px1, py1, px2, py2, nrows = 0, last_y2 = 0, first_y1 = 0, second_y1 = 0;
 #if HOSTAPP_FLASH_LOCK
-            const int want_rows[HC_SET_TABS] = { 11, 7, 9, 3, 1 };   // tab 2 with Web PIN and Access key (T360), tab 3 with MultiCore folder (T358) and Check the core copy (T297 D17)
+            const int want_rows[HC_SET_TABS] = { 14, 7, 9, 3, 1 };   // tab 2 with Web PIN and Access key (T360), tab 3 with MultiCore folder (T358) and Check the core copy (T297 D17)
 #else
-            const int want_rows[HC_SET_TABS] = { 11, 7, 8, 3, 1 };
+            const int want_rows[HC_SET_TABS] = { 14, 7, 8, 3, 1 };
 #endif
             MCHECK(hostui_test_set_geo(-3, &px1, &py1, &px2, &py2));
             if (tab == 1) {                                               // the Boot behaviour note is up: it stands in place of the info text, not over it
@@ -4495,10 +4413,10 @@ static void modes_pages(const char *out)
                 second_y1 = y1;
                 const int pitch = second_y1 - first_y1;
                 printf("T53 F8 tab %d row pitch %-8s %d\n", tab, md.name, pitch);
-                {   // measured with the eleven rows of tab 1, the seven of tab 2 and the nine of tab 3 (0.4.0); tabs 1 to 3 have a pitch of their own under their data boxes,
+                {   // measured with the fourteen rows of tab 1 (T385), the seven of tab 2 and the nine of tab 3 (0.4.0); tabs 1 to 3 have a pitch of their own under their data boxes,
                     // tab 4 has the pitch of the longest tab without a data box
-                    static const struct { const char *mode; int t1, t2, t3, t4; } want_p[] = { { "1080p", 23, 22, 21, 40 }, { "720p", 23, 22, 21, 40 }, { "800x600", 29, 29, 29, 37 },
-                                                                                          { "1024x768", 23, 22, 21, 40 }, { "576p", 25, 27, 24, 37 }, { "480p", 20, 19, 19, 32 } };
+                    static const struct { const char *mode; int t1, t2, t3, t4; } want_p[] = { { "1080p", 20, 22, 21, 40 }, { "720p", 20, 22, 21, 40 }, { "800x600", 26, 29, 29, 37 },
+                                                                                          { "1024x768", 20, 22, 21, 40 }, { "576p", 21, 27, 24, 37 }, { "480p", 19, 19, 19, 32 } };
                     for (auto &wp : want_p)
                         if (!strcmp(wp.mode, md.name)) MCHECK(pitch == (tab == 1 ? wp.t1 : tab == 2 ? wp.t2 : tab == 3 ? wp.t3 : wp.t4));
                 }
@@ -6333,9 +6251,9 @@ static void review_rel035(const char *out)
         hostui_test_key(KEY_F1);
         static const char *const anc[5] = { "nav:nav.menu", "nav:nav.browse", "nav:nav.download", "nav:nav.edit", "nav:nav.settings" };
         bool rail = true;
-        for (int v = 0; v < 5; v++) rail = rail && hostui_test_anchor_nav(anc[v]) == v;
+        for (int v = 0; v < 5; v++) rail = rail && hostui_test_anchor_nav(anc[v]) == v + (v > 2);     // F6 Apps (T324 D15) is the rail's item 3
         const int ed = hostui_test_anchor_nav("nav:nav.edit");
-        rail = rail && ed >= 0 && !strcmp(hc_nav_key(ed), "F7") && !strcmp(hostui_test_nav_name(ed), "Edit menu") && hostui_test_anchor_nav("nav:nav.net") == HCV_SET;
+        rail = rail && ed >= 0 && !strcmp(hc_nav_key(ed - 1), "F7") && !strcmp(hostui_test_nav_name(ed - 1), "Edit menu") && hostui_test_anchor_nav("nav:nav.net") == HCV_SET + 1;
         t328("D1", rail, "a tour's rail anchors mark their own item: nav:nav.edit marks F7 Edit menu (it marked F5 Download), nav:nav.download F5, nav:nav.net F8 System");
     }
     const char *const one = "default=0\ncore=/SD/cores/trx64.cor|C64||0\n";
@@ -6465,12 +6383,12 @@ int main(int argc, char **argv)
     scenarios_lc(out);
     scenarios_media(out);
     scenarios_t139(out);
+    scenarios_foot480(out);
     scenarios_t148(out);
     scenarios_t198(out);
     scenarios_t209_tiles(out);
     scenarios_t137(out);
     scenarios_t137r(out);
-    scenarios_t197(out);
     scenarios_t152(out);
     scenarios_t271(out);
     scenarios_t184(out);

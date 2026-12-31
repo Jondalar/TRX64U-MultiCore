@@ -1,4 +1,5 @@
 #include "hostops.h"
+#include "appops.h"
 #include "hostdomain.h"
 #include "hostlists.h"
 #include "host_core.h"
@@ -23,6 +24,8 @@
 #include "host_core_nd.h"
 #include "host_core_nav_rw.h"
 #include "host_core_flow.h"
+#include "host_core_flow_roms.h"
+#include "romimport.h"
 #include "regclient.h"
 #include "hostfs.h"
 #include "setloc.h"
@@ -101,7 +104,7 @@ static int started(OpOut &o, const char *what, const char *arg)
 }
 
 // A path of a drive: webfile_check's rules, and the file is there
-static int file_arg(const char *path, char *np, int cap, OpOut &o)
+static int file_arg(const char *path, char *np, int cap, OpOut &o, bool folders = false)      // folders (T393): copy and move take one
 {
     if (g_board) {                          // the row under the cursor: the File Browser made the path
         snprintf(np, (size_t)cap, "%s", path);
@@ -113,7 +116,7 @@ static int file_arg(const char *path, char *np, int cap, OpOut &o)
         SAY(o, "%s", why[0] ? why : "That is not a file of a drive.");
         return OPE_ARG;
     }
-    if (!hostfs_fo()->stat(np, &st) || st.dir) {
+    if (!hostfs_fo()->stat(np, &st) || (st.dir && !folders)) {
         SAY(o, "That file is not there.");
         return OPE_NOT_FOUND;
     }
@@ -221,6 +224,18 @@ static int op_update(CoreCtx *, const OpArgs &a, OpOut &o)
     return started(o, "Installing", np);
 }
 
+static int op_roms_drop(CoreCtx *, const OpArgs &a, OpOut &o)      // T373: the empty folder on a drive that ROM files are uploaded into
+{
+    const char *why = "Which drive?";
+    char dir[220];
+    if (strlen(a.s(0)) >= 100 || !hc_roms_drop_open(*hostfs_fo(), *hostfs_cm(), a.s(0), dir, sizeof(dir), &why)) {
+        SAY(o, "%s", why);
+        return OPE_FAILED;
+    }
+    SAY(o, "%s", dir);
+    return OPE_OK;
+}
+
 static int op_roms(CoreCtx *, const OpArgs &a, OpOut &o)
 {
     if (g_board) {
@@ -240,7 +255,11 @@ static int op_roms(CoreCtx *, const OpArgs &a, OpOut &o)
         SAY(o, "That folder is not there.");
         return OPE_NOT_FOUND;
     }
-    return flow(o, HUF_ROMS, np, "Looking for ROMs in", np);
+    char drive[240];
+    snprintf(drive, sizeof(drive), "%s", np);                    // the folder roms.drop made: it is removed when the import ends
+    char *sl = strrchr(drive, '/');
+    const bool dropped = sl && sl != drive && !strcmp(sl + 1, HC_ROMS_DROP) && (*sl = 0, hc_roms_drop_root(drive)) && hc_roms_drop_ours(*hostfs_fo(), np);
+    return flow(o, HUF_ROMS, np, "Looking for ROMs in", np, dropped);
 }
 
 static int op_setting(CoreCtx *, const OpArgs &a, OpOut &o)
@@ -258,11 +277,10 @@ static int op_report(CoreCtx *, const OpArgs &, OpOut &o) { return hc_ui_report_
 static int copy_or_move(bool move, const OpArgs &a, OpOut &o)
 {
     if (g_board) {
-        hc_fo_copy_to(*hc_ui_env().fo, move, a.s(0), a.s(1));
-        return OPE_OK;
+        return hc_fo_copy_to(*hc_ui_env().fo, move, a.s(0), a.s(1)) ? flow(o, HUF_FILES, a.s(0), move ? "Moving" : "Copying", a.s(0)) : OPE_OK;
     }
     char from[240], to[240], t[300];
-    int r = file_arg(a.s(0), from, sizeof(from), o);
+    int r = file_arg(a.s(0), from, sizeof(from), o, true);
     if (r != OPE_OK) {
         return r;
     }
@@ -298,6 +316,13 @@ static int op_delete(CoreCtx *, const OpArgs &a, OpOut &o)
     char dir[240], path[240];
     const char *why = "";
     FoStat st;
+    if (g_board && hc_marks().count() && !hc_browse_at_media() && !strcmp(a.s(0), hc_nav().bpath)) {        // T393 D2: the board's DEL, armed and confirmed, is for the marked rows: its argument is their folder
+        if (!hc_ui_env().fo) {
+            return asks(o);
+        }
+        hc_fo_delete_next(hc_nav().bpath, hc_marks(), true);
+        return flow(o, HUF_FILES, hc_nav().bpath, "Deleting", hc_nav().bpath);
+    }
     if (g_board) {
         snprintf(dir, sizeof(dir), "%s", a.s(0));
     } else if (webfile_check(a.s(0), dir, sizeof(dir), &why)) {
@@ -311,14 +336,34 @@ static int op_delete(CoreCtx *, const OpArgs &a, OpOut &o)
     char *name = strrchr(dir, '/');
     *name++ = 0;
     const HcFoRow row = { true, dir, name, st.dir };
-    if (hc_fo_delete_check(row, path, sizeof(path), &why)) {
+    if (hc_fo_delete_check(row, path, sizeof(path), &why, false)) {
         SAY(o, "%s", why);
         return OPE_FAILED;
+    }
+    if (hc_fo_delete_folder(row, path)) {                        // T393 D9: with everything in it, as one job; the question names the folder, its files and the menu entries below
+        FoNames one;
+        one.add(name);
+        if (!g_board) {                                          // the board's DEL has looked already, and the job looks again before it deletes
+            char ask[160];
+            const char *warn = 0;
+            if (hc_fo_delete_list(dir, one, false, ask, sizeof(ask), &warn)) {     // one look at the tree: the refusal, and the question of what it found
+                SAY(o, "%s", warn);
+                return OPE_FAILED;
+            }
+            if (!confirmed("Delete", ask)) {
+                return asks(o);
+            }
+        }
+        if (!hc_ui_env().fo) {
+            return asks(o);
+        }
+        hc_fo_delete_next(dir, one, false);
+        return flow(o, HUF_FILES, path, "Deleting", path);
     }
     int idx[1];
     char q[200];
     const int l = (int)strlen(name);
-    snprintf(q, sizeof(q), "%sDelete %s%s?", !st.dir && fo_boot_refs(hc_cfg(), path, idx, 1) ? "The boot menu uses this file. " : "", l > 130 ? "..." : "", l > 130 ? name + l - 130 : name);
+    snprintf(q, sizeof(q), "%sDelete %s%s?", !st.dir && fo_boot_refs(hc_cfg(), path, idx, 1) ? "The boot menu uses this file. " : "", l > 100 ? "..." : "", l > 100 ? name + l - 100 : name);
     if (!hc_ui_env().fo || !confirmed("Delete", q)) {
         return asks(o);
     }
@@ -850,7 +895,6 @@ static int file_flow(const char *path, int kind, const char *what, bool ok, cons
     return flow(o, kind, p, what, p);
 }
 static int op_convert(CoreCtx *, const OpArgs &a, OpOut &o) { return file_flow(a.s(0), HUF_CONVERT, "Converting", cfw_is_name(a.s(0)), "That is not a firmware file (.cfw, .ue2).", o); }
-static int op_unzip(CoreCtx *, const OpArgs &a, OpOut &o) { return file_flow(a.s(0), HUF_UNZIP, "Unpacking", hc_is_zip_name(a.s(0)), "That is not a .zip file.", o); }
 static int op_inspect(CoreCtx *, const OpArgs &a, OpOut &o) { return file_flow(a.s(0), HUF_INSPECT, "Looking into", hc_esp_pickable(a.s(0)), "That is not a .cfw or .ue2 file", o); }
 
 static int folder_flow(const char *pre, const char *path, OpOut &o)
@@ -867,7 +911,9 @@ static int folder_flow(const char *pre, const char *path, OpOut &o)
         return flow(o, HUF_MCMOVE, t, "", "");
     }
     p[0] = 0;
-    if (path[0] && (webfile_check(path, p, sizeof(p), &why) || !hostfs_fo()->stat(p, &st) || !st.dir)) {
+    if (path[0] == '/' && path[1] && path[1] != '.' && !strchr(path + 1, '/') && strcasecmp(path + 1, "Flash") && strlen(path) < sizeof(p) && hostfs_fo()->stat(path, &st) && st.dir) {
+        snprintf(p, sizeof(p), "%s", path);                      // the drive itself: webfile_check takes only what lies inside one
+    } else if (path[0] && (webfile_check(path, p, sizeof(p), &why) || !hostfs_fo()->stat(p, &st) || !st.dir)) {
         SAY(o, "%s", why[0] ? why : "That folder is not there.");
         return why[0] ? OPE_ARG : OPE_NOT_FOUND;
     }
@@ -1227,7 +1273,7 @@ static const ArgSpec A_SET[] = { ARG_STRING("name", UIC_ID_MAX), ARG_STRING("val
 static const struct { const char *name; const ArgSpec *args; int n; op_fn fn; } OPS[] = {
     { "menu.start", A_START, 4, op_start },       { "menu.default", A_ENTRY, 1, op_default }, { "menu.move", A_MOVE, 2, op_move },
     { "menu.add", A_PATH, 1, op_add },            { "menu.remove", A_ENTRY, 1, op_remove },   { "firmware.update", A_PATH, 1, op_update },
-    { "roms.import", A_PATH, 1, op_roms },        { "settings.set", A_SET, 2, op_setting },   { "diag.bug_report", 0, 0, op_report },
+    { "roms.import", A_PATH, 1, op_roms },        { "roms.drop", A_PATH, 1, op_roms_drop },        { "settings.set", A_SET, 2, op_setting },   { "diag.bug_report", 0, 0, op_report },
     { "board.power_cycle", 0, 0, op_power_cycle }, { "board.power_off", 0, 0, op_power_off },  { "firmware.restore", A_PATH, 1, op_restore },
     { "files.format", A_MEDIUM, 1, op_format },   { "flash.format", 0, 0, op_flash_format },  { "flash.free", 0, 0, op_flash_free },
     { "flash.compact", 0, 0, op_flash_compact },  { "flash.delete_copy", 0, 0, op_flash_delcopy },
@@ -1248,7 +1294,6 @@ static const struct { const char *name; const ArgSpec *args; int n; op_fn fn; } 
     { "files.rename", A_REN, 2, op_file_rename },
     { "files.mkdir", A_NAME, 1, op_mkdir },
     { "files.start", A_FSTART, 4, op_file_start },
-    { "files.unzip", A_PATH, 1, op_unzip },
     { "firmware.convert", A_PATH, 1, op_convert },
     { "folder.use", A_PATH, 1, op_folder_use },
     { "folder.move", A_WHERE, 1, op_folder_move },
@@ -1282,6 +1327,7 @@ static const OpDesc DESC[] = {
     { "menu.remove", "Remove from the menu", "Takes an entry out of the boot menu; the file stays.", "/remove", 0, OD_ASKS },
     { "firmware.update", "Install an update", "Checks an update file (.txu), asks, and writes it to the flash.", "/update", 0, OD_JOB | OD_ASKS },
     { "roms.import", "Import ROMs", "Looks for ROM files in a drive or folder, shows what each core gets, asks, and copies them.", "/roms", 0, OD_JOB | OD_ASKS },
+    { "roms.drop", "Folder for ROM files", "Makes the empty folder on a drive that ROM files are uploaded into; roms.import takes it and removes it.", "/dropbox", 0, 0 },
     { "settings.set", "Change a setting", "Sets a setting of the host by its name; the list settings has the names and values.", "/set", 0, 0 },
     { "diag.bug_report", "Bug report", "Writes a report about the board and its settings to the SD card or a USB stick.", "/report", 0, 0 },
     { "board.power_cycle", "Power cycle", "Switches the board off and on again.", "/power", 0, OD_ASKS },
@@ -1292,9 +1338,9 @@ static const OpDesc DESC[] = {
     { "flash.free", "Free lost clusters", "Gives clusters of the flash drive back that belong to no file.", "/flashfree", 0, OD_ASKS },
     { "flash.compact", "Compact the flash drive", "Backs the files of the flash drive up and writes them again without gaps.", "/compact", 0, OD_JOB | OD_ASKS },
     { "flash.delete_copy", "Delete the core copy", "Deletes the core copy on the flash drive; the next large core start writes it again.", "/delcopy", 0, OD_ASKS },
-    { "files.copy", "Copy", "Copies a file into a folder or to a full path and reads it back; asks before it writes over a file.", "!copy", 0, OD_JOB },
-    { "files.move", "Move", "Moves a file into a folder or to a full path; asks before it writes over a file.", "!move", 0, OD_JOB },
-    { "files.delete", "Delete", "Deletes a file or an empty folder.", "!delete", 0, OD_ASKS },
+    { "files.copy", "Copy", "Copies a file, or a folder with everything in it, into a folder or to a full path and reads each file back; asks before it writes over a file.", "!copy", 0, OD_JOB },
+    { "files.move", "Move", "Moves a file, or a folder with everything in it, into a folder or to a full path; asks before it writes over a file.", "!move", 0, OD_JOB },
+    { "files.delete", "Delete", "Deletes a file, or a folder with everything in it.", "!delete", 0, OD_ASKS },
     { "wifi.join", "Join a WiFi", "Joins an access point by its name; without the key it asks for it as a hidden text.", "/join", 1, OD_JOB },
     { "cores.install", "Install a core", "Downloads a row of the list cores, checks it and installs or updates it.", "/install", 0, OD_JOB },
     { "menu.rename", "Rename an entry", "Gives an entry of the boot menu another name; the file keeps its own.", "!rename", 0, 0 },
@@ -1312,7 +1358,6 @@ static const OpDesc DESC[] = {
     { "files.rename", "Rename a file", "Gives a file or folder another name in its folder.", "!ren", 0, 0 },
     { "files.mkdir", "New folder", "Makes a folder; name is its full path.", "!mkdir", 0, 0 },
     { "files.start", "Start a file", "Starts a core or firmware file once, without an entry in the boot menu.", "/run", 3, 0 },
-    { "files.unzip", "Unzip", "Unpacks a .zip file; it asks where to.", "!unzip", 0, OD_JOB | OD_ASKS },
     { "firmware.convert", "Convert a firmware", "Makes a .cor of a firmware file, or a patch of a file with only an application.", "/convert", 0, OD_JOB },
     { "folder.use", "Use a MultiCore folder", "Uses a folder that holds the folder cores as the MultiCore folder from the next start on.", "/usefolder", 0, OD_JOB | OD_ASKS },
     { "folder.move", "Move the MultiCore folder", "Gathers the files of MultiCore or moves its folder; without a path it asks where to.", "/movefolder", 1, OD_JOB | OD_ASKS },
@@ -1351,6 +1396,8 @@ void hostops_init(void)
         r->add_op(d.name, d.args, d.n, d.fn);
     }
     hoststates_add(*r);
+    ops_register_apps(*r);                                  // T324 D4: app.open, app.close (hostapps.cc installs what runs them)
+    svc_describe(app_op_descs, 2);
     svc_describe(DESC, (int)(sizeof(DESC) / sizeof(DESC[0])));
     hostlists_init();
     CoreCtx *c = new CoreCtx();

@@ -57,7 +57,7 @@ CXX="${CXX:-c++}"
 FLAGS="-std=gnu++11 -Wall -Wno-unused-function -fno-exceptions -pthread"
 PASS=0
 # the shared base every core application links, and the one descriptor each blueprint core adds to it
-BASEL="configlist.cc board_stubs.cc libfiles.cc appindex_stub.cc t64.cc boot.cc cor.cc sha256_cc.cc contrib.cc bindcheck.cc settings_ops.cc memops.cc romfind.cc roms_block.cc romsx.cc corefolder.cc settings.cc cfgfile.cc video.cc videomode.cc edid.cc picture.cc picmodes.cc volume.cc tone.cc sound_block.cc baseset.cc hookhost.cc hotkeys.cc hotkeys_block.cc keysin.cc home.cc ops.cc ops_glue.cc exec.cc video_stub.cc regset.cc engines.cc ledload.cc winslot.cc sectors.cc mediamounts.cc media_block.cc mediax.cc configstart.cc amiga_ffs.cc folderhd.cc folderhd_fold.cc folderhd_exports.cc romset.cc mousesink.cc mouse_exports.cc rawkeys.cc pad.cc hidpad.cc pad_ops.cc padwiz.cc pad_exports.cc padkeys.cc padkeys_exports.cc libtab_native.cc libtab_blocks.cc fbwin.cc kickstart.cc newfile.cc textcopy.cc newdisk.cc writeback.cc writeback_crt.cc save_block.cc menubuild.cc menutree.cc coretour.cc tour.cc instfiles.cc instcore.cc power.cc"
+BASEL="configlist.cc appops.cc board_stubs.cc libfiles.cc appindex_stub.cc t64.cc boot.cc cor.cc sha256_cc.cc contrib.cc bindcheck.cc settings_ops.cc memops.cc romfind.cc roms_block.cc romsx.cc corefolder.cc settings.cc cfgfile.cc video.cc videomode.cc edid.cc picture.cc picmodes.cc volume.cc tone.cc sound_block.cc baseset.cc hookhost.cc hotkeys.cc hotkeys_block.cc keysin.cc home.cc ops.cc ops_glue.cc exec.cc video_stub.cc regset.cc engines.cc ledload.cc winslot.cc sectors.cc mediamounts.cc media_block.cc mediax.cc configstart.cc amiga_ffs.cc folderhd.cc folderhd_fold.cc folderhd_exports.cc romset.cc mousesink.cc mouse_exports.cc rawkeys.cc pad.cc hidpad.cc pad_ops.cc padwiz.cc pad_exports.cc padkeys.cc padkeys_exports.cc libtab_native.cc libtab_blocks.cc fbwin.cc kickstart.cc newfile.cc textcopy.cc newdisk.cc writeback.cc writeback_crt.cc save_block.cc menubuild.cc menutree.cc coretour.cc tour.cc instfiles.cc instcore.cc power.cc"
 # the cbm1541 library (T104.1 D15): the drive logic (app/lib/cbm1541) and its contributor; every descriptor with a drive links them
 DRV="cbm1541.cc d1541_drive.cc d1541_gcr.cc d1541_wd.cc d1541_fs.cc"
 C64="c64_go.cc c64_cart.cc cbm_prg.cc board.cc $DRV"
@@ -245,6 +245,8 @@ control fallback_pic_override picture.cc 's/        if (pidx >= 0 \&\& c->settin
 control fallback_pic_label settings.cc 's/        keep = s->core_\[i\] < 0;/        keep = s->core_[i] < 0 \&\& s->label_index(i, value) >= 0;/' test_hostlayer.cc $BASEL   # review SF2: a saved Picture row this screen does not offer is dropped by a write
 # T239.3 D32, P2-4 QC: the rows of the seven extend functions are rows of the base UI TOML (coreapp/base_ui.toml): whole, placed, and the code's own tables agree with them
 run baserows test_baserows.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL
+# T324 D8, S10: an application's text screen takes every key, RUN/STOP included; F10, Scroll Lock and Menu close it
+run apptext test_apptext.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL
 # T239.3 base 3.3, a core whose code is a library (core_hooks.h): the record names it (hooks), the base takes its table of that library through the slot table (a native register function linked by LibLoader::link), calls the descriptor's hooks
 # (init, release, warm_reset, cold_start, media_flush, media_pending) and serves the [mount] slots through it; the records are made by the real tool
 CL="$T/corelib_fx"
@@ -521,7 +523,7 @@ RARGS="$BUN" run coretour test_coretour.cc coretour.cc tour.cc instfiles.cc inst
 # persistence, the record-8 installer (instfiles.cc): never over a file that is there (the person may have edited it), but over an unedited earlier version
 control instfiles_overwrite instfiles.cc 's/if (fs->stat(path, \&sz, \&dir) \&\& (dir || /if (false \&\& (dir || /' test_bundle.cc $BUNSRC
 control instfiles_superseded instfiles.cc 's/(dir || !is_earlier_version(fs, path, sz, olds, nold))/(true)/' test_bundle.cc $BUNSRC
-run firststart test_firststart.cc ${BUNSRC/appindex_stub.cc/appindex.cc}   # TRX64-Ultimate finding: a sub-app that record 8 installs is listed at the first start
+run firststart test_firststart.cc ${BUNSRC/appindex_stub.cc/appindex.cc} svcjson.cc   # TRX64-Ultimate finding: a sub-app that record 8 installs is listed at the first start
 # T239.3 D17: the data description of every core that has one (cores/*/app/desc.toml, found by gen_bundle.py's glob) compiled by the real tool, made into a descriptor by the generic
 # reader (from the record and from a bundle by start_identify), and compared field by field with the compiled-in descriptor of the same core; a damaged record or an unknown section
 # is refused by name. It is each core's unit <core>_descgen, built as that core's app (the application's real table under another name, compiled_table.cc, next to an empty one for the start);
@@ -546,13 +548,21 @@ run identity test_identity.cc $BUNSRC
 CARGS="$BUN" RARGS="$BUN"
 # T104.2 D10: a library merged at pack time is not added again, the application's own record serves a start without a .cor and never beats the .cor's, the record's own menu replaces the descriptor's tables
 
-SVC="uic_json.cc uic_sha.cc uic_svc.cc uic_net.cc svcjson.cc svc.cc opdesc.cc svclists.cc httpreq.cc rest.cc restx.cc restx_unit.cc rpc.cc rpccontract.cc wsproto.cc"
+SVC="uic_json.cc uic_sha.cc uic_svc.cc uic_net.cc svcjson.cc svc.cc opdesc.cc svclists.cc appops.cc applist.cc panels.cc httpreq.cc svclocal.cc rest.cc restx.cc restx_unit.cc rpc.cc rpccontract.cc wsproto.cc"
 RESTSRC="$SVC $PICSRC"
 unset CARGS RARGS
 run rest test_rest.cc $RESTSRC
 # T354 D16 (#505): the same service linked without the block ultimate_rest, as a core whose record has no_ultimate_rest is: every route of the Ultimate is 404, the rest as it was, /v1/info says so
 RESTOFF="${RESTSRC/ restx.cc restx_unit.cc/}"
 run restoff test_restoff.cc $RESTOFF
+# T386 S1-S4: the terminal's command code reads its table of cases; plain C, built alone (the terminal for the computer runs the same files)
+if ca_in shared && ca_unit termcmd; then
+  D="$ROOT/uicore/term"
+  { ${CC:-cc} -std=c99 -Wall -Wextra -Werror -DTC_CASES_MAIN "$D/termcmd.c" "$D/termcmd_cases.c" -o "$T/termcmd" && "$T/termcmd" "$D/cases.txt" "$D/functions.txt"; } ||
+    { echo "test termcmd: FAIL" >&2; exit 1; }
+  echo "test termcmd: PASS"
+  PASS=$((PASS + 1))
+fi
 # T377: the web page of a core is what uicore/web holds, and it leaves the image as one packed answer; one page at a time
 python3 -I "$ROOT/uicore/web/build.py" --check || exit 1
 run webpage test_webpage.cc webpage.cc
@@ -564,8 +574,16 @@ run jobs389 test_jobs389.cc uiapp.cc appdlg.cc libfiles.cc $SVC desc_check.cc ov
 control fj_inplace libfiles.cc 's/!beside(c, dst, ".part", j->out_path)/!snprintf(j->out_path, FS_PATH_MAX, "%s", dst)/' test_jobs389.cc uiapp.cc appdlg.cc libfiles.cc $SVC desc_check.cc overlay.cc descrec.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL
 # T389 3.2: the lists of a core (svclists.cc) and the descriptions of the base's operations (opdesc.cc)
 run lists389 test_lists389.cc libfiles.cc $SVC ${BUNSRC/appindex_stub.cc/appindex.cc}
+# #563: every core app has the bug report (diag.bug_report)
+run bugreport563 test_bugreport563.cc libfiles.cc $SVC ${BUNSRC/appindex_stub.cc/appindex.cc}
+# T389 S13: files up and down while a core runs (webcore.cc over webfile.cc)
+run webcore389 test_webcore389.cc webcore.cc webfile.cc libfiles.cc $SVC ${BUNSRC/appindex_stub.cc/appindex.cc}
+# T389 S10: the panels of a core (panels.cc) and the descriptions of its own operations
+run panels389 test_panels389.cc libfiles.cc $SVC ${BUNSRC/appindex_stub.cc/appindex.cc}
 # T389 S11: an operation with four arguments written with the declarations of SDK 0.10.0 registers through the loader and runs through svc_call
 run oldop389 test_oldop389.cc libload.cc libsvc.cc descrec.cc overlay.cc screensvc.cc libmenu.cc $SVC $BASEL
+# T324 S14: api->svc in a core answers as the network does, and gives the events of a change
+run svc324 test_svc324.cc libload.cc libsvc.cc descrec.cc overlay.cc screensvc.cc libmenu.cc $SVC $PICSRC
 # TRX64U-MultiCore #426: the UI task's look at the token file waits for no medium: a task of its own reads it; a file put there, a deleted one, one miss
 run tokenfile test_tokenfile.cc uiapp.cc appdlg.cc libfiles.cc $SVC desc_check.cc overlay.cc descrec.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL
 # T312: a file action with `job = true` runs as the menu's job (S1: Loading <file>, the percentage, the bar, <- cancels, closes when the load is in; S2 the slot's mount; S4 cancel; S5 without job)
@@ -675,7 +693,7 @@ PASS=$((PASS + 1))
 # and the Mac build of apps/unzip runs inside the real loader over the FakeFs; the test needs no RISC-V instruction.
 python3 -I "$TST/gen_unzip.py" "$T/unzipfx" "$ROOT"
 UZ="$T/unzipfx"; BASEL_NOSTUB="${BASEL/appindex_stub.cc/appindex.cc}"   # the real index instead of the stub the base links
-UZSRC="overlay.cc screensvc.cc descrec.cc libmenu.cc bundle.cc mediumwait.cc handover.cc libload.cc libscan.cc unzip.c miniz.c miniz_tinfl.c miniz_zip.c miniz_lib.cc u2p_compat.c glue.cc desc_check.cc menutree.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc $BASEL_NOSTUB $C64"
+UZSRC="overlay.cc screensvc.cc descrec.cc libmenu.cc bundle.cc mediumwait.cc handover.cc libload.cc libscan.cc unzip.c miniz.c miniz_tinfl.c miniz_zip.c miniz_lib.cc u2p_compat.c glue.cc desc_check.cc menutree.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc svcjson.cc $BASEL_NOSTUB $C64"
 CC_EXTRA="$UZ/unzip.u2a $UZ/unzip2.u2a $UZ/plain.u2a $UZ/ringapp.u2a $UZ/libfile.u2a $UZ/t.zip $UZ/manifest.txt"
 CARGS="$UZ" RARGS="$UZ"
 run unzip test_unzip.cc $UZSRC

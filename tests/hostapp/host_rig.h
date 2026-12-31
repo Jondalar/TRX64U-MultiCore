@@ -8,6 +8,7 @@
 #include <string>
 #include "lvgl.h"
 #include "hostfs.h"
+#include "hostpage.h"
 #include "hostsetup.h"
 #include "cor.h"
 #include "coremaint.h"
@@ -108,6 +109,7 @@ static uint32_t g_key_gap_ms;         // the time that passes before each key th
 // The board half of webui.cc (WEBUI_NO_BOARD): the bench has no socket. The page and the routes are
 // the same code; only the task is missing.
 int g_web_starts;
+void web_env_init(void) { }
 void web_start(void) { g_web_starts++; }
 
 // The board half of videomode.cc (VIDEOMODE_NO_BOARD): the bench has no HDMI and no I2C. It records
@@ -263,6 +265,7 @@ int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_cor, i
             if (n >= max) continue;
             strncpy(out[n].name, nm, sizeof(out[n].name) - 1);
             out[n].name[sizeof(out[n].name) - 1] = 0;
+            out[n].cut = strlen(nm) >= sizeof(out[n].name);
             out[n].dir = dir;
             out[n].size = st.st_size > 0xFFFFFFFFLL ? 0xFFFFFFFFu : (uint32_t)st.st_size;     // saturated, as hostfs.cc
             out[n].size64 = (uint64_t)st.st_size;
@@ -387,6 +390,26 @@ int hostfs_page(const char *path, const char *after, bool after_dir, HostPageEnt
         *total = c;
     }
     return c < 0 ? -1 : k;
+}
+// T393: hostfs.cc's page with everything in the folder, the dot files too
+int hostfs_page_all(const char *path, const char *after, bool after_dir, HostPageEntry *out, int n, int *total)
+{
+    char d[600];
+    fpath(d, sizeof(d), path);
+    DIR *dp = opendir(d);
+    if (!dp) return -1;
+    HostPage x = { after ? after : "", after_dir, out, n, 0, 0 };
+    while (struct dirent *e = readdir(dp)) {
+        char full[900];
+        struct stat st;
+        snprintf(full, sizeof(full), "%s/%s", d, e->d_name);
+        if (strcmp(e->d_name, ".") && strcmp(e->d_name, "..") && !stat(full, &st)) {
+            hostpage_add(&x, e->d_name, S_ISDIR(st.st_mode), (uint64_t)st.st_size);
+        }
+    }
+    closedir(dp);
+    if (total) *total = x.total;
+    return x.got;
 }
 struct RigSetIo : public SetIo {
     int read(const char *, char *, int) override { return -1; }
@@ -613,6 +636,9 @@ bool hs_core_check_set(bool on) { g_rig_core_check = on; return true; }
 bool g_rig_joymenu;                                      // T287 D1: [Input] Joystick in menus, Off (false) as host.cfg's default
 bool hs_joystick_menu(void) { return g_rig_joymenu; }
 bool hs_joystick_menu_set(bool on) { g_rig_joymenu = on; return true; }
+int g_rig_led[3];                                        // T385: [LED] LED 1..3, 0 (Auto) as host.cfg's default
+int hs_led(int n) { return g_rig_led[n]; }
+bool hs_led_set(int n, int v) { g_rig_led[n] = v; return true; }
 int g_rig_setup_occ = 1;                                 // T299: the occasion --first-start names (1 new, 2 update: tour.h TO_*)
 bool hs_wizard_due(void) { return g_rig_setup_due; }
 int hs_wizard_occasion(void) { return g_rig_setup_due ? g_rig_setup_occ : 0; }
@@ -1045,90 +1071,6 @@ void ftp_state_set(bool on) { g_ftp.on = on; g_ftp_sets++; }
 static bool g_ntp = true;
 bool ntp_state_now(void) { return g_ntp; }
 void ntp_state_set(bool on) { g_ntp = on; }
-
-// ---- T197 P3: Unzip in the File Browser. The job is the board's (host_core_flow_zip.cc over the loader of coreapp/src); what stands in for the machine is a CoreFs over the bench's
-// tree and a LibHost whose "application" asks what unzip asks (the bar, one page). The real unzip + miniz run in tests/hostapp/test_hostzip.cc (S3); this part judges the screens.
-#include "host_core_flow_zip.h"
-#include "hostzip_board.h"
-class BenchMemFile : public CoreFile {
-public:
-    std::string d;
-    uint64_t size() { return d.size(); }
-    bool writable() { return false; }
-    bool read(uint64_t off, void *buf, uint32_t len) { if (off + len > d.size()) return false; memcpy(buf, d.data() + off, len); return true; }
-    bool write(uint64_t, const void *, uint32_t) { return false; }
-    bool sync() { return true; }
-};
-class BenchZipFs : public CoreFs {
-public:
-    int list(const char *dir, FsEntry *out, int max)
-    {
-        HostDirEntry *h = (HostDirEntry *)malloc(sizeof(HostDirEntry) * 64);
-        int n = hostfs_list(dir, h, 64, false);
-        for (int i = 0; i < n && i < max; i++) {
-            memset(&out[i], 0, sizeof(out[i]));
-            snprintf(out[i].name, sizeof(out[i].name), "%s", h[i].name);
-            out[i].dir = h[i].dir;
-            out[i].size = h[i].size64;
-        }
-        free(h);
-        return n < max ? n : max;
-    }
-    bool stat(const char *path, uint64_t *size, bool *dir) { char d[700]; fpath(d, sizeof(d), path); struct stat st; if (::stat(d, &st)) return false; if (size) *size = st.st_size; if (dir) *dir = S_ISDIR(st.st_mode); return true; }
-    int load(const char *, void *, uint32_t) { return -1; }
-    bool save(const char *, const void *, uint32_t) { return false; }
-    bool remove(const char *) { return false; }
-    CoreFile *open(const char *path, bool rw)
-    {
-        if (rw) return 0;
-        char d[700]; fpath(d, sizeof(d), path);
-        FILE *f = fopen(d, "rb");
-        if (!f) return 0;
-        BenchMemFile *m = new BenchMemFile;
-        char b[4096]; size_t n;
-        while ((n = fread(b, 1, sizeof(b), f)) > 0) m->d.append(b, n);
-        fclose(f);
-        return m;
-    }
-    void close(CoreFile *f) { delete f; }
-};
-extern const char *hostui_test_browse_sub(void);
-static bool g_zip_one, g_zip_refuse_pic;                                                    // the bench's application plays the one-file picker
-class BenchLibHost : public LibHost {
-public:
-    void *alloc(uint32_t n) { return malloc(n); }
-    void release(void *p) { free(p); }
-    uint32_t addr_of(const void *p) { return (uint32_t)(uintptr_t)p; }
-    void sync_code(void *, uint32_t) { }
-    bool has_capability(const char *) { return false; }
-    const char *core_name() { return "host"; }
-    int call_register(const Entry &, const LibApi *, LibRecord *) { return 0; }
-    int call_main(const Entry &, const LibApi *api, AppCtx *ctx)         // what unzip does on screen: a bar, then its page
-    {
-        if (g_zip_one) {
-            const char *items[3] = { "readme.txt", "sub/data.bin", "sub/deep/more.bin" };
-            if (api->dlg->choose("Unzip set.zip", items, 3, 0) < 0) return 0;
-            api->dlg->message("Unzip", "Extracted 1 file into /Usb0/zip");
-            return 0;
-        }
-        void *bar = api->dlg->progress_open("Unzipping", 3);
-        const char *names[3] = { "readme.txt", "sub/data.bin", "sub/deep/more.bin" };
-        for (int i = 1; i <= 3; i++) api->dlg->progress_set(bar, i, names[i - 1]);
-        api->dlg->progress_close(bar);
-        api->dlg->message("Unzip", "Extracted 3 files into /Usb0/zip/set");   // the hook presses the key once the page is up
-        (void)ctx;
-        return 0;
-    }
-};
-HcZipEnv *hostzip_env(const HcFlowEnv *base)
-{
-    static BenchZipFs fs;
-    static BenchLibHost host;
-    static HcZipEnv env;
-    if (!env.base) { env.base = base; env.fs = &fs; env.libhost = &host; env.rig = 0; }
-    return &env;
-}
-
 
 // ---- T328 UI-2: F5 Download and F8 tab 4 run the real registry client (regclient.cc) on the bench's tree; the network is the folder <tree>_reg ----------------
 // An address "https://<host>/<path>" is the file <tree>_reg/<host>/<path> (render/mktree.py writes the registry's index and its .cor files there). The four checks

@@ -1,6 +1,7 @@
 #include "apphost.h"
 #include "ops_glue.h"
 #include "ui.h"
+#include "menuflows.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -62,12 +63,42 @@ void AppHost::install()
 {
     g_host = this;
     c_->app_open = open_op;
+    c_->app_close = close_op;
     c_->file_app_action = file_action_op;
     ld_->set_ctx(c_);
     ld_->set_dlg(ui_available() ? &dlg_tab_ : 0);
     dlg_.set_headless(!ui_available());
     ld_->set_job(&job_tab_);
     ld_->set_job_cancel(job_cancel_one);
+    menu_set_app_export_finder(app_export);
+}
+
+const void *AppHost::app_export(const char *name, uint32_t min_version, uint32_t *table_size)
+{
+    if (!g_host || g_host->handle_ < 0) {
+        return 0;
+    }
+    const LibRecord &r = g_host->ld_->info(g_host->handle_)->record;
+    const int n = LIB_RECORD_COVERS(r.struct_size, export_list) ? r.nexport_list : 0;
+    for (int i = 0; i < n; i++) {
+        if (!strcmp(r.export_list[i].name, name) && r.export_list[i].major == (min_version >> 16)) {
+            if (table_size) {
+                *table_size = r.export_list[i].size;
+            }
+            return r.export_list[i].table;
+        }
+    }
+    return 0;
+}
+
+void AppHost::text_screen(bool on)
+{
+    if (on != text_on_) {
+        text_on_ = on;
+        if (text_hook_) {
+            text_hook_(on);
+        }
+    }
 }
 
 void AppHost::set_machine_groups(const SvcNet *net, int (*flash_read)(uint32_t, void *, int), void (*handover)(void))
@@ -159,6 +190,8 @@ void AppHost::post_status(const char *s, bool bad)
     printf("[app] %s\n", s);
     if (core_menu_) {
         core_menu_->say(s, bad);
+    } else if (note_) {
+        note_(s, bad);
     }
 }
 
@@ -335,6 +368,7 @@ void AppHost::drop_session()
     delete s_;
     s_ = 0;
     sess_ = 0;
+    text_screen(false);
     ui_menu_forget_rows();
 }
 
@@ -343,6 +377,24 @@ void AppHost::drop_session()
 bool AppHost::service(bool menu_open)
 {
     bool changed = dlg_.service();
+    if (close_req_) {
+        close_req_ = false;
+        if (handle_ >= 0 || req_pending_) {                  // else it ended by itself meanwhile
+            if (!task_done_) {
+                reply_[0] = 0;                               // what the application says from here on is posted when it ends
+            }
+            char msg[160];
+            if (close_now(msg, sizeof(msg)) != OPE_OK) {
+                post_status(msg, true);
+                if (sess_) {
+                    sess_->say(msg, true);                   // its screens stay: the host's note line is behind them
+                }
+            } else if (!reply_[0]) {
+                post_status(msg, false);
+            }
+            changed = true;
+        }
+    }
     if (req_pending_ && menu_open) {
         open_now();
         changed = true;
@@ -368,12 +420,14 @@ bool AppHost::service(bool menu_open)
         last_draw_ = now;
         changed = true;
     }
+    text_screen(sess_ && sess_->text_screen());
     if (sess_) {
+        changed |= sess_->grid_tick();                   // T324 D8: the text grid's tick
         changed |= sess_->follow_tick();                 // the first tab's `follow`: the application asks for another tab
         if (sess_->take_close_request()) {
             char why[160];
             if (!close_session(why, sizeof(why))) {
-                core_menu_->say(why, true);
+                post_status(why, true);
             }
             changed = true;
         }
@@ -391,6 +445,7 @@ void AppHost::end_application()
     stop_jobs();
     if (handle_ >= 0) {
         ld_->close_sockets(handle_);                     // its own: the listener of a resident library stays (S14)
+        ld_->drop_events(handle_);                       // T324 D10: its api->svc events end, also when the image stays loaded
     }
     if (end_hook_) {
         end_hook_();
@@ -458,8 +513,8 @@ bool AppHost::leave_app(bool keep_app, char *why, int whylen)
     if (handle_ < 0) {
         return true;
     }
-    if (!resident_ || keep_app) {
-        return close_session(why, whylen);               // no screens: nothing to close; a transient application's task ends on its own (service())
+    if (keep_app) {
+        return close_session(why, whylen);
     }
     drop_session();
     stop_ = true;
@@ -484,6 +539,46 @@ bool AppHost::leave_app(bool keep_app, char *why, int whylen)
     end_application();
     stop_ = false;
     return true;
+}
+
+int AppHost::close_now(char *msg, int msglen)
+{
+    if (req_pending_ && handle_ < 0) {                   // asked for, not loaded yet
+        req_pending_ = false;
+        reply_[0] = 0;
+        snprintf(msg, msglen, "%s is not opened.", req_app_);
+        return OPE_OK;
+    }
+    if (handle_ < 0) {
+        snprintf(msg, msglen, "No application is open.");
+        return OPE_FAILED;
+    }
+    char name[U2A3_NAME_MAX], why[160];
+    snprintf(name, sizeof(name), "%s", name_);
+    if (!(sess_ ? close_session(why, sizeof(why)) : leave_app(false, why, sizeof(why)))) {
+        snprintf(msg, msglen, "%s", why);
+        return OPE_BUSY;
+    }
+    snprintf(msg, msglen, "%s closed.", name);
+    return OPE_OK;
+}
+
+// Any task: only asked for, as app.open is. The caller may be the menu or the executor the menu waits for, or the application itself (a row of its screens, api->svc): none of them
+// can wait for the end, and in a row of the application's screens the menu that runs it would be deleted under it. service() closes and says how it went.
+int AppHost::request_close(char *msg, int msglen)
+{
+    if (handle_ < 0 && !req_pending_) {
+        snprintf(msg, msglen, "No application is open.");
+        return OPE_FAILED;
+    }
+    snprintf(msg, msglen, "Closing %s ...", handle_ >= 0 ? name_ : req_app_);
+    close_req_ = true;
+    return OPE_OK;
+}
+
+int AppHost::close_op(CoreCtx *, char *msg, int msglen)
+{
+    return g_host ? g_host->request_close(msg, msglen) : OPE_UNSUPPORTED;
 }
 
 // ---- the service groups ---------------------------------------------------------------------------------------------------------------------

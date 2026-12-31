@@ -94,7 +94,57 @@
 - Add to menu, start, unzip for several files: #555 asks for copy, move, delete.
 
 ## §5 Decisions taken while building
-(empty)
+
+Built 2026-12-31 (sdk-foundation branch `fleet-multi`, synced into this tree). One engine, `host/app/lib/fobatch.cc`: it looks at the whole list (and each folder's tree) before anything changes, then does at most one file
+per step; the job `FilesJob` drives it for the board's keys, the page and `files.copy` / `.move` / `.delete`. The tree walk moved from `mcmove.cc` into `host/app/lib/fowalk.h`; the marked names are `host/app/lib/fonames.h`.
+
+Proofs: S1, S3a `tests/hostapp/test_browser_n.cc`; S2 to S7 and F1 to F8 `tests/hostapp/test_fileops.cc` (engine, with six negative controls on the delete and move paths); S2 to S5, S7, S8, S10 (board keys and intents), F3, F4 and
+`files.*` with a folder `tests/hostapp/test_hostops.cc` (`t393`); F9 the present `test_mcmove`, whose control for "a folder that cannot be read" now breaks `fowalk.h`.
+
+Decided while building, for Alex to see (none of these is a decision of Alex's):
+
+1. **The board's "already there" question is the job's page now**, for one file too (D4, D5): `<name> is there already. Write over it?` with RETURN / <-, instead of the note line `... RETURN replaces it, any other key cancels.`
+   The pick has ended when it is asked; a "no" says `Not done. Nothing was changed.` and the person picks again. The replace question of registering a `.txp` is unchanged.
+2. **Keys of the list question:** RETURN yes, `N` no, `A` all, <- or RUN/STOP stops the job.
+3. **A single file or an empty folder is deleted as before** (inside the key, no progress page); a folder with content and a marked list run as a job.
+4. A copy of a folder leaves out the boot menu files; a move or a delete of a folder that holds any file of the host is refused as a whole.
+5. A folder deeper than 16 levels, or with a path longer than a path may be at the source or the target, is refused as a whole.
+6. The row's mark column already shows `*` for a file, so a marked file reads `* * name` (D1 says `* ` before the name). For the UX review.
+7. The position line reads `1-13 of 784, 3 marked` (`3 marked` when the list fits); the label is wider.
+8. The page's tick boxes send `browse.mark` with the row's name; with marks the rows' own Copy, Move and Delete are replaced by one bar above the list.
+9. The `DEL` question of one folder names the folder and its files; with menu entries below it says `Menu entry <name> points at one of them.`
+10. With rename and new folder (T389 D9) the file footers take two lines, so `mark` is added to them without shortening another entry. A folder's foot offers copy, move and `DEL twice deletes` (no longer only an empty folder); the foot with marks leaves out rename and new folder, which act on one row.
+
+UX review of the 0.4.1 screens (2026-12-31). Items 9 and 10 above read now: the board's question is `DEL again deletes <name> (<n> files). Other keys cancel.` (the page's "Delete ...?" keeps its words), and the footers say `DEL delete`. Decided while building, for Alex to see:
+
+11. A name in the board's question is cut in the middle to 24 bytes, so the count stays.
+12. A status line wider than the column takes two lines; the two panels end higher by their empty space meanwhile.
+13. A path that does not fit keeps its last folder; in a folder pick at 480p the words `Copy to:` / `Move to:` give way too (the line under the title says it).
+14. At 960 a two-line foot makes the bar 40 px under the boot menu, the editor and the File Browser; the bar lies above the pages.
+15. The line under the title is `Media and files.`; the panel of a .zip without an application says `Zip archive.` (RETURN says the rest).
+16. The empty page Apps says its sentence in three rows: one row holds half the width at 480p.
+
+Known limit, present before this spec: the File Browser holds a name's first 55 characters. A longer name cannot be copied, moved, deleted or marked from the board or by a tick box; a path given to `files.*` is whole.
+
+Review fixes (2026-12-31, decided while building, for Alex to see):
+
+11. Hidden files (a name that starts with `.`, the hidden attribute) are copied, moved, deleted and counted with their folder; no list shows them. The walk is `hostfs_page_all` (`FileManager::walk_directory` with `all`), and
+    "is the folder empty" counts them too. The hidden attribute itself is not carried by a copy.
+12. The host's private files (the passwords, the TLS sessions, `flashdrive.bak`) are seen by that walk only: move and delete of the folder are refused, a copy leaves them out as before.
+13. The move of the MultiCore folder takes the hidden files of the `cores` folder along (copied, read back, deleted like any file), so nothing is lost and the old place can be cleared. A `._` file is not read as a settings
+    text. Private files are left where they are, as before. The settings folder `trx` is moved by its file names; other files in it stay, as before. The tidy step moves only the host's own patches, reports and updates, never hidden files.
+14. A move or delete is refused while the web page uploads into the folder or the file (`An upload goes into that folder now; wait for it.`); in a list only that item is left out.
+15. A row whose name is cut refuses every key that would use its name, also opening a folder and RIGHT, with `The name is longer than 55 characters.`
+16. The delete question shortens the file's name (its end stays) and a menu entry's name (its first 24 characters) so that the question ends with its last words.
+17. A tree is read in pages of 128 entries, and `files.delete` looks at it once before its job (a `DEL` of the board not at all: the key looked and the job looks again).
+
+Proofs of 11 to 17: `tests/hostapp/test_hostops.cc` (`t393_review`), `test_fileops.cc` (`review_tests`, two more controls), `test_mcmove.cc` ("hidden files", one more control), `tests/netshare/test_filemanager_remote.cc` (the two walks).
+
+The page against the real app in ue2emu (2026-12-31, decided while building, for Alex to see):
+
+18. The tick boxes, `Mark all` and `None` name the row in the intent's `args` (the app reads `args`, not the top level).
+19. While a pick for marked files runs, the page walks to the target with `browse.up` / `browse.open`; `open browse:<path>` sends the board's F3 and dropped the pick and the marks.
+20. The page rebuilds its view only when the HTML differs, and its two file inputs live outside the view: before, a redraw replaced an open file input and the chosen files were lost.
 
 ## §6 Questions for Alex
 

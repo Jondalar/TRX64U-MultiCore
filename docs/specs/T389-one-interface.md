@@ -1,6 +1,6 @@
 # T389 — Every function of host and core is one declared operation, and every screen, page and terminal calls that one
 
-**Status:** in progress: W1 and W2 built (2026-12-30), two reviews, tests, board build and emulator scripts green, not on a board; W3 built (2026-12-30) without D9, tests green, no board build yet; W4 to W7 open.
+**Status:** in progress: W1 and W2 built (2026-12-30), two reviews, tests, board build and emulator scripts green, not on a board; W3 built (2026-12-30), D9 built (2026-12-31), not on a board; W4 and W5 built (2026-12-31), the page used in a browser against the real host image in ue2emu, not on a board; W6 (the core apps with the new SDK) open.
 **Repo:** trx64-mc/sdk-foundation first: it owns `coreapp/`, `uicore/`, `app/`, `host-app/`, `host/app/lib/` and `tests/coreapp/` (`tools/foundation_sync.py`). Then this repository: sync, SDK pin,
 and what stays here (3.8). Then the core repositories, with the new SDK.
 **Number:** T389 (given by the coordinating session).
@@ -439,7 +439,16 @@ Nothing is decided to be out. Proposals:
   `settings.pick_medium` (`test_hostcore` has it).
 - **`wifi.forget`** is the operation for an intent of that name too: its question is the operation's own (RETURN or `<-`), no longer the armed F of the WiFi page; it opens over a folder pick or Cores and ROMs, and they are there again afterwards.
 - **Not an operation:** the search again inside the WiFi page and a connection picked in its list; they end in the same functions as `wifi.scan` and `wifi.join`.
-- **Open:** the new keys of D9.
+- **The new keys of D9:** built, see **D9 (2026-12-31)** below.
+
+**D9 (2026-12-31, built; not on a board; decided while building, for Alex to see).**
+
+- **F3:** `E` rename (a file or folder), `N` new folder (in the folder shown). `R` is restore and `C` copy there, so rename has a letter of its own. `SPACE`, `C= A`, `C= N` stay for T393.
+- **Config list:** `N` new config (from the saved settings, as the page's), `S` settings (on `No config`: the saved settings; on a config: its own). Intents `browse.rename`, `browse.mkdir`, `config.create`, `config.settings`.
+- **One path:** the board's name field calls `files.rename`, `files.mkdir`, `config.create`; the settings list writes through `config.set`. The second path to rename and new folder (`hostapi_name_commit` called by the screen) is gone.
+- **What was there and is used:** the name field and the settings overlay, which nothing opened since W4. Its legend says `<-` instead of ESC.
+- **Foot:** the File Browser's keys no longer fit one line at 960 (they did not with `+/- page` before either): a foot wider than the line takes two, inside the same bar. While a name is typed the foot says `RETURN saves    <- cancels`.
+- Upload and download stay without a key (D9).
 
 **Review of W1 and W2 (2026-12-30).** Repaired, beside the points above:
 
@@ -449,6 +458,53 @@ Nothing is decided to be out. Proposals:
 - **Texts:** a question holds 200 characters, a longer file name loses its beginning; the name of an access point is not cut at a slash.
 - **A job that can no longer be cancelled** says so with an event of its own. An operation or a state too long for a page stands there by its name with `"cut":true`, and the list goes on.
 - **Tests:** `test_jobs389.cc` (control `fj_inplace`), `test_lists389.cc`, `test_uicore.cc`, `test_hostops.cc` (control `hostops_clock`: the repair page waits for minutes, for an update and a restore).
+
+**W4 (2026-12-30): the page calls only operations** (decided while building, for Alex to see).
+
+- **Reads:** the page takes the lists. `/v1/web/menu`, `/v1/web/fs/volumes`, `/v1/web/fs/list`, `/v1/web/registry`, `/v1/web/roms` and `/v1/web/settings` are gone (404): each was a second way to what `menu`, `media`, `files`,
+  `cores`, `roms`, `settings` and the new list `f8` (F8's tabs, order and boxes) say. Three stay, because no list can say them: `/v1/web/icon`, `/v1/web/fs/check`, `/v1/web/fs/file`. `/v1/boot`, `/default`, `/video`,
+  `/powercycle`, `/status`, `/report`, `/v1/menu/remove` and `/v1/answer` answer as before (`/v1/menu/remove` calls `menu.remove`).
+- **Lists say more, for the page and every other client:** `menu` `boot`; `cores` the state of the read, its step, the gate and the sources; `configs` `safe`, `stock` and `from` (whose settings can be taken over);
+  `settings` the `choices` of every setting that is picked from a list.
+- **New operation `roms.drop {path: <drive>}`** (the empty folder dropped ROM files are uploaded into); `roms.import` of that folder removes it, as the page's own command did.
+- **What the board's screen did for the page, the page does itself now** with its own dialogs: rename (menu entry, config, file), new folder, new config, a core's settings, copy and move (folder chosen in the page),
+  ROM import and ESP32 inspect from F3. These no longer open on the board's screen; questions (delete, remove) and jobs still show on both.
+- **Still mirrored from the board** (they are screens, not functions): the cursor and the tabs, a config list the board opened (pick is an answer; `Manage` closes it and opens the page's dialog), a pick the board started, the
+  setup wizard, the picture modes, the colours, the search.
+- **`"yes":true`** (§6): a member of the call's arguments (`POST /v1/ops/<name>`, the intent `op`, RPC on host and core) or `"yes":true` beside them. It answers only the confirmation of the call. It does not count for
+  `firmware.*`, `flash.*`, `files.format` and any call that names a path on the flash (`/Flash`): the question opens as before. A question of a job is never answered by it.
+- **The check:** `tools/check_one_interface.py`, list `tools/one_interface.txt`, in lint (group `sdk`).
+
+**W5, the core (2026-12-30, built; not on a board).** In trx64-mc/sdk-foundation, here by the sync; the host's `panels.toml` is made here.
+
+- **Decided while building, for Alex to see: record 12, not record 6.** Panels and commands go into a `.cor` record of their own (manifest `ui_size`, `ui_sha256`). Reason: host 0.4.0 refuses a description with a section it does not know
+  (`descrec.cc` of v0.4.0), and it reads record 6; it skips a record type it does not know. Record 6 is byte for byte what it was.
+- **Panels:** `[[panel]]` and `[[command]]` of `desc.toml`; the list `panels` in core and host; the host's four from `host/app/panels.toml`, linked by `app_build.py` as text (`app_panels[]`). A secret setting shows `set`.
+- **The 13 functions:** `machine.to_host` and `tour.start` are new operations; `files.mkdir` takes a whole path, `files.set_home` an optional one; the lists were built with W2; C26 is the file route; C71 is the client's.
+- **Decided while building, for Alex to see:** `machine.to_host` answers first and leaves half a second later; media that cannot be written back keep the core. `tour.start` opens the menu at the board.
+- **Files:** `webfile.cc` moved to `coreapp/src`, one code for host and core; a core serves it by `webcore.cc` (block `web`). A core with `no_network` has none.
+- **Also:** descriptions for the operations of `cbm1541.cc`; `size`, `contents` and `free` on the drives of the list `media`; #563: `ops_of` gives every core app the diagnostics.
+- **S12:** the board's half is `api` in `/v1/info` (built with W1/W2); the client's sentence is tested in the client's repository, not here.
+- **Not done:** no SDK release (with W6 or later). The core repositories take panels and commands with W6.
+- **Decided while building, for Alex to see:** the row "Up" of MACHINE reads a new state `machine.uptime`, so that no generic file names `diag` (D24); `tools/core_names_ledger.txt` has three lines for the `diag.*` operation names
+  in shared tests; the tests' "unknown record" is type 13 now.
+- **Tests (2026-12-30, on a Mac and the builder, not on a board):** `dev.sh test` (fast tier) green, `test_hostops` 498 checks, `dev.sh riscv` green, the `diag` app links from the new SDK package.
+
+**W4, the page run in a browser (2026-12-31)** (decided while building, for Alex to see). Every view walked at 1440 and 390 px against the mock (`tests/hostweb/views.py`, Playwright image on the Mac, `HOSTWEB_LOCAL=1`):
+248 checks pass, no console error but the 404 of a core without an icon. The emulator scripts (`emu_web.py`, `emu_host040.py`, `emu_t379.py`) speak the new calls and were not run; `emu_web.py` no longer walks the board's
+own settings overlay (its step (k) uses the page's sheet).
+
+- Page fault: "Clear default" was offered and did nothing (`menu.default` only sets); the default entry's button now reads "Default" and is off.
+- Page fault: at 390 px the config list squeezed a config's name to one letter a line and cut off "Settings"; its buttons now wrap below the name.
+- Page fault: the access points stood side by side in a form with both "Cancel" and "Close"; they are rows with "Join" in a sheet with "Close".
+- Page fault: after a reconnect the page still asked the removed `/v1/web/fs/volumes`; it asks the list `media`.
+
+**The page in a browser against the real host image (2026-12-31, ue2emu).** What the walk found and what became of it:
+- Tick boxes, the upload field and picking a target folder did not work (wrong place of an argument; a redraw replaced the open file field; opening a folder ended the pick): fixed.
+- A core downloaded from the page ended itself after 60 s when the page "Where do the cores go?" had been answered first: the answered page was read as a question again and its
+  time ran out to "no". Now a page is no question any more once the work runs (`hostapi_progress` in `hostdomain.cc`), for every flow that asks first and works then. Case in `test_hostops`.
+- `folder.use` with a drive itself (`/Usb0`) was refused from the page; now accepted as at the board.
+- Left: the revision of the state rises at every pass while nothing happens (cause not found; the page draws only what changed). Not tried: joining a WiFi network, dragging a row.
 
 ## §6 Question for Alex
 

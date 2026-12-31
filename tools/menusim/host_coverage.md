@@ -59,7 +59,7 @@ modal title, status text); the pictures were looked at for the rows marked (P).
 | 24c | F8 tab 3 Flash Health & Maintenance (T327 S7): the map and the numbers, tidy and fragmented, the D6 note, Application slot, Backup while compacting, Free lost clusters, Compact (no, yes, with the medium), Delete the core copy | settings:set_tab3, set_tab3_frag, set_appslot, set_fhbackup, set_freelost, set_compact_no, set_compact, set_compact_medium, set_delcopy | to check |
 | 24d | F8 tab 4 Registries (T328 D14, D16): Show test entries, the sources (official first, DEL refused), add by URL (added, refused, ESC), remove (no, yes; F5 then shows no source) | settings:set_tab4, set_tab4_dl, set_showtest, set_reg_add, set_reg_add_bad, set_reg_add_esc, set_reg_del_official, set_reg_del_no, set_reg_del | to check |
 | 25 | Colour test (key C of F8 tab 1): patterns, single / multi buffer, report, close | misc:colours, colours_esc | to check |
-| 26 | F8 settings: every row of the tabs, its help text, every value of Boot behaviour, Core program, Analogue out, A/V colour, Joystick in menus, Protect, FTP, Application slot, Backup while compacting, Show test entries | settings:set_rows, set_tab2, set_tab3, set_boot, set_coreapp, set_analogue, set_avcol, set_joystick, set_protect, set_ftp, set_appslot, set_fhbackup, set_showtest | to check |
+| 26 | F8 settings: every row of the tabs, its help text, every value of Boot behaviour, Core program, Analogue out, A/V colour, Joystick in menus, LED 1 to 3, Protect, FTP, Application slot, Backup while compacting, Show test entries | settings:set_rows, set_tab2, set_tab3, set_boot, set_coreapp, set_analogue, set_avcol, set_joystick, set_protect, set_ftp, set_appslot, set_fhbackup, set_showtest | to check |
 | 27 | Picture: next mode from F8, the picture question (keep, revert, ESC, countdown run out), the V key | settings:set_picture_keep, set_picture_revert, set_picture_esc, set_picture_countdown, set_v_key | to check |
 | 28 | Picture page: rows, apply, question | settings:set_picture_page, set_picture_page_revert | to check |
 | 29 | Format flash drive / power cycle / power off question: no, other key, yes; the letters P and O (T328 D5) | settings:format_no, power_cycle_no, power_cycle_other, power_cycle_yes, power_off_no, power_off_yes, power_cycle_letter_no, power_cycle_letter_yes, power_off_letter_no, power_off_letter_yes | to check |
@@ -83,7 +83,7 @@ modal title, status text); the pictures were looked at for the rows marked (P).
 
 | Screen / state | Why |
 |---|---|
-| Unzip flow and its one-file picker (Z on a .zip) | No tree of `mktree.py` has a .zip; Z on another file is played (browse:unzip_not_zip). The flow's screens are for the ue2emu stage. |
+| Applications (RETURN on a file, their questions and progress) | No tree of `mktree.py` has an application in `cores/apps`; the pages are proven by `tests/hostapp` (test_hostapps.cc, test_hostzip.cc) and need pictures from the ue2emu stage. |
 | Recovery guard / repair flow (T265) | hostsim's `guard_info()` reports a start by something else (no guard block from the boot ROM): the flow never opens. |
 | The writing pages of restore, .txu update and ESP32 flashing (erase, program, verify, result) | The simulator has no flash chip: the flows stop at "This board: none" / the refusal page. ue2emu stage. |
 | Direct start text ("Starting <name> - hold C= for the menu") | Drawn on the hardware text layer (app/video/ovtext.cc, SDK base), not into the LVGL frame, and only by the power-on direct phase, which `hostui_test_init` does not run. |

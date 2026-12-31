@@ -1,3 +1,5 @@
+#include "appops.h"
+#include "hostops.h"
 #include "hostlists.h"
 #include "hostdomain.h"
 #include "webapi.h"
@@ -7,17 +9,23 @@
 #include "host_core_cfgov.h"
 #include "host_core_dl.h"
 #include "host_core_nd.h"
+#include "host_core_nav.h"
 #include "host_core_rows.h"
 #include "host_core_web.h"
 #include "host_core_webcfg.h"
 #include "host_core_txp.h"
 #include "host_core_fh.h"
 #include "svc.h"
+#include "panels.h"
+#include "cfw.h"
 #include "netalloc.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+
+// The host's own panels (host/app/panels.toml, linked by tools/app_build.py in the form a core's record 12 has): T389 D11.
+extern "C" const char app_panels[];
 
 // ---- on the task that asks -----------------------------------------------------------------------------------------------------------------------------------
 static int l_menu(CoreCtx *, const char *, int from, char *out, int cap, int *status)
@@ -37,8 +45,33 @@ static int l_menu(CoreCtx *, const char *, int from, char *out, int cap, int *st
     if (s->def >= 0 && s->def < s->n) {
         webapi_make_id(s->def, s->path[s->def], id);
     }
-    snprintf(more, sizeof(more), ",\"rev\":%u,\"auto\":\"%s\"", webapi_snap_rev(s), id);
+    snprintf(more, sizeof(more), ",\"rev\":%u,\"auto\":\"%s\",\"boot\":\"%s\"", webapi_snap_rev(s), id, s->boot == BOOT_LAST ? "last" : s->boot == BOOT_MENU ? "menu" : "auto");
     return w.end(more);
+}
+
+static const UiExtra *g_panels;
+
+static const char *panel_value(void *user, const PanelRow &r, char *, int)
+{
+    CoreCtx *c = (CoreCtx *)user;
+    return c->ops->state(c, r.name, 0);
+}
+
+static int l_panels(CoreCtx *c, const char *, int from, char *out, int cap, int *status)
+{
+    return panels_list(g_panels ? g_panels->panel : 0, g_panels ? g_panels->npanels : 0, panel_value, c, from, out, cap, status);
+}
+
+static void panels_init(void)
+{
+    UiExtra *u = (UiExtra *)malloc(sizeof(UiExtra));
+    char *text = strdup(app_panels);                          // cut up in place and kept
+    char why[120] = "";
+    if (u && text && !uix_parse(text, u, why, sizeof(why))) {
+        g_panels = u;
+    } else {
+        printf("[host] panels: %s\n", why[0] ? why : "no memory");
+    }
 }
 
 static int l_media(CoreCtx *, const char *, int from, char *out, int cap, int *status)
@@ -120,14 +153,8 @@ static int u_cores(const char *, int from, char *out, int cap, int *)
             break;
         }
     }
-    char more[200];
-    int p = 0;
-    json_put(more, sizeof(more), &p, ",\"state\":\"%s\",\"busy\":%s", st, hc_dl_busy() ? "true" : "false");
-    int q = p;
-    if (!json_put(more, sizeof(more), &q, ",\"why\":") || !json_put_string(more, sizeof(more), &q, why)) {
-        more[p] = 0;
-    }
-    return w.end(more);
+    static char more[3072];                             // the UI task alone
+    return hc_dl_web_more(more, sizeof(more)) < 0 ? -1 : w.end(more);
 }
 
 // The registries and the network drives: the members of their rows of F8
@@ -149,6 +176,9 @@ static int u_registry(const char *, int from, char *out, int cap, int *)
     }
     return u_members("registry", hc_reg_count(), hc_web_put_source, from, out, cap);
 }
+// T393 D8: the marked names of the File Browser's folder
+static bool put_mark(int i, char *out, int cap, int *p) { return json_put(out, cap, p, "\"name\":") && json_put_string(out, cap, p, hc_marks().at(i)); }
+static int u_marks(const char *, int from, char *out, int cap, int *) { return u_members("marks", hc_marks().count(), put_mark, from, out, cap); }
 static int u_netdrives(const char *, int from, char *out, int cap, int *) { return u_members("netdrives", hc_nd_count(), hc_web_put_drive, from, out, cap); }
 
 // entry=<id of the list menu>; -1: the answer is made
@@ -197,6 +227,20 @@ static int u_configs(const char *query, int from, char *out, int cap, int *statu
         return len;
     }
     const char *def = i >= 0 ? hc_cfg().e[i].defcfg : "";
+    static char more[1500];                               // the UI task alone: which starts the entry has beside its configs, and whose settings a stock firmware can take
+    int m = 0;
+    const bool stock = hc_cfgov_stock(path);
+    json_put(more, sizeof(more), &m, ",\"safe\":%s,\"stock\":%s,\"from\":[", cfw_is_name(path) ? "false" : "true", stock ? "true" : "false");
+    for (int k = 0, n = 0; stock && k < hc_cfg().n && m < (int)sizeof(more) - 200; k++) {
+        if (strcasecmp(hc_cfg().e[k].path, path) && hc_cfgov_take_has(hc_cfg().e[k].path)) {
+            char id[16];
+            webapi_make_id(k, hc_cfg().e[k].path, id);
+            json_put(more, sizeof(more), &m, "%s{\"entry\":\"%s\",\"name\":", n++ ? "," : "", id);
+            json_put_string(more, sizeof(more), &m, hc_cfg().e[k].name);
+            json_put(more, sizeof(more), &m, "}");
+        }
+    }
+    json_put(more, sizeof(more), &m, "]");
     if (hc_txp_changed()) {
         hc_cfgov_forget();                                 // T392: a patch file came or went unseen, as the overlay asks when it opens
     }
@@ -208,7 +252,7 @@ static int u_configs(const char *query, int from, char *out, int cap, int *statu
         if (!w.item() || !json_put(w.out, w.cap, &w.p, "{\"name\":") || !json_put_string(w.out, w.cap, &w.p, l.name[k]) ||
             !json_put(w.out, w.cap, &w.p, ",\"auto\":%s}", strcmp(l.name[k], def) ? "false" : "true")) {
             w.full(k);
-            return w.end();
+            return w.end(more);
         }
     }
     HcPatchRow pr[HC_TXP_ROWS];
@@ -224,7 +268,7 @@ static int u_configs(const char *query, int from, char *out, int cap, int *statu
             break;
         }
     }
-    return w.end();
+    return w.end(more);
 }
 
 // The settings of a core that is not running: entry=, config= (without one its saved settings)
@@ -301,7 +345,7 @@ static int u_settings(const char *, int from, char *out, int cap, int *)
 }
 
 static const struct { const char *name; int (*page)(const char *query, int from, char *out, int cap, int *status); } UI[] = {
-    { "cores", u_cores }, { "registry", u_registry }, { "netdrives", u_netdrives }, { "roms", u_roms }, { "configs", u_configs }, { "wifi", u_wifi }, { "settings", u_settings }, { "config", u_config }, { "flash", u_flash },
+    { "cores", u_cores }, { "registry", u_registry }, { "netdrives", u_netdrives }, { "roms", u_roms }, { "configs", u_configs }, { "wifi", u_wifi }, { "settings", u_settings }, { "config", u_config }, { "flash", u_flash }, { "f8", 0 }, { "marks", u_marks },      // f8: hostdomain.cc, from the declaration
 };
 
 int hostlists_now(const char *q, char *out, int cap, int *status)
@@ -321,17 +365,25 @@ template <int K> static int l_ui(CoreCtx *, const char *query, int from, char *o
     char q[300];
     int n = 0;
     snprintf(q, sizeof(q), "%s|%d|%s", UI[K].name, from, query ? query : "");
-    if (!hostapi_web_read(HWR_LIST, q, out, cap, status, &n)) {
+    if (!hostapi_web_read(q, out, cap, status, &n)) {
         return svc_list_fail(out, cap, status, 503, "The board is busy; try again in a moment.");
     }
     return n;
+}
+
+// T324 D4: the list `apps` is the base's (appops.cc), on the host's context.
+static int l_apps(CoreCtx *c, const char *query, int from, char *out, int cap, int *status)
+{
+    CoreCtx *h = hostops_ctx();
+    return h->fs ? svc_list_apps(h, query, from, out, cap, status) : svc_list_fail(out, cap, status, 503, "The applications are not ready");
 }
 
 void hostlists_init(void)
 {
     static const SvcList L[] = {
         { "menu", l_menu }, { "media", l_media }, { "files", l_files }, { "cores", l_ui<0> }, { "registry", l_ui<1> }, { "netdrives", l_ui<2> }, { "roms", l_ui<3> },
-        { "configs", l_ui<4> }, { "wifi", l_ui<5> }, { "settings", l_ui<6> }, { "config", l_ui<7> }, { "flash", l_ui<8> },
+        { "configs", l_ui<4> }, { "apps", l_apps }, { "wifi", l_ui<5> }, { "settings", l_ui<6> }, { "config", l_ui<7> }, { "flash", l_ui<8> }, { "f8", l_ui<9> }, { "marks", l_ui<10> }, { "panels", l_panels },
     };
+    panels_init();
     svc_lists(L, (int)(sizeof(L) / sizeof(L[0])));
 }

@@ -155,11 +155,9 @@ int hc_input_key(int k, bool from_usb, uint32_t now)
 
 static const HcKey KEYMAP[] = {
     // every context
-    K(HCX_GLOBAL, KEY_F1, NAV_MENU), K(HCX_GLOBAL, KEY_F3, NAV_BROWSE), K(HCX_GLOBAL, KEY_F5, NAV_DOWNLOAD), K(HCX_GLOBAL, KEY_F7, NAV_EDIT), K(HCX_GLOBAL, KEY_F8, NAV_SETTINGS),
+    K(HCX_GLOBAL, KEY_F1, NAV_MENU), K(HCX_GLOBAL, KEY_F3, NAV_BROWSE), K(HCX_GLOBAL, KEY_F5, NAV_DOWNLOAD), K(HCX_GLOBAL, KEY_F6, NAV_APPS), K(HCX_GLOBAL, KEY_F7, NAV_EDIT), K(HCX_GLOBAL, KEY_F8, NAV_SETTINGS),
     LET(HCX_GLOBAL, 'v', PICTURE_STEP),
-    // the old web page's commands (T106): intents no key reaches; the service queues them from the page's form (web.start / default: the row is focused first; video: the argument is hc_ui_web_arg)
-    K(HCX_GLOBAL, HC_KEY_NONE, WEB_START), K(HCX_GLOBAL, HC_KEY_NONE - 1, WEB_DEFAULT), K(HCX_GLOBAL, HC_KEY_NONE - 2, WEB_VIDEO),
-    K(HCX_GLOBAL, HC_KEY_NONE - 4, WEB_MOVE),                // T360 D19: a row dropped on the web page: the entry is focused first, the place is hc_ui_web_arg
+    K(HCX_GLOBAL, HC_KEY_NONE, START_LATER),                 // a start an operation called: an intent no key reaches, queued with the keys
     K(HCX_GLOBAL, HC_KEY_NONE - 3, NAV_NET),                 // T328: the old F7 page's name: the service opens F8 tab 2 Network (no key)
     // a picture change waits: LEFT / ESC goes back at once (T187 D5, Q-D5.2), any other key keeps it (and is spent on that)
     K(HCX_PICTURE, KEY_LEFT, PICTURE_REVERT), K(HCX_PICTURE, KEY_ESCAPE, PICTURE_REVERT), K(HCX_PICTURE, KEY_BREAK, PICTURE_REVERT), K(HCX_PICTURE, HC_KEY_ANY, PICTURE_KEEP),
@@ -180,11 +178,14 @@ static const HcKey KEYMAP[] = {
     // the config overlay (T198): UP/DOWN pick, RETURN start, LEFT/ESC close, A auto, R rename, DEL delete (twice)
     K(HCX_CFG, KEY_UP, CURSOR_UP), K(HCX_CFG, KEY_DOWN, CURSOR_DOWN), K(HCX_CFG, KEY_RETURN, CONFIG_START), K(HCX_CFG, KEY_LEFT, BACK), K(HCX_CFG, KEY_ESCAPE, BACK),
     K(HCX_CFG, KEY_BREAK, BACK), LET(HCX_CFG, 'a', CONFIG_DEFAULT), LET(HCX_CFG, 'r', CONFIG_RENAME), K(HCX_CFG, KEY_DELETE, CONFIG_DELETE), K(HCX_CFG, KEY_BACK, CONFIG_DELETE),
+    LET(HCX_CFG, 'n', CONFIG_CREATE), LET(HCX_CFG, 's', CONFIG_SETTINGS),
     // F3
     K(HCX_BROWSE, KEY_RIGHT, CONFIG_LIST), K(HCX_BROWSE, KEY_UP, CURSOR_UP), K(HCX_BROWSE, KEY_DOWN, CURSOR_DOWN),
     K(HCX_BROWSE, KEY_LEFT, BROWSE_UP), K(HCX_BROWSE, KEY_RETURN, BROWSE_OPEN), K(HCX_BROWSE, KEY_DELETE, BROWSE_DELETE), K(HCX_BROWSE, KEY_BACK, BROWSE_DELETE),
     LET(HCX_BROWSE, 'c', BROWSE_COPY), LET(HCX_BROWSE, 'm', BROWSE_MOVE), LET(HCX_BROWSE, 'a', BROWSE_ADD), LET(HCX_BROWSE, 'p', BROWSE_CONVERT),
-    LET(HCX_BROWSE, 'r', BROWSE_RESTORE), LET(HCX_BROWSE, 'u', BROWSE_UPDATE), LET(HCX_BROWSE, 'f', BROWSE_FORMAT), LET(HCX_BROWSE, 'z', BROWSE_UNZIP), LET(HCX_BROWSE, 'h', BROWSE_MCFOLDER), LET(HCX_BROWSE, 's', BROWSE_START),
+    LET(HCX_BROWSE, 'r', BROWSE_RESTORE), LET(HCX_BROWSE, 'u', BROWSE_UPDATE), LET(HCX_BROWSE, 'f', BROWSE_FORMAT), LET(HCX_BROWSE, 'h', BROWSE_MCFOLDER), LET(HCX_BROWSE, 's', BROWSE_START),
+    K(HCX_BROWSE, KEY_SPACE, BROWSE_MARK), K(HCX_BROWSE, KEY_CTRL_A, BROWSE_MARK_ALL), K(HCX_BROWSE, KEY_CTRL_N, BROWSE_MARK_NONE),
+    LET(HCX_BROWSE, 'e', BROWSE_RENAME), LET(HCX_BROWSE, 'n', BROWSE_MKDIR),
     // F3, the target pick of a copy or move
     K(HCX_BROWSE_PICK, KEY_UP, CURSOR_UP), K(HCX_BROWSE_PICK, KEY_DOWN, CURSOR_DOWN),
     K(HCX_BROWSE_PICK, KEY_LEFT, BROWSE_UP), K(HCX_BROWSE_PICK, KEY_RIGHT, BROWSE_ENTER), K(HCX_BROWSE_PICK, KEY_RETURN, BROWSE_OPEN),
@@ -311,6 +312,8 @@ static void name_of(int key, char *out, int cap)
     case KEY_ESCAPE: case KEY_BREAK: snprintf(out, cap, "<-"); return;
     case KEY_DELETE: case KEY_BACK: snprintf(out, cap, "DEL"); return;
     case KEY_SPACE: snprintf(out, cap, "SPACE"); return;
+    case KEY_CTRL_A: snprintf(out, cap, "C= A"); return;           // T393 D1: the C= key gives these codes
+    case KEY_CTRL_N: snprintf(out, cap, "C= N"); return;
     case KEY_HOME: case KEY_CLEAR: snprintf(out, cap, "HOME"); return;
     case KEY_PAGEUP: snprintf(out, cap, "PGUP"); return;           // T296: the default list keys name themselves in a legend where + and - are the view's own
     case KEY_PAGEDOWN: snprintf(out, cap, "PGDN"); return;
@@ -319,6 +322,7 @@ static void name_of(int key, char *out, int cap)
     case KEY_F1: snprintf(out, cap, "F1"); return;
     case KEY_F3: snprintf(out, cap, "F3"); return;
     case KEY_F5: snprintf(out, cap, "F5"); return;
+    case KEY_F6: snprintf(out, cap, "F6"); return;
     case KEY_F7: snprintf(out, cap, "F7"); return;
     case KEY_F8: snprintf(out, cap, "F8"); return;
     }
@@ -371,36 +375,38 @@ struct Foot {
 static const Seg F_MENU[] = { SEL, S1("% start", ENTRY_START), S1("% configs", CONFIG_LIST), S1("% check entry", ENTRY_RECHECK), S1("% check not ready", ENTRY_CHECK_ALL), PIC };
 static const Seg F_MENU_EMPTY[] = { S1("% download", NAV_DOWNLOAD), S1("% add", NAV_BROWSE) };   // UX review 0.3.5: no entry, so no row to select, start or check
 static const Seg F_MENU_PLAIN[] = { SEL, S1("% start", ENTRY_START), S1("% check entry", ENTRY_RECHECK), S1("% check not ready", ENTRY_CHECK_ALL), PIC };
-static const Seg F_BROWSE_PLAIN[] = { SEL, S1("% open", BROWSE_OPEN), S1("% add", BROWSE_ADD), S1("% start", BROWSE_START), S1("% copy", BROWSE_COPY),
-                                      S1("% move", BROWSE_MOVE), S1("% twice deletes", BROWSE_DELETE), S1("% up", BROWSE_UP), PIC };
-static const Seg F_BROWSE[] = { SEL, S1("% open", BROWSE_OPEN), S1("% add", BROWSE_ADD), S1("% start", BROWSE_START), S1("% configs", CONFIG_LIST), S1("% copy", BROWSE_COPY),
-                                S1("% move", BROWSE_MOVE), S1("% twice deletes", BROWSE_DELETE), S1("% up", BROWSE_UP), PIC };
+static const Seg F_BROWSE_PLAIN[] = { SEL, S1("% mark", BROWSE_MARK), S1("% open", BROWSE_OPEN), S1("% add", BROWSE_ADD), S1("% start", BROWSE_START), S1("% copy", BROWSE_COPY),
+                                      S1("% move", BROWSE_MOVE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% delete", BROWSE_DELETE), S1("% up", BROWSE_UP), PIC };
+static const Seg F_BROWSE[] = { SEL, S1("% mark", BROWSE_MARK), S1("% open", BROWSE_OPEN), S1("% add", BROWSE_ADD), S1("% start", BROWSE_START), S1("% configs", CONFIG_LIST), S1("% copy", BROWSE_COPY),
+                                S1("% move", BROWSE_MOVE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% delete", BROWSE_DELETE), S1("% up", BROWSE_UP), PIC };
 static const Seg F_BR_MEDIA[] = { SEL, S1("% open", BROWSE_OPEN), S1("% format as exFAT", BROWSE_FORMAT), PIC };
 static const Seg F_BR_NOMED[] = { SEL, S1("% open", BROWSE_OPEN), PIC };
-static const Seg F_BR_PLAIN[] = { SEL, S1("% open folder", BROWSE_OPEN), S1("% up a folder", BROWSE_UP), PIC };
-static const Seg F_BR_FILE[] = { SEL, S1("% open folder", BROWSE_OPEN), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% twice deletes", BROWSE_DELETE),
+static const Seg F_BR_PLAIN[] = { SEL, S1("% open folder", BROWSE_OPEN), S1("% new folder", BROWSE_MKDIR), S1("% up a folder", BROWSE_UP), PIC };
+static const Seg F_BR_FILE[] = { SEL, S1("% mark", BROWSE_MARK), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% delete", BROWSE_DELETE),
                                  S1("% up a folder", BROWSE_UP), PIC };
-static const Seg F_BR_DIR[] = { SEL, S1("% open", BROWSE_OPEN), S1("% twice deletes if empty", BROWSE_DELETE), S1("% MultiCore folder", BROWSE_MCFOLDER), S1("% up a folder", BROWSE_UP), PIC };
+static const Seg F_BR_DIR[] = { SEL, S1("% mark", BROWSE_MARK), S1("% open", BROWSE_OPEN), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% delete", BROWSE_DELETE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% MultiCore folder", BROWSE_MCFOLDER), S1("% up a folder", BROWSE_UP), PIC };
+static const Seg F_BR_MARKS[] = { SEL, S1("% mark", BROWSE_MARK), S1("% all", BROWSE_MARK_ALL), S1("% none", BROWSE_MARK_NONE), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE),
+                                  S1("% delete", BROWSE_DELETE), S1("% up a folder", BROWSE_UP), PIC };
 static const Seg F_BR_PICK_COPY[] = { SEL, S1("% opens a folder", BROWSE_OPEN), S1("% up a folder", BROWSE_UP), S1("% on .. or a file copies here", BROWSE_OPEN),
                                       S1("% cancels", BROWSE_PICK_CANCEL) };
 static const Seg F_BR_PICK_MOVE[] = { SEL, S1("% opens a folder", BROWSE_OPEN), S1("% up a folder", BROWSE_UP), S1("% on .. or a file moves here", BROWSE_OPEN),
                                       S1("% cancels", BROWSE_PICK_CANCEL) };
 static const Seg F_BR_ASK[] = { S1("% replaces the file", BROWSE_REPLACE), SX("any other key cancels") };
 static const Seg F_BR_ASK_REG[] = { S1("% or Y replaces the file", BROWSE_REPLACE), SX("any other key cancels") };
-static const Seg F_BR_TXP[] = { SEL, S1("% register patch", BROWSE_CONVERT), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% twice deletes", BROWSE_DELETE),
+static const Seg F_BR_TXP[] = { SEL, S1("% mark", BROWSE_MARK), S1("% register patch", BROWSE_CONVERT), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% delete", BROWSE_DELETE),
                                 S1("% up a folder", BROWSE_UP), PIC };      // T271 D12: a .txp registers, it does not start
-static const Seg F_BR_PATCH[] = { SEL, S1("% make patch", BROWSE_CONVERT), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% twice deletes", BROWSE_DELETE),
+static const Seg F_BR_PATCH[] = { SEL, S1("% mark", BROWSE_MARK), S1("% make patch", BROWSE_CONVERT), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% delete", BROWSE_DELETE),
                                   S1("% up a folder", BROWSE_UP), PIC };      // T292 P2: an application only: P makes a .txp; it is not a firmware to add, start, package or restore
-static const Seg F_BR_BACKUP[] = { SEL, S1("% add", BROWSE_ADD), S1("% start", BROWSE_START), S1("% restore", BROWSE_RESTORE), S1("% copy", BROWSE_COPY),
-                                   S1("% move", BROWSE_MOVE), S1("% twice deletes", BROWSE_DELETE), S1("% up", BROWSE_UP), PIC };
-static const Seg F_BR_TXU[] = { SEL, S1("% update", BROWSE_UPDATE), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% twice deletes", BROWSE_DELETE),
+static const Seg F_BR_BACKUP[] = { SEL, S1("% mark", BROWSE_MARK), S1("% add", BROWSE_ADD), S1("% start", BROWSE_START), S1("% restore", BROWSE_RESTORE), S1("% copy", BROWSE_COPY),
+                                   S1("% move", BROWSE_MOVE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% delete", BROWSE_DELETE), S1("% up", BROWSE_UP), PIC };
+static const Seg F_BR_TXU[] = { SEL, S1("% mark", BROWSE_MARK), S1("% update", BROWSE_UPDATE), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% delete", BROWSE_DELETE),
                                 S1("% up a folder", BROWSE_UP), PIC };
-static const Seg F_BR_ZIP[] = { SEL, S1("% unzip", BROWSE_UNZIP), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% twice deletes", BROWSE_DELETE),
+static const Seg F_BR_APP[] = { SEL, S1("% mark", BROWSE_MARK), S1("% actions", BROWSE_OPEN), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% delete", BROWSE_DELETE),
                                 S1("% up a folder", BROWSE_UP), PIC };
 static const Seg F_BR_INSPECT[] = { SEL, S1("% open folder", BROWSE_ENTER), S1("% up a folder", BROWSE_UP), S1("% inspects a .cfw/.ue2", BROWSE_OPEN),
                                     S1("% back", BROWSE_PICK_CANCEL) };
-static const Seg F_BR_CFW[] = { SEL, S1("% add", BROWSE_ADD), S1("% start", BROWSE_START), S1("% package", BROWSE_CONVERT), S1("% restore", BROWSE_RESTORE),
-                                S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% twice deletes", BROWSE_DELETE), S1("% up", BROWSE_UP), PIC };
+static const Seg F_BR_CFW[] = { SEL, S1("% mark", BROWSE_MARK), S1("% add", BROWSE_ADD), S1("% start", BROWSE_START), S1("% package", BROWSE_CONVERT), S1("% restore", BROWSE_RESTORE),
+                                S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% rename", BROWSE_RENAME), S1("% new folder", BROWSE_MKDIR), S1("% delete", BROWSE_DELETE), S1("% up", BROWSE_UP), PIC };
 static const Seg F_EDIT[] = { SEL, S2("%/% move", ENTRY_MOVE_UP, ENTRY_MOVE_DOWN), S1("% auto", ENTRY_DEFAULT), S1("% rename", ENTRY_RENAME),
                               S1("% configs", CONFIG_LIST), S1("% twice removes", ENTRY_REMOVE) };
 static const Seg F_EDIT_PLAIN[] = { SEL, S2("%/% move", ENTRY_MOVE_UP, ENTRY_MOVE_DOWN), S1("% auto", ENTRY_DEFAULT), S1("% rename", ENTRY_RENAME),
@@ -444,11 +450,12 @@ static const Foot FOOTS[HCF_N] = {
     FT(HCX_MENU, F_MENU), FT(HCX_BROWSE, F_BROWSE), FT(HCX_BROWSE, F_BR_MEDIA), FT(HCX_BROWSE, F_BR_PLAIN), FT(HCX_BROWSE, F_BR_FILE), FT(HCX_BROWSE, F_BR_DIR),
     FT(HCX_BROWSE_PICK, F_BR_PICK_COPY), FT(HCX_BROWSE_PICK, F_BR_PICK_MOVE), FT(HCX_BROWSE_ASK, F_BR_ASK), FT(HCX_BROWSE, F_BR_BACKUP), FT(HCX_BROWSE, F_BR_TXU),
     FT(HCX_BROWSE_INSPECT, F_BR_INSPECT), FT(HCX_BROWSE, F_BR_CFW), FT(HCX_EDIT, F_EDIT), FT(HCX_DOWNLOAD, F_DOWNLOAD), FT(HCX_SET, F_SET), FT(HCX_CORES, F_CM_LIST),
-    FT(HCX_CORES_ASK1, F_CM_ASK1), FT(HCX_CORES_ASK2, F_CM_ASK2), FT(HCX_WIFI, F_WM), FT(HCX_CORES, F_CM_EMPTY), FT(HCX_PICMODES, F_PM), FT(HCX_CFG, F_CFG), FT(HCX_BROWSE, F_BR_ZIP),
+    FT(HCX_CORES_ASK1, F_CM_ASK1), FT(HCX_CORES_ASK2, F_CM_ASK2), FT(HCX_WIFI, F_WM), FT(HCX_CORES, F_CM_EMPTY), FT(HCX_PICMODES, F_PM), FT(HCX_CFG, F_CFG), FT(HCX_BROWSE, F_BR_APP),
     FT(HCX_MENU, F_MENU_PLAIN), FT(HCX_BROWSE, F_BROWSE_PLAIN), FT(HCX_CFG, F_CFG_PLAIN), FT(HCX_EDIT, F_EDIT_PLAIN), FT(HCX_BROWSE, F_BR_TXP), FT(HCX_CFG, F_CFG_PATCH), FT(HCX_BROWSE_ASK_REG, F_BR_ASK_REG), FT(HCX_BROWSE, F_BR_PATCH), FT(HCX_SET_ASK, F_SET_ASK), FT(HCX_SET, F_SET_TAB), FT(HCX_ETH, F_ET),
     FT(HCX_DOWNLOAD, F_DL_NOU), FT(HCX_DL_ASK, F_DL_ASK), FT(HCX_DL_HOME, F_DL_HOME), FT(HCX_DL_GATE, F_DL_GATE), FT(HCX_DL_BUSY, F_DL_BUSY), FT(HCX_SET, F_SET_REG), FT(HCX_MENU, F_MENU_EMPTY), FT(HCX_SET, F_SET_ACT), FT(HCX_DL_BUSY, F_SET_JOB), FT(HCX_SET, F_SET_WRITE), FT(HCX_SET, F_SET_ND), FT(HCX_BROWSE, F_BR_NOMED),
     FT(HCX_BROWSE_PICK, F_BR_PICK_ROMS),
     FT(HCX_CFG, F_CFG_TAKE),
+    FT(HCX_BROWSE, F_BR_MARKS),
 };
 
 #define FOOT_MAX 240
@@ -549,6 +556,14 @@ const char *hc_foot_page(char *buf, int cap, const char *base, int ctx)
     return buf;
 }
 
+const char *hc_foot_add(char *buf, int cap, const char *base, int ctx, int act, const char *word)
+{
+    char k[16];
+    hc_key_name(ctx, act, k, sizeof(k));
+    snprintf(buf, cap, "%s    %s %s", base, k, word);
+    return buf;
+}
+
 const char *hc_foot_of_view(int view)
 {
     static const int F[] = { HCF_MENU, HCF_BROWSE, HCF_DOWNLOAD, HCF_EDIT, HCF_SET };
@@ -566,6 +581,15 @@ const char *hc_nav_key(int view)
         hc_key_name(HCX_GLOBAL, A[view], nm[view], sizeof(nm[view]));
     }
     return nm[view];
+}
+
+const char *hc_apps_key(void)
+{
+    static char nm[8];
+    if (!nm[0]) {
+        hc_key_name(HCX_GLOBAL, HCA_NAV_APPS, nm, sizeof(nm));
+    }
+    return nm;
 }
 
 // ---- the boot menu ---------------------------------------------------------------------------------------------------------------------------

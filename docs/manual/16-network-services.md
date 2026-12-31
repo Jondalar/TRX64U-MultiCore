@@ -107,6 +107,10 @@ Send the key as `Authorization: Bearer <key>` or `X-Trx-Token` (or `t=<key>` in 
 If you gave the board a name in a domain of your own, use the address. A running core answers by the same rules when it was built with the SDK of host 0.4.0 or later; an older core does not look at these headers.
 A `Network Password` that the stock firmware left in the board's settings is asked by a running core as `X-Password` for its routes, but not for its page and `/v1/ui/`: there the access key is the lock.
 
+16.3.1b A call that asks for a confirmation may bring the answer: add `"yes":true` to its arguments (`POST /v1/ops/<name>`, the operation sent to the page's service, RPC) and nothing
+is asked. It does not count for firmware update, restore and conversion, for anything on the flash (the `flash.*` operations and every path under `/Flash`) and for formatting:
+there the question opens as before and is answered on the board or with its own call. A question that a running job asks is never answered this way.
+
 16.3.1b The key for a script: read it once on the board (F8, tab 2) or by FTP from `ui.token` (16.2.2b) and give it to the script. The key is `trx_` and 36 characters of `A-Z a-z 0-9`; a key of an earlier version (32 characters of `0-9a-f`) stays valid until you make a new one.
 Ten different wrong keys from one address are answered with `429` for 30 seconds, the right key too, then the count starts again; a wrong key sent before does not count, a request without a key does not either. `POST /v1/ui/grant` of the versions before 0.4.0 is gone:
 no request makes the board ask for access or open its menu.

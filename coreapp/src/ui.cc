@@ -17,7 +17,6 @@
 #include "wifinet.h"
 #include "tour.h"                              // T299: the coach of a core's tour (tour_place, the anchor grammar)
 #include "coach.h"                             // T239.6 D19: the coach's drawing, one for both applications
-#include "uiapp.h"                             // T299: a tour's item anchor is the UI service's row id
 #include "src/display/lv_display_private.h"    // the display's buffers (the same include path hostui.cc builds with)
 #include <stdio.h>
 #include <string.h>
@@ -131,9 +130,26 @@ void ui_set_desc(const CoreDesc *desc)
     g_desc = desc;
 }
 
+// T324 D7: the host application has a display, a port and a screen of its own and draws an application's screens with this file: no ui_open(), it hands over an LVGL screen
+// that this file draws into (its own objects stay on the host's screen). Null: nothing is drawn.
+void ui_attach(lv_obj_t *screen, const CoreDesc *desc)
+{
+    scr = screen;
+    g_desc = desc;
+    have_ui = screen != 0;
+    msg_up = false;
+    g_msg_label = g_msg_panel = 0;
+}
+
 // The information lines menu_info_labels[] names, in its order; the two the top bar shows as chips.
 enum { INFO_CORE = 0, INFO_APP, INFO_NET, INFO_MEDIA, INFO_ROMS, INFO_LIBS };
 static char chip_media[40], chip_net[40], chip_say[96];
+
+static bool layout_has(const char *layout, const char *key, char *out = 0, int n = 0)
+{
+    const char *w = layout ? strchr(layout, ';') : 0;
+    return w && ui_attr(w + 1, key, out, n);
+}
 
 static void shell_info(TrxShellInfo *i, const char *section, const char *activity, MenuCtl *m)
 {
@@ -141,7 +157,7 @@ static void shell_info(TrxShellInfo *i, const char *section, const char *activit
     memset(i, 0, sizeof(*i));
     i->product = "TRX64";
     i->section = section;
-    i->activity = activity;
+    i->activity = g_desc ? activity : 0;                       // T324 D7: the host has no core, so no machine whose state it could say
     if (g_desc) {
         i->chips[i->nchips].label = g_desc->short_title ? g_desc->short_title : g_desc->cor_name;
         i->chips[i->nchips].tone = t.ok;
@@ -196,6 +212,12 @@ static void shell_info(TrxShellInfo *i, const char *section, const char *activit
             i->nchips++;
         }
         static char legend_app[200];
+        char plain[4];
+        if (layout_has(m->tree().a[m->area()].tabs[m->tab()].layout, "plain", plain, sizeof(plain))) {      // the page Apps: the host's kind of foot
+            i->footer_start = true;
+            i->footer_right = plain[0] == '0' ? "<- back" : "UP/DOWN select    RETURN open    <- back";
+            return;
+        }
         m->footer_legend(legend_app, sizeof(legend_app));
         i->footer_right = legend_app;
         return;
@@ -216,12 +238,6 @@ void ui_shell_info_now(TrxShellInfo *i, MenuCtl *m)
 }
 
 static int vis_map[TRX_AREAS_MAX][MENU_TABS_MAX];             // the strip's place of each tab of the tree, -1: the tab is hidden (an application's screen that is no tab)
-
-static bool layout_has(const char *layout, const char *key, char *out = 0, int n = 0)
-{
-    const char *w = layout ? strchr(layout, ';') : 0;
-    return w && ui_attr(w + 1, key, out, n);
-}
 
 static void build_route(MenuCtl &m)
 {
@@ -244,7 +260,7 @@ static void build_route(MenuCtl &m)
             tabs[a][nv].arg = 0;
             nv++;
         }
-        if (nv == 1 && !strcmp(tr.a[a].key, "F7")) {             // T212 D12: the APP area with one tab shows its sections directly; a strip of one tab carries no information
+        if (nv == 1 && (!strcmp(tr.a[a].key, "F7") || layout_has(tr.a[a].tabs[0].layout, "plain"))) {             // T212 D12: the APP area with one tab shows its sections directly; a strip of one tab carries no information
             nv = 0;
         }
         areas[a].key = tr.a[a].key;
@@ -1361,7 +1377,7 @@ static bool co_resolve(MenuCtl &m, const char *anchor, TRect *out)
     if (!strcmp(kind, "row")) {
         idx = !strcmp(name, "sel") ? m.selected() : name[0] == '#' ? co_first(m) + atoi(name + 1) - 1 : -1;
     } else if (!strcmp(kind, "item")) {
-        idx = uiapp_row_of_id(&m, name);
+        idx = ui_row_of_id ? ui_row_of_id(&m, name) : -1;
     }
     return co_rect(co_row(m, idx), out);
 }

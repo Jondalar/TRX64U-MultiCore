@@ -148,7 +148,10 @@ core:?*)
     # check_app_size.py - the boot ROM's flash slot, a headered image - is not its check); a library the core shares with the shared app is that same library (S12)
     fits)
       [ -s "$out/app/$id.app" ] || die "no $id.app (step build)"
-      python3 -I "$ROOT/tools/libtab.py" mapcheck "$tomlb" "$out/app/$id.map" "$ROOT"
+      # against the catalog of the SDK package the app was linked from, not this branch's (tools/sdk_core_app.sh)
+      tree="$(mktemp -d)"; mkdir -p "$tree/coreapp"
+      ln -s "$(cd "$out/app" && pwd)/$id.libs" "$tree/coreapp/libs"; ln -s "$ROOT/coreapp/cores" "$tree/coreapp/cores"; ln -s "$ROOT/cores" "$tree/cores"
+      python3 -I "$ROOT/tools/libtab.py" mapcheck "$tomlb" "$out/app/$id.map" "$tree"; rm -rf "$tree"
       h="$(python3 "$ROOT/tools/core_toml.py" get "$id" heap)"
       python3 -I "$ROOT/tools/cor_pack.py" heap "$out/app/$id.app" --core "$id" --sizes "$tomlb" --heap "${h:-0}"
       # the libraries both TOML Bs name: one defined alike (sources, headers) is the shared app's and must be linked from the same sources in both (S12: cbm1541);

@@ -36,6 +36,7 @@
 # T53 8.1 D4: host/dna.v (device DNA reader) against a DNA_PORT model written from UG470: bit order, valid bit, byte layout, reset reads again; wiring in top.v, ultimate_sys.vhd, build.tcl
 1|host_dna|300|sh host/sim/dna/run.sh
 1|case_leds|600|ci/sim_iv.sh tb_case_leds.v
+1|spdif_out|600|ci/sim_iv.sh tb_spdif_out.v
 # T164 WP11 / T160 S1: the host's master volume for every core (host/trx_gain.v): unity exact, 0 silent, half, saturation
 1|host_gain|300|sh host/sim/gain/run.sh
 # T189 S1-S5: the tone preset (host/trx_tone.v, host/sim/tone): Flat exact, shelf gains against a double-precision reference, no wrap, silent when idle, one pair for HDMI and I2S; controls STUCK and SWAP

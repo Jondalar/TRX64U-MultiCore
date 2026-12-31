@@ -23,6 +23,7 @@ It also names the SHA-256 of the public headers (`api_headers_sha256`, see "The 
 | `menusim/`, `bin/menusim` | The menu simulator and the tree it builds from. See "The menu simulator". |
 | `licenses/` | The licence texts of the third-party code the base links. `NOTICE` names it. |
 | `handover/uci/` | Gideon's UCI server core (`command_intf.cc`, `network_target.cc` and their headers), handed to TRX64-Ultimate once with its `PROVENANCE` and licence (SDK 0.4.6). Nothing in the SDK links it; the base has no UCI code. |
+| `example-app/` | One application (`.u2a`) with screens, a list, a text screen, a call through `api->svc` and an action on a file type. See "The sample application". |
 | `example/` | A library of two source files with a menu TOML and a host test, linked into the example core's app, and the example core's own TOML A (`example/gateware/`), TOML B and description (`example/app/`). |
 
 ## Requirements
@@ -117,6 +118,7 @@ refuses an application that loads after the core has started. A library register
 The menu of a library is a TOML file. `descrec.py` lists every key.
 
 - `menu = "menu.toml"` in the `[[library]]` of the TOML B names the record of a linked library (`APP_MENU = menu.toml` puts the record of an application into its `.u2a`).
+- `apps_page = true`, above the first table of an application's `app.toml`, asks for it to be shown on the page `Apps`; without it the application is not shown there (`api.md` 2.2.12). `u2a_pack.py` takes the key; `descrec.py compile` alone does not know it.
 - `python3 tools/descrec.py compile menu.toml menu.bin` makes the record alone. `python3 tools/descrec.py dump menu.bin` reads it back.
 
 ## Build a `.cor`
@@ -242,6 +244,15 @@ make app
 The library (`example.cc`, `greet.cc`) is no file: the `[[library]]` block of `app/toml_b.toml` (`register = "example_register"`, `menu = "../menu.toml"`, export `corehooks`) links it into the app. `make menu` writes `example.menu.bin`. `make app` links the example core's app (see above).
 `make test` builds `example.cc` and `greet.cc` with the host compiler, registers the library against a fake `LibApi` and calls its operation.
 
+## The sample application
+
+```
+cd example-app
+make RV_PREFIX=riscv32-unknown-elf-
+```
+
+It writes `sample.u2a`. Copy it into the folder `cores/apps` of a medium: a core's menu opens it from the file browser, the host application from the file browser and from the page Apps (F6). api.md 2.5 says what it shows and which part of the source does it. It needs base 4.7.
+
 ## Not in this package yet
 
 - The tool that writes the list of a core's operations, the input of `--ops` of `cor_pack.py`.
@@ -366,6 +377,12 @@ The base API stays 4.3; no public header changes.
   registers a sink that drops every report when no table `mouse` is linked. A USB mouse does nothing in such a core from its first package
   built against 0.6.7 on; in this repository (as of 0.6.7): apple2, atari800, c264, coleco, cpc, ddt_novic, defender, diag, neogeo, nes, pet, snes, ti99,
   vc20, zx. A core that wants the mouse links the library `mouse`.
+
+## What is new after 0.10.1 (base API 4.6, unchanged)
+
+- **A ROM set lists 32 files (T396).** A core with `[romset]` (the Amiga's Kickstart) lists the first 32 files of a fitting size by name, with names up to 127 characters; it was the first 8 in
+  the folder's order, up to 47 characters. The menu says which file is in, the version read from inside it and how many files are not listed. The record in the `.cor` is unchanged (`max` 8).
+  Source: `ROMSET_MAX` is 32, `ROMSET_NAME` 128, `RomHit::name` 128 characters; the macro `ROMSET_LABELS` is gone. Build the app with this SDK.
 
 ## What is new in 0.10.1 (base API 4.6, unchanged)
 

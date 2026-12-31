@@ -2,6 +2,7 @@
 // unchanged. The screen's own work (drawing, the flows' pages, the picture mode, the start page) comes through HcUiEnv.
 #include "host_core_ui.h"
 #include "host_core_setov.h"
+#include "host_core_webcfg.h"
 #include "host_core_wiz.h"
 #include "setloc.h"
 #include "uic.h"
@@ -26,6 +27,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "hostsetup.h"
+#include "ledshare.h"
 #include "host_core_dl.h"
 #include "fmtconfirm.h"
 #include "host_core_fh.h"
@@ -51,8 +53,6 @@ namespace {
 
 HcUiEnv g_env;
 bool g_changed;
-const int WEB_ARG_NONE = -0x7fffffff;
-int g_web_arg = WEB_ARG_NONE;          // set by the web page just before its video intent; used once
 
 bool env_busy(void) { return g_env.busy && g_env.busy(g_env.ctx); }
 
@@ -66,7 +66,6 @@ void hc_ui_init(const HcUiEnv *e)
 }
 
 void hc_ui_changed(void) { g_changed = true; }
-void hc_ui_web_arg(int a) { g_web_arg = a; }
 static bool g_remote_ask;
 // T327 Q7 review: the question of Format / Compact / Delete the core copy takes a board RETURN only as a new press, by the rule of fmtconfirm.h (T111): not within
 // FMTC_MIN_GAP_MS of the question opening (the first repeat of a held key comes 250-660 ms after the press), and not within FMTC_REPEAT_MS of the previous RETURN,
@@ -89,30 +88,47 @@ static void pin_typed(void *, const char *text)          // the notes name no PI
     const int r = hostops_board("access.pin", m, sizeof(m), text);
     hc_ui_note(m, r == OPE_OK ? HCT_OK : r == OPE_ARG ? HCT_WARN : HCT_BAD);
 }
-static int (*g_web_name)(int kind, const char *path, const char *name, const char **why);
-static int g_web_name_kind;
 static char g_web_name_path[220];
-void hc_ui_set_web_name(int (*commit)(int kind, const char *path, const char *name, const char **why)) { g_web_name = commit; }
 void hc_ui_web_name(int kind, const char *path)
 {
-    g_web_name_kind = kind;
     snprintf(g_web_name_path, sizeof(g_web_name_path), "%s", path);
-    if (g_web_name && g_env.flow) {
+    if (g_env.flow) {
         g_env.flow(g_env.ctx, HUF_CFGRENAME, "", kind == 0 ? -3 : kind == 1 ? -4 : kind == 2 ? -5 : -6);   // the rename job's four more cases: a file (-3), a folder to make (-4), a config to make under the open overlay (-5), the text of a setting in the settings overlay (-6; `path` is its present text)
     }
 }
-static char g_web_cfg_path[200], g_web_cfg_name[CONFIG_NAME_MAX + 1];
-static bool g_web_cfg_none;                                          // T360: the start of g_web_cfg_path takes no config at all (not even the auto config), once
-void hc_ui_web_config_none(const char *path)
+
+// The name typed for the cases -3 to -6: the operation every client calls (T389 D9). False: refused, `why` says it and the entry stays.
+static bool name_commit(int idx, const char *name, char *why, int n)
 {
-    hc_ui_web_config(path, "");
-    g_web_cfg_none = true;
-}
-void hc_ui_web_config(const char *path, const char *name)
-{
-    g_web_cfg_none = false;
-    snprintf(g_web_cfg_path, sizeof(g_web_cfg_path), "%s", path ? path : "");
-    snprintf(g_web_cfg_name, sizeof(g_web_cfg_name), "%s", name ? name : "");
+    why[0] = 0;
+    if (idx == -6) {
+        const char *w = "";
+        const int st = hc_setov_text_commit(name, &w);       // config.set, as the overlay's other rows
+        snprintf(why, (size_t)n, "%s", w);
+        return st == 0;
+    }
+    if (idx == -5) {
+        const HcCfgOv &o = hc_cfgov();
+        const int r = o.entry >= 0 ? hostops_board_entry("config.create", o.entry, why, n, name, "") : hostops_board("config.create", why, n, o.path, name, "");
+        if (r == OPE_OK) {
+            hc_cfgov_created(name);
+        }
+        return r == OPE_OK;
+    }
+    char full[520];
+    snprintf(full, sizeof(full), "%s/%s", g_web_name_path, name);
+    const int r = idx == -3 ? hostops_board("files.rename", why, n, g_web_name_path, name) : hostops_board("files.mkdir", why, n, full);
+    if (r != OPE_OK) {
+        return false;
+    }
+    hc_browse_load();                                        // the folder as it is now, the cursor on the new name
+    for (int i = 0; i < hc_nav().bn; i++) {
+        if (!strcmp(hc_nav().bl[i].name, name)) {
+            hc_nav_set_bsel(i);
+            break;
+        }
+    }
+    return true;
 }
 bool hc_ui_remote_ask(void) { return g_remote_ask; }
 const HcUiEnv &hc_ui_env(void) { return g_env; }
@@ -288,7 +304,7 @@ unsigned hc_ui_fingerprint(void)
     return g_list_rev * 7207 + est * 8191 + (unsigned)v.view * 7 + (unsigned)v.sel * 131 + (unsigned)v.bsel * 17 + (unsigned)cfg().n * 977 + (unsigned)(cfg().def + 1) * 31 +
            (unsigned)cfg().boot * 3571 + (unsigned)v.bn * 53 + (unsigned)strlen(v.bpath) * 11 + (unsigned)v.note[0] + (unsigned)v.cpat +
            (unsigned)(hc_arm_row() + 1) * 19 + (unsigned)v.br_mode * 23 + (unsigned)hc_fo_replace_pending() * 29 + (unsigned)v.ssel * 41 +
-           (unsigned)hc_wiz_rev() * 89 + (unsigned)hc_cfgov_is_open() * 43 + (unsigned)hc_cfgov().cur * 47 + (unsigned)hc_cfgov().ask * 59 + (unsigned)hc_cfgov().l.n * 61 + (unsigned)strlen(hc_cfgov().msg) * 67 + (unsigned)v.pm_mode * 71 + (unsigned)v.pw_ask * 97 + (unsigned)hc_ui_pm().sel * 73 + (unsigned)hc_find_open() * 79 + (unsigned)hc_setov_rev() * 101 + (unsigned)hc_setov_is_open() * 103 + hc_find_rev() * 83;
+           (unsigned)hc_wiz_rev() * 89 + (unsigned)hc_cfgov_is_open() * 43 + (unsigned)hc_cfgov().cur * 47 + (unsigned)hc_cfgov().ask * 59 + (unsigned)hc_cfgov().l.n * 61 + (unsigned)strlen(hc_cfgov().msg) * 67 + (unsigned)v.pm_mode * 71 + (unsigned)v.pw_ask * 97 + (unsigned)hc_ui_pm().sel * 73 + (unsigned)hc_find_open() * 79 + (unsigned)hc_setov_rev() * 101 + (unsigned)hc_setov_is_open() * 103 + hc_find_rev() * 83 + hc_marks_rev() * 107;
 }
 
 // ---- the browser's pick, delete and add ----------------------------------------------------------------------------------------------------
@@ -302,7 +318,26 @@ HcFoRow fo_row(void)
     r.dir = v.bpath;
     r.name = r.valid ? v.bl[v.bsel].name : "";
     r.is_dir = r.valid && v.bl[v.bsel].dir;
+    r.cut = r.valid && v.bl[v.bsel].cut;
     return r;
+}
+
+// T393: the keys that make a path of the row under the cursor, on a row whose name is cut: the cut name may be another file's whole name.
+bool cut_row_refused(int ctx, int act)
+{
+    const HcNav &v = hc_nav();
+    if ((ctx != HCX_BROWSE && ctx != HCX_BROWSE_PICK && ctx != HCX_BROWSE_INSPECT) || hc_browse_at_media() || v.bsel < 0 || v.bsel >= v.bn || !v.bl[v.bsel].cut) {
+        return false;
+    }
+    const bool enter = act == HCA_BROWSE_OPEN || act == HCA_BROWSE_ENTER || act == HCA_CONFIG_LIST;
+    if (ctx == HCX_BROWSE_PICK) {
+        return enter && v.bl[v.bsel].dir;            // RETURN on a file picks the folder that is shown: the row's name is not used
+    }
+    if (act == HCA_BROWSE_DELETE || act == HCA_BROWSE_COPY || act == HCA_BROWSE_MOVE) {
+        return !hc_marks().count();                  // with marks they act on the marked rows, never on a cut one
+    }
+    return enter || act == HCA_BROWSE_RENAME || act == HCA_BROWSE_ADD || act == HCA_BROWSE_CONVERT || act == HCA_BROWSE_RESTORE || act == HCA_BROWSE_UPDATE || act == HCA_BROWSE_START ||
+           act == HCA_BROWSE_MCFOLDER;
 }
 
 void pick_start(bool move)
@@ -310,7 +345,11 @@ void pick_start(bool move)
     const HcNav &v = hc_nav();
     char path[200];
     bool media = hc_browse_at_media();
-    if (hc_fo_pick_start(*g_env.fo, move, media, !media && hc_browse_sel_file(path, sizeof(path)) ? path : 0, v.bpath, v.bsel)) {
+    const bool row = !media && v.bsel >= 0 && v.bsel < v.bn && strcmp(v.bl[v.bsel].name, "..");      // T393 D9: a folder, too
+    if (row) {
+        snprintf(path, sizeof(path), "%s%s%s", v.bpath, strcmp(v.bpath, "/") ? "/" : "", v.bl[v.bsel].name);
+    }
+    if (hc_fo_pick_start(*g_env.fo, move, media, row ? path : 0, v.bpath, v.bsel, hc_marks().count() ? &hc_marks() : 0)) {
         hc_nav_set_br_mode(HCB_PICK);
         hc_note_clear();
         g_changed = true;
@@ -380,6 +419,9 @@ void hc_ui_pick_end(void)
     hc_browse_load();
     hc_nav_set_bsel(hc_fo_pick_bsel());
     hc_nav_bsel_clamp();                              // after a move the neighbour moved up into the row
+    if (hc_fo_pick_marks()) {
+        hc_mark_set(hc_fo_pick_back(), hc_fo_pick_marks());        // T393 D3: the folder comes back with its marks
+    }
     if (hc_fo_pick_roms()) {
         hc_ui_cores_reopen();
     }
@@ -417,14 +459,31 @@ void hc_ui_pick_confirm(void)
 }
 
 // DEL on a browser row, the checks the first and the second DEL share. 0: go on (`path` is the row's); 1: nothing to do, the key says nothing; 2: refused, `*warn` is the note.
-int hc_ui_delete_check(char *path, int pcap, const char **warn) { return hc_fo_delete_check(fo_row(), path, pcap, warn); }
+int hc_ui_delete_check(char *path, int pcap, const char **warn)
+{
+    const HcNav &v = hc_nav();
+    if (hc_marks().count() && !hc_browse_at_media() && v.bsel >= 0 && v.bsel < v.bn) {      // T393 D2: DEL is for the marked rows
+        char ask[160];
+        snprintf(path, (size_t)pcap, "%s", v.bpath);
+        return hc_fo_delete_list(v.bpath, hc_marks(), true, ask, sizeof(ask), warn);
+    }
+    return hc_fo_delete_check(fo_row(), path, pcap, warn);
+}
 
 // The first DEL: arms the row and says what the second one does.
 void hc_ui_delete_arm(const char *path)
 {
     const HcNav &v = hc_nav();
     char t[160];
-    hc_fo_delete_arm_text(fo_row(), path, t, sizeof(t));
+    if (hc_marks().count()) {                            // T393 D5: one question for the list
+        const char *warn = 0;
+        if (hc_fo_delete_list(v.bpath, hc_marks(), true, t, sizeof(t), &warn)) {
+            hc_ui_note(warn, HCT_WARN);
+            return;
+        }
+    } else {
+        hc_fo_delete_arm_text(fo_row(), path, t, sizeof(t));
+    }
     hc_arm_register(AR_FILE, v.bsel, v.bl[v.bsel].name, t);
     hc_ui_note(t, HCT_WARN);
 }
@@ -535,7 +594,7 @@ static bool g_later_set;
 bool hc_ui_start_later(const HcUiStart &s)
 {
     g_later = s;
-    g_later_set = g_env.key && g_env.key(g_env.ctx, HC_ACT_KEY(HCA_WEB_START));
+    g_later_set = g_env.key && g_env.key(g_env.ctx, HC_ACT_KEY(HCA_START_LATER));
     return g_later_set;
 }
 
@@ -561,6 +620,11 @@ void hc_ui_settings_change(int kind, int dir)
     case SK_COREAPP: row_set(kind, hs_app_flash() ? "sd" : "flash"); break;          // T297 D16: two values, every key flips (and the next three)
     case SK_CORECHECK: row_set(kind, hs_core_check() ? "off" : "on"); break;
     case SK_JOYMENU: row_set(kind, hs_joystick_menu() ? "off" : "on"); break;
+    case SK_LED1:                                        // T385 D2: LEFT and RIGHT / RETURN step through the seven values
+    case SK_LED2:
+    case SK_LED3:
+        row_set(kind, next_of(ledshare_labels(), LEDSHARE_VALUES, hs_led(kind - SK_LED1), dir));
+        break;
     case SK_HDMI:                                        // T187 D5 (Q-D5.1): LEFT / RIGHT on the closed row do nothing, RETURN opens the page (settings_key)
         break;
     case SK_AV: {
@@ -1169,6 +1233,18 @@ void hc_ui_cfgov_draw(bool fresh)
         static char cfoot[320];                                                              // T296: more rows than the overlay shows: its paging keys
         const char *cbase = hc_foot(hc_cfgov_on_take() ? HCF_CFG_TAKE : hc_cfgov().cur == 0 || hc_cfgov_on_safe() || hc_cfgov_on_defaults() || hc_cfgov_patch_grey() ? HCF_CFG_PLAIN
                                                                                                                   : (hc_cfgov_on_patch() ? HCF_CFG_PATCH : HCF_CFG));
+        static char cnew[320], cset[320];
+        static bool settings;                              // T389 D9: the core describes settings: read when the list opens
+        const HcCfgOv &o = hc_cfgov();
+        if (fresh) {
+            settings = hc_web_cfg_has_settings(o.path);
+        }
+        if (o.can_new) {                                                                     // T389 D9: N new config on every row, S settings where a row has settings of its own
+            cbase = hc_foot_add(cnew, sizeof(cnew), cbase, HCX_CFG, HCA_CONFIG_CREATE, "new config");
+        }
+        if (settings && o.cur <= o.l.n) {
+            cbase = hc_foot_add(cset, sizeof(cset), cbase, HCX_CFG, HCA_CONFIG_SETTINGS, "settings");
+        }
         p.keys = hc_cfgov_paged() ? hc_foot_page(cfoot, sizeof(cfoot), cbase, HCX_CFG) : cbase;       // T271: a patch row has no rename, no delete; a greyed one cannot be the auto config either
         g_env.wifi->draw_pick(g_env.wifi->ctx, p, fresh);
     }
@@ -1249,6 +1325,30 @@ bool cfgov_input(int act, HcUiResult *res)
             g_env.flow(g_env.ctx, HUF_CFGRENAME, "", -2);
         }
         return true;
+    case HCA_CONFIG_CREATE:
+        if (hc_cfgov().can_new) {
+            hc_ui_web_name(2, "");
+        }
+        return true;
+    case HCA_CONFIG_SETTINGS: {
+        const HcCfgOv &o = hc_cfgov();
+        if (o.cur > o.l.n) {                              // a patch, the safe row, the take-over row, the defaults row
+            hc_cfgov_say("Settings belong to the first row (the saved ones) and to a config.", HCT_MUTED);
+            break;
+        }
+        char path[200], title[96], name[CONFIG_NAME_MAX + 1];
+        snprintf(path, sizeof(path), "%s", o.path);
+        snprintf(title, sizeof(title), "%s", o.title);
+        snprintf(name, sizeof(name), "%s", hc_cfgov_cur_name());
+        const char *why = "";
+        if (hc_web_cfg_op(HWC_EDIT, path, o.entry, title, "", name, &why)) {      // the settings overlay takes the list's place and gives it back when it closes
+            hc_cfgov_say(why, HCT_WARN);
+            break;
+        }
+        res->redraw = true;
+        g_changed = true;
+        return true;
+    }
     case HCA_CONFIG_START: {
         if (hc_cfgov_on_take()) {                     // T382: no start: the list of the other firmwares, over the overlay
             if (hc_cfgov_take_ready()) {
@@ -1582,6 +1682,13 @@ void hc_ui_input(int k, HcUiResult *res)
     if (ctx == HCX_CFG && cfgov_input(act, res)) {
         return;
     }
+    if (cut_row_refused(ctx, act)) {
+        hc_arm_take_row();                  // an armed DEL ends with this key
+        hc_ui_note(HOSTFS_NAME_CUT, HCT_WARN);
+        res->redraw = true;
+        g_changed = true;
+        return;
+    }
     if (act == HCA_CONFIG_LIST && ctx == HCX_BROWSE && hc_nav().bsel < hc_nav().bn && hc_nav().bl[hc_nav().bsel].dir) {
         act = HCA_BROWSE_OPEN;              // GitHub #90 (T219): RIGHT on a folder goes in, as RETURN does; ".." goes up like RETURN
     } else if (act == HCA_CONFIG_LIST && (ctx == HCX_MENU || ctx == HCX_BROWSE || ctx == HCX_EDIT)) {
@@ -1613,74 +1720,20 @@ void hc_ui_input(int k, HcUiResult *res)
         return;
     case HCA_NAV_NET: hc_ui_set_tab(1); hc_ui_go(HCV_SET); res->redraw = true; return;      // T328: the old F7 page's name is F8 tab 2 Network (no key)
     case HCA_NAV_SETTINGS: hc_ui_go(HCV_SET); res->redraw = true; return;       // SHIFT+F7 on the C64 keyboard
-    // The old web page's commands (T106), as intents of the service: from any view, the screen stays where it is. The answer the page shows is set here.
-    case HCA_WEB_START:
+    case HCA_NAV_APPS:                                                          // T324 D15: a page over the view that is up
+        if (g_env.open_apps && !env_busy()) {
+            g_env.open_apps(g_env.ctx);
+        }
+        return;
+    case HCA_START_LATER:
         if (g_later_set) {
             g_later_set = false;
             g_remote_ask = true;                         // the question belongs to a remote client: it answers no after 60 s
             hc_ui_start_run(g_later);
             g_remote_ask = false;
             res->redraw = true;
-            return;
-        }
-        if (v.sel >= 0 && v.sel < cfg().n && hc_startable(v.sel)) {
-            if (g_env.web_result) {
-                g_env.web_result(g_env.ctx, cfw_is_name(cfg().e[v.sel].path) ? "start requested; foreign firmware asks first (answer on the screen or by the service)" : "starting");
-            }
-            g_remote_ask = true;                         // the question belongs to a remote client: it answers no after 60 s
-            char dc[CONFIG_NAME_MAX + 1];
-            if (g_web_cfg_none && !strcmp(g_web_cfg_path, cfg().e[v.sel].path)) {
-                hc_start_config_set("");                 // T360: "no config" for this start; the auto config stays as it is (nothing is written)
-            } else if (g_web_cfg_name[0] && !strcmp(g_web_cfg_path, cfg().e[v.sel].path)) {
-                hc_start_config_set(g_web_cfg_name);     // armed for this entry's start only; start_any is synchronous (the question included)
-            } else {
-                hc_entry_start_config(v.sel, dc, sizeof(dc));
-                hc_start_config_set(dc);                 // T290 D8: no config named: the entry starts with its auto config, as RETURN on its row does
-            }
-            g_web_cfg_name[0] = 0;
-            g_web_cfg_none = false;
-            g_env.start_any(g_env.ctx, cfg().e[v.sel].path, cfg().e[v.sel].name, &cfg().e[v.sel], true);      // D18/D19a: the same question as RETURN, a service question; nothing starts before yes
-            hc_start_config_set("");                     // answered no or refused: nothing stays armed
-            g_remote_ask = false;
-        } else {
-            g_web_cfg_name[0] = 0;
-            if (g_env.web_result) {
-                g_env.web_result(g_env.ctx, "that entry cannot be started");
-            }
-        }
-        res->redraw = true;
-        return;
-    case HCA_WEB_DEFAULT:
-        if (v.sel >= 0 && v.sel < cfg().n) {
-            hc_ui_cfg_after(hc_entry_default(v.sel));
-            if (g_env.web_result) {
-                g_env.web_result(g_env.ctx, "default changed");
-            }
-        }
-        res->redraw = true;
-        return;
-    case HCA_WEB_MOVE: {                                 // T360 D19: one drop on the web page is one change of the order, whatever the distance
-        const int to = g_web_arg;
-        g_web_arg = WEB_ARG_NONE;
-        if (v.sel != to && hc_ui_entry_move_to(v.sel, to)) {
-            res->redraw = true;
         }
         return;
-    }
-    case HCA_WEB_VIDEO: {
-        if (g_web_arg == WEB_ARG_NONE) {                 // no argument was handed over (a client other than the web page): nothing to apply
-            return;
-        }
-        int arg = g_web_arg;
-        g_web_arg = WEB_ARG_NONE;
-        bool pic = g_env.picture_set && g_env.picture_set(g_env.ctx, arg, "from the network");
-        if (g_env.web_result) {
-            g_env.web_result(g_env.ctx, pic ? (hv_state()->pending ? "picture changed, kept after a key on the host within 8 s" : "picture changed")
-                                            : "picture not changed: the screen does not list it");
-        }
-        res->redraw = true;
-        return;
-    }
     // The way back from a black screen: V opens the Picture page from any view (hc_ui_picture_step); RETURN or SPACE on a mode applies it and asks "Keep this picture?" (T105, T187 D5).
     case HCA_PICTURE_STEP:
         hc_arm_take_wifi();                 // this key returns before the WiFi page's keys: it ends the F arm like any other key (the arm's token ends in HcKeyArm)
@@ -1778,6 +1831,18 @@ void hc_ui_input(int k, HcUiResult *res)
             pick_start(false);
         } else if (act == HCA_BROWSE_MOVE) {
             pick_start(true);
+        } else if (act == HCA_BROWSE_RENAME) {                   // T389 D9: the name is typed on the board, files.rename does it
+            if (!hc_browse_at_media() && !env_busy() && v.bsel >= 0 && v.bsel < v.bn && strcmp(v.bl[v.bsel].name, "..")) {
+                if ((size_t)snprintf(path, sizeof(path), "%s/%s", v.bpath, v.bl[v.bsel].name) < sizeof(path)) {
+                    hc_ui_web_name(0, path);
+                } else {
+                    hc_ui_note("That path is too long", HCT_WARN);
+                }
+            }
+        } else if (act == HCA_BROWSE_MKDIR) {                    // ... and files.mkdir
+            if (!hc_browse_at_media() && !env_busy()) {
+                hc_ui_web_name(1, v.bpath);
+            }
         } else if (act == HCA_BROWSE_ADD) {
             if (hc_browse_sel_bundle(path, sizeof(path))) {       // offered for the types the boot menu takes, nowhere else (T111 Q1)
                 key_op("menu.add", path);
@@ -1807,9 +1872,10 @@ void hc_ui_input(int k, HcUiResult *res)
                 snprintf(path, sizeof(path), "%s%s%s", v.bpath, up ? "" : "/", up ? "" : v.bl[v.bsel].name);
                 key_op("folder.use", path);
             }
-        } else if (act == HCA_BROWSE_UNZIP) {
-            if (!hc_browse_at_media() && !env_busy() && hc_browse_sel_file(path, sizeof(path)) && hc_is_zip_name(v.bl[v.bsel].name)) {     // T197: Z unpacks a .zip
-                key_op("files.unzip", path);
+        } else if (act == HCA_BROWSE_OPEN) {                     // T324 D11: RETURN on a file (a folder is gone into above)
+            if (g_env.open_file && !hc_browse_at_media() && !env_busy() && hc_browse_sel_file(path, sizeof(path))) {
+                g_env.open_file(g_env.ctx, path);
+                res->redraw = true;
             }
         } else if (act == HCA_BROWSE_FORMAT && hc_browse_at_media() && v.bsel < v.bn) {
             key_op("files.format", v.bl[v.bsel].name);
@@ -2042,7 +2108,7 @@ private:
     HcRenamePage pg;
     bool save, lead, wf;
     uint32_t t0;
-    int k, rr;
+    int k, rr, opener;
     char m[160];
 
     void draw(const char *msg, bool first)
@@ -2064,7 +2130,7 @@ bool RenameJob::run()
     if (idx != -2 && !wf && (idx < 0 || idx >= hc_cfg().n)) {
         return finish(false);
     }
-    if (wf && (!g_web_name || (idx == -5 && !hc_cfgov_is_open()))) {
+    if (idx == -5 && !hc_cfgov_is_open()) {
         return finish(false);
     }
     // T198: idx -2 renames the config under the overlay's cursor (the name rules of configlist.h, the file renamed on its folder)
@@ -2072,12 +2138,13 @@ bool RenameJob::run()
         const char *bn = strrchr(g_web_name_path, '/');
         le_init(&le, idx == -3 ? (bn ? bn + 1 : g_web_name_path) : idx == -6 ? g_web_name_path : "", idx == -5 ? CONFIG_NAME_MAX : LE_MAX, idx == -6 ? "" : "\\/:*?\"<>|");
         snprintf(pg.head, sizeof(pg.head), "%s", idx == -3 ? "Rename file" : idx == -4 ? "New folder" : idx == -6 ? "Setting" : "New config");
-        snprintf(pg.sub, sizeof(pg.sub), "%s", idx == -5 ? hc_cfgov().title : idx == -6 ? "Type the text. RETURN keeps it, ESC leaves it." : g_web_name_path);
+        snprintf(pg.sub, sizeof(pg.sub), "%s", idx == -5 ? hc_cfgov().title : idx == -6 ? "Type the text. RETURN keeps it, <- leaves it." : g_web_name_path);
     } else {
         le_init(&le, idx == -2 ? hc_cfgov_cur_name() : hc_cfg().e[idx].name, idx == -2 ? CONFIG_NAME_MAX : BOOT_NAME_MAX, "|");
         snprintf(pg.head, sizeof(pg.head), "%s", idx == -2 ? "Rename config" : "Rename menu entry");
         snprintf(pg.sub, sizeof(pg.sub), "%s", idx == -2 ? hc_cfgov().title : hc_cfg().e[idx].path);
     }
+    opener = idx == -3 ? 'e' : idx == -4 || idx == -5 ? 'n' : idx == -6 ? 0 : 'c';
     draw("", true);
     save = false;
     lead = true;
@@ -2089,8 +2156,8 @@ bool RenameJob::run()
             HJ_YIELD();
             continue;
         }
-        if (lead && (k == 'c' || k == 'C') && env.now(env.ctx) - t0 < 300) {
-            continue;                                // the auto-repeat of the C that opened this is not typed into the field
+        if (lead && opener && (k == opener || k == opener - 'a' + 'A') && env.now(env.ctx) - t0 < 300) {
+            continue;                                // the auto-repeat of the key that opened this is not typed into the field
         }
         lead = false;
         rr = le_key(&le, k);
@@ -2102,10 +2169,13 @@ bool RenameJob::run()
                 draw("A name cannot be empty.", false);
                 continue;
             }
-            if (wf) {                                    // the file rename or the folder: the page's rules answer; a refusal stays in the entry
-                const char *why = "";
-                if (g_web_name(g_web_name_kind, g_web_name_path, le.buf, &why) != 0) {
-                    draw(why && why[0] ? why : "That name cannot be used.", false);
+            if (wf) {                                    // a file, a folder, a config, a text: the operation answers; a refusal stays in the entry
+                const char *bn = strrchr(g_web_name_path, '/');
+                if (idx == -3 && bn && !strcmp(bn + 1, le.buf)) {
+                    break;                               // the same name: nothing to do
+                }
+                if (!name_commit(idx, le.buf, m, sizeof(m))) {
+                    draw(m[0] ? m : "That name cannot be used.", false);
                     continue;
                 }
             }
@@ -2117,7 +2187,9 @@ bool RenameJob::run()
     re.end(re.ctx);
     hc_ui_changed();
     if (wf) {
-        hc_ui_note(!save ? "Name unchanged" : idx == -3 ? "Renamed" : idx == -4 ? "Folder made" : idx == -6 ? "Setting saved" : "Config made", save ? HCT_OK : HCT_MUTED);
+        if (save || idx == -3) {                     // a cancel says something for a rename only
+            hc_ui_note(!save ? "Name unchanged" : idx == -3 ? "Renamed" : idx == -4 ? "Folder made" : idx == -6 ? "Setting saved" : "Config made", save ? HCT_OK : HCT_MUTED);
+        }
         if (idx == -5) {
             hc_ui_cfgov_draw(true);                  // back to the overlay, which shows the new config
         }

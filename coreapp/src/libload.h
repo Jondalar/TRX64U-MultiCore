@@ -133,6 +133,7 @@ enum LibRc {
 #define LIB_MAX 12              // images loaded at once
 #define LIB_NET_MAX 16          // sockets of api->net held at once (the base's own table is as big)
 #define LIB_JOB_MAX 8           // jobs of api->job held at once, ended ones not yet joined included (the base has 4 slots)
+#define LIB_USE_MAX 24          // tasks that are inside a LibLoader::Use at once
 #define LIB_ERR_MAX 240
 
 struct DescRecord;
@@ -161,8 +162,8 @@ int lib_read_exports(LibSource *src, const U2a3Header &h, U2a3ExportName *out);
 
 class LibLoader : private OpScope {
 public:
-    // base_minor: the minor of the ABI this base offers (a library `needs base >= 3.x`). A loader that does not call add_services has the five groups of base 3.3 null
-    // and passes 2 (base 3.2), so that an image which needs base>=3.3 is refused; the host application's zip reader does. The tests lower it too.
+    // base_minor: the minor of the ABI this base offers (a file that `needs base` above it is refused). A loader that does not call add_services has the groups sync,
+    // settings, ctx, board, overlay, wb and screen null (the registry app's loader in the host, hostui; the loader of the host's applications does call it). The tests lower it.
     LibLoader(LibHost *host, OpRegistry *reg, uint16_t base_minor = U2A_BASE_MINOR);
     ~LibLoader();
 
@@ -202,6 +203,8 @@ public:
     void set_wb(class WbLibSvc *w) { wb_svc_ = w; }
     // T335: the screen service the group api->screen calls; the picture a released image holds goes back to the base. Null: the group answers SCR_E_NOSERVICE.
     void set_screen(class ScreenSvc *s) { screen_svc_ = s; }
+    // T324 D10: what the group api->svc calls (svclocal.h); a released image's events end with it. Null: the group answers SVCL_E_NOSERVICE.
+    void set_local(class LocalSvc *l) { local_svc_ = l; }
     // Base 3.3 (libsvc.cc, svc_*.h): fills the groups sync, settings, ctx, io and board of api. The core application calls it once, when it makes the loader (libboard.cc), and links
     // libsvc.cc; a loader of another application (the host's zip reader) does not, and its api has those five groups null. The members 3.3 added to api->sys and api->fs are in every loader.
     void add_services();
@@ -258,6 +261,7 @@ public:
     int account_jobs(int handle) const;       // jobs of api->job started and not joined yet (a job that has ended counts until it is joined or its slot is used again)
     // What one image holds of the machine (S14); the base calls these when an application ends (apphost.cc) and discard() calls them when an image goes. Nothing of any other image is touched.
     void close_sockets(int handle);           // closes the sockets of the account
+    void drop_events(int handle);             // ends the events of its api->svc client
     void cancel_jobs(int handle);             // asks the jobs of the account to stop (set_job_cancel)
     bool jobs_running(int handle) const;      // does one of them run
     void reap_jobs(int handle);               // joins the jobs of the account that have ended, so their slots are free
@@ -274,17 +278,25 @@ public:
         int prev_;
         bool on_;
     };
-    // The service functions of api carry no context: they reach the loader made last. An application that keeps two loaders (the host's: the File Browser's unzip,
-    // host_core_flow_zip.cc, and the registry app, T239.4.2 D9) puts a Use around every call into the image of one of them, and around the making of it: from here to the
-    // end of the object the service functions reach `l` (null: the loader they reach stays, and one made inside the Use takes the place until its end); then the one
-    // before again.
+    // The service functions of api carry no context: they reach the default loader, the one made last outside a Use (the application's). An application that keeps more
+    // loaders (the host's registry app, T239.4.2 D9; the network drives, netlib_board.cc) puts a Use around every call into the image of one of them, and around the making of
+    // it: from here to the end of the object the service functions reach `l` on the CALLING TASK ONLY (null: the loader they reach stays, and one made inside the Use takes its
+    // place until the end); then the one before again (T324 D2).
     class Use {
     public:
         explicit Use(LibLoader *l);
         ~Use();
     private:
         LibLoader *prev_;
+        bool had_, on_;
     };
+    // The machine's tasks, for Use: the id of the calling task and a critical section. Without it (a test with one thread) there is one task. librtos.h gives the board's.
+    struct Tasks {
+        void *(*self)(void);
+        void (*enter)(void);
+        void (*leave)(void);
+    };
+    static void set_tasks(const Tasks *t);
 
     // Where a library's api->log goes (nothing, until this is called).
     void set_log(void (*fn)(const char *text));
@@ -358,6 +370,8 @@ private:
     class WbLibSvc *wb_svc_;
     SvcScreen screen_;                    // base 4.5, T335: api->screen; the service behind it is the base's (set_screen)
     class ScreenSvc *screen_svc_;
+    SvcSvc svc_;                          // base 4.7, T324 D10: api->svc; the client behind it is the base's (set_local)
+    class LocalSvc *local_svc_;
     SvcMutex *mus_[LIB_MAX + 1];          // the mutexes of api->sync, one list per slot as acct_
     void (*apply_)(CoreCtx *, int);
     bool (*gated_)(void);

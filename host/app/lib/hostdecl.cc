@@ -17,6 +17,7 @@ const HAction ACTIONS[] = {
     KEYS("nav.menu", "Boot menu", -1, 0, HAF_GLOBAL, 0, -1, "any screen"),
     KEYS("nav.browse", "File Browser", -1, 0, HAF_GLOBAL, 0, -1, "any screen"),
     KEYS("nav.download", "Download", -1, 0, HAF_GLOBAL, 0, -1, "any screen (F5: the cores of the registries, T328 D15-D22)"),
+    KEYS("nav.apps", "Apps", -1, 0, HAF_GLOBAL, 0, -1, "any screen (F6: the applications that ask to be shown, T324 D15)"),
     KEYS("nav.edit", "Edit menu", -1, 0, HAF_GLOBAL, 0, -1, "any screen (F7)"),
     KEYS("nav.net", "Network", -1, 0, HAF_GLOBAL, 0, -1, "any screen: opens F8 tab 2 Network (no key; the old F7 page)"),
     KEYS("nav.settings", "System", -1, 0, HAF_GLOBAL, 0, -1, "any screen (F8; the digits 1-4 pick the tab)"),
@@ -29,16 +30,13 @@ const HAction ACTIONS[] = {
     KEYS("back", "Back", -1, 0, 0, 0, -1, "<- of the page"),
     // ---- the boot menu (F1) and the editor (F7): the same entries ------------------------------------------------------------------------
     KEYS("entry.start", "Start", HVW_MENU, "entry", HAF_ROW | HAF_FLOW, 0, -1, "a startable entry; foreign firmware asks first"),
-    // ---- the old web page's commands (T106) as intents of the service: from any view, the screen stays where it is; the question for foreign firmware is not asked (nobody there can answer it)
-    KEYS("web.start", "Start (web page)", -1, "entry", HAF_ROW | HAF_FLOW, 0, -1, "the T106 page's start: as Start, with no question"),
-    KEYS("web.default", "Make auto (web page)", -1, "entry", HAF_ROW, 0, -1, "the T106 page's default"),
-    KEYS("web.video", "Picture (web page)", -1, 0, 0, 0, -1, "the T106 page's picture: the argument is the mode"),
-    KEYS("web.move", "Move to a place (web page)", HVW_EDIT, "entry", HAF_ROW, 0, -1, "a row dropped on the web page: the entry goes to its new place in one step (web.menu.move)"),
     KEYS("config.list", "Configs", HVW_MENU, "entry", HAF_ROW, 0, -1, "a core with configs: opens the list, the cursor on its auto config; none: nothing happens"),
     KEYS("config.start", "Start with the config", -1, 0, 0, 0, -1, "while the config list is open: the config under the cursor (the first row, No config, is the start with no config)"),
     KEYS("config.rename", "Rename the config", -1, 0, HAF_FLOW, 0, -1, "while the config list is open: opens the name field"),
     KEYS("config.delete", "Delete the config", -1, 0, HAF_DESTRUCTIVE | HAF_FLOW, "Delete this config?", -1, "while the config list is open: the screen arms with DEL and deletes with the second DEL"),
     KEYS("config.default", "Make the auto config", -1, 0, 0, 0, -1, "while the config list is open: marks the config under the cursor as the entry's auto config, again clears it"),
+    KEYS("config.create", "New config", -1, 0, HAF_FLOW, 0, -1, "while the config list is open: opens the name field; the config is made from the saved settings"),
+    KEYS("config.settings", "Settings", -1, 0, HAF_FLOW, 0, -1, "while the config list is open, on the first row or a config: the settings of the core"),
     KEYS("setloc.pick1", "First medium", HVW_MENU, 0, 0, 0, -1, "two media have the serial number of the settings: the first one is the medium (nothing happens when no question is up)"),
     KEYS("setloc.pick2", "Second medium", HVW_MENU, 0, 0, 0, -1, "two media have the serial number of the settings: the second one is the medium"),
     KEYS("entry.recheck", "Check again", HVW_MENU, "entry", HAF_ROW, 0, -1, "the full check of the entry, stored anew"),
@@ -65,11 +63,15 @@ const HAction ACTIONS[] = {
     KEYS("browse.start", "Start once", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, HMODE_NORMAL, "a .cor bundle or a .cfw firmware"),
     KEYS("browse.copy", "Copy to ...", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, HMODE_NORMAL, "then pick the folder with the browser itself"),
     KEYS("browse.move", "Move to ...", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, HMODE_NORMAL, "then pick the folder with the browser itself"),
+    KEYS("browse.rename", "Rename", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, HMODE_NORMAL, "a file or folder: opens the name field"),
+    KEYS("browse.mkdir", "New folder", HVW_BROWSE, 0, HAF_FLOW, 0, HMODE_NORMAL, "in the folder that is open: opens the name field"),
     KEYS("browse.delete", "Delete", HVW_BROWSE, "file", HAF_ROW | HAF_DESTRUCTIVE, "Delete this file?", HMODE_NORMAL, "the screen arms with DEL and deletes with the second DEL"),
+    KEYS("browse.mark", "Mark", HVW_BROWSE, "file", HAF_ROW, 0, HMODE_NORMAL, "marks the file or folder, or unmarks it; Copy, Move and Delete then act on the marked ones"),
+    KEYS("browse.mark_all", "Mark all", HVW_BROWSE, 0, 0, 0, HMODE_NORMAL, "marks every row of the folder"),
+    KEYS("browse.mark_none", "Mark none", HVW_BROWSE, 0, 0, 0, HMODE_NORMAL, "unmarks every row"),
     KEYS("browse.convert", "Convert a firmware", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, HMODE_NORMAL, "a .cfw / .ue2 file"),
     KEYS("browse.restore", "Restore a firmware", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, HMODE_NORMAL, "a .cfw file or a backup .cor; asks before any write"),
     KEYS("browse.update", "Install an update", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, HMODE_NORMAL, "a .txu file; asks before any write"),
-    KEYS("browse.unzip", "Unzip", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, HMODE_NORMAL, "a .zip file; asks into a folder, here or one file"),
     KEYS("browse.mcfolder", "Use as MultiCore folder", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, HMODE_NORMAL, "a folder that holds cores; asks first, the board restarts"),
     KEYS("browse.format", "Format the medium", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, HMODE_NORMAL, "at the media level; its pages ask for the medium's name"),
     KEYS("browse.pick_cancel", "Cancel the pick", HVW_BROWSE, 0, 0, 0, -1, "copy / move target pick, firmware inspection pick"),
@@ -79,6 +81,12 @@ const HAction ACTIONS[] = {
     FIELD("set.boot_prev", "Boot behaviour: previous", HVW_SET, "settings.boot", -1, 0, "Menu, Last, Auto; the board's LEFT (T360: the web page's left arrow)"),
     FIELD("set.coreapp", "Core program: SD card / Flash", HVW_SET, "settings.coreapp", 1, 0, "toggles; by name (sd, flash) with a set (T297 D16)"),
     FIELD("set.joymenu", "Joystick in menus: Off / On", HVW_SET, "settings.joymenu", 1, 0, "toggles; by name (off, on) with a set (T287)"),
+    FIELD("set.led1", "LED 1: next", HVW_SET, "settings.led1", 1, 0, "Auto, Off, Power, Drive, Drive idle, Hard disk, Audio filter; by name with a set (T385)"),
+    FIELD("set.led1_prev", "LED 1: previous", HVW_SET, "settings.led1", -1, 0, "Audio filter back to Auto; the board's LEFT (T385)"),
+    FIELD("set.led2", "LED 2: next", HVW_SET, "settings.led2", 1, 0, "Auto, Off, Power, Drive, Drive idle, Hard disk, Audio filter; by name with a set (T385)"),
+    FIELD("set.led2_prev", "LED 2: previous", HVW_SET, "settings.led2", -1, 0, "Audio filter back to Auto; the board's LEFT (T385)"),
+    FIELD("set.led3", "LED 3: next", HVW_SET, "settings.led3", 1, 0, "Auto, Off, Power, Drive, Drive idle, Hard disk, Audio filter; by name with a set (T385)"),
+    FIELD("set.led3_prev", "LED 3: previous", HVW_SET, "settings.led3", -1, 0, "Audio filter back to Auto; the board's LEFT (T385)"),
     FIELD("set.hdmi_next", "Picture: next mode", HVW_SET, "settings.hdmi", 1, 0, "only what the screen names; asks for a key within 8 s"),
     FIELD("set.hdmi_prev", "Picture: previous mode", HVW_SET, "settings.hdmi", -1, 0, "only what the screen names; asks for a key within 8 s"),
     FIELD("set.av", "Analogue out: next", HVW_SET, "settings.av", 1, 0, "Off, RGB, S-Video; the A/V port"),
@@ -132,6 +140,9 @@ const HItem ITEMS[] = {
     { "settings", "boot", HI_CHOICE, "Boot behaviour", "settings.boot", "set.boot", 0 },
     { "settings", "coreapp", HI_CHOICE, "Core program", "settings.coreapp", "set.coreapp", 0 },
     { "settings", "joymenu", HI_CHOICE, "Joystick in menus", "settings.joymenu", "set.joymenu", 0 },
+    { "settings", "led1", HI_CHOICE, "LED 1", "settings.led1", "set.led1", 0 },
+    { "settings", "led2", HI_CHOICE, "LED 2", "settings.led2", "set.led2", 0 },
+    { "settings", "led3", HI_CHOICE, "LED 3", "settings.led3", "set.led3", 0 },
     { "settings", "hdmi", HI_CHOICE, "Picture", "settings.hdmi", "set.hdmi_next", 0 },
     { "settings", "av", HI_CHOICE, "Analogue out", "settings.av", "set.av", 0 },
     { "settings", "avcol", HI_CHOICE, "A/V colour", "settings.avcol", "set.avcol", 0 },
@@ -203,8 +214,8 @@ const HPage PAGES[] = {
 
 const char *const ROW_ENTRY[] = { "entry.start", "config.list", "entry.recheck", 0 };
 const char *const ROW_EDIT[] = { "entry.move_up", "entry.move_down", "entry.default", "entry.rename", "entry.remove", 0 };
-const char *const ROW_FILE[] = { "browse.open", "browse.add", "browse.start", "browse.copy", "browse.move", "browse.delete", "browse.convert", "browse.restore",
-                                 "browse.update", "browse.unzip", "browse.mcfolder", "browse.format", 0 };
+const char *const ROW_FILE[] = { "browse.open", "browse.add", "browse.start", "browse.copy", "browse.move", "browse.rename", "browse.delete", "browse.mark", "browse.convert", "browse.restore",
+                                 "browse.update", "browse.mcfolder", "browse.format", 0 };
 
 const HostDecl DECL = {
     PAGES, (int)(sizeof(PAGES) / sizeof(PAGES[0])), ITEMS, (int)(sizeof(ITEMS) / sizeof(ITEMS[0])), ACTIONS, (int)(sizeof(ACTIONS) / sizeof(ACTIONS[0])),

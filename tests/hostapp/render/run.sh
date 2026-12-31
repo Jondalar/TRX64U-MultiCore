@@ -39,9 +39,6 @@ python3 -I "$ROOT/tools/descrec.py" basetab "$ROOT/coreapp/gateware/shared.toml"
 python3 -I "$ROOT/tools/descrec.py" compile "$ROOT/tests/coreapp/golden/vc20/desc.toml" "$B/setov/vc20.rec" > /dev/null
 export SETOV_REC="$B/setov/vc20.rec"
 python3 "$R/mktree.py" "$B/tree"
-# T197 P3: the image of Unzip (the real packer; hostlibslot.cc in srclist.sh; the bench's "application" asks what unzip asks), copied into the tree by the scenario that needs them
-python3 -I "$ROOT/tests/coreapp/gen_unzip.py" "$B/zipfx" "$ROOT" > /dev/null
-export ZIP_FIXDIR="$B/zipfx"
 # the benches write into the tree (reports, converted files): every unit starts from the tree as mktree.py made it (cc_block runs CC_PRE first), so
 # that what a unit finds there does not depend on which units before it were served from the cache
 for d in "$B"/tree "$B"/tree_cv "$B"/tree_dl "$B"/tree_desc; do [ -d "$d" ] && cp -a "$d" "$d.pristine"; done
@@ -61,7 +58,20 @@ t_hostops() {
   hostapp_srcs
   # shellcheck disable=SC2086
   c++ $HOST_DEFS -O1 -DHOSTAPP_FLASH_LOCK=1 $XFLAGS -I"$B" -I"$R/stub" $HOST_INCS -I"$ROOT/tests/hostapp" -o "$B/test_hostops" "$ROOT/tests/hostapp/test_hostops.cc" "$H/hostui.cc" "$H/discover.cc" "$H/cfw.cc" "$H/cfwicon.cc" $HOST_SRCS "$OBJS"/*.o -lz -lm
-  mkdir -p "$B/hostops"
+  mkdir -p "$B/hostops/apps"
+  # T324: two applications, their image the loader's test library (only the entry points are used): tapp asks questions, scr has a screen with one row, app.close
+  python3 - "$ROOT" "$B/hostops/apps" <<'PY'
+import os, sys
+root, out = sys.argv[1:]
+sys.path.insert(0, os.path.join(root, "tools"))
+import descrec, u2a_pack
+elf = open(os.path.join(root, "tests/loader/fixtures/testlib.at0.elf"), "rb").read()
+screen = '[[area]]\nkey = "APP"\n  [[area.tab]]\n  id = "t"\n  name = "Screen"\n  widget = "nodes"\n[[node]]\nanchor = "APP/t"\nkind = "op"\nlabel = "Close"\nop = "app.close"\n'
+for name, menu in (("tapp", None), ("scr", screen)):
+    blob = u2a_pack.pack(elf, "app", name, u2a_pack.parse_version("0.1"), needs=[u2a_pack.parse_need("base>=4.0")], menu=descrec.compile_desc(descrec.toml_loads(menu)) if menu else b"",
+                         register_sym="lib_register", main_sym="lib_register")[0]
+    open(os.path.join(out, name + ".u2a"), "wb").write(blob)
+PY
   "$B/test_hostops" "$B/hostops" "$B/tree"
   python3 -I -c 'import json,sys; n=[json.loads(l) for l in open(sys.argv[1], encoding="utf-8")]; print("test_hostops: %d answers are JSON" % len(n))' "$B/hostops/bodies.txt"
 }
@@ -83,7 +93,7 @@ t_hostops_ctl() {   # NAME PART SED
   [ "$rc" = 1 ] && grep -q '^FAIL' "$B/$name/log" || { echo "CONTROL $name: rc $rc, it has to fail by a check" >&2; tail -5 "$B/$name/log" >&2; exit 1; }
   echo "control $name: fails as it must ($(grep -c '^FAIL' "$B/$name/log") check(s) red)"
 }
-cc_block hostops_noask t_hostops_ctl build_now need_objs -- noask asking 's/^    if (g_op_yes) {  .*$/    if (true) {/'
+cc_block hostops_noask t_hostops_ctl build_now need_objs -- noask asking 's/^    if (g_op_yes || g_op_call_yes) {  .*$/    if (true) {/'
 cc_block hostops_clock t_hostops_ctl build_now need_objs -- clock repair 's/ \&\& !p\.late) {/) {/'
 
 # T174 D5.4: the negative controls of this bench remain only for what writes the flash (the update at the UI), further below.
