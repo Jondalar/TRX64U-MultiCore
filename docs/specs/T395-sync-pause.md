@@ -73,3 +73,5 @@
 - Open, before any default is fixed: the pause was found to help while the capture driver still had its fault. With the changed driver `Short` has to be tried again; if it works, `Short` may be the better default.
 - 2026-12-30, architect on D5: PASS with notes, taken over above. Manual places that name the seconds: 3.6.2, 4.4.3, 8.1 (the two rows), 8.4.8 and its note, 11, 15 (two), 16; also `docs/generic-app-requirements.md` R61. Not checked: whether a core's menu
   rebuild at 576p uses up part of the time, as the host's did (T391); S9 on the board shows it.
+- 2026-12-31, the test build with `0.6 s` works on the Elgato HD60+ (T390 S3), so the default stays. The setting and `Confirm time` are built for SDK 0.11.0 now, so that the cores inherit them with this round. Decided while building, not by
+  Alex: the Amiga's `Frame follow` switch has no pause, as today and as in the build the tester confirmed; a core that starts with another picture uses the same pause.

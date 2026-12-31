@@ -58,3 +58,6 @@
   pause of 2 s was not needed. The photos do not say whether the picture was there right after power-on. The cores have the old timing until they get their own new bitstream. Open: the Amiga test build on the same device, S5, S6.
 - 2026-12-31, D1 is in the shared host block of the foundation (`large-core-host` and its variants), so each core gets it with its next bitstream. The timing bench passes for the block and three variants (9 modes); the Amiga cores take their own
   version from the branch `hdmi-sync`. The host of this repository does not have it yet: Alex decides.
+- 2026-12-31, RetroluzzerStudios through Alex, two photos and "Läuft!" ("It runs!"): both Amiga test cores show their start screens (Kickstart 1.3 and 3.1) through the Elgato HD60+. Alex to the tester, translated: "I will build the fixes in
+  permanently and then there will be new cores in the course of the next days." So D1 goes into host 0.4.1 (`host/hdmi_timing.v` and the diag core) and into every core with its next bitstream. The photos do not say whether `Frame follow` was on
+  (S5). Open: S5 with the other tester (#524), S6.
