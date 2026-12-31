@@ -220,3 +220,6 @@ Out: DigiBoost strength, volume and the second SID's type of the SIDKick (the mo
 M1 to M4 proven in the unit, the log line of M4 not yet seen; M5 is Alex's. Decided while building: a byte 0 of 3 in the chip is named `None` in the state row. Known: after the sequence RESET pulses for about 64 us, too short to
 restart the pico by its source; in stereo a second chip gets the pulse too and is silent until the program writes again. Open: UX pictures, the 100T, the Teensy SIDKick (same bytes, not checked in its source by us).
 TRX64U has the same gap (no FE); its session was told on 2026-12-31. The host menu's long RESET is T402.
+
+**M5, board, 2026-12-31** (Alex, SIDKick pico in socket 1, translated): "The setting definitely does something. Sounds ok to me too. Let us leave it like that." So `$1D` = `$FE` takes the mode into use on the real chip.
+Open: before a mode was chosen the state row named no mode of the chip, so byte 0 read at the start was not 0 to 3; the log line with bytes 54 to 56 was overwritten before it could be read (needed for T402 M0).
