@@ -213,7 +213,7 @@ static void lists(void)
     CHECK(in(o, "\"panels\""));
     {
         const auto p = GETR("/v1/list/panels");
-        CHECK(p.status == 200 && in(p, "\"title\":\"BOARD\"") && in(p, "\"title\":\"MEDIA\"") && in(p, "\"title\":\"NETWORK\"") && in(p, "\"title\":\"FLASH DRIVE\""));
+        CHECK(p.status == 200 && in(p, "\"title\":\"BOARD\"") && in(p, "\"title\":\"MEDIA\"") && in(p, "\"title\":\"NETWORK\"") && !in(p, "FLASH DRIVE"));
         CHECK(in(p, "{\"label\":\"Host\",\"value\":\""));
     }
 
@@ -296,9 +296,8 @@ static void operations(void)
     loop();
     CHECK(hostui_test_cfg_n() == 2);
     CHECK(OP("menu.remove", entry(1)).status == 202);
-    loop(true);
     kb_push(KEY_RETURN);                                     // typed ahead: a RETURN in the question's first second answers nothing
-    loop();
+    loop(true);
     CHECK(hostui_test_cfg_n() == 2 && hostui_test_job_active());
     g_bench_ticks += 1000;
     loop(true);
@@ -541,6 +540,7 @@ static void questions(void)            // S3
     OP("files.copy", into);                                                             // the board's RETURN: yes; an answer that comes later is too late
     passes(20);
     const std::string q3 = qid();
+    g_bench_ticks += 1000;                                                              // not in the question's first second
     kb_push(KEY_RETURN);
     passes(50);
     CHECK(!hostui_test_job_active() && text_of("/Usb0/w2/to/a.bin") == a && q3 != q);
@@ -1032,7 +1032,7 @@ static void at_core(const char *id)
 static void say_yes(void)              // the flow's questions, by the first choice
 {
     for (int i = 0; i < 6; i++) { passes(200); if (qid().empty()) break; ANSWER("choice", "yes"); }
-    for (int i = 0; i < 6 && hostui_test_job_active(); i++) { kb_push(KEY_RETURN); passes(200); }
+    for (int i = 0; i < 6 && hostui_test_job_active(); i++) { g_bench_ticks += 400; kb_push(KEY_RETURN); passes(200); }
 }
 static std::string val_of(const char *name)      // a setting's value as settings.set takes it
 {
@@ -1993,7 +1993,7 @@ static void apps_d16(const std::string &dir)
     // S17: the row, the key and the area are there
     look();
     CHECK(trx_host_nav_item(5) != 0);
-    CHECK(in(state(), "{\"id\":\"apps\",\"title\":\"Apps\",\"key\":\"f6\",\"active\":false,\"rev\":"));
+    CHECK(in(state(), "{\"id\":\"apps\",\"title\":\"Apps\",\"key\":\"f6\",\"active\":false,\"open\":false,\"rev\":"));
     KEY(KEY_F6);
     CHECK(pump([] { return hostui_test_apps_screen(); }));
     CHECK(in(state(), "\"key\":\"f6\",\"active\":true"));

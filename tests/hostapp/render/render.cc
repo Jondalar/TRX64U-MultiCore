@@ -1553,7 +1553,9 @@ static void scenarios_t139(const char *out)
     CHECK(!hostui_test_pick() && kbn == 0 && same_as("/Usb0/t139/dst/src.bin", 200000, 1) && has("note='Not done. Nothing was changed.'"));
     hostui_test_browse_keep("/Usb0/t139");
     hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);
+    g_key_gap_ms = 1100;                                                 // the RETURN comes after the question's first second
     hostui_test_key('c'); hostui_test_key(KEY_UP); hostui_test_key(KEY_RIGHT); kb_push(KEY_RETURN); hostui_test_key(KEY_RETURN);
+    g_key_gap_ms = 0;
     CHECK(!hostui_test_pick() && kbn == 0 && same_as("/Usb0/t139/dst/src.bin", 150000, 2));
     // no room: refused before a byte is written, the note says how much there is and how much is needed
     unlink((std::string(g_root) + "/Usb0/t139/dst/src.bin").c_str());
