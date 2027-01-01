@@ -101,3 +101,15 @@ listing /SD/MultiCore/cores: 92 entries, 70 ms
 - The index's text is no cost (55 ms and 135 ms): E2 is confirmed, no other form.
 - `bits_in_menu` (E3) cost nothing here: the hashes of the boot menu were known.
 - Loading the application is 0.56 s with its client and takes 366 KB of memory (3503 KB free before). E12 stays: without it S1 would use more than half of its second for that.
+
+**M2 With the cache (board, 50T, build b924d6ff, 2027-01-01, same board and card).**
+
+| | M1 | M2 |
+|---|---|---|
+| F5 again | 11.7 s to 13 s, menu stands still | 1.4 s until quiet, three times; one pass of 1240 ms to 1290 ms |
+| F5 the first time after the update, nothing kept of the cores | 33 s | list after about 2 s, then one core per step (about 0.46 s each) with keys |
+| R, registry unchanged | 4.5 s and 28 s of standstill | 4.7 s behind the list; 304 from GitHub, "no registry has changed", nothing written |
+
+The pass: client 120, index read 135, parse 130, rows 400 (listing 65), the rest not yet known. `caches` holds `cores.tbl` (33440 bytes) and `registry.idx` (45281 bytes). Not measured: the first F5 after power-on with a filled cache (S2).
+
+**Review (2027-01-01):** no-go for one deviation (the table went to the flash without a MultiCore folder, against E10) and smaller faults; all in repair, with the search for the unknown part of the pass.
