@@ -35,8 +35,9 @@ Asked by Alex (2027-01-01, translated): "Instead of only 'install ROMs from fold
 - D3 (Alex, 2027-01-01, translated: "Let's try it", asked whether the host searches right before the start instead of each core) The host searches, in `hc_start_sequence`, for every start of a TRX core (menu, power-on, restart): after the staging, before
   the last point at which a start can be stopped. It uses the import's code for this one core. The core applications do not change, so it works for every installed core at once.
 - D4 It searches only when a folder is set and the core cannot start with what it has (a ROM it needs, or a complete set, is missing). Optional ROMs found on that walk are copied too. No folder set: nothing is read.
-  What the core copies itself at its start from its old places counts as there (review, 1a): `<root>/roms/<folder>`, `<root>/roms` for a shared drive ROM, the old `roms/` beside the `.cor`, and `/flash/roms` for a core whose `.cor` states no
-  ROM needs (TRX64U, on a standalone board). The core and the host read the places from one list (`corefolder.h` `rom_place`), the folder name comes from the `.cor`'s record. A ROM found there is not searched; when all needed ones are there:
+  What the core copies itself at its start from its old places counts as there (review, 1a): `<root>/roms/<folder>`, `<root>/roms` for a shared drive ROM, the old `roms/` beside the `.cor`, and `/flash/roms` for a core that is the
+  firmware of a board of its own (the flag `board_caps` of its record; checked in the released `trx64u.cor` 0.4.5 and `trx64uk.cor` 0.4.0, which state BASIC, KERNAL and CHAR) or whose `.cor` states no ROM needs. For any other machine a file of
+  that name there is a wrong ROM. The core and the host read the places from one list (`corefolder.h` `rom_place`), the folder name comes from the `.cor`'s record. A ROM found there is not searched; when all needed ones are there:
   no search and no notice.
 - D5 Matching, renaming, Kickstarts and limits are the import's (T373, T378). It copies without a question and overwrites nothing.
   One rule is stricter at a start (review, 1b): where the core lists dumps for a ROM, only a listed dump or a file in a folder named after the core is taken, never a file that has only the name and the size (a Kickstart found by its version

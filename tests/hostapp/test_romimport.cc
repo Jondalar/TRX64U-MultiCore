@@ -83,7 +83,8 @@ struct Ram : FoFs, CmFs {
     }
     std::map<std::string, std::string> names, folders;                                // the core's name (else its path) and the record's folder
     bool core_name(const char *p, char *name, int n) { snprintf(name, n, "%s", names.count(p) ? names[p].c_str() : p); return true; }
-    bool core_folder(const char *p, char *out, int n) { if (!folders.count(p)) return false; snprintf(out, n, "%s", folders[p].c_str()); return true; }
+    std::map<std::string, bool> own_boards;                     // the record's flag board_caps
+    bool core_folder(const char *p, char *out, int n, bool *own) { if (!folders.count(p)) return false; snprintf(out, n, "%s", folders[p].c_str()); *own = own_boards.count(p); return true; }
     bool core_roms(const char *p, CmRows *o)
     {
         if (!needs.count(p)) return false;
@@ -282,10 +283,19 @@ static void t414(void)
         r.put(lib + "/basic.bin", 8192, 8);
         CHECK(start_of(r, lib.c_str(), s, &why) == RI_GO && r.files.count("/SD/cores/c64/roms/basic.bin") && !r.files.count(own) && !said(s, "Not found"));
     }
-    {                                                                                 // review 1a: a core with a record does not read /flash/roms itself: the search goes on
+    {                                                                                 // review 1a: a core of another machine does not read /flash/roms itself: the search goes on
         Ram r; make(r); Screen s;
+        r.folders[cor] = "vic20";
         r.put("/flash/roms/kernal.bin", 8192, 7);
         CHECK(start_of(r, lib.c_str(), s, &why) == RI_GO && r.files.count(own));
+    }
+    {                                                                                 // review 1a: trx64u.cor states its ROMs and is the firmware of a board of its own: it copies them from the flash itself, a VIC-20 ROM of the same name and size is not taken
+        Ram r; make(r); Screen s;
+        r.folders[cor] = "c64";
+        r.own_boards[cor] = true;
+        r.put("/flash/roms/kernal.bin", 8192, 7);
+        r.put(lib + "/kernal.bin", 8192, 2);
+        CHECK(start_of(r, lib.c_str(), s, &why) == RI_GO && s.lines.empty() && !read_below(r, "/Usb0") && !r.files.count(own));
     }
     {                                                                                 // review 1a: a core without a record (the compiled table: TRX64U) has them on the flash
         Ram r; Screen s;
