@@ -303,3 +303,33 @@ What is different for the application (input for [T410](T410-one-core-fewer-bloc
 - Another sound chip; the set-up of the C64U's chip goes unanswered. No clock chip: its set-up goes unanswered too.
 - The keyboard comes through the board's PLD, presented as the C64U's serial keyboard. One button instead of three.
 - No HDMI hot plug and no EDID yet.
+
+### The proof of concept works (2027-01-01, evening)
+
+The host is in the flash and starts the C264 and the original 3.16 from its boot menu, as 0.4.0 does on the C64U. One board (V1.2).
+
+| Checked | Result |
+|---|---|
+| Host from the flash | boot menu, USB, network, REST, PIN; image 1.49 MB |
+| C264 from the menu | copied into the core slot, started; six restarts from the flash in a row, the core stays each time; BASIC about 17 s after the restart |
+| C264: disk, sound | program loaded and run from a .d64, sound in the HDMI capture |
+| C264: picture | 576p50 and 480p60, full width |
+| Back to the host | `machine.to_host`: menu there again |
+| Original 3.16 from the menu | C64 BASIC, `/v1/info` answers 3.16, FPGA 125; its application comes out of its `.cor` |
+| Keyboard | A, RETURN, SPACE in a test circuit with the same scanner; Alex in the host's menu: "keys work, R too" (translated) |
+| Joystick | fire in port 2 arrives in the C264 (Alex) |
+| Size and timing of the C264 | 15,048 ALM (81 %), 285 of 308 M10K (93 %); all clocks met, the USB rules included |
+| Not checked | analogue sound, joystick directions, serial port with a real drive, every key, WiFi, other board revisions |
+| Not connected | SD card in the C264, cassette, cartridge port, SID sockets |
+| 50T and 100T | not built yet with the shared changes |
+
+What the board needed and the C64U does not:
+
+- **Load clock 50 MHz.** Quartus takes 100 MHz by default; with that the C264 broke off while loading in some starts and the chip fell back to the host. The application of the core then ran on the host's bitstream and said "This core cannot be started".
+- **The board's reset line has to be driven high by the bitstream.** Open, the keyboard chip can stay in reset: it still reads the joystick, but takes no column, so no key arrives.
+- **A start of another bitstream** goes through the chip's remote update block. A small unit takes the words of the 7-series start, so the applications are unchanged there.
+
+**The board type comes from the bitstream** (input for [T410](T410-one-core-fewer-blocks-per-board.md) D5): one byte in the ITU, offset 0x2A, 0 = C64 Ultimate and Elite II, 1 = Ultimate 64. A bitstream without the register reads 0.
+Everything else is one table in the SDK (`board_info.h`): processor clock, picture modes, width of 480p, name, which parts are missing. Where it is read and where the table lives is open until the architect has read it.
+
+Code: SDK branch `feat/board-from-bitstream`, C264 branch `poc/u64-cyclone`; host branch and board files are not public. Nothing of it is merged.
