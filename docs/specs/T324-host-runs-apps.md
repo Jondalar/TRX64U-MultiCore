@@ -247,3 +247,14 @@ Chris Gleissner reviewed Alex's application loader for the stock firmware. Read 
 | Two applications with one file name overwrite each other | D16: the file is named after the application |
 | What an application changed is not always undone at its end | Jobs, blocks, events and registrations are given back at release; hardware an application changed itself is not covered by that |
 | The list of applications has no lock | None needed as built: only the menu's task, or an operation it waits for, touches `AppIndex`; a network read opens the files itself. This stays the rule |
+
+**UX round and emulator walk (2027-01-01, SDK `a746e6009`, 1080p and 480p).** The walk of D16 passes in host and core: no F6 without an application, `A` copies and F6 appears, the page follows a deleted file (also while it is open), closing by `/exit`, left arrow,
+C= and left arrow and F10, `A` without a named MultiCore folder, the replace question. It was not one clean run: the host part was repeated after a repair of the script, and two faults seen in the pictures were repaired and looked at once more (1080p only).
+
+Changed by it, decided while building:
+
+- A question takes RETURN (and `A` = yes to all) only after its first second, so that typed-ahead keys confirm nothing. An answer from the web page is not delayed.
+- A file job started by an application keeps the application's screen in host and core (before, the progress page replaced it). RUN/STOP cancels it there as ESC did.
+- After closing, the page Apps is shown again with `<name> closed.`
+
+Open: the board; whether the host's page Apps gets the rail at the left as in a core (Alex); the browser page's close button; the reply `the board cannot ask now` to an operation over HTTP although the question is on screen (seen in step 6, cause not looked for).
