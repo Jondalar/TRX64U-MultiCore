@@ -212,4 +212,7 @@ normal firmware runs, about 250 samples a second; the board ran on undisturbed. 
 - **Own bitstreams run (2027-01-01):** a test picture (720x576, 50 Hz) over HDMI, seen with the capture device with correct colours; and a DDR2 controller of our own at 125 MHz. The board has **128 MB**, not 32:
   all of it written and read twice, 0 wrong of 33,554,432 words (control with another seed: all wrong). The constant lines are settled by it: clock enable, third bank line, highest address line. Board clock 50 MHz.
   Only the DVI part of HDMI is shown, no sound yet.
-- **Next:** USB and network lines; then decide whether a first host for this board is built (Alex).
+- **USB and network chips answer our own test designs (2027-01-01):** USB chip (Microchip USB331x) identified, 500 register values written and read without an error; Ethernet chip (KSZ8081) identified, its loopback
+  works and 12 of 12 frames from the cable were read. No USB device was driven yet and no frame was sent out on the cable. So picture, memory, USB, network and the start from the flash are proven one by one, each
+  with a small design of its own, not together.
+- **Next:** sound and the remaining lines; then decide whether a first host for this board is built (Alex).
