@@ -206,4 +206,7 @@ normal firmware runs, about 250 samples a second; the board ran on undisturbed. 
 - **Compared with the C64 Ultimate** (Alex: "I cannot imagine that Gideon redesigned everything completely", translated): he did not. The signals and their groups match Gideon's published C64 Ultimate
   constraints, the pins differ because the FPGA is another one. Real differences: joysticks, keyboard and most of CIA 2 go through a PLD (its source is public in 1541ultimate), HDMI comes from ordinary
   pins instead of a transceiver, and the DDR2 has 8 data lines instead of 16.
-- **Next:** decide whether a first host for this board is built; open before that are the remaining pins (section 11, DDR2, HDMI and USB order).
+- **DDR2 lines:** address and command lines are solved from the running firmware without a bitstream of our own: 14 of 14 test addresses fit exactly one bit per line. The data strobe, the mask and the clock pair are
+  concluded; which of five constant lines is clock enable, termination or an unused address line is open. The pins are in the private pin map.
+- **Picture tests need nobody at the screen:** the capture device takes the board's HDMI picture (720x576, 50 Hz).
+- **Next:** a memory test and a test picture as bitstreams of our own; then decide whether a first host for this board is built (Alex).
