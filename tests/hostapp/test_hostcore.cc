@@ -44,6 +44,8 @@ static void legends()
     CHECK_S(hc_foot(HCF_EDIT), "UP/DOWN select    +/- move    A auto    C rename    RIGHT configs    DEL twice removes");
     CHECK_S(hc_foot(HCF_DOWNLOAD), "UP/DOWN select    RETURN or I install or update    D download    DEL remove    U update all    R read again    V picture");   // T328 D15, D16, D21; T239.4.2 D10: R
     CHECK_S(hc_foot(HCF_DL_NOU), "UP/DOWN select    RETURN or I install or update    D download    DEL remove    R read again    V picture");                   // D21: no row marked update
+    CHECK_S(hc_foot(HCF_DL_BEFORE), "UP/DOWN select    RETURN or I install or update    D download    DEL remove    B change    U update all    R read again");   // T412 D5
+    CHECK_S(hc_foot(HCF_DL_NOU_BEFORE), "UP/DOWN select    RETURN or I install or update    D download    DEL remove    B change    R read again");
     CHECK_S(hc_foot(HCF_SET), "UP/DOWN select    LEFT/RIGHT or RETURN change    1-5 tab    V picture    C colour test");                 // T328 D4: tab 1
     CHECK_S(hc_foot(HCF_SET_TAB), "UP/DOWN select    LEFT/RIGHT or RETURN change    1-5 tab");                                         // tabs 2-3
     CHECK_S(hc_foot(HCF_ET), "UP/DOWN select    LEFT/RIGHT or RETURN change    <- back");                                               // T328 D13: the Ethernet page

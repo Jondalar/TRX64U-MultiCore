@@ -1,12 +1,12 @@
 // The page's F5 (the registry), F8 (the host's rows) and the details of F1 (T360 B). What the host knows comes from the lists cores, roms, settings and f8; every change is an operation (T389).
 // `h` is the view helpers of app.js: esc, btn, row, size, S, act, modal, toast, get, call.
 const when = t => t ? new Date(t * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : ''
-const markName = { '': 'New', installed: 'Installed', update: 'Update', test: 'Test', 'host update': 'Host update', 'not newer': 'Not newer', 'no source': 'No source', 'needs fw': 'Needs firmware', 'no fit': 'Does not fit' }
+const markName = { '': 'New', installed: 'Installed', update: 'Update', test: 'Test', 'host update': 'Host update', 'not newer': 'Not newer', 'no source': 'No source', 'needs fw': 'Needs firmware', 'no fit': 'Does not fit', skipped: 'Skipped' }
 
 // What RETURN does on a row is the board's answer (`act`: install, update, bind; '' = it refuses the row), never the page's guess. Where it refuses, the reason stands in the button's place:
 // flags 8 = installed from another registry, 32 = the list's patch is newer than the installed one, 64 = the installed patch fits and stays (regclient.h).
 const regState = r => r.flags & 8 && !r.mark ? '—' : markName[r.mark] ?? r.mark                // the id is installed from another registry: this row is neither new nor installed
-const regLabel = r => r.act === 'update' ? 'Update' : r.installed ? 'Reinstall' : 'Install'
+const regLabel = r => r.mark === 'skipped' ? 'Install' : r.act === 'update' ? 'Update' : r.installed ? 'Reinstall' : 'Install'
 const regKept = r => r.needs && r.flags & 64 && !r.act
 const regShort = r => r.flags & 128 || r.src < 0 ? '' : r.flags & 8 ? 'Other registry' : r.mark === 'not newer' ? 'Not newer' : regKept(r) && (r.flags & 32 || r.mark === 'no source') ? 'New one does not fit' : 'Up to date'
 const regWhy = r => r.flags & 128 ? 'The file is being read: its version and mark follow.' : r.src < 0 ? 'No registry lists this core. Add its registry on the board (F8, Registries).' : r.flags & 8 ? 'Installed from another registry; this one does not replace it.' :
@@ -62,9 +62,9 @@ export function regView(h) {
   const why = n && (n.failed || n.needs) ? `<p class="warn">${esc(n.failed || n.needs)}</p>` : ''
   const aside = n ? `<aside class="${S.expanded ? 'expanded' : ''}">${btn('expand', (S.expanded ? '− ' : '+ ') + esc(n.name) + ' · Details', '', 'mobile-detail')}<section><div class="label">Selected</div><h2>${esc(n.name)}</h2>
  ${row('Registry', esc(n.site || R.sources?.[n.src]?.name || n.origin || '—'))}${row('In the registry', esc(n.version || '—'))}${row('Installed', esc(n.installed ? n.installed + (n.medium ? ' on ' + n.medium : '') : '—'))}
- ${row('State', esc(regState(n)))}${n.size ? row('Package', h.size(n.size)) : ''}${why}
+ ${n.before ? row('Version before', esc(n.before)) : ''}${n.skipped ? row('Left out by Update all', esc(n.skipped)) : ''}${row('State', esc(regState(n)))}${n.size ? row('Package', h.size(n.size)) : ''}${why}
  ${n.act ? btn('reginstall', regLabel(n), n.id, 'primary', busy) : `<p class="meta">${regWhy(n)}</p>`}
- <div class="tools">${(n.act && n.kind === 'core') || n.mark === 'not newer' ? btn('regdown', 'Download only', n.id, '', busy) : ''}${n.flags & 1 && !(n.flags & 136) && n.kind !== 'host' ? btn('regremove', 'Remove', n.id, 'warn', busy) : ''}</div></section></aside>` : ''
+ <div class="tools">${(n.act && n.kind === 'core') || n.mark === 'not newer' ? btn('regdown', 'Download only', n.id, '', busy) : ''}${n.before && !(n.flags & 136) ? btn('regprevious', 'Change to ' + esc(n.before), n.id, '', busy) : ''}${n.flags & 1 && !(n.flags & 136) && n.kind !== 'host' ? btn('regremove', 'Remove', n.id, 'warn', busy) : ''}</div></section></aside>` : ''
   const bad = R.sources?.filter(s => !s.ok) || []
   const doing = R.cores ? `<p class="meta">Reading core ${esc(R.cores.k)} of ${esc(R.cores.n)} <progress value="${parseInt(R.cores.k) - 1}" max="${parseInt(R.cores.n)}"></progress></p>` : again ? '<p class="meta">Reading the registries <progress></progress></p>' : ''
   return `${doing}${bad.map(s => `<section class="panel"><span class="warn">${esc(s.name)} was not read: ${esc(s.why)}</span></section>`).join('')}${R.note && R.note !== h.net.snap?.dl?.note ? `<p class="meta note">${esc(R.note)}</p>` : ''}
@@ -78,7 +78,7 @@ export const regTools = h => `<select aria-label="Filter" id="regfilter">${[['',
 // F5: the operations on a row of the list cores. Their questions and progress come back in the board's state and show on both sides.
 export function regAct(h, a, id) {
   if (a === 'regall') return h.act('cores.update_all', {})
-  return h.act({ reginstall: 'cores.install', regdown: 'cores.download', regremove: 'cores.remove' }[a], { id })
+  return h.act({ reginstall: 'cores.install', regdown: 'cores.download', regremove: 'cores.remove', regprevious: 'cores.previous' }[a], { id })
 }
 
 // ---- F8 ------------------------------------------------------------------------------------------------------------

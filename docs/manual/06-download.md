@@ -41,6 +41,7 @@
 | `update` | The core is installed from this registry. The registry has a newer version |
 | `host` | The entry is the host (6.8). It stands in the first row |
 | `test` | A test entry that is not installed. The page lists it only when `Show test entries` is `On` (8.17) |
+| `skipped` | You went back from the version the registry offers, or from a newer one (6.5.5a). **U** leaves the row out, **RETURN** or **I** installs the version the registry offers |
 | `no source` | A core of this name is installed, and no registry is recorded as its source (6.5.4) |
 | `needs fw` | A patch (6.12). Its firmware is not installed, or not in the boot menu |
 | `no fit` | A patch (6.12). Another version of its firmware is installed |
@@ -55,7 +56,10 @@
 | Not installed | `From <registry>. RETURN or I installs it and adds it to the boot menu; D only downloads it to the core folder.` |
 | `installed` | `Installed <version> on <medium> from <registry>. DEL removes it; its folder (ROMs, saves, configs) stays.` |
 | `update` | `Installed <version> on <medium>; <registry> has <version>. RETURN or I updates it; its folder (ROMs, saves, configs) stays.` |
-| `no source` | `On <medium> without a source. RETURN or I binds it to <registry>: the .cor is replaced by <version>, its folder stays.` |
+| `installed`, with a version before | `Installed <version> on <medium> from <registry>. B changes to <version>, the version before. DEL removes both; its folder stays.` |
+| `update`, with a version before | `Installed <version> on <medium>; <registry> has <version>. RETURN or I updates it, B changes to <version>, the version before; its folder stays.` |
+| `skipped` | `Installed <version> on <medium>. You went back from <version>, so U leaves it out. RETURN, I or B installs it again.` |
+| `no source` | `On <medium> without a source. RETURN or I binds it to <registry>: the .cor is replaced by <version>, its folder stays.` With a version before: ` B changes to <version>.` at the end |
 | Installed from another registry | `Installed on <medium> from another registry: <registry> does not replace it.` |
 | `host`, newer | `Host update <version>. RETURN or I downloads and checks it, then the update asks before it writes. D only downloads it.` |
 | `host`, not newer | `The host of <registry>, <version>: not newer than the host that runs. D downloads it.` **RETURN** and **I** install nothing and say `Not newer than the host that runs. D downloads it.` |
@@ -73,6 +77,7 @@
 | **UP**, **DOWN** | Select a row |
 | **RETURN**, **I** | Install the selected core, or update it when it is installed (6.5). On the host row: download the host update and start the update (6.8) |
 | **D** | Download the core to the core folder, without a boot menu line (6.5.2) |
+| **B** | Change the installed core to the version before, after a question (6.5.5a). The footer names **B** in the place of **V** while the selected core has a version before |
 | **DEL** | Remove the installed core after a question (6.5.5). Not on the host row, and not on a row that is not installed |
 | **U** | Update every row that is marked `update`, after one question (6.5.6). The footer names **U** only while such a row is there |
 | **R** | Read the registries again (6.6) |
@@ -81,7 +86,7 @@
 | **V** | Open the Picture page (4.4.3) |
 | **F1**, **F3**, **F7**, **F8** | Other view. The page closes the registry client |
 
-6.3.2 The footer reads `UP/DOWN select    RETURN or I install or update    D download    DEL remove    U update all    R read again    V picture`, with `+/- page` at the end for a long list. Without a row that is marked `update` the footer has no `U update all`.
+6.3.2 The footer reads `UP/DOWN select    RETURN or I install or update    D download    DEL remove    U update all    R read again    V picture`, with `+/- page` at the end for a long list. Without a row that is marked `update` the footer has no `U update all`. On a core that has a version before, `B change` follows `DEL remove`, and `V picture` is left out; **V** works as before.
 
 6.3.3 **<-** or **RUN/STOP** stops a read or a download that runs (6.6.4, 6.4.3). While one runs, no other key acts, and the F keys do nothing.
 
@@ -147,7 +152,11 @@ When the home medium does not answer (the medium of the MultiCore folder, or wit
 
 6.5.4 **Update.** **RETURN** or **I** on a row marked `update` writes the new `.cor` under a temporary name, checks it and then replaces the old file. The folder of the core stays: `<name>.cfg`, `roms/`, `saves/` and `configs/`. The note reads `<name> updated to <version>`. If a step fails, the old `.cor` stays.
 
-6.5.5 **Remove.** **DEL** on an installed core asks `Remove <name> from <medium>? RETURN = yes, <- = no`. **RETURN** removes the boot menu lines of the core, the `.cor` and the source record. The folder of the core stays. The note reads `<name> removed; its folder stays`.
+6.5.5 **Remove.** **DEL** on an installed core asks `Remove <name> from <medium>? RETURN = yes, <- = no`. **RETURN** removes the boot menu lines of the core, the `.cor` and the source record. The folder of the core stays. The note reads `<name> removed; its folder stays`. When the core has a version before, it goes too, and the question names it: `Remove <name> and its version before (<version>) from <medium>? ...`. So does a delete of the `.cor` in the File Browser.
+
+6.5.5a **The version before.** An update of a core keeps the version that was installed, one per core. **B** asks `Change <name> from <version> to <version before>? RETURN = yes, <- = no`. **RETURN** swaps the two: the version before is installed, and the one you leave is now the version before. The boot menu line keeps its name, its place and its default config, and the folder of the core does not change. The note reads `<name> is <version> now`. A core without a version before says `There is no version before.`
+
+When you leave a newer version this way, the host remembers it as skipped: the row is marked `skipped` and **U** does not install that version again. A version that is newer than the skipped one shows as `update`. **RETURN** or **I** installs the version the registry offers, and a second **B** returns to the skipped one; both end the skip. The host keeps the skipped version in the record `<name>.update` (6.9.4).
 
 6.5.6 **Update all.** **U** asks `Update <n> core(s)? RETURN = yes, <- = no` and updates the rows marked `update` one after another. The host row is not part of it. The box shows `core <k> of <n>`. A core that fails does not stop the others. The note at the end reads:
 
@@ -259,7 +268,7 @@ When a `.txu` of the matching update is on an SD card or a USB stick, the host w
 
 6.9.3 `tls.sessions` holds keys. The host uses a session for at most 7 days and for no longer than the server allows. It deletes an older one unused. The file stays on the flash drive: no copy goes to an SD card or a USB stick, no bug report holds it, and Compact of F8, tab 3 leaves it out of its backup (8.16).
 
-6.9.4 On the medium of the core, in `<medium>/cores`: `<name>.cor`, the folder `<name>/` with the record `<name>.source` (the address and the name of the registry), `<name>.cor.part` during a download and `<name>.cor.old` for the moment of a replace.
+6.9.4 On the medium of the core, in `<medium>/cores`: `<name>.cor`, the folder `<name>/` with the records `<name>.source` (the address and the name of the registry) and `<name>.update` (the skipped version, 6.5.5a), `<name>.cor.part` during a download and `<name>.cor.old`, the version before the last update. It stays until the next update or until the core is deleted, so a core that was updated takes its space twice. Of a maker's firmware `<name>.cor.old` is there only for the moment of a replace.
 
 ## 6.10 The empty boot menu
 

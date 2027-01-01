@@ -1,5 +1,6 @@
 // The host's registry client (T239.4.2), logic only: regclient.h says what it is and what it needs. No core is named here (T192 D24).
 #include "regclient.h"
+#include "corerepair.h"
 #include "setloc.h"
 #include "regabi.h"
 #include "sha256.h"
@@ -14,6 +15,8 @@ static void copy(char *d, int cap, const char *s)
 {
     snprintf(d, cap, "%s", s ? s : "");
 }
+
+#define UPDATE_MAX 512           // T412 D2: the biggest <id>.update read; a larger one is not ours and is left alone
 
 // T347 D9: the one comparison in flight: the file open, the SHA-256 so far, and what it was opened for (rows can be made again under it: it checks them at every slice).
 struct RcLink {
@@ -54,6 +57,7 @@ const char *rc_result_str(int r)
     case RCR_FULL: return "the list of registries is full";
     case RCR_SAVE: return "it could not be stored";
     case RCR_HOME_GONE: return "the medium of the boot menu does not answer";
+    case RCR_NO_BEFORE: return "there is no version before";
     case RCR_NO_FIT: return "it needs another firmware than the installed patch";
     }
     return "?";
@@ -770,6 +774,16 @@ bool is_file(FoFs &fs, const char *path)
     return fs.stat(path, &st) && !st.dir;
 }
 
+// T412: both renames of a replace failed: nothing touches the two files until F5 is opened again, which repairs them
+bool is_cut(FoFs &fs, const char *cor, RcOutcome *o)
+{
+    if (!core_cut(fs, cor)) {
+        return false;
+    }
+    snprintf(o->why, RC_WHY, "%s could not be written; F5 sorts it out when it opens", cor);
+    return true;
+}
+
 int read_text(FoFs &fs, const char *path, char *buf, int cap)
 {
     void *h = fs.open_read(path);
@@ -1266,6 +1280,7 @@ bool RegClient::resume()
     iwhy_[0] = 0;
     const uint32_t t1 = env_.ms();
     scan();
+    repair_cut();                                                       // T412 D4
     const uint32_t t2 = env_.ms();
     rows_make(false);
     const uint32_t t3 = env_.ms();
@@ -1484,6 +1499,7 @@ bool RegClient::index_kept()
     stamp_take(kf);
     const uint32_t t_parsed = env_.ms();
     scan();
+    repair_cut();                                                       // T412 D4: also without a network
     rows_make(false);                                                   // from the card: what is not kept yet is read in steps
     if (!npend_) {
         env_.cor_save();
@@ -1764,11 +1780,12 @@ void RegClient::keep_save(const RcRead *rd)
     free(o.p);
 }
 
-// What an interrupted download or replace left behind (S18): an .old comes back when the .cor is not there; a .part goes, unless no .cor could be had
+// What an interrupted download or replace left behind (S18): repair_cut, which gives a version before its name back; then a .part goes, unless there is still no .cor
 // and it is the entry's file, size and SHA-256 as the medium gives it back: then a replace whose restore failed left the checked download, and it takes the
 // name (review A4). A cut host download in <medium>/txu (<id>-<version>.txu.part) goes too (review A5).
 void RegClient::clean_cut()
 {
+    repair_cut();
     char media[RC_MEDIA][RC_MEDIUM_MAX];
     int nm = env_.media(media, RC_MEDIA);
     FoFs &fs = env_.fs();
@@ -1786,7 +1803,7 @@ void RegClient::clean_cut()
             snprintf(part_p, sizeof(part_p), "%s.part", cor);
             snprintf(old, sizeof(old), "%s.old", cor);
             bool has_cor = has_file(cor);
-            if (has_file(old)) {
+            if (ent_[k].fw && has_file(old)) {                             // a maker's firmware keeps no version before (T413 decides that): an .old is a rest
                 if (has_cor) {
                     fs.remove(old);
                     snap_del(old);
@@ -1821,13 +1838,12 @@ void RegClient::clean_cut()
                     snprintf(l, sizeof(l), "registry: %s was cut in a replace; the checked download takes the name", cor);
                     env_.log(l);
                     env_.touched(cor);
-                    int idx[BOOT_MAX];
                     char why[RC_WHY];
-                    if (fo_boot_refs(env_.boot(), cor, idx, BOOT_MAX) > 0 && env_.boot_add(cor, why, sizeof(why)) != 0) {   // its menu line follows the file
+                    if (core_line_follow(env_, cor, why, sizeof(why)) < 0) {
                         snprintf(l, sizeof(l), "registry: the menu line of %s did not follow: %s", cor, why);
                         env_.log(l);
                     }
-                } else {
+                } else if (has_cor || !has_file(old)) {                    // an .old that could not take its name needs the .part: the next look tries again
                     fs.remove(part_p);
                     snap_del(part_p);
                 }
@@ -2064,6 +2080,49 @@ void RegClient::snap_del(const char *path)
     }
 }
 
+// T412 D4: every cores folder by what lies in it, not by the index: also a core no index lists, and one in a medium's second cores folder. The listing answers for a
+// core whose line fits; only the others cost directory entries. It deletes nothing.
+void RegClient::repair_cut()
+{
+    for (int i = 0; snap_ && i < snap_->nd; i++) {
+        const RcDirSnap &d = snap_->d[i];
+        for (int k = 0; d.cores && k < d.n; k++) {
+            char cor[FO_PATH_MAX];
+            const int n = (int)strlen(d.f[k].name);
+            const int tail = n > 8 && !strcasecmp(d.f[k].name + n - 8, ".cor.old") ? 4 : n > 9 && !strcasecmp(d.f[k].name + n - 9, ".cor.part") ? 5 : 0;
+            if (!tail || d.f[k].dir) {
+                continue;
+            }
+            snprintf(cor, sizeof(cor), "%s/%s", d.path, d.f[k].name);
+            cor[strlen(cor) - tail] = 0;
+            int at;
+            const RcFile *c = snap_file(cor, &at);
+            if (c && core_line_fits(env_.boot(), cor, c->size, c->mtime)) {
+                continue;
+            }
+            if (repair_core(cor) && !c) {
+                k = -1;                                                     // the list has moved
+            }
+        }
+    }
+}
+
+// T412 D4 for one core, with the folder's list: true when a file or the line changed
+bool RegClient::repair_core(const char *cor)
+{
+    CoreFiles f;
+    core_repair(env_, cor, &f);
+    if (f.changed && f.cor) {
+        char old[FO_PATH_MAX];
+        snprintf(old, sizeof(old), "%s.old", cor);
+        if (!f.old) {                                                       // it has its name back
+            snap_del(old);
+        }
+        snap_put(cor, false);                                               // also when the list still has the file that was there before
+    }
+    return f.changed;
+}
+
 // T379: the patches folder that holds <id>.txp, else the one a new patch goes to
 bool RegClient::patch_dir(char *out, int cap, const char *id)
 {
@@ -2138,6 +2197,93 @@ int RegClient::find_cor(const char *id, char *medium)
     return 0;
 }
 
+// T412 D3: is the listed version newer than `than`? A version that is no SemVer cannot be ordered: another one counts as newer.
+static bool version_newer(const char *listed, const char *than)
+{
+    const int c = semver_cmp(listed, than);
+    return c == 1 || (c == SEMVER_NONE && strcmp(listed, than));
+}
+
+// T412 D2: the record <id>.update of the .cor `cor`, whole. Its length; 0 when there is none or it is empty; -1 when it is there and cannot be read whole (then it is not written).
+static int update_read(FoFs &fs, const char *cor, char *path, int pcap, char *text, int cap)
+{
+    text[0] = 0;
+    FoStat st;
+    if (!core_update_path(cor, path, pcap)) {
+        return -1;
+    }
+    if (!fs.stat(path, &st)) {
+        return 0;
+    }
+    const int n = st.dir || st.size >= (uint64_t)cap ? -1 : read_text(fs, path, text, cap);
+    return n >= 0 && (uint64_t)n == st.size ? n : -1;
+}
+
+// The version the person went back from ("" when none is skipped)
+static void skip_get(FoFs &fs, const char *cor, char *out, int cap)
+{
+    char path[FO_PATH_MAX], text[UPDATE_MAX];
+    out[0] = 0;
+    if (update_read(fs, cor, path, sizeof(path), text, sizeof(text)) > 0) {
+        rec_get(text, "skip", out, cap);
+    }
+}
+
+// skip=<version>, "" takes it out; every other line stays. Nothing is written when nothing changes.
+static bool skip_set(FoFs &fs, const char *cor, const char *version)
+{
+    char path[FO_PATH_MAX], text[UPDATE_MAX], now[RC_VER_MAX], next[UPDATE_MAX + RC_VER_MAX + 8];
+    if (update_read(fs, cor, path, sizeof(path), text, sizeof(text)) < 0) {
+        return false;
+    }
+    rec_get(text, "skip", now, sizeof(now));
+    if (!strcmp(now, version)) {
+        return true;
+    }
+    size_t k = 0;
+    for (const char *p = text; *p;) {
+        const char *e = strchr(p, '\n');
+        const size_t l = e ? (size_t)(e - p) : strlen(p);
+        if (l && strncmp(p, "skip=", 5)) {
+            memcpy(next + k, p, l);
+            k += l;
+            next[k++] = '\n';
+        }
+        p += l + (e ? 1 : 0);
+    }
+    next[k] = 0;
+    if (version[0]) {
+        snprintf(next + k, sizeof(next) - k, "skip=%s\n", version);
+    }
+    if (!next[0]) {
+        return fs.remove(path);
+    }
+    if (strlen(next) >= UPDATE_MAX) {                                   // update_read would not take it
+        return false;
+    }
+    char folder[FO_PATH_MAX];
+    FoStat st;
+    copy(folder, sizeof(folder), path);
+    *strrchr(folder, '/') = 0;
+    if (!fs.stat(folder, &st) && !fs.make_dir(folder)) {
+        return false;
+    }
+    void *h = fs.open_write(path);
+    if (!h) {                                                           // refused: the record is as it was
+        return false;
+    }
+    const bool ok = fs.write(h, next, (uint32_t)strlen(next));
+    if (fs.close(h) && ok) {
+        return true;
+    }
+    if (text[0]) {                                                      // opening it emptied the file: the other lines go back
+        write_text(fs, path, text);
+    } else {
+        fs.remove(path);
+    }
+    return false;
+}
+
 // What is known of <cdir>/<id>.cor and its source record (`text`, "" none): 0 it is not read yet (without `read`: the file is marked for a step), 1 answered.
 int RegClient::core_info(const char *cdir, const char *id, bool read, RcCor *c, char *text, int cap)
 {
@@ -2185,6 +2331,29 @@ int RegClient::core_info(const char *cdir, const char *id, bool read, RcCor *c, 
             text[0] = 0;
         }
         env_.cor_note(p, text, 0);
+    }
+    char old[FO_PATH_MAX];                                          // T412 D5: kept while the .old is the one that was read
+    snprintf(old, sizeof(old), "%s.old", p);
+    const RcFile *b = snap_file(old, &d);
+    const uint32_t bsize = b ? b->size : 0, bmtime = b ? b->mtime : 0;
+    if (!(c->have_before && c->old_size == bsize && c->old_mtime == bmtime)) {
+        if (c->kept && !read && !tried) {
+            f->state = 1;
+            return 0;
+        }
+        int hooks = 0;
+        Timed t(env_, T_COR);
+        if (!b || !env_.cor_info(old, c->before, sizeof(c->before), &hooks)) {
+            c->before[0] = 0;
+        }
+        c->skip[0] = 0;
+        if (rec) {
+            skip_get(env_.fs(), p, c->skip, sizeof(c->skip));
+        }
+        c->have_before = true;
+        c->old_size = bsize;
+        c->old_mtime = bmtime;
+        env_.cor_before(p, *c);
     }
     return 1;
 }
@@ -2248,6 +2417,8 @@ void RegClient::list_loose(bool read)
             copy(l.source, sizeof(l.source), name[0] ? name : url);
             copy(l.name, sizeof(l.name), c.ok && c.name[0] ? c.name : id);
             copy(r.installed, sizeof(r.installed), c.ok ? c.version : "");
+            copy(r.before, sizeof(r.before), c.before);
+            copy(r.skipped, sizeof(r.skipped), c.skip);
             copy(r.origin, sizeof(r.origin), l.source);
             r.entry = -1;
             r.loose = nloose_++;
@@ -2278,8 +2449,9 @@ static void bind_row(RcRow &r, const RcEntry &e, int owner, const RcSource &s)
         r.flags |= RCF_OTHER_SOURCE;
         return;
     }
-    const int c = r.installed[0] && !e.fw ? semver_cmp(e.version, r.installed) : SEMVER_NONE;   // T374: a maker's version ("3.15a") is no SemVer: another one is an update
-    r.mark = c == 1 || (c == SEMVER_NONE && strcmp(e.version, r.installed)) ? RCM_UPDATE : RCM_INSTALLED;
+    // T374: a maker's version ("3.15a") is no SemVer: another one is an update
+    const bool newer = e.fw ? strcmp(e.version, r.installed) != 0 : version_newer(e.version, r.installed);
+    r.mark = !newer ? RCM_INSTALLED : r.skipped[0] && !version_newer(e.version, r.skipped) ? RCM_SKIPPED : RCM_UPDATE;   // T412 D3
 }
 
 void RegClient::refresh()
@@ -2327,6 +2499,10 @@ void RegClient::row_fill(RcRow &r, int i, bool read)
             return;
         }
         copy(r.installed, sizeof(r.installed), c.ok ? c.version : "");
+        if (!e.fw) {
+            copy(r.before, sizeof(r.before), c.before);
+            copy(r.skipped, sizeof(r.skipped), c.skip);
+        }
         char url[RC_URL_MAX] = "", rname[48] = "";
         if (text[0]) {
             rec_get(text, "url", url, sizeof(url));
@@ -3013,7 +3189,7 @@ RcResult RegClient::fetch(const RcEntry &e, const char *dir, const char *part_pa
         }
     }
     if (!fs.rename(part_path, final_path)) {
-        if (had && !fs.rename(old, final_path)) {                   // review A4: the old file did not come back: the checked download stays for load()
+        if (had && !fs.rename(old, final_path)) {                   // review A4: the old file did not come back: both stay as they are. load() gives the old one its name back, or the checked download when there is no old one
             snprintf(o->why, RC_WHY, "%s could not be written; F5 sorts it out when it opens", final_path);
             return RCR_WRITE;
         }
@@ -3022,7 +3198,9 @@ RcResult RegClient::fetch(const RcEntry &e, const char *dir, const char *part_pa
         return RCR_WRITE;
     }
     if (had) {
-        fs.remove(old);
+        if (!is_cor) {
+            fs.remove(old);
+        }
         o->replaced = true;
     }
     return RCR_OK;
@@ -3542,13 +3720,27 @@ RcResult RegClient::act(int row, bool menu, RcOutcome *o)
         snprintf(o->why, RC_WHY, "the folder %s could not be made", dir);
         return RCR_WRITE;
     }
+    char old[FO_PATH_MAX];
+    snprintf(old, sizeof(old), "%s.old", cor);
+    char before[RC_VER_MAX];
+    copy(before, sizeof(before), r.installed);
+    if (!e.fw && is_cut(fs, cor, o)) {                                 // T412: a new download would take the .part, and with it the way back
+        return RCR_WRITE;
+    }
     bool was_nosource = r.mark == RCM_NOSOURCE;
     RcResult fr = e.fw ? fetch_fw(e, dir, cor, o) : fetch(e, dir, part, cor, o, true);
     if (fr != RCR_OK) {
+        if (!is_file(fs, old)) {                                       // it makes room for the next one just before the renames
+            snap_del(old);
+        }
         return fr;
     }
     copy(o->path, sizeof(o->path), cor);
     snap_put(cor, false);
+    snap_del(part);
+    if (!e.fw && o->replaced) {
+        snap_put(old, false);                                          // T412 D1
+    }
     if (o->hooks) {
         char l[160];
         snprintf(l, sizeof(l), "registry: %s carries %d install hook record%s; none run (T239.4.2 D7)", e.id, o->hooks, o->hooks == 1 ? "" : "s");
@@ -3568,6 +3760,10 @@ RcResult RegClient::act(int row, bool menu, RcOutcome *o)
             res = RCR_RECORD;
         }
     }
+    const bool ended = e.fw || skip_set(fs, cor, "");                  // T412 D3: an install ends the skip; the install stands when the record cannot be written
+    if (!ended) {
+        env_.log("registry: the skipped version could not be taken out of the record");
+    }
     env_.touched(cor);                                                 // E4: after the record, so the table's new row and the record agree
     {
         int d;
@@ -3575,12 +3771,21 @@ RcResult RegClient::act(int row, bool menu, RcOutcome *o)
         RcCor c;
         if (f && env_.cor_row(cor, f->size, f->mtime, true, &c)) {     // the SHA-256 is the entry's (fetch() proved it); a maker's firmware is made here, its file is not the entry's
             env_.cor_note(cor, res == RCR_OK ? text : 0, e.fw ? 0 : e.sha256);
+            const RcFile *b = snap_file(old, &d);
+            if (ended && (!b || o->replaced)) {               // T412 D5: known without opening the .old; else a step reads both
+                copy(c.before, sizeof(c.before), b && !e.fw ? before : "");
+                c.skip[0] = 0;
+                c.have_before = true;
+                c.old_size = b ? b->size : 0;
+                c.old_mtime = b ? b->mtime : 0;
+                env_.cor_before(cor, c);
+            }
         }
     }
     o->bound = was_nosource && res == RCR_OK;
     if (menu || in_menu) {                                             // I puts a line in; a line that is there follows the new file (its hash, size and date)
         char why[RC_WHY] = "";
-        if (env_.boot_add(cor, why, sizeof(why)) != 0) {
+        if (in_menu ? core_line_follow(env_, cor, why, sizeof(why)) < 0 : env_.boot_add(cor, why, sizeof(why)) != 0) {
             copy(o->why, RC_WHY, why);
             res = RCR_MENU;
         } else {
@@ -3691,6 +3896,9 @@ RcResult RegClient::remove(int row, RcOutcome *o)
     snprintf(cor, sizeof(cor), "%s/%s.cor", cdir, id);
     snprintf(rec, sizeof(rec), "%s/%s/%s.source", cdir, id, id);
     copy(o->path, sizeof(o->path), cor);
+    if (is_cut(env_.fs(), cor, o)) {
+        return RCR_WRITE;
+    }
     for (int guard = 0; guard < BOOT_MAX; guard++) {                   // the boot menu line first: a failed save stops here with every file still there
         int idx[BOOT_MAX];
         if (fo_boot_refs(env_.boot(), cor, idx, BOOT_MAX) <= 0) {
@@ -3701,12 +3909,15 @@ RcResult RegClient::remove(int row, RcOutcome *o)
         }
     }
     RcResult res = RCR_OK;
+    char rest[FO_PATH_MAX];
+    static const char *const end[] = { ".part", ".old" };
     if (!fs.remove(cor)) {
         snprintf(o->why, RC_WHY, "%s could not be deleted", cor);
         res = RCR_WRITE;
     } else {
         snap_del(cor);
     }
+    const bool gone = res == RCR_OK;
     if (is_file(fs, rec)) {                                            // the source record only: <id>.cfg, roms/, saves/ and configs/ are the core's own
         if (!fs.remove(rec)) {
             if (res == RCR_OK) {
@@ -3717,11 +3928,116 @@ RcResult RegClient::remove(int row, RcOutcome *o)
             snap_del(rec);
         }
     }
+    if (gone) {                                                         // T412: the version before and its record
+        if (!core_rests_remove(fs, cor)) {
+            if (res == RCR_OK) {
+                snprintf(o->why, RC_WHY, "the version before of %s could not be deleted", id);
+            }
+            res = RCR_WRITE;
+        }
+        for (int i = 0; i < 2; i++) {
+            snprintf(rest, sizeof(rest), "%s%s", cor, end[i]);
+            if (!is_file(fs, rest)) {
+                snap_del(rest);
+            }
+        }
+    }
     env_.touched(cor);
     char l[200];
     snprintf(l, sizeof(l), "registry: removed %s (%s)", cor, res == RCR_OK ? "its folder is kept" : "failed");
     env_.log(l);
     rows_make(false);                                                   // F4: cores that wait are read by the steps, not here
+    env_.cor_save();
+    return res;
+}
+
+// T412 D3: <id>.cor and <id>.cor.old change places over <id>.cor.part, one rename after the other, so that core_repair finds one of the two versions after a cut
+RcResult RegClient::previous(int row, RcOutcome *o)
+{
+    link_stop();                                                        // T347 D9: a comparison in flight ends with anything that changes rows or files
+    memset(o, 0, sizeof(*o));
+    if (row < 0 || row >= nrows_ || (rows_[row].entry >= 0 && (ent_[rows_[row].entry].kind != RCK_CORE || ent_[rows_[row].entry].fw))) {
+        return RCR_BAD_ROW;                                              // a patch and a maker's firmware: T413
+    }
+    const RcRow &r = rows_[row];
+    const char *id = r.entry >= 0 ? ent_[r.entry].id : loose_[r.loose].id;
+    if (!(r.flags & RCF_INSTALLED)) {
+        return RCR_NOT_INSTALLED;
+    }
+    if (r.flags & RCF_PENDING) {
+        return RCR_READING;
+    }
+    if (r.flags & RCF_OTHER_SOURCE) {
+        return RCR_OTHER_SOURCE;
+    }
+    FoFs &fs = env_.fs();
+    char dir[RC_CDIR_MAX], cor[FO_PATH_MAX], old[FO_PATH_MAX], part[FO_PATH_MAX], before[RC_VER_MAX], now[RC_VER_MAX], skip[RC_VER_MAX], l[200];
+    cores_dir(r.medium, id, dir, sizeof(dir));
+    snprintf(cor, sizeof(cor), "%s/%s.cor", dir, id);
+    snprintf(old, sizeof(old), "%s.old", cor);
+    snprintf(part, sizeof(part), "%s.part", cor);
+    copy(o->path, sizeof(o->path), cor);
+    int hooks = 0;
+    if (is_cut(fs, cor, o)) {                                            // the .part is the installed version, not the rest of a download
+        return RCR_WRITE;
+    }
+    if (!is_file(fs, cor)) {
+        snprintf(o->why, RC_WHY, "%s is missing", cor);
+        return RCR_WRITE;
+    }
+    if (!is_file(fs, old)) {
+        return RCR_NO_BEFORE;
+    }
+    if (!env_.cor_info(old, before, sizeof(before), &hooks)) {
+        copy(o->why, RC_WHY, "the version before is not a core this host reads");
+        return RCR_NOT_COR;
+    }
+    if (!env_.cor_info(cor, now, sizeof(now), &hooks)) {
+        now[0] = 0;
+    }
+    skip_get(fs, cor, skip, sizeof(skip));
+    if (!skip_set(fs, cor, now[0] && strcmp(skip, before) && version_newer(now, before) ? now : "")) {
+        copy(o->why, RC_WHY, "the skipped version could not be stored");
+        return RCR_RECORD;
+    }
+    if ((is_file(fs, part) && !fs.remove(part)) || !fs.rename(cor, part)) {   // a .part that is there is the rest of a cut download
+        skip_set(fs, cor, skip);
+        snprintf(o->why, RC_WHY, "%s could not be replaced", cor);
+        return RCR_WRITE;
+    }
+    if (!fs.rename(old, cor)) {
+        const bool back = fs.rename(part, cor);
+        skip_set(fs, cor, skip);
+        snprintf(o->why, RC_WHY, "%s could not be written%s", cor, back ? "" : "; F5 sorts it out when it opens");
+        return RCR_WRITE;
+    }
+    o->replaced = true;
+    RcResult res = RCR_OK;
+    if (!fs.rename(part, old)) {
+        snprintf(o->why, RC_WHY, "%s is back; the version it replaced could not be kept", before);
+        res = RCR_WRITE;
+    }
+    snap_put(cor, false);
+    snap_del(part);
+    if (res == RCR_OK) {
+        snap_put(old, false);
+    } else {
+        snap_del(old);
+        snap_put(part, false);
+    }
+    env_.touched(cor);
+    const bool kept = res == RCR_OK;
+    char why[RC_WHY] = "";
+    if (core_line_follow(env_, cor, why, sizeof(why)) < 0) {
+        copy(o->why, RC_WHY, why);
+        res = RCR_MENU;
+    }
+    snprintf(l, sizeof(l), "registry: %s %s is back, %s %s", cor, before, now[0] ? now : "?", kept ? "is the version before" : "could not be kept");
+    env_.log(l);
+    RcCor c;
+    char text[RC_URL_MAX + 96];
+    core_info(dir, id, true, &c, text, sizeof(text));                   // the table's row again, both files and both records
+    rows_make(false);
     env_.cor_save();
     return res;
 }

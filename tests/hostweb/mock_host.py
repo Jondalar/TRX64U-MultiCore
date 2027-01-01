@@ -53,6 +53,7 @@ REG_ROWS = [reg_row("hostnew", "TRX64 MultiCore host", "host update", "0.4.1", "
             reg_row("p-needs", "Patch without its firmware", "needs fw", "1.2.1s2p24", "", 0, "install", needs="It needs Maker firmware 1.2.1, which is not in the boot menu."),
             reg_row("p-nofit", "Patch for another version", "no fit", "1.3.0s2p1", "", 0, "install", needs="It does not fit yet: it needs Maker firmware 1.3.0, installed is 1.2.1."),
             reg_row("c-nosrc", "Core copied by hand", "no source", "0.2.0", "0.1.0", 1, "bind", "core"),
+            dict(reg_row("c-skipped", "Core you went back from", "skipped", "0.2.0", "0.1.0", 1, "update", "core"), before="0.2.0", skipped="0.2.0"),
             reg_row("c-other", "Core of another registry", "", "0.2.0", "0.1.0", 1 | 8, "", "core"),
             reg_row("c-loose", "Core no list has", "no source", "", "0.1.0", 1, "", "core", src=-1)]
 # F8 as the board lists it: the rows of each tab in the board's order, the divider's place, the registries and the board's cursor (hc_set_kinds_of_tab, hc_set_divider)
@@ -540,12 +541,14 @@ def do_op(item, a):
         elif n in SETI:
             SETI[n] = (SETI[n][0], SETI[n][1], a["value"], SETI[n][3])
         return ok("Saved")
-    elif item in ("cores.install", "cores.download", "cores.remove"):
+    elif item in ("cores.install", "cores.download", "cores.remove", "cores.previous"):
         r = next((r for r in core_rows() if r["id"] == a.get("id")), None)
         if not r:
             return {"r": "gone", "why": "No row of that id."}
         if item == "cores.remove":
             return ask_q("Remove", "Remove %s from the drive?" % r["name"], lambda: note("Removed."))
+        if item == "cores.previous":
+            return ask_q("Change version", "Change %s from %s to %s?" % (r["name"], r["installed"], r["before"]), lambda: note("Changed."))
         B["screen"], B["dl_sel"] = "download", r["id"]
         B["dl"] = {"busy": True, "title": "Installing " + r["name"], "step": "Downloading", "what": r["version"], "bytes": "360 of 900 KB", "pct": "40"}
     elif item == "cores.update_all":
@@ -589,8 +592,9 @@ def core_rows():
     rows = []
     for c in REG["cores"]:
         inst = c["version"] if c["name"] in have else ""
-        rows.append({"id": c["id"] + "@0", "name": c["title"], "kind": "core", "version": c["version"], "installed": inst, "mark": "installed" if inst else "", "src": 0, "size": c["size"], "origin": c["registry"],
+        rows.append({"id": c["id"] + "@0", "name": c["title"], "kind": "core", "version": c["version"], "installed": inst, "before": "", "skipped": "", "mark": "installed" if inst else "", "src": 0, "size": c["size"], "origin": c["registry"],
                      "medium": "SD" if inst else "", "flags": 1 if inst else 0, "act": "" if inst else "install", "failed": "", "site": ""})
+    next((r for r in rows if r["installed"]), {})["before"] = "0.1.0"
     return REG_ROWS + rows
 
 

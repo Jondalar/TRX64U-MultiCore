@@ -5505,6 +5505,28 @@ static void scenarios_ui2(const char *out)
         snprintf(p, sizeof(p), "%s/ui2_f5_update_all_why_480p.png", out); png_frame(p, 640, 480);
         dl_pick("VC-20 (PAL)");
         bool other = dl_page().find("Not updated by U") == std::string::npos;           // the updated core's help is its own
+        {   // T412 S5 at 480p: the updated core names its version before, B asks, the row is marked skipped; a second B brings the newer one back
+            auto line = [](const char *k) { const std::string q = dl_page(); const size_t i = q.find(std::string("  ") + k + "|"); return i == std::string::npos ? std::string() : q.substr(i, q.find('\n', i) - i); };
+            auto whole = [&](const char *what) { return view_bounds(what, c480.w, c480.h) == 0; };
+            const std::string h1 = line("help");
+            bool t412 = h1.find("B changes to ") != std::string::npos && h1.find("its folder stays.") != std::string::npos && whole("ui2 480p T412 installed") && dl_page().find("B change") != std::string::npos;
+            snprintf(p, sizeof(p), "%s/ui2_f5_before_480p.png", out); png_frame(p, 640, 480);
+            hostui_test_key('b');
+            const std::string ask = line("note");
+            t412 = t412 && ask.find("Change VC-20 (PAL) from ") != std::string::npos && ask.find("RETURN = yes, <- = no") != std::string::npos && whole("ui2 480p T412 question");
+            snprintf(p, sizeof(p), "%s/ui2_f5_before_ask_480p.png", out); png_frame(p, 640, 480);
+            hostui_test_key(KEY_RETURN);
+            const std::string h2 = line("help");
+            t412 = t412 && whole("ui2 480p T412 skipped");
+            snprintf(p, sizeof(p), "%s/ui2_f5_skipped_480p.png", out); png_frame(p, 640, 480);
+            const std::string row = dl_row("VC-20 (PAL)");               // it moves the selection
+            dl_pick("VC-20 (PAL)");
+            t412 = t412 && row.find("|skipped|") != std::string::npos && h2.find("You went back from 0.2, so U leaves it out. RETURN, I or B installs it again.") != std::string::npos;
+            hostui_test_key('b');
+            hostui_test_key(KEY_RETURN);
+            if (!t412) printf("T412: %s\n%s\n%s\n%s\n", h1.c_str(), ask.c_str(), row.c_str(), h2.c_str());
+            ui2("T412", "S5", t412 && dl_row("VC-20 (PAL)").find("|installed|ok|") != std::string::npos, "480p: the help line names B and the version before, B asks, the row is marked skipped, B again brings the newer version back; nothing is cut");
+        }
         hostui_test_mode(VID_SYS_PAL50, VID_HDMI_1080P);
         bool vc = dl_row("VC-20 (PAL)").find("|installed|ok|") != std::string::npos, nes = dl_row("NES").find("|update|warn|") != std::string::npos;
         bool host = dl_row("TRX64U MultiCore host").find("|host|host|HOST") != std::string::npos;

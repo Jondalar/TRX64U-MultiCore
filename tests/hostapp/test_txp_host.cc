@@ -1264,6 +1264,38 @@ int main(int argc, char **argv)
     CHECK(g_touched.size() == 2 && g_touched[0] == "/SD/cores/moved.cor" && g_touched[1] == "/Usb0/inbox/moved.cor");
     printf("T319 S4: move named %d paths: %s, %s\n", (int)g_touched.size(), g_touched.size() > 0 ? g_touched[0].c_str() : "-", g_touched.size() > 1 ? g_touched[1].c_str() : "-");
 
+    // T412 S7: a .cor deleted in the file browser, as one file and in a list as a job, takes its version before and its record along; a core that is not on the list keeps its own
+    {
+        const std::vector<uint8_t> f(3000, 0x5a);
+        vfs.dirs.insert("/SD/cores/a"); vfs.dirs.insert("/SD/cores/b"); vfs.dirs.insert("/SD/cores/c"); vfs.dirs.insert("/SD/cores/d");
+        for (const char *id : { "a", "b", "c", "d" }) {
+            const std::string c = std::string("/SD/cores/") + id;
+            vfs.put(c + ".cor", f); vfs.put(c + ".cor.old", f); vfs.put(c + "/" + id + ".update", f); vfs.put(c + "/" + id + ".cfg", f);
+        }
+        auto rests = [&](const char *id) { const std::string c = std::string("/SD/cores/") + id; return (int)(vfs.files.count(c + ".cor") + vfs.files.count(c + ".cor.old") + vfs.files.count(c + "/" + id + ".update")); };
+        HcFoRow row = { true, "/SD/cores", "a.cor", false };
+        char p[200];
+        const char *warn;
+        CHECK(hc_fo_delete_check(row, p, sizeof(p), &warn) == 0 && hc_fo_delete_run(g_fo, row, p));
+        CHECK(rests("a") == 0 && vfs.files.count("/SD/cores/a/a.cfg") && rests("b") == 3);
+        FoNames list;
+        CHECK(list.add("b.cor") && list.add("b.cor.old") && list.add("d.cor"));           // b: the version before is on the list itself; d: it is not
+        char ask[200];
+        CHECK(hc_fo_delete_list("/SD/cores", list, true, ask, sizeof(ask), &warn) == 0 && !strcmp(ask, "DEL again deletes the 3 marked files. A version before goes too. Other keys cancel."));
+        CHECK(hc_fo_delete_list("/SD/cores", list, false, ask, sizeof(ask), &warn) == 0 && !strcmp(ask, "Delete the 3 marked files? A version before goes too."));
+        HcFoRow one = { true, "/SD/cores", "b.cor", false };
+        hc_fo_delete_arm_text(one, "/SD/cores/b.cor", ask, sizeof(ask));
+        CHECK(!strcmp(ask, "DEL again deletes b.cor. Its version before goes too. Other keys cancel."));
+        hc_fo_delete_next("/SD/cores", list, false);
+        HcJob *j = hc_fo_job(g_fo);
+        HcJobIn in;
+        in.key = -1;
+        while (!j->step(in)) { }
+        CHECK(j->ok);
+        delete j;
+        CHECK(rests("b") == 0 && vfs.files.count("/SD/cores/b/b.cfg") && rests("d") == 0 && vfs.files.count("/SD/cores/d/d.cfg") && rests("c") == 3);
+    }
+
     // T372 (#380): SHIFT R: the changed file is accepted again, the missing one is named, the menu is saved once; a second run reads only the one that is still not green and saves nothing
     {
         vfs.put_file("/Usb0/fw/fw121.ue2", dir + "/fw121.ue2");
