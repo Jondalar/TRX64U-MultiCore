@@ -42,7 +42,7 @@ def version_of(names):
 def loose_files(src):
     """{name: bytes} of the release beside its archives, without INSTALL.md, from the files of the pre-release; and the version."""
     v = version_of(src)
-    need = [OLD + v + x for x in (".ue2", ".cfw", "_50T.txu", "_100T.txu")] + ["hostrecovery.bin", "ROMS.txt", "registry.u2a", "netdrives.u2a", "unzip.u2a"]
+    need = [OLD + v + x for x in (".ue2", ".cfw", "_50T.txu", "_100T.txu")] + ["hostrecovery.bin", "ROMS.txt", "registry.u2a", "netdrives.u2a", "unzip.u2a", "terminal.u2a"]
     missing = [n for n in need if n not in src]
     if missing:
         raise SystemExit("not in the pre-release: " + " ".join(missing))

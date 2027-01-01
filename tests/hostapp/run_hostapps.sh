@@ -29,6 +29,9 @@ subprocess.check_call([sys.executable, os.path.join(root, "tools/u2a_pack.py"), 
 open(os.path.join(out, "scr.toml"), "w").write('apps_page = true\n[[area]]\nkey = "APP"\n  [[area.tab]]\n  id = "t"\n  name = "Screen"\n  widget = "nodes"\n[[node]]\nanchor = "APP/t"\nkind = "group"\nlabel = "Here"\n')
 subprocess.check_call([sys.executable, os.path.join(root, "tools/u2a_pack.py"), os.path.join(out, "fix.elf"), "-o", os.path.join(out, "scr.u2a"), "--kind", "app",
                        "--residence", "transient", "--name", "scr", "--version", "0.2", "--needs", "base>=4.0", "--menu", os.path.join(out, "scr.toml")], stdout=subprocess.DEVNULL)
+# T324 D16: a second one that asks, for the page that follows the folder
+subprocess.check_call([sys.executable, os.path.join(root, "tools/u2a_pack.py"), os.path.join(out, "fix.elf"), "-o", os.path.join(out, "zed.u2a"), "--kind", "app",
+                       "--residence", "transient", "--name", "zed", "--version", "0.1", "--needs", "base>=4.0", "--menu", os.path.join(out, "scr.toml")], stdout=subprocess.DEVNULL)
 PY
 # the File Browser's RETURN opens with the action of the file action: "read" runs the same dialogs as "ask"
 INC=(-I"$H" -I"$SRC" -I"$ROOT/uicore" -I"$ROOT/app/video" -I"$ROOT/app/edit" -I"$ROOT/tests/coreapp" -I"$ROOT/app/sdk" -I"$HS/io/flash" -I"$HS/components" -I"$HS/infra" -I"$HS/system" -I"$HS/api" -I"$HS/filesystem" -I"$HS/io/c64")

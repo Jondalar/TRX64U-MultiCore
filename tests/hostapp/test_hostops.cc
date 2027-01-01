@@ -213,7 +213,7 @@ static void lists(void)
     CHECK(in(o, "\"panels\""));
     {
         const auto p = GETR("/v1/list/panels");
-        CHECK(p.status == 200 && in(p, "\"title\":\"BOARD\"") && in(p, "\"title\":\"MEDIA\"") && in(p, "\"title\":\"NETWORK\"") && in(p, "\"title\":\"FLASH DRIVE\""));
+        CHECK(p.status == 200 && in(p, "\"title\":\"BOARD\"") && in(p, "\"title\":\"MEDIA\"") && in(p, "\"title\":\"NETWORK\"") && !in(p, "FLASH DRIVE"));
         CHECK(in(p, "{\"label\":\"Host\",\"value\":\""));
     }
 
@@ -296,6 +296,10 @@ static void operations(void)
     loop();
     CHECK(hostui_test_cfg_n() == 2);
     CHECK(OP("menu.remove", entry(1)).status == 202);
+    kb_push(KEY_RETURN);                                     // typed ahead: a RETURN in the question's first second answers nothing
+    loop(true);
+    CHECK(hostui_test_cfg_n() == 2 && hostui_test_job_active());
+    g_bench_ticks += 1000;
     loop(true);
     kb_push(KEY_RETURN);
     loop();
@@ -419,8 +423,9 @@ static void update(void)
     const int w = hostui_test_up_writes();
     loop(true);
     CHECK(hostui_test_job_active());
-    for (int i = 0; i < 5 && hostui_test_job_active(); i++) { kb_push(KEY_ESCAPE); loop(true); }
+    for (int i = 0; i < 5 && hostui_test_job_active(); i++) { kb_push(KEY_BREAK); loop(true); }
     CHECK(!hostui_test_job_active() && fl->writes == 0 && hostui_test_up_writes() == w);
+    CHECK(in(GETR("/v1/ui/state"), "\"phase\":\"cancelled\""));          // RUN/STOP at the board: the job is cancelled, not failed
     hostui_test_flash = 0;
     snprintf(g_root, sizeof(g_root), "%s", main_root);
 }
@@ -536,6 +541,7 @@ static void questions(void)            // S3
     OP("files.copy", into);                                                             // the board's RETURN: yes; an answer that comes later is too late
     passes(20);
     const std::string q3 = qid();
+    g_bench_ticks += 1000;                                                              // not in the question's first second
     kb_push(KEY_RETURN);
     passes(50);
     CHECK(!hostui_test_job_active() && text_of("/Usb0/w2/to/a.bin") == a && q3 != q);
@@ -1027,7 +1033,7 @@ static void at_core(const char *id)
 static void say_yes(void)              // the flow's questions, by the first choice
 {
     for (int i = 0; i < 6; i++) { passes(200); if (qid().empty()) break; ANSWER("choice", "yes"); }
-    for (int i = 0; i < 6 && hostui_test_job_active(); i++) { kb_push(KEY_RETURN); passes(200); }
+    for (int i = 0; i < 6 && hostui_test_job_active(); i++) { g_bench_ticks += 400; kb_push(KEY_RETURN); passes(200); }
 }
 static std::string val_of(const char *name)      // a setting's value as settings.set takes it
 {
@@ -1890,7 +1896,7 @@ namespace app324 {
 struct TreeFs : FakeFs {
     void sync()
     {
-        for (const char *dir : { "/SD/MultiCore/cores/apps", "/SD/d16" }) {
+        for (const char *dir : { "/SD/MultiCore/cores/apps", "/SD/cores/apps", "/SD/d16" }) {
             const std::string low = lower(dir) + "/";
             for (auto it = files.begin(); it != files.end();) {
                 if (it->first.compare(0, low.size(), low) == 0) { names.erase(it->first); it = files.erase(it); } else ++it;
@@ -1950,8 +1956,23 @@ static void apps_d16(const std::string &dir)
         CHECK(r.status != 200 && in(r, why));
     };
 
-    // no MultiCore folder: refused
+    // no MultiCore folder and no cores folder on any medium: refused
+    rmtree("/SD/MultiCore/cores");
+    rmtree("/SD/cores");
     refused("page.u2a", "Not added: there is no MultiCore folder.");
+    // no pointer, but a cores folder (the root layout): its apps folder takes it
+    sh("mkdir -p '%s/SD/cores'");
+    fs.mkdir("/SD/cores");
+    {
+        const Resp r = add("/SD/d16/page.u2a");
+        CHECK(r.status == 200 || r.status == 202);
+    }
+    passes(100);
+    CHECK(text_of("/SD/cores/apps/page.u2a") == v1);
+    rmtree("/SD/cores");
+    fs.remove("/SD/cores/apps/page.u2a");
+    fs.remove("/SD/cores/apps");
+    fs.remove("/SD/cores");
     setloc_set_pointer(SETM_SD, true, 0x1234, "/MultiCore");
     snprintf(setloc_global().root, sizeof(setloc_global().root), "/SD");
     setloc_set_state(SETS_THERE);
@@ -1973,7 +1994,7 @@ static void apps_d16(const std::string &dir)
     // S17: the row, the key and the area are there
     look();
     CHECK(trx_host_nav_item(5) != 0);
-    CHECK(in(state(), "{\"id\":\"apps\",\"title\":\"Apps\",\"key\":\"f6\",\"active\":false}"));
+    CHECK(in(state(), "{\"id\":\"apps\",\"title\":\"Apps\",\"key\":\"f6\",\"active\":false,\"open\":false,\"rev\":"));
     KEY(KEY_F6);
     CHECK(pump([] { return hostui_test_apps_screen(); }));
     CHECK(in(state(), "\"key\":\"f6\",\"active\":true"));

@@ -11,6 +11,7 @@
 #include <sstream>
 #include <thread>
 #include "check.h"
+#include "appspage.h"
 #include "fakes.h"
 #include "hostos.h"
 #include "hostapps.h"
@@ -374,6 +375,9 @@ int main(int argc, char **argv)
     CHECK(!hostapps_page(&g_pg));
     CHECK(hostapps_key(KEY_F10));
     CHECK(pump(closed));
+    CHECK(hostapps_screen() && !hostapps_apphost()->session());   // started from the page Apps: back on it
+    CHECK_STR(hostapps_screen()->status(), "scr closed.");        // the page says it: it covers the host's note line
+    hostapps_close_page();
     CHECK(!hostapps_screen());
     // a function key leaves the page for the host's area; F6 itself only leaves it
     hostapps_open_page();
@@ -382,6 +386,27 @@ int main(int argc, char **argv)
     hostapps_open_page();
     CHECK(hostapps_key(KEY_F6));
     CHECK(!hostapps_screen());
+
+    // ---- S17: the page follows the folder while it is up, the cursor stays on its application; a scan done elsewhere does not hide a change
+    fs.put("/SD/cores/apps/zed.u2a", slurp(dir + "/zed.u2a"));
+    hostapps_open_page();
+    CHECK_STR(apps_page_selected(), "scr");
+    CHECK(!hostapps_rescan());                                 // nothing changed
+    CHECK(hostapps_key(KEY_DOWN));
+    CHECK_STR(apps_page_selected(), "zed");
+    CHECK(fs.remove("/SD/cores/apps/scr.u2a"));                // one of two goes
+    CHECK(hostapps_rescan());
+    CHECK(apps_page() && apps_page()->rows() == 1);
+    CHECK_STR(apps_page_selected(), "zed");
+    fs.put("/SD/cores/apps/scr.u2a", slurp(dir + "/scr.u2a"));  // one comes, and app.open reads the folders before the loop does
+    CHECK(op("app.open", "nosuch", "", "", &msg) != OPE_OK);
+    CHECK(hostapps_rescan());
+    CHECK(apps_page() && apps_page()->rows() == 2);
+    CHECK_STR(apps_page_selected(), "zed");
+    CHECK(fs.remove("/SD/cores/apps/scr.u2a"));
+    CHECK(fs.remove("/SD/cores/apps/zed.u2a"));
+    CHECK(hostapps_rescan());                                  // the last one goes: the page closes
+    CHECK(!apps_page() && !hostapps_screen());
 
     hostapps_reset();
     os.join_all();

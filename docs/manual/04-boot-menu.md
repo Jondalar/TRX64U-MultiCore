@@ -10,7 +10,7 @@ a key on the C64 keyboard and in the navigation bar on the left of the screen:
 | **F1** | Boot menu | 4 |
 | **F3** | File Browser | 5 |
 | **F5** | Download | 6 |
-| **F6** | Apps (a page, 5.11; only with an application that asks for it) | 5 |
+| **F6** | Apps (a page, 5.11; only with an application that asks for it, as the terminal of 5.12) | 5 |
 | **F7** | Edit menu | 7 |
 | **F8** (**SHIFT** + **F7**) | System | 8 |
 

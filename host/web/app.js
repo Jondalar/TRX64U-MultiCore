@@ -158,6 +158,7 @@ function syncBoard() {
     if (e && t && e.name === t.title) { if (!pendSel || pendSel.id === e.id) { S.sel = e.id; pendSel = null } }
     else if (!S.menuStale && !waitFor) { S.menuStale = true; later() }                // the board's list is not the page's list: read it again
   }
+  if (a && a.rev !== S.appsRev) { S.appsRev = a.rev; if (S.tab === 'F6') later() }        // the board looked at the apps folders again: the list is read again
   if (S.tab === 'F8' && S.set && b.srev !== undefined && b.srev !== S.srev) { S.srev = b.srev; later() }          // the board changed a row, a value or a registry by its own keys: the list is read again
   if (S.tab === 'F3' && b.screen === 'browse' && typeof b.path === 'string') {
     const f = board_rows().rows.find(r => r.focused)
@@ -421,7 +422,7 @@ function stateView() {
 // ---- F6: the applications that ask to be shown (T324 D16) -------------------------------------------------------------------------
 function appsView() {
   const rows = S.apps.map(a => `<div class="row pad"><span>${esc(a.name)} <small>${esc(a.version)}</small></span><div class="tools">${btn('appopen', 'Open', a.name, 'start')}</div></div>`).join('')
-  return `<div class="panel">${rows || '<section>No application here.</section>'}</div><p>${btn('appclose', 'Close the application', '', 'start')}</p>`
+  return `<div class="panel">${rows || '<section>No application here.</section>'}</div>${appsArea()?.open ? `<p>${btn('appclose', 'Close the application', '', 'start')}</p>` : ''}`
 }
 
 let shownState = '', shownMain = '', shownNav = ''
@@ -815,7 +816,7 @@ document.addEventListener('submit', e => { if (e.target.id === 'keyform') { e.pr
 on('snap', m => { followNote(m); syncBoard(); if (m.rev !== lastRev) { lastRev = m.rev; if (waitFor && waitFor.menu === null) { waitFor = null; refresh() } else if (!dialog.open && (S.tabChanged || !S.menu)) later(); S.tabChanged = false }; boardDialog(); render(); poll() })
 on('toast', m => setTimeout(() => net.snap?.dialog || toast(m.text), 300))               // the state that belongs to the note follows it by a moment: a note that a dialog or a panel then shows is not repeated, nor the board's words for its own keys ("DEL again deletes ...") while the question is up
 on('closed', () => later())
-on('job', () => { if (S.tab === 'F5' || S.tab === 'F3' || S.tab === 'F1' || S.tab === 'F7') later() })
+on('job', () => { if (S.tab === 'F5' || S.tab === 'F6' || S.tab === 'F3' || S.tab === 'F1' || S.tab === 'F7') later() })
 document.addEventListener('visibilitychange', () => { if (!document.hidden) probe() })
 
 await probe()

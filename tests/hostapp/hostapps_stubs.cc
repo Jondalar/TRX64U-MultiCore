@@ -23,6 +23,7 @@ void hp_yesno(HcPage *pg, const char *yes, int yes_key, const char *no) { pg->nc
 extern void (*hc_file_labels)(const char *, char *, int);
 void (*hc_file_labels)(const char *, char *, int);
 int (*hc_apps_state)(void);                          // T324 D16: host_core_rows.cc's and host_core_flow_fileops.cc's
+uint32_t (*hc_apps_rev)(void);
 const HcAppAdd *hc_app_add;
 static CoreCtx g_host_ctx;
 CoreCtx *hostops_ctx(void) { return &g_host_ctx; }

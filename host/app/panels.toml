@@ -20,7 +20,3 @@ rows = [
 [[panel]]
 title = "NETWORK"
 rows = [{ label = "Address", state = "net.ip" }]
-
-[[panel]]
-title = "FLASH DRIVE"
-rows = [{ label = "Free", state = "flash.free_run" }]
