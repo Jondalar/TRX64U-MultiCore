@@ -237,6 +237,14 @@ Different from the text above:
 - RUN/STOP cancels the running job, also one started elsewhere.
 - `ws_max` of a core stays 3: this terminal opens no connection.
 
+**Review and repair of W4 (2027-01-01).** The review said no-go; all findings are repaired, units and RISC-V build green, 60,624 bytes. What changed for the person:
+- In a core, operations that ask and file jobs work while the terminal is open (they were refused, for the page too).
+- A command never shows the result of an older job; if the board's state cannot be read before, nothing is sent and the log says so.
+- RUN/STOP ends a command over several files, with the number of files not started.
+- A password is hidden in error sentences, for unknown settings and before the connection is there.
+- A list that was cut says so, and `*` or `?` over it does nothing.
+The command code changed, so the client on the computer has to take it again (`tools/sync_term.sh`). Open: emulator, board.
+
 ## §6 Questions for Alex
 
 Decided by Alex, 2026-12-30 (translated): "Yes. I want both. So a cli tool for the Mac (that may become a separate repo please! Gladly in Rust) and the app on the board with TUI / shell looks." So the terminal is on both;
