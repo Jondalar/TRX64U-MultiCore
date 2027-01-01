@@ -687,7 +687,6 @@ static struct {
     const char *rows_why;
     bool reported;
     int tries;
-    char area_name[9][32];           // the mark names of the areas built after the first frame
     uint32_t t_loop, t_key1;         // the first main-loop pass (keys are read from here), the first key handled
 } g_mt;
 static uint32_t mt_now(void) { return startlog_ms(); }
@@ -4048,11 +4047,12 @@ static bool area_step(int a)
             }
         }
     }
-    static const char *const names[A_N] = { "browser", "download", "editor", "settings", "colours", "apps", "rename", "wifi panels", "start panels", "question" };
     if (g_mt.t_frame) {
-        char *nm = g_mt.area_name[a];
-        snprintf(nm, sizeof(g_mt.area_name[a]), "area built: %s", names[a]);
-        mt_mark(nm);
+        // a mark keeps the pointer: literals, one per area
+        static const char *const marks[] = { "area built: browser", "area built: download", "area built: editor", "area built: settings", "area built: colours", "area built: apps",
+                                             "area built: rename", "area built: wifi panels", "area built: start panels", "area built: question" };
+        static_assert(sizeof(marks) / sizeof(marks[0]) == A_N, "a mark for every area");
+        mt_mark(marks[a]);
     }
     return true;
 }
@@ -6001,6 +6001,7 @@ static void direct_phase(void)
     in.key_cbm = menukeys_cbm();
     in.key_fire = menukeys_fire();
     in.dstate = DD_OK;
+    bool patch_unused = false;                          // T408 D1
     // T294 D6, D20, review S1: the first start shows the menu with the setup wizard. The mark is written here, before the decision, and the first start is taken
     // only when it landed: a host.cfg that reads but cannot be written would otherwise replace the auto core with the wizard at every power-on
     wiz_occ = hs_wizard_occasion();                     // T299 S2: new or update, read before the mark makes it none
@@ -6041,7 +6042,7 @@ static void direct_phase(void)
                 in.ask = directboot_patch_asks(p);
                 if (directboot_patch_unused(p)) {
                     STARTLOG("direct boot: the patch %s is not there or does not fit: started without it", hc_txp_defcfg_file(hc_boot_wanted_config()));
-                    startrec_event("auto config: patch %s not used (not there, or made for another core)", hc_txp_defcfg_file(hc_boot_wanted_config()));
+                    patch_unused = true;                   // into the start log behind startrec_decide, which begins the record
                 }
             }
         }
@@ -6050,6 +6051,9 @@ static void direct_phase(void)
     }
     DbReason why = directboot_decide(in);
     startrec_decide(in, why);
+    if (patch_unused) {
+        startrec_event("auto config: patch %s not used (not there, or made for another core)", hc_txp_defcfg_file(hc_boot_wanted_config()));
+    }
     slog_facts();
     slog_flush();                                                // on the SD card before the core is loaded
     STARTLOG("direct boot: decision %s (cfg %d, boot %s, marker %d, C= %d, fire %d, %u key samples)", why == DB_START ? "START" : directboot_text(why, in.boot),
