@@ -1167,6 +1167,8 @@ static void t407_review()
         rc.set_home("SD");
         CHECK(rc.install(row_of(rc, "new"), &o) == RCR_OK && rc.pending() == 2 && e.cor_opens() <= opens + 1);
         CHECK(rc.row(row_of(rc, "two")).flags & RCF_PENDING);
+        const int before = e.cor_opens();                 // removing a core reads no waiting one either
+        CHECK(rc.remove(row_of(rc, "new"), &o) == RCR_OK && rc.pending() == 2 && e.cor_opens() <= before + 1);
         // F9: left with steps open: what was read is on the card
         rc.link_step();
         const int saves = e.saves;
@@ -1196,6 +1198,12 @@ static void t407_review()
         CHECK(other.index_kept() && other.resume());
         e.srctext = "https://github.com/someone/registry\n";
         CHECK(!other.resume());
+        e.srctext.clear();
+        RegClient added(e);                               // a registry added while the client is in use: F5 reads anew
+        CHECK(added.index_kept());
+        CHECK(added.source_add("https://github.com/someone/registry") == RCR_OK);
+        added.park();
+        CHECK(!added.resume());
         e.srctext.clear();
     }
     {   // F7: a registry is added and removed again; every remaining one answers 304: the kept file is written for the new list

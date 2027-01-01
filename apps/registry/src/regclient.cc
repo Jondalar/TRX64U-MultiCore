@@ -1241,6 +1241,7 @@ void RegClient::park()
     free(extra_);
     extra_ = 0;
     nextra_ = 0;
+    home_[0] = 0;                                                   // the answer to "which medium" holds until F5 is left
     https_close_all();                                              // T331 P1 (#447): F5 closes: the kept TLS connections end
 }
 
@@ -1252,7 +1253,7 @@ bool RegClient::resume()
     const char *kf = env_.keep_file();
     uint64_t size = 0;
     uint32_t mtime = 0;
-    if (!read_utc_ || !kf || strcmp(kf, kfpath_) || !env_.file_date(kf, &size, &mtime) || size != kfsize_ || mtime != kfmtime_) {
+    if (relist_ || !read_utc_ || !kf || strcmp(kf, kfpath_) || !env_.file_date(kf, &size, &mtime) || size != kfsize_ || mtime != kfmtime_) {
         return false;
     }
     const uint32_t t0 = env_.ms();
@@ -2508,6 +2509,12 @@ int RegClient::link_bind(const char *cor, int ent, uint64_t size, uint32_t mtime
     }
     snap_put(folder, true);
     env_.cor_note(cor, text, hex);
+    for (int i = 0; i < nextra_; i++) {                                 // F15: a core the full table does not hold has the new record too
+        if (!strcasecmp(extra_[i].path, cor)) {
+            extra_[i].c.have_source = strlen(text) < sizeof(extra_[i].c.source);
+            copy(extra_[i].c.source, sizeof(extra_[i].c.source), extra_[i].c.have_source ? text : "");
+        }
+    }
     noted_ = true;                                                      // F11: written once, at the end of the comparison or when F5 is left
     char l[200];
     snprintf(l, sizeof(l), "registry: %s is a file of %s: source record written (bound)", en.id, src_[en.src].name);
@@ -3695,7 +3702,7 @@ RcResult RegClient::remove(int row, RcOutcome *o)
     char l[200];
     snprintf(l, sizeof(l), "registry: removed %s (%s)", cor, res == RCR_OK ? "its folder is kept" : "failed");
     env_.log(l);
-    rows_make(true);
+    rows_make(false);                                                   // F4: cores that wait are read by the steps, not here
     env_.cor_save();
     return res;
 }
