@@ -54,8 +54,34 @@ PET a missing ROM of only the chosen model. Zipped ROMs are not read, as in the 
 
 ## 5. Built
 
-Nothing yet.
+2027-01-01, on branch `t414-rom-folder` here and in sdk-foundation (the foundation commit is in `FOUNDATION`).
+
+- `romimport.cc`: `ri_start`, the search before a start (own folder first, then the set folder), `ri_core_one` split out of `ri_cores`, `ri_folder` (the other USB port); the walk reads 128 entries a page.
+- `host_core.cc` calls it in `hc_start_sequence` for a TRX `.cor` through the platform hook `roms`; `hostui.cc` draws the lines and logs `[host] roms: ...`.
+- Setting `[ROMs] Folder` (`hostsetup_board.cc`), operation and state `roms.folder`, `roms.import` without a path; F8 head, `R`, `I`; the web page's `Set as ROM folder`.
+- D11 in `coreapp/src/corefolder.cc`.
+- The host looks only at the core's own `roms/` folder to decide whether something is missing. A core whose ROMs lie only in an old place (12.2.3) gets the search, and one `Not found` line if the set folder lacks them.
+- Only `R` picks the folder at the board; it is cleared by `roms.folder` with `/` (REST, terminal).
+
+Evidence (unit: `tests/hostapp`, suites `hostapp` and `hostapp_render` PASS on 2027-01-01; emulator: `tests/hostapp/emu_t414.py`, 1080p60 and 480p60, 12 of 12 PASS, with the released VC-20 0.11.0 and made-up ROM files; the emulator ends at the
+hand-over to the core, so the core's own run is not seen there):
+
+| # | Evidence |
+|---|---|
+| S1 | unit (`test_romimport`, `test_hostops`); emulator `S1 R sets the folder`. Board: not run |
+| S2 | unit (`test_romimport`, `test_hostcore`); emulator `S2 S9` (`basic.bin`, `char.bin` copied, hand-over). Board: not run |
+| S3 | unit; emulator `S3` (`3 of 3 there`, the set folder not walked) |
+| S4, S5, S7, S8, S10, S14 | unit (`test_romimport`) |
+| S6 | unit; emulator `S6` (missing ROMs named, the start goes on). Board: not run |
+| S9 | emulator `S2 S9` |
+| S11 | not run (board only) |
+| S12 | unit; emulator `S12` (cancel, back in the menu, no file) |
+| S13 | unit (`test_hostops`: set, read, refuse, import). The web page was not opened in a browser: its scripts pass `node --check` only |
+
+D11 has no unit of its own.
 
 ## 6. Open
 
-- To measure: what the look at the core's ROM folder adds to a normal start; free memory at that point (the plan of a search takes about 145 KB).
+- Board: S1, S2, S6, S11; what the look at the core's ROM folder adds to a normal start (the log line `[host] roms: ... looked in <ms>`; the emulator said 5 to 95 ms, which says nothing about the board); free memory at that point (the plan of a
+  search takes about 145 KB).
+- Seen in the pictures: the panel keeps `100%` beside `Looking for ROMs` when a long staging ran before; the hint `RUN/STOP or <- stops the start` stands between `Not found in <folder>:` and the ROM names.
