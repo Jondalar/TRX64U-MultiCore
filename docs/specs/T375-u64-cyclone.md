@@ -196,4 +196,10 @@ normal firmware runs, about 250 samples a second; the board ran on undisturbed. 
 - **The DDR2 keeps its contents while the FPGA loads from the flash.** 64 KB pseudo random pattern in the REU (DDR2 at 0x1100000), its inverse written and read first as a check, then JTAG
   PULSE_NCONFIG: the network was back after 6.7 s, the REU setting back at its stored value, and 0 of 65,536 bytes differed. One run. So the hand-over in the DDR2 can work as on the C64 Ultimate (T115).
 - **Quartus:** the image `raetro/quartus:pocket` (18.1.1 Lite) is on the builder and builds for 5CEBA4F23C8; a tiny design takes about a minute.
-- **Next:** start a second bitstream from the flash with the remote update block and come back.
+- **A second bitstream starts from the flash, and the way back works.** Two small test images: the first (over JTAG) gives the remote update block the address 0x700000 and triggers it, the second
+  (compressed, in the flash) triggers again and the chip loads the original from address 0. The chip's user code showed first, second, original in 3 of 3 runs, and in the 2 runs that waited for it the
+  original firmware answered on the network again. The image that gives the address needs the Quartus setting `STRATIXIII_UPDATE_MODE REMOTE`. The test area is erased again. Not tested: a hand-over in the
+  DDR2 together with this jump, and a real host or core.
+- **The firmware write-protects the lower 4 MB of the flash.** An installer has to lift that for the host bitstream, as on the C64 Ultimate (T406).
+- **Quartus in Docker needs `--ulimit nofile=1024:4096` and a memory limit.** With Docker's default of about 10^9 open files it asks for 48 GB; two builds blocked the builder for 15 minutes.
+- **Next:** decide whether a first host for this board is built; open before that are the remaining pins (section 11, DDR2, HDMI and USB order).
