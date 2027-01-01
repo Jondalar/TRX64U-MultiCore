@@ -191,5 +191,9 @@ normal firmware runs, about 250 samples a second; the board ran on undisturbed. 
 - **Open:** IEC DATA, the other cartridge lines, the byte bus to the PLD, sound, the ESP32 line, and the order inside DDR2, HDMI, USB and video DAC.
 - **Core start from the DDR2 (Alex asked): no.** The chip loads itself only from the flash; while it loads, its logic is gone, so nothing could read the DDR2. An outside helper does not exist
   on this board (the ESP32 has no JTAG lines, section 7).
-- **Two core slots may fit after all (corrects section 3).** Cyclone V loads compressed bitstreams. A simple size model (4 mask bits for every 4 half-bytes, zero half-bytes dropped) gives about
-  1.3 MiB for Gideon's finished U64 bitstream instead of 2.5 MiB. Host, application and two cores would then take about 5.3 of 8 MiB. Not checked with Quartus; a full core can be larger.
+- **Two core slots fit by size (corrects section 3).** Cyclone V loads compressed bitstreams. Quartus 18.1.1 on Gideon's finished U64 bitstream: 2,632,660 bytes plain, 1,902,852 compressed;
+  an almost empty design 764,564. With two slots of 1.9 MB, a host bitstream of at most the same size and an application of 1.5 MB that is 7.2 of 8.4 MB (10^6 bytes). Our own host and cores are not built for this chip yet.
+- **The DDR2 keeps its contents while the FPGA loads from the flash.** 64 KB pseudo random pattern in the REU (DDR2 at 0x1100000), its inverse written and read first as a check, then JTAG
+  PULSE_NCONFIG: the network was back after 6.7 s, the REU setting back at its stored value, and 0 of 65,536 bytes differed. One run. So the hand-over in the DDR2 can work as on the C64 Ultimate (T115).
+- **Quartus:** the image `raetro/quartus:pocket` (18.1.1 Lite) is on the builder and builds for 5CEBA4F23C8; a tiny design takes about a minute.
+- **Next:** start a second bitstream from the flash with the remote update block and come back.
