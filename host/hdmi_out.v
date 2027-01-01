@@ -17,7 +17,8 @@
 // c64_type (static): the machine is a C64-type one, held to the System Mode's family and to the VIC-locked rows (mode_req, cdce_mode `lock`). The
 // host ties it to 0.
 module hdmi_out #(
-    parameter SMOOTH = 1                 // pix_layer: bilinear smoothing
+    parameter SMOOTH = 1,                // pix_layer: bilinear smoothing
+    parameter [3:0] PIC_ROW = 4'd2       // the picture table's row at power-up
 ) (
     input  wire        clk50,
     input  wire        cpu_clk,          // the application's bus clock (overlay, pixel layer, mode request, palette)
@@ -112,7 +113,7 @@ module hdmi_out #(
     wire        mr_rhit;
     wire [1:0]  av_mode, av_std;
     wire [1:0]  av_col;                     // T259 D32: the A/V colour system (0x4F0A b6:5)
-    mode_req mreq (
+    mode_req #(.PIC_ROW(PIC_ROW)) mreq (
         .clk_sys(cpu_clk), .we(ovl_we), .addr(ovl_addr), .wdata(ovl_wdata), .rdata(mr_rdata), .rhit(mr_rhit),
         .clk50(clk50), .c64_type(c64_type), .fam_v60(fam_v60), .vm_mode(vm_mode), .vm_rst(vm_rst),
         .clk_pix(pix_clk), .mode_pix(mode_pix), .gt_ready(gt_ready), .pix_locked(pix_locked), .running(running), .mode_q(m_mode),

@@ -158,12 +158,11 @@ int main()
     table(E50);
     table(E100);
     // the other parts' types and the word's other bits
-    CHECK(fw_regions_for_caps(caps_of(0)) == 0 && fw_regions_for_caps(caps_of(1)) == 0 && fw_regions_for_caps(0x34E40226u)->type == 3 && fw_regions_for_caps(0x24E40226u)->type == 2);
+    CHECK(fw_regions_for_caps(caps_of(0)) == 0 && fw_regions_for_caps(caps_of(1))->app_addr == 0x290100u && fw_regions_for_caps(0x34E40226u)->type == 3 && fw_regions_for_caps(0x24E40226u)->type == 2);
     char h50[65], h100[65];
     writes(E50, h50);
     writes(E100, h100);
     unknown(0);
-    unknown(1);
     // the part decides, never a constant: the same call on the 50T after the 100T works as before
     part(2);
     CHECK(FW_APP_ADDR == 0x220000u);

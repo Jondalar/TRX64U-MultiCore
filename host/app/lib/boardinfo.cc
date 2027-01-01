@@ -6,6 +6,7 @@
 static const char *fpga_name(uint32_t caps)
 {
     switch ((caps >> FWR_TYPE_SHIFT) & FWR_TYPE_MASK) {
+    case FWR_TYPE_U64: return "5CEBA4";
     case FWR_TYPE_50T: return "XC7A50T";
     case FWR_TYPE_100T: return "XC7A100T";
     }

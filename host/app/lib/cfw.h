@@ -16,10 +16,11 @@
 #define CFW_BIT_MAX       0x00800000u   // the largest .bit file the staging area takes
 #define CFW_SCAN_MAX      0x00400000u   // the first .bit is looked for in this many bytes from the start
 // The parts a host can run on (T239.4.4 P3). The running gateware reports its part in bits 29:28 of the capability word (host/top.v
-// FPGA_TYPE, host-app itu.h CAPAB_FPGA_TYPE): 2 = XC7A50T, 3 = XC7A100T; 0 and 1 are no supported part. IDCODEs are compared without the
+// FPGA_TYPE, host-app itu.h CAPAB_FPGA_TYPE): 1 = 5CEBA4 (Ultimate 64), 2 = XC7A50T, 3 = XC7A100T; 0 is no supported part. IDCODEs are compared without the
 // 4-bit version in the top nibble.
 #define CFW_IDCODE_XC7A50T  0x0362C093u
 #define CFW_IDCODE_XC7A100T 0x03631093u
+#define CFW_IDCODE_5CEBA4   0x02B050DDu
 #define CFW_IDCODE_MASK     0x0FFFFFFFu
 #define CFW_CAPS_FPGA_TYPE  0x30000000u
 #define CFW_CAPS_TYPE_SHIFT 28
@@ -40,7 +41,7 @@ typedef enum {
     CFW_ERR_RANGE,      // a .bit or the application is larger than the staging areas
     CFW_ERR_HASH,       // a large .cor: a part does not match the SHA-256 of its manifest
     CFW_ERR_HAS_BIT,    // cfw_probe_app_only: the file carries a bitstream
-    CFW_ERR_NO_PART     // the running gateware reports no supported FPGA part (capability bits 29:28 are 0 or 1): no bitstream is accepted
+    CFW_ERR_NO_PART     // the running gateware reports no supported FPGA part (capability bits 29:28 are 0): no bitstream is accepted
 } cfw_result_t;
 
 const char *cfw_result_str(cfw_result_t r);

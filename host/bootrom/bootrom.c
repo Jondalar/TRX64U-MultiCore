@@ -122,6 +122,8 @@ enum { DO_BOOT, DO_CHECK, DO_HEADER };
 #define APPL_SLOT_50T       0x1E0000
 #define FLASH_APPL_100T     0x3C0000            /* type 3 */
 #define APPL_SLOT_100T      0x1C0000
+#define FLASH_APPL_U64      0x290100            /* type 1: the Ultimate 64 (Cyclone V), 8 MB of flash, the drive from 0x400000; the 12 bytes at 0x290000 are read by the boot program of Gideon's firmware */
+#define APPL_SLOT_U64       0x16FF00
 /* behind the bitstream slot, below the application, at the same distances on both parts */
 #define RECOVERY_BELOW      0x40000             /* recovery slot = application - this */
 #define RECORD_BELOW        0x1000              /* guard record sector = application - this */
@@ -752,7 +754,7 @@ out:
 int main(void)
 {
     uint32_t caps, build = 0, axss = 0, appl;
-    int has_build, found;
+    int has_build, found, u64;
 
     my_puts("\nTRX64 boot ROM (rvlite)\n");
 
@@ -763,6 +765,7 @@ int main(void)
     SPI_FLASH_CTRL = SPI_FORCE_SS | SPI_LEVEL_SS; /* CSn high */
 
     caps = capabilities();
+    u64 = (caps & CAPAB_FPGA_TYPE) == 0x10000000;
     hexword(caps);
     hexbyte(U2PIO_BOARDREV);
     outbyte('\n');
@@ -806,19 +809,27 @@ int main(void)
     if ((caps & CAPAB_FPGA_TYPE) == CAPAB_FPGA_TYPE) {
         appl = FLASH_APPL_100T;
         max_len = APPL_SLOT_100T - 12;
+    } else if (u64) {
+        appl = FLASH_APPL_U64;
+        max_len = APPL_SLOT_U64 - 12;
     } else {
         appl = FLASH_APPL_50T;
         max_len = APPL_SLOT_50T - 12;
     }
 #else
-    appl = ((caps & CAPAB_FPGA_TYPE) == CAPAB_FPGA_TYPE) ? FLASH_APPL_100T : FLASH_APPL_50T;
+    appl = ((caps & CAPAB_FPGA_TYPE) == CAPAB_FPGA_TYPE) ? FLASH_APPL_100T : u64 ? FLASH_APPL_U64 : FLASH_APPL_50T;
 #endif
     has_build = (TRX_CAPS2 & TRX_CAPS2_BUILD) != 0;
     if (has_build)
         build = TRX_BUILD(0) | ((uint32_t)TRX_BUILD(1) << 8) |
                 ((uint32_t)TRX_BUILD(2) << 16) | ((uint32_t)TRX_BUILD(3) << 24);
     appl_addr = appl;
-    found = flash_axss(&axss);
+    if (u64) {                              /* an Altera image has no stamp to compare: the application behind it is taken */
+        axss = build;
+        found = has_build = 1;
+    } else {
+        found = flash_axss(&axss);
+    }
     RES(R_STATUS) = 0;
     RES(R_SOURCE) = 0;
     RES(R_BUILD) = build;
@@ -835,7 +846,7 @@ int main(void)
     outbyte('\n');
 
 #if TRX_FASTSTART
-    if (!fs_failed && TRX_REQ_MAGIC != TRX_REQ_VALUE && !(caps & CAPAB_BOOT_FPGA) && has_build && found && axss == build)
+    if (!u64 && !fs_failed && TRX_REQ_MAGIC != TRX_REQ_VALUE && !(caps & CAPAB_BOOT_FPGA) && has_build && found && axss == build)
         fast_start();                       /* T290: only on the host's own flash bitstream, as the flash boot below */
 #endif
 

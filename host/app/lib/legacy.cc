@@ -349,7 +349,8 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
     }
     // T297 D16: an own large core whose application comes from the SD card ([Start] Core program = SD card): only the bitstream goes into the flash, the record names
     // the bitstream alone ("app len 0"), and the start hands over from here. A stock firmware and a patch (a stock firmware's) always take the flash way (T290).
-    p->app_sd = app_sd && ci.from_cor && !cfw_vendor(ci) && !patch;
+    // The Ultimate 64 always hands over from here: its FPGA takes the start address in its own logic, there is no module that could cycle the power, and its flash drive holds no application.
+    p->app_sd = fw_reg().type == FWR_TYPE_U64 || (app_sd && ci.from_cor && !cfw_vendor(ci) && !patch);
     const uint32_t flash_app_len = p->app_sd ? 0 : p->stage_len;
     char ident[300];
     bool have_ident = legacy_stamp_text(ci, fmtime, ident, sizeof(ident), patch ? pti.app_sha : NULL, p->app_sd) > 0;

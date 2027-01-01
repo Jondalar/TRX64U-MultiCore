@@ -1,4 +1,5 @@
 // T304: the settings seesaw on the board (cfgseesaw.h): the flash the host runs on and the FileManager's files.
+#include "flashregion.h"
 #include "cfgseesaw.h"
 #include "coreboot.h"
 #include "directboot.h"
@@ -71,6 +72,9 @@ bool cs_board_switch(const char *cor_path, bool gideon, bool defaults, int (*say
     static char reason[160];
     static char rec[CS_PATH_MAX];
     *why = "";
+    if (fw_reg().type == FWR_TYPE_U64) {
+        return true;                                             // one stock firmware, and nobody else writes its settings at 0x7E8000: they stay where they are
+    }
     FoFs *fs = hostfs_fo();
     cs_rec_load(fs, rec, (int)sizeof(rec));
     if (!rec[0] && !gideon) {

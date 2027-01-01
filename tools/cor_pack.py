@@ -86,6 +86,8 @@ LIBS_VERSION = 2                          # base 4.0: menu records by library na
 LIB_NAME_MAX = 16                         # coreapp/src/libfmt.h U2A3_NAME_MAX: 1 to 15 characters and the NUL
 KIND_LARGE = "large"
 LARGE_FORMAT = 2
+IDCODE_5CEBA4 = 0x02B050DD                # Ultimate 64 (Cyclone V), cfw.h CFW_IDCODE_5CEBA4
+ALTERA_HEAD = b"\xff" * 128 + bytes.fromhex("f565656566c2fffffec5fffff6f2ffff")   # its image as it lies in the flash (cfw.cc altera_image)
 IDCODE_XC7A50T = 0x0362C093               # host-app cfw.h CFW_IDCODE_XC7A50T
 IDCODE_XC7A100T = 0x03631093              # host-app cfw.h CFW_IDCODE_XC7A100T (T239.4.4 P4)
 IDCODE_MASK = 0x0FFFFFFF                  # without the 4-bit version
@@ -655,6 +657,8 @@ REG_IDCODE = 0x0C
 def scan_config(data):
     """(idcode or None, axss word or None) of a 7-series configuration data: the same walk as cfw.cc
     scan_config (after the sync word type-1 headers carry their words, type-2 headers skip the frame data, DESYNC ends it)."""
+    if data.startswith(ALTERA_HEAD):      # no stamp to read in such an image: COR_STAMP names it (hex), for a core whose description carries the build
+        return IDCODE_5CEBA4, int(os.environ.get("COR_STAMP", "0"), 16)
     i = data.find(struct.pack(">I", AXSS_SYNC))
     if i < 0:
         raise CorError("bitstream: no sync word")
@@ -686,7 +690,7 @@ ORIGINS = ("trx", "foreign", "backup")    # T137 D1: ours (no key at all), conve
 FLASH_BIT = 0x000000                      # T137 D2: where a backup's bitstream lay in the flash ...
 FLASH_APP = 0x220000                      # ... and its application (50T; the 100T's is in PARTS)
 # T239.4.4 P4: the parts a .cor can be made for: manifest `fpga` -> (IDCODE, where the application lay in the flash of that part: flashregion.h app_addr)
-PARTS = {"xc7a50t": (IDCODE_XC7A50T, 0x220000), "xc7a100t": (IDCODE_XC7A100T, 0x3C0000)}
+PARTS = {"5ceba4": (IDCODE_5CEBA4, 0x290100), "xc7a50t": (IDCODE_XC7A50T, 0x220000), "xc7a100t": (IDCODE_XC7A100T, 0x3C0000)}
 FLASH_ID_MAX = 40
 
 

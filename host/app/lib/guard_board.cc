@@ -1,5 +1,6 @@
 // T265 P2/P3: the board's half of the guard (guard.h): the blocks in DDR2 read once at the start, the background job that brings the recovery program, the copy and
 // the record up to date when this application was started from the flash, and the gate the flash writers wait at. The rules are guard.cc's, tested in tests/hostapp/test_guard.cc.
+#include "flashregion.h"
 #include "guard.h"
 #include "hostfs.h"
 #include "flash.h"
@@ -154,7 +155,7 @@ static void provision_task(void *)
         snprintf(g_note, sizeof(g_note), "%s", fh_board_note());   // the note of the boot: what is wrong with the flash drive
         g_tone = 4;                               // HCT_WARN
     }
-    if (g_info.start != GS_FLASH) {
+    if (g_info.start != GS_FLASH || fw_reg().type == FWR_TYPE_U64) {       // the Ultimate 64 has no recovery program, and its lower flash is write protected
         fdrive_give();
         g_busy = false;
         g_done = true;

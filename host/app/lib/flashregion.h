@@ -20,6 +20,7 @@
 
 #define FWR_TYPE_SHIFT   28
 #define FWR_TYPE_MASK    0x3u
+#define FWR_TYPE_U64     1u             // Ultimate 64 (Cyclone V 5CEBA4, 8 MB of flash, the lower half write protected)
 #define FWR_TYPE_50T     2u
 #define FWR_TYPE_100T    3u
 // the largest of each over the parts: for buffers that must hold either
@@ -44,7 +45,11 @@ inline const FwRegions *fw_regions_for_caps(uint32_t caps)
 {
     static const FwRegions t50 = { FWR_TYPE_50T, 0x1E0000u, 0x220000u, 0x1E0000u, 0x21F000u, 0x220000u, 0x1E0000u, 0x400000u };
     static const FwRegions t100 = { FWR_TYPE_100T, 0x380000u, 0x3C0000u, 0x380000u, 0x3BF000u, 0x3C0000u, 0x1C0000u, 0x580000u };
+    // the host's image 0x000000 (compressed), the start record of a stock firmware's own boot program 0x290000 (12 bytes, written at the installation), the application 0x290100. No recovery program: its
+    // address is the application's, so that nothing fits before it (guard_board.cc provisions nothing on this board).
+    static const FwRegions u64 = { FWR_TYPE_U64, 0x28F000u, 0x28F000u, 0x290100u, 0x28F000u, 0x290100u, 0x16FF00u, 0x400000u };
     switch ((caps >> FWR_TYPE_SHIFT) & FWR_TYPE_MASK) {
+    case FWR_TYPE_U64: return &u64;
     case FWR_TYPE_50T: return &t50;
     case FWR_TYPE_100T: return &t100;
     }

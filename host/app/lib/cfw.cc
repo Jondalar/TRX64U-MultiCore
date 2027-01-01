@@ -38,6 +38,7 @@ const char *cfw_result_str(cfw_result_t r)
 // T239.4.4 P3: capability bits 29:28 to the part (the table is the place a new part goes)
 struct CfwPart { uint32_t type, idcode; const char *name; };
 static const CfwPart cfw_parts[] = {
+    { 1, CFW_IDCODE_5CEBA4, "5CEBA4" },
     { 2, CFW_IDCODE_XC7A50T, "XC7A50T" },
     { 3, CFW_IDCODE_XC7A100T, "XC7A100T" },
 };
@@ -298,6 +299,20 @@ struct Win {
     }
 };
 
+// A Cyclone V image as it lies in the flash (the bits of each byte turned): 128 bytes of FF, then the option words. The image carries no IDCODE in the clear; these words are the same in
+// every image for the 5CEBA4 looked at (Gideon's 3.16 and ours). Such a core always uses the plain DDR2 map.
+static bool altera_image(Win &w)
+{
+    static const uint32_t head[4] = { 0xF5656565u, 0x66C2FFFFu, 0xFEC5FFFFu, 0xF6F2FFFFu };
+    uint32_t v;
+    for (uint32_t i = 0; i < 0x90; i += 4) {
+        if (!w.word(i, &v) || v != (i < 0x80 ? 0xFFFFFFFFu : head[(i - 0x80) / 4])) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // False when there is no sync word in the first 1 KiB. stop_at_id: return once the IDCODE is known.
 static bool scan_config(CorSource &src, uint32_t off, uint32_t len, bool stop_at_id, uint32_t *idcode, bool *axss)
 {
@@ -305,6 +320,11 @@ static bool scan_config(CorSource &src, uint32_t off, uint32_t len, bool stop_at
     *axss = false;
     Win w(src, off, len);
     uint32_t v, i = 0;
+    if (altera_image(w)) {
+        *idcode = CFW_IDCODE_5CEBA4;
+        *axss = true;
+        return true;
+    }
     for (;; i += 4) {
         if (i >= 1024 || !w.word(i, &v)) {
             return false;

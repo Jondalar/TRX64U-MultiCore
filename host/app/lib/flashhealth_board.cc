@@ -311,6 +311,9 @@ bool fh_board_io(FhIo *io)
 // 3,825,788 bytes) and the .bit header, in clusters of 4096 bytes.
 uint32_t fh_board_bit_clusters(void)
 {
+    if (fw_reg().type == FWR_TYPE_U64) {
+        return 512;                                             // 2 MiB: a compressed image; a larger one makes its slot larger (fh_write_slot). Uncompressed images do not fit beside a stock firmware's files
+    }
     return (cfw_host_idcode() & CFW_IDCODE_MASK) == (CFW_IDCODE_XC7A100T & CFW_IDCODE_MASK) ? 935 : 536;
 }
 
@@ -319,6 +322,10 @@ FhConfig fh_board_config(void)
     FhConfig c = FH_DEFAULT_CONFIG;
     c.bit_clusters = fh_board_bit_clusters();
     c.app_clusters = g_app_clusters;
+    if (fw_reg().type == FWR_TYPE_U64) {                        // a drive of 4000 KiB: the bitstream only, the application always comes from the medium, no recovery copy
+        c.app_clusters = c.rec_clusters = 0;
+        return c;
+    }
     uint32_t len = 0;
     if (get_flash() && fw_flash_app_len(get_flash(), &len) && len) {
         c.rec_clusters = (len + 4095) / 4096;                   // the recovery copy is the application in the flash

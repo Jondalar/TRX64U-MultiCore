@@ -23,7 +23,10 @@ module top #(
     // capability bits 29:28 (itu.h CAPAB_FPGA_TYPE): 2 = XC7A50T (C64 Ultimate),
     // 3 = XC7A100T (Ultimate 64 Elite II). The app and the boot ROM take the
     // flash layout from it; build.tcl sets it from the part (T53).
-    parameter [1:0] FPGA_TYPE = 2'd2
+    parameter [1:0] FPGA_TYPE = 2'd2,
+    parameter integer CPU_MHZ = 100,        // the processor's clock, a multiple of 4: what the clock unit makes, not a wish
+    parameter [7:0] BOARD_TYPE = 8'd0,      // what the application takes the board's properties from (itu.vhd, the SDK's board_info.h): 0 C64 Ultimate / Ultimate 64 Elite II, 1 Ultimate 64
+    parameter [3:0] PIC_ROW = 4'd2          // the picture table's row at power-up
 ) (
     input  wire       RMII_REFCLK,          // 50 MHz from the Ethernet PHY
     input  wire       HDMI_REFCLK_P, HDMI_REFCLK_N,
@@ -398,7 +401,7 @@ module top #(
     wire [31:0] usb_khz;
     wire [15:0] usb_dir_edges;
     reg  [1:0]  usb_ctl = 2'b00;            // JTAG register 0x10 (sys_clk)
-    usb_phy usb (
+    usb_phy #(.GATE(CPU_MHZ * 16_000)) usb (
         .clk50(clk50), .pll_rst(por_rst), .cpu_clk(cpu_clk), .cpu_rst(cpu_rst),
         .ULPI_CLOCK(ULPI_CLOCK), .ULPI_NXT(ULPI_NXT), .ULPI_DIR(ULPI_DIR), .ULPI_STP(ULPI_STP),
         .ULPI_DATA(ULPI_DATA), .ULPI_RESET(ULPI_RESET), .ULPI_REFCLK(ULPI_REFCLK),
@@ -438,7 +441,7 @@ module top #(
     wire [31:0] dc_data;                // T133 debug: selected data cache counter (cpu_clk)
     reg  [15:0] dc_ctl = 16'h0007;      // T133 control, JTAG 0x100060 (sys_clk); default: cache, snoop and ext walk ON, check mode off
     wire dc_ext_tgl;                    // T133: writes into the RISC-V's cacheable window from outside its bus (ui_clk)
-    ultimate_sys #(.g_capabilities(HOST_CAPS), .g_net(1)) ult (
+    ultimate_sys #(.g_capabilities(HOST_CAPS), .g_net(1), .g_clock_mhz(CPU_MHZ), .g_board_type(BOARD_TYPE)) ult (
         .clock(cpu_clk), .reset(cpu_rst), .dc_ext_tgl(dc_ext_tgl), .dc_ctl(dc_ctl), .dc_data(dc_data), .dc_line(dc_line), .dc_line_adr(dc_line_adr),
         .mem_request(m_request), .mem_tag(m_tag), .mem_read_writen(m_rwn),
         .mem_address(m_address), .mem_byte_en(m_byte_en), .mem_wdata(m_wdata),
@@ -748,7 +751,7 @@ module top #(
                         .last(bl_last), .other(bl_other),
                         .rx_tgl(bl_rx_tgl), .locked(bl_locked), .lock_off(bl_lock_off_s[1]));
     (* ASYNC_REG = "TRUE" *) reg [2:0] cled_s1, cled_s2;   // declared here: bling_io's lamp reads cled_s2[2] (the drive LED: no drive here, 0)
-    bling_io bio (.clk(cpu_clk), .rst(cpu_rst), .we(bl_we), .addr(bl_addr), .wdata(bl_wdata),
+    bling_io #(.CLK_HZ(CPU_MHZ * 1_000_000)) bio (.clk(cpu_clk), .rst(cpu_rst), .we(bl_we), .addr(bl_addr), .wdata(bl_wdata),
                   .rdata(bl_rdata), .irq(bl_irq),
                   .rx_tgl(bl_rx_tgl), .rx_byte(bl_last), .locked(bl_locked), .lock_off(bl_lock_off),
                   .drive_act(cled_s2[2]), .hd_act(1'b0), .lamp_en(caseled_set && caseled_sel[3:0] == 4'd4),
@@ -920,7 +923,7 @@ module top #(
     // (vic_scaler on the timing's counters), the menu overlay, the pixel layer, the encoder, the TMDS bit repeater and the
     // GTPs. c64_type 0: the request is not held to the System Mode's family (no machine here).
     wire        gt_ready, video_locked_s;
-    hdmi_out #(.SMOOTH(1)) hout (
+    hdmi_out #(.SMOOTH(1), .PIC_ROW(PIC_ROW)) hout (
         .clk50(clk50), .cpu_clk(cpu_clk), .sys_clk(sys_clk), .vmode_sys(vmode_sys),
         .cdce_rst(por_rst | ~clocks_ok), .gt_rst(gt_rst), .c64_type(1'b0), .fam_v60(mc_cdce_v60),
         .refclk_p(HDMI_REFCLK_P), .refclk_n(HDMI_REFCLK_N),
@@ -969,7 +972,7 @@ module top #(
         cled_s2 <= cled_s1;
     end
     wire led1n, led2n, led3n;
-    case_leds cled (.clk(cpu_clk), .sel(caseled_sel), .sel_set(caseled_set),
+    case_leds #(.CLK_HZ(CPU_MHZ * 1_000_000)) cled (.clk(cpu_clk), .sel(caseled_sel), .sel_set(caseled_set),
                     .host(caseled_host), .hd_act(1'b0), .lamp(1'b0),
                     .def1(cled_s2[0]), .def2(cled_s2[1]),
                     .a_pwr(1'b1), .b_pwr(1'b0), .a_act(cled_s2[2]), .b_act(1'b0),
