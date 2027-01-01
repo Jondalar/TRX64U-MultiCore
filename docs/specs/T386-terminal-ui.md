@@ -258,7 +258,7 @@ No question is open.
 
 ### 6.1 Not established
 
-- Whether a C module can be linked into the Rust client on Windows without extra steps for the build. It is the usual way (crate `cc`), but it was not tried.
+- Answered 2027-01-01: the C module links on Windows with the crate `cc` and nothing else. `release-binaries.yml` of trx64-mc/terminal builds six targets as TRX64 does (macOS, Linux, Windows; arm64 and x86_64): run 53198168424, all six green, the tests on five of them (the Intel Mac build is checked, not run). Linux needs glibc 2.34 or newer. Nobody has used the Linux or Windows program on a board yet; no release.
 - Whether 8 x 13 cells can be read at 640 pixels width.
 - Whether CTRL alone gets in the way of a core's own shortcuts while the terminal is open.
 - How long a board is away when a core starts. The 60 s are assumed.
@@ -270,3 +270,8 @@ Built on 2026-12-31 (SDK 0.11.0): 80 columns of 8 pixels, centred, at 720p and 1
 
 **The application on the board in the emulator (2027-01-01).** Host and core pass at 1080p and 480p: `/help`, `!ls`, `!cd`, `!copy`, a setting, the delete question (no, yes, typed-ahead RETURN ignored), a masked password, history, a 48 MB copy cancelled with RUN/STOP,
 `/exit`. The four panels stand in one row, long values end in `...`. Open: the board, and the memory it takes there.
+
+**Board test, 2027-01-01 (Alex, host c50c1185, XC7A50T): PASS.** Started from F6, `/help` and `!ls`, left with C= and left arrow, back on the page Apps. Not measured: the memory it takes on the board.
+
+**The terminal on the computer, 2027-01-01:** command code of SDK 0.12.0, all tests pass. Used by Alex on a real board (host c50c1185): "Woa .. TUI ist gut". Found there: with another firmware on the board it said only "The board answered 404."; it now says that MultiCore
+is not running. Its repository is public since the same day (Alex: yes): https://github.com/trx64-mc/terminal. No release yet. Not checked one by one on a board: S9 (100 MB), S17 (page and both terminals at once).

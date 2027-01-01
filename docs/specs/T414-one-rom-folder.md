@@ -90,6 +90,7 @@ hand-over to the core, so the core's own run is not seen there):
 | S13 | unit (`test_hostops`: set, read, refuse, import). Page: `tests/hostweb/check_romdir.py` (by hand; headless Firefox against `mock_host.py`, whose `roms.folder` and head row the script makes up): `Set as ROM folder` sends `roms.folder`, Cores and ROMs shows the folder. Not against a board |
 
 D11: unit (`test_corefolder`). The review's rules (old places, listed dumps, target name, failed copy, partition, cut list): units in `test_romimport`.
+| S15 | unit (`test_hostcore`: key and foot; `test_hostops`: `/` clears); emulator `S15` at 480p60 (`R`, `O`: no folder, back on Cores and ROMs). Page: `check_romdir.py`, not run again |
 
 **After the UX review (2027-01-01, PASS with small findings):** `Nothing to copy` in place of `No ROM file to copy in this folder`, amber only while a core misses a ROM; `<folder> is not there. R picks another.`; the action is called `Import ROMs` everywhere.
 

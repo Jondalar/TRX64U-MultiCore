@@ -333,3 +333,12 @@ What the board needed and the C64U does not:
 Everything else is one table in the SDK (`board_info.h`): processor clock, picture modes, width of 480p, name, which parts are missing. Where it is read and where the table lives is open until the architect has read it.
 
 Code: SDK branch `feat/board-from-bitstream`, C264 branch `poc/u64-cyclone`; host branch and board files are not public. Nothing of it is merged.
+
+### Known faults of the proof of concept (2027-01-01)
+
+| Fault | Known so far |
+|---|---|
+| The demo "Plus/4 XL" (two .d64 sides) does not start in the C264 on the Ultimate 64 | It works on the C64 Ultimate (Alex), so the fault is in what differs on this board. Not analysed. Only a small test program of our own was loaded from a disk image before |
+
+Every core has to be tested again on this board (Alex asked, 2027-01-01: "Do we have to test every core again from scratch? I think so", translated). Proposal (Claude, not decided): the machine's source is the same, so per core a fixed list of programs that work on the
+C64 Ultimate; what fails only here is a fault of this board's parts. First suspects: memories written differently for Quartus (the drive's among them), clocks put together on four PLLs, the slower DDR2, the 60 MHz processor, the rewritten parts of the SID.

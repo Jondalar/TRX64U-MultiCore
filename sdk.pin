@@ -1,13 +1,13 @@
-# The TRX64 SDK our core lanes and the host lane build against (T303 D4, D5). Written by tools/sdk_pin.py sdk-0.11.0; not edited by hand.
+# The TRX64 SDK our core lanes and the host lane build against (T303 D4, D5). Written by tools/sdk_pin.py sdk-0.12.0; not edited by hand.
 # tools/sdk_pin.py --fetch downloads the tarball, checks its SHA-256 and unpacks it into .sdk/ (not in git); the build checks
 # the unpacked VERSION against every value below. The floor: a run builds against a newer published release when there is one (tools/sdk_pin.py --resolve, T303 D10).
-sdk_version=0.11.0
-sdk_release=sdk-0.11.0
+sdk_version=0.12.0
+sdk_release=sdk-0.12.0
 sdk_repository=trx64-mc/sdk-foundation
-sdk_tarball=trx64-sdk-0.11.0.tar.gz
-sdk_tarball_sha256=1757e19f715288f08ae4e4c01b33067c5c986a4ae5ee089808491073df8de780
-source_commit=3fd91861
+sdk_tarball=trx64-sdk-0.12.0.tar.gz
+sdk_tarball_sha256=a089673071b38c32dbcd9ced0f1ac560f30c47a4d3f8948a89b5323e027151fb
+source_commit=f59fcf23
 base_api=4.7
 abi_major=4
 api_headers_sha256=ddb29b0466ec0c38b21f4d56cca5ecf3420ea5f75ac01ea9b331d05e300537e5
-base_archive_sha256=2caf216ea975be5611dc78b85ae7cb7fb332b1169dfd142e6f92f8ecf050ee29
+base_archive_sha256=7d1dc826813ff1a535ebd0334f38b7014dad3c76773e094fd4319b2963e547eb

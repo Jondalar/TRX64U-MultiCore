@@ -1,6 +1,6 @@
 # T394 — Every public list of the cores is made from the registry and the core files, never by hand
 
-**Status:** PROPOSED (2026-12-30).
+**Status:** BUILT (2027-01-01): registry, website and tool merged; the wiki page is made by the tool (by hand 2027-01-01, second run). The hourly workflow starts with the merge of 0.4.1 into `main` (D7); S1's scheduled run is proven then.
 **Repo:** trx64-mc/registry (`notes/`, check, trigger); TRX64U-MultiCore (the generator of the wiki's tables and its workflow) and its wiki (`Cores.md`); the website repository (ROM lists).
 **Number:** T394.
 **Origin:** issue #569; Alex, 2026-12-30, translated: "if it is not built, that has to be a todo too, in 0.4.1 please. More deterministic, less of an LLM having to remember it."
