@@ -339,7 +339,10 @@ struct TEnv : RcEnv {
     void cor_note(const char *path, const char *source, const char *sha) { tab->rc_note(path, source, sha); }
     void cor_seen(const char *dir, const RcFile *f, int n, bool whole) { tab->rc_seen(dir, f, n, whole); }
     void cor_known(const char *dir, void (*put)(void *ctx, const RcFile &f), void *ctx) { tab->rc_known(dir, put, ctx); }
-    void cor_save() { cache.dirs.insert("/SD/MultiCore"); tab->save(cache, "/SD/MultiCore/caches/cores.tbl"); }
+    int fm = 0, saves = 0, txp_opens = 0;                                            // T404 D10; T407 F11, F12
+    std::string fmed;
+    int folder_medium(char *out, int cap) { snprintf(out, cap, "%s", fmed.c_str()); return fm; }
+    void cor_save() { saves++; cache.dirs.insert("/SD/MultiCore"); tab->save(cache, "/SD/MultiCore/caches/cores.tbl"); }
     int patch_folders(char out[2][RC_CDIR_MAX]) { if (no_sd) return 0; snprintf(out[0], RC_CDIR_MAX, "/SD/patches"); return 1; }
     BootCfg cfg;
     std::vector<std::string> mediav;
@@ -467,6 +470,7 @@ struct TEnv : RcEnv {
     bool txp_info(const char *path, char *version, int vcap, char bits[65])
     {
         if (!ram.has(path)) return false;
+        txp_opens++;
         std::string t(ram.files[path].begin(), ram.files[path].end());
         char v[RC_VER_MAX], b[65];
         if (sscanf(t.c_str(), "TXP %23s %64s", v, b) != 2) return false;
@@ -877,6 +881,13 @@ static std::string patch_index(const char *ver, const std::string &bits, const c
     web["https://github.com/o/r/releases/download/x/Mod.txp"] = file;
     return s.insert(s.find(" \"part\""), t);
 }
+// F5's refresh and then its steps, as the screen runs them: every file that changed is read
+static void reread(RegClient &c)
+{
+    c.refresh();
+    while (c.pending()) c.link_step();
+}
+
 static void t379()
 {
     const std::string T = "/SD/patches/mod.txp", R = "/SD/patches/mod.source", FW = cor_path("SD", "fw-maker");
@@ -904,7 +915,7 @@ static void t379()
         CHECK(rc.remove(row_of(rc, "mod"), &o) == RCR_OK && !e.ram.has(T) && !e.ram.has(R) && e.patch_log.back() == "-mod.txp" && row(rc).mark == RCM_NONE);
         CHECK(rc.remove(row_of(rc, "mod"), &o) == RCR_NOT_INSTALLED);
         e.ram.files[T] = P9;                                                                                                  // put there by hand: no record
-        rc.refresh();
+        reread(rc);
         CHECK(row(rc).mark == RCM_NOSOURCE && shows(rc, "1.2.1s2p9", "bind") && rc.install(row_of(rc, "mod"), &o) == RCR_OK && o.bound && row(rc).mark == RCM_INSTALLED);
         const char *order[] = { "1.2.1", "1.2.1s9p1", "1.2.1s2p9", "1.2.1s1p10", "1.2.1s2p23n3", "1.2.1s2p24", "1.2.1s2p24n1", "1.2.1s2p24n10", "1.3.0s1p1" };
         for (int a = 0; a < 9; a++) for (int b = 0; b < 9; b++) {
@@ -924,8 +935,11 @@ static void t379()
         RegClient rc(e);
         CHECK(rc.load() == RCR_OK && row_of(rc, "mod") < 0);
         e.ram.files[T] = P9;
-        rc.refresh();
+        reread(rc);
         CHECK(row_of(rc, "mod") >= 0 && row(rc).mark == RCM_NOSOURCE && !strcmp(row(rc).medium, "SD") && shows(rc, "1.2.1s2p24", "bind"));
+        const int txps = e.txp_opens;
+        reread(rc);
+        CHECK(e.txp_opens == txps);                                   // T407 F12: an unchanged patch is not opened again
         CHECK(rc.install(row_of(rc, "mod"), &o) == RCR_OK && row_of(rc, "mod") >= 0 && row(rc).mark == RCM_INSTALLED && !strcmp(row(rc).medium, "SD"));
         CHECK(rc.remove(row_of(rc, "mod"), &o) == RCR_OK && !e.ram.has(T) && row_of(rc, "mod") < 0);
         PASS("T391 S8, S9 PASS: an installed test patch has its row with update and removal; the medium of a patch row is SD\n");
@@ -935,10 +949,10 @@ static void t379()
         RegClient rc(e);
         CHECK(offer(rc, "1.2.1s2p24", BA, "1.2.1", P24) && row(rc).fit == RCP_NOFW && row(rc).mark == RCM_NEEDFW && !row(rc).fwhave[0]);
         e.ram.files[FW] = A1; e.bits_of[FW] = BA;
-        rc.refresh();
+        reread(rc);
         CHECK(row(rc).fit == RCP_NOMENU && row(rc).mark == RCM_NEEDFW);
         e.bits_of[FW] = BB; e.mt[FW] = 200; e.menu_bits.insert(BB); e.ram.put(rec_path("SD", "fw-maker"), "url=x\nversion=1.3.0\n");
-        rc.refresh();
+        reread(rc);
         CHECK(row(rc).fit == RCP_OTHER && row(rc).mark == RCM_NOFIT && !strcmp(row(rc).fwhave, "1.3.0") && shows(rc, "1.2.1s2p24", "install"));                    // not installed: the board takes it, fitting or not
         CHECK(rc.install(row_of(rc, "mod"), &o) == RCR_OK && row(rc).mark == RCM_NOFIT && rc.update_count() == 0 && shows(rc, "1.2.1s2p24", "") && rc.install(row_of(rc, "mod"), &o) == RCR_CURRENT);
         CHECK(offer(rc, "1.3.0s2p1", BB, "1.3.0", Q1) && row(rc).fit == RCP_FITS && row(rc).mark == RCM_UPDATE);            // the author follows
@@ -961,7 +975,7 @@ static void t379()
         const Bytes wrong = txp("1.2.1s2p24", BB);                                                                             // the file is for another bitstream than the entry says
         CHECK(offer(rc, "1.2.1s2p24", BA, "1.2.1", wrong)); same(RCR_NOT_COR, rc.install(row_of(rc, "mod"), &o));
         CHECK(offer(rc, "1.2.1s2p24", BA, "1.2.1", P24));
-        e.no_sd = true; rc.refresh(); CHECK(rc.install(row_of(rc, "mod"), &o) == RCR_WRITE && strstr(o.why, "SD card")); e.no_sd = false;
+        e.no_sd = true; reread(rc); CHECK(rc.install(row_of(rc, "mod"), &o) == RCR_WRITE && strstr(o.why, "SD card")); e.no_sd = false;
         e.ram.files[T + ".old"] = P9; e.ram.files.erase(T); e.ram.put(T + ".part", "half"); CHECK(rc.load() == RCR_OK); same(RCR_BAD_ROW, rc.install(-1, &o));    // a power cut between the two names
         e.ram.files.erase(T); e.ram.files[T + ".old"] = P9; e.ram.files[T + ".part"] = P24; CHECK(rc.load() == RCR_OK && e.ram.files[T] == P24 && rest(e) == 0);
         PASS("T379 S6 PASS: a wrong checksum, no room, a cancel, no network, a file for another bitstream, no card and a power cut leave the installed patch and no rest\n");
@@ -1110,6 +1124,140 @@ static void t407()
     }
     web_etag.clear();
     PASS("T407 S1-S7, S9, S10 PASS: a second F5 and the first after power-on open no .cor; changes outside are read in steps; actions show at once; 304 writes nothing; a broken listing, a medium away and a bad table file\n");
+}
+
+// T407 review findings and T404 D10
+static void t407_review()
+{
+    g_mark = fails;
+    reset_web();
+    std::vector<Ent> v;
+    v.push_back(Ent("one", "One", "core", "stable", "0.1.0", A1));
+    v.push_back(Ent("two", "Two", "core", "stable", "0.1.0", A1));
+    v.push_back(Ent("new", "New", "core", "stable", "0.1.0", A1));
+    serve(OFFICIAL_INDEX, index_json(v));
+    serve_ent(v[2], A1);
+    web_etag[OFFICIAL_INDEX] = "\"v1\"";
+    TEnv e;
+    e.ram.dirs.insert("/SD/cores");
+    e.ram.put(cor_path("SD", "one"), A1);
+    e.ram.put(cor_path("SD", "two"), A1);
+    e.ram.dirs.insert("/SD/cores/one");
+    e.ram.put(rec_path("SD", "one"), "url=https://github.com/trx64-mc/registry\nname=trx64-mc/registry\n");
+    RcOutcome o;
+    auto steps = [](RegClient &c) { for (int n = 0; c.pending() && n < 500; n++) c.link_step(); };
+    {
+        RegClient rc(e);
+        CHECK(rc.load() == RCR_OK);
+        steps(rc);
+    }
+    {   // F2: the core goes, its record stays on the card: the row is not installed, nothing waits to be read
+        RegClient rc(e);
+        CHECK(rc.index_kept() && (rc.row(row_of(rc, "one")).flags & RCF_INSTALLED));
+        e.ram.remove_refused.insert(rec_path("SD", "one"));
+        CHECK(rc.remove(row_of(rc, "one"), &o) == RCR_WRITE && !e.ram.has(cor_path("SD", "one")) && !(rc.row(row_of(rc, "one")).flags & RCF_INSTALLED) && rc.pending() == 0);
+        e.ram.remove_refused.clear();
+        e.ram.put(cor_path("SD", "one"), A1);
+    }
+    {   // F4: an action while rows wait reads no other core; F15 and T2 below
+        e.ram.put(cor_path("SD", "two"), A2);
+        RegClient rc(e);
+        CHECK(rc.index_kept() && rc.pending() == 2);
+        const int opens = e.cor_opens();
+        rc.set_home("SD");
+        CHECK(rc.install(row_of(rc, "new"), &o) == RCR_OK && rc.pending() == 2 && e.cor_opens() <= opens + 1);
+        CHECK(rc.row(row_of(rc, "two")).flags & RCF_PENDING);
+        // F9: left with steps open: what was read is on the card
+        rc.link_step();
+        const int saves = e.saves;
+        rc.park();
+        CHECK(e.saves == saves + 1);
+        e.power_cycle();
+        RegClient next(e);
+        CHECK(next.index_kept() && next.pending() == 1);
+        steps(next);
+    }
+    {   // the kept client: F5 again is the folders and the rows; F8's time stays with it; another list of registries or another kept file: a new client
+        RegClient rc(e);
+        CHECK(rc.index_kept() && rc.pending() == 0);
+        g_utc += 100;
+        HttpsGate g;
+        CHECK(rc.index_read(&g) == RCR_OK && rc.index_take() == RCR_OK && rc.read_time() == g_utc);
+        const uint32_t at = rc.read_time();
+        rc.park();
+        const int kept_reads = e.ram.reads[RC_KEEP_FILE], opens = e.cor_opens();
+        e.ram.put(cor_path("SD", "two"), A1);
+        CHECK(rc.resume() && rc.read_time() == at && rc.pending() == 1 && e.ram.reads[RC_KEEP_FILE] == kept_reads && e.cor_opens() == opens);
+        steps(rc);
+        CHECK(!strcmp(rc.row(row_of(rc, "two")).installed, "0.1.0"));
+        e.mt[RC_KEEP_FILE] = 99;                          // someone else wrote it, or another card
+        CHECK(!rc.resume());
+        RegClient other(e);
+        CHECK(other.index_kept() && other.resume());
+        e.srctext = "https://github.com/someone/registry\n";
+        CHECK(!other.resume());
+        e.srctext.clear();
+    }
+    {   // F7: a registry is added and removed again; every remaining one answers 304: the kept file is written for the new list
+        RegClient rc(e);
+        CHECK(rc.load() == RCR_OK);
+        CHECK(rc.source_add("https://github.com/someone/registry") == RCR_OK);
+        serve(OTHER_INDEX, index_json(std::vector<Ent>()));
+        web_etag[OTHER_INDEX] = "\"o1\"";
+        CHECK(rc.load() == RCR_OK && rc.source_remove(1) == RCR_OK);
+        const Bytes before = e.ram.files[RC_KEEP_FILE];
+        HttpsGate g;
+        CHECK(rc.index_read(&g) == RCR_OK && rc.index_take() == RCR_OK && e.ram.files[RC_KEEP_FILE] != before);
+        RegClient next(e);
+        CHECK(next.index_kept() && next.source_count() == 1);
+    }
+    {   // F15: a table without a free row: a core read in a step keeps its version while F5 is open
+        e.mt.erase(RC_KEEP_FILE);
+        RegClient first(e);
+        CHECK(first.load() == RCR_OK);
+        steps(first);
+        for (int k = 0; k < 140; k++) {
+            char p[64];
+            snprintf(p, sizeof(p), "/Usb9/cores/x%03d.cor", k);
+            e.ram.put(p, A1);
+            RcCor c;
+            e.tab->rc_row(p, (uint32_t)A1.size(), e.ram.mtime_of(p), true, &c);
+        }
+        e.ram.put(cor_path("SD", "new"), A2);
+        RegClient rc(e);
+        CHECK(rc.index_kept() && rc.pending() == 1);
+        rc.link_step();
+        CHECK(rc.pending() == 0 && !strcmp(rc.row(row_of(rc, "new")).installed, "0.2.0"));
+        rc.refresh();
+        CHECK(rc.pending() == 0);
+    }
+    {   // T404 D10: the auto core on a stick, the MultiCore folder on the card: a new core goes to the card, with the stick in and out
+        TEnv t;
+        t.ram.dirs.insert("/SD/cores");
+        t.ram.dirs.insert("/Usb1");
+        t.mediav.push_back("Usb1");
+        t.menu_line("/Usb1/cores/q.cor");
+        t.cfg.def = 0;
+        t.fm = 1;
+        t.fmed = "SD";
+        char med[RC_MEDIUM_MAX];
+        RegClient rc(t);
+        CHECK(rc.load() == RCR_OK && rc.home(med, sizeof(med)) == RCR_OK && !strcmp(med, "SD"));
+        serve_ent(v[2], A1);
+        CHECK(rc.install(row_of(rc, "new"), &o) == RCR_OK && t.ram.has(cor_path("SD", "new")));
+        t.mediav.pop_back();
+        CHECK(rc.remove(row_of(rc, "new"), &o) == RCR_OK && rc.install(row_of(rc, "new"), &o) == RCR_OK && t.ram.has(cor_path("SD", "new")));
+        // the folder's medium does not answer: refused with its name, nothing fetched, no other medium asked for
+        t.fm = 2;
+        t.fmed = "USB";
+        const size_t web = web_log.size();
+        CHECK(rc.home(med, sizeof(med)) == RCR_HOME_GONE && !strcmp(med, "USB"));
+        rc.set_home("SD");
+        CHECK(rc.install(row_of(rc, "one"), &o) == RCR_HOME_GONE && strstr(o.why, "USB does not answer") && web_log.size() == web);
+    }
+    PASS("T407 review and T404 D10 PASS: a record that stays leaves no installed row; actions read no waiting core; F5 left writes the table; the kept client resumes "
+         "without the index, not after other registries or another kept file; a changed list of registries is written on 304; a full table keeps the step's version; "
+         "new files go into the MultiCore folder\n");
 }
 
 int main(int argc, char **argv)
@@ -1273,7 +1421,7 @@ int main(int argc, char **argv)
         CHECK(nw.mark == RCM_NONE && !(nw.flags & RCF_INSTALLED));
         CHECK(h.mark == RCM_HOST && (h.flags & RCF_HOST_NEWER));
         CHECK(!strcmp(rc_row_act(rc.row(row_of(rc, "hst")), RCK_HOST), "update"));
-        e.hostv = "0.3.5"; rc.refresh();
+        e.hostv = "0.3.5"; reread(rc);
         CHECK(!(rc.row(row_of(rc, "hst")).flags & RCF_HOST_NEWER));
         CHECK(!rc_row_act(rc.row(row_of(rc, "hst")), RCK_HOST)[0]);                                   // T391 S7: not newer: no install, on the board and the page
         PASS("S10 PASS: marks installed, update, no source, host (and none); the row holds no maintainer and no maintenance state; an installed core with a record names its origin, one without none\n");
@@ -1732,7 +1880,7 @@ int main(int argc, char **argv)
         CHECK(!hostfetched && !e.ram.has("/SD/txu/hst-9.9.9.txu"));
         // a cancel stops the run: the second core is never started
         corrupt_url = 0;
-        e.ram.put(cor_path("SD", "good"), A1); rc.refresh();
+        e.ram.put(cor_path("SD", "good"), A1); reread(rc);
         static int cancel_k; cancel_k = 0;
         rc.set_all_progress([](void *, int k, int, int) -> int { cancel_k = k; return k == 2; }, 0);
         CHECK(rc.update_count() == 2 && rc.update_all(&o) == RCR_OK && o.cancelled && o.updated == 1 && o.failed == 0 && cancel_k == 2);
@@ -1753,7 +1901,7 @@ int main(int argc, char **argv)
         bool rising = seen.size() > 2 && tot == (uint32_t)A2.size() && seen.back() == tot;
         for (size_t i = 1; i < seen.size(); i++) if (seen[i] <= seen[i - 1]) rising = false;
         CHECK(rising);
-        f.ram.put(cor_path("SD", "good"), A1); rg.refresh();
+        f.ram.put(cor_path("SD", "good"), A1); reread(rg);
         static uint32_t half; half = (uint32_t)A2.size() / 2; static uint32_t last; last = 0;
         rg.set_progress([](void *, uint32_t d, uint32_t) -> int { last = d; return d >= half; }, 0);
         CHECK(rg.install(row_of(rg, "good"), &oc) == RCR_DOWNLOAD && !strcmp(oc.why, "cancelled"));
@@ -1831,7 +1979,7 @@ int main(int argc, char **argv)
         CHECK(rc.load() == RCR_OK && e.ram.files[cor_path("SD", "one")] == A2 && e.ram.count_suffix(".part") == 0 && e.logged("the checked download takes the name"));
         e.ram.files.erase(cor_path("SD", "one")); e.ram.put(cor_path("SD", "one") + ".part", A1);                                     // a .part that is not the entry's file
         CHECK(rc.load() == RCR_OK && !e.ram.has(cor_path("SD", "one")) && e.ram.count_suffix(".part") == 0);
-        e.ram.put(cor_path("SD", "one"), A1); rc.refresh();
+        e.ram.put(cor_path("SD", "one"), A1); reread(rc);
         e.ram.remove_refused.insert(cor_path("SD", "one"));
         CHECK(rc.remove(row_of(rc, "one"), &o) == RCR_WRITE && !strcmp(o.why, "/SD/cores/one.cor could not be deleted"));
         e.ram.remove_refused.clear();
@@ -1910,6 +2058,7 @@ int main(int argc, char **argv)
             e.ram.put(cor_path("Usb0", "two"), A1);                                   // an older .cor under two's name: refresh() sees an update
             CHECK(c->row(row_of(*c, "two")).mark == RCM_INSTALLED);
             t->refresh(c);
+            while (c->pending()) t->link_step(c);
             CHECK(c->row(row_of(*c, "two")).mark == RCM_UPDATE && t->update_count(c) == 1);
             CHECK(t->update_all(c, &ao) == RCR_OK && ao.total == 1 && ao.updated == 1 && e.ram.files[cor_path("Usb0", "two")] == A2);
             CHECK(t->remove(c, row_of(*c, "one"), &o) == RCR_OK && !e.ram.has(cor_path("Usb0", "one")) && e.ram.has(cor_path("Usb0", "two")));
@@ -2013,7 +2162,7 @@ int main(int argc, char **argv)
         {
             Run r; begin(r, 0);
             r.e.ram.dirs.insert("/SD/cores"); r.e.ram.put(cor_path("SD", "one"), A1);
-            r.rc.refresh();
+            reread(r.rc);
             cuts.push_back(1000); cuts.push_back(2000); cuts.push_back(3000); cuts.push_back(4000);
             CHECK(r.rc.install(row_of(r.rc, "one"), &r.o) == RCR_DOWNLOAD && !strcmp(r.o.why, "connection lost") && !r.e.ram.has(part)
                   && r.e.ram.files[cor_path("SD", "one")] == A1 && r.e.ram.count_suffix(".old") == 0);
@@ -2181,7 +2330,7 @@ int main(int argc, char **argv)
             b.set_home("Usb0");
             CHECK(b.download(row_of(b, "one"), &o) == RCR_OK && e.ram.files[RC_SESSIONS_FILE] == g_sess && g_sess != after_read);   // a download keeps its session
             CHECK(b.install(row_of(b, "two"), &o) == RCR_OK && b.install_host(row_of(b, "hst"), &o) == RCR_OK);
-            e.ram.put(cor_path("Usb0", "two"), A1); b.refresh();
+            e.ram.put(cor_path("Usb0", "two"), A1); reread(b);
             CHECK(b.update_all(&ao) == RCR_OK && ao.updated == 1 && e.ram.files[RC_SESSIONS_FILE] == g_sess);
         }
         // a file that does not decode: ignored (logged), the next read writes it anew
@@ -2361,6 +2510,7 @@ int main(int argc, char **argv)
     t374();
     t379();
     t407();
+    t407_review();
 
     printf("test_regclient: %d checks, %d failed\n", checks, fails);
     return fails != 0;

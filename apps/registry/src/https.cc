@@ -397,16 +397,15 @@ static bool kept_offer(mbedtls_ssl_context *ssl, const char *host)
 
 static mbedtls_x509_crt g_roots;
 static mbedtls_ssl_config g_conf;
-static int g_init;                       // 0 not tried, 1 ready, -1 failed (the roots are in the image: a failure stays)
+static int g_init;                       // 0 not ready (not tried, or it failed: the next call tries again, the application stays loaded), 1 ready
 static char g_init_why[80];
 static const uint16_t g_groups[] = { MBEDTLS_SSL_IANA_TLS_GROUP_SECP256R1, MBEDTLS_SSL_IANA_TLS_GROUP_NONE };
 
 static bool client_init(void)            // under the port's lock
 {
     if (g_init) {
-        return g_init > 0;
+        return true;
     }
-    g_init = -1;
     mbedtls_platform_set_time(port_time);
     mbedtls_x509_crt_init(&g_roots);
     for (size_t i = 0; i < sizeof(https_roots) / sizeof(https_roots[0]); i++) {
@@ -414,6 +413,7 @@ static bool client_init(void)            // under the port's lock
         if (r != 0) {
             snprintf(g_init_why, sizeof(g_init_why), "No TLS: the built-in root %s does not parse (-0x%04x)", https_roots[i].name, (unsigned)-r);
             https_port()->log(g_init_why);
+            mbedtls_x509_crt_free(&g_roots);
             return false;
         }
     }
@@ -422,6 +422,8 @@ static bool client_init(void)            // under the port's lock
     if (r != 0) {
         snprintf(g_init_why, sizeof(g_init_why), "No TLS: the client does not configure (-0x%04x)", (unsigned)-r);
         https_port()->log(g_init_why);
+        mbedtls_ssl_config_free(&g_conf);
+        mbedtls_x509_crt_free(&g_roots);
         return false;
     }
     mbedtls_ssl_conf_authmode(&g_conf, MBEDTLS_SSL_VERIFY_REQUIRED);

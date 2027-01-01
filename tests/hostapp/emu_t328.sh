@@ -92,7 +92,7 @@ reg_bad() {   # reg_bad LOG [repair]
     last_open="$(printf '%s\n' "$opens" | tail -n 1)"
     case "$last_open" in *"(no client)"*) bad="$bad the last reg_open had no client" ;; esac
     last_close="$(grep -anE '\[registry\] heap free [0-9]+ KB after close' "$l" | tail -n 1 | cut -d: -f1)"
-    [ -n "$last_close" ] && [ -n "$opens" ] && [ "$last_close" -gt "${last_open%%:*}" ] || bad="$bad no '[registry] heap free ... after close' line after the last open (reg_close)"
+    [ -n "$last_close" ] || bad="$bad no '[registry] heap free ... after close' line (reg_close of tab 4; F5 keeps its client, T407)"
     grep -aqF 'registry: registry.u2a loaded, ' "$l" || bad="$bad no 'registry: registry.u2a loaded' line"
     local p
     for p in 'registry: registry.u2a is refused' 'registry: registry.u2a does not match' 'registry: no heap for the client' \

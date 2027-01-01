@@ -2047,6 +2047,59 @@ static void apps_d16(const std::string &dir)
     rmtree("/SD/d16");
 }
 
+extern bool g_rig_rc_pend;
+extern std::set<std::string> g_rig_rc_seen;
+extern int g_rig_rc_reads;
+// T407 S6, S8: the screen while files are read in steps, the keys, leaving F5, the page's state, the cursor
+static void t407_steps(void)
+{
+    char main_root[sizeof(g_root)];
+    snprintf(main_root, sizeof(main_root), "%s", g_root);
+    printf("-- T407 S6, S8: F5 while the cores are read\n");
+    dl_tree();
+    snprintf(g_root, sizeof(g_root), "%.390s_dl", main_root);
+    put("/SD/cores/vc20.cor", 300, 1);
+    fresh(DLCFG);
+    f5_read();
+    KEY(KEY_F1);
+    g_rig_rc_pend = true;
+    g_rig_rc_seen.clear();
+    g_rig_rc_reads = 0;
+    static HcDlView v;
+    hostui_test_key(KEY_F5);                          // no pass of the main loop yet: nothing is read
+    hc_dl_view(&v);
+    CHECK(v.state == HDL_LIST && v.prog_n == 0);                                     // before half a second: no bar
+    g_bench_ticks += 200;
+    hc_dl_view(&v);
+    const int total = v.prog_n;
+    CHECK(total > 0 && v.prog_k == 1 && strstr(v.sub, "reading core 1 of "));
+    CHECK(in(GETR("/v1/list/cores"), "\"cores\":{\"k\":"));
+    const int sel = v.sel;
+    hostui_test_key(KEY_DOWN);
+    hc_dl_view(&v);
+    CHECK(v.sel == sel + 1);                                                         // the keys work
+    KEY(KEY_UP);
+    KEY(KEY_F1);                                                                     // leaving F5 stops the steps
+    const int reads = g_rig_rc_reads;
+    passes(300);
+    CHECK(!hc_dl_link() && g_rig_rc_reads == reads);
+    g_rig_rc_seen.clear();
+    at_core("amiga1200@0");
+    hc_dl_view(&v);
+    const std::string on = v.row[v.sel - v.first].name;
+    CHECK(v.prog_n == 0 || v.prog_k >= 1);
+    for (int i = 0; i < 200 && hc_dl_link(); i++) { }   // what the main loop's dl_link_pass calls while no key is near
+    hc_dl_view(&v);
+    CHECK(g_rig_rc_reads > reads && v.prog_n == 0 && !strstr(v.sub, "reading core"));
+    CHECK(on == v.row[v.sel - v.first].name);                                        // S6: the cursor stays on its entry
+    CHECK(!in(GETR("/v1/list/cores"), "\"cores\":{\"k\":"));
+    KEY(KEY_F1);
+    g_rig_rc_pend = false;
+    snprintf(g_root, sizeof(g_root), "%s", main_root);
+    dl_tree();                                        // the later parts find the tree as it was made
+    fresh();
+}
+
 int main(int argc, char **argv)
 {
     test_use_part_50t();
@@ -2063,6 +2116,7 @@ int main(int argc, char **argv)
     lists();
     operations();
     update();
+    t407_steps();
     slow();
     hostui_test_api_loop(true);         // from here a request waits for the main loop's own passes
     questions();

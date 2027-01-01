@@ -1001,6 +1001,13 @@ t_test_coretable() {
   "$T/test_coretable" "$T/cmrec/c128.bin" "$T/cmrec/pet.bin" "$T/cmrec/roms4.bin" | grep -v '^\[host\] core table:'
 }
 cc_block test_coretable t_test_coretable
+# T407, T404 D10: the board's RcEnv (regclient_board.cc) and the core table over a disk in RAM
+t_test_boardenv() {
+  c++ -std=gnu++11 -Wall -Wno-unused-function -I"$ROOT/tests/hostapp/boardstub" -I"$H" -I"$HB" -I"$ROOT/coreapp/src" -I"$ROOT/app/video" -I"$ROOT/uicore" -I"$ROOT/host-app/software/io/c64" -o "$T/test_boardenv" \
+    "$ROOT/tests/hostapp/test_boardenv.cc" "$H/regclient_board.cc" "$H/coretable.cc" "$HB/bootcfg.cc" "$T/sha256.o" 2>&1
+  "$T/test_boardenv" | grep -v '^\[host\] core table:'
+}
+cc_block test_boardenv t_test_boardenv
 # T299 S4: the player's pure parts (coreapp/src/tour.cc), shared with the core app: the same test as tests/coreapp/run.sh runs
 t_test_tour() {
   c++ -std=gnu++11 -Wall -I"$HB" -o "$T/test_tour" "$ROOT/tests/coreapp/test_tour.cc" "$HB/tour.cc" 2>&1

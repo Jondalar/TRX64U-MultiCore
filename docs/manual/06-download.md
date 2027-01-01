@@ -128,9 +128,11 @@
 2. Select the core. Press **RETURN** or **I**.
 3. Wait for the box (6.4). The note reads `Installed: <path>, in the boot menu`.
 
-6.5.2 **RETURN** and **I** write the file `<medium>/cores/<name>.cor`, add a line to the boot menu and write the source record `<medium>/cores/<name>/<name>.source`. **D** writes the file and the record and adds no line to the boot menu. The note reads `Downloaded: <path> (not in the boot menu)`. The medium is the home medium (6.5.3).
+6.5.2 **RETURN** and **I** write the file `<medium>/cores/<name>.cor`, add a line to the boot menu and write the source record `<medium>/cores/<name>/<name>.source`. **D** writes the file and the record and adds no line to the boot menu. The note reads `Downloaded: <path> (not in the boot menu)`. A new file goes to the home medium (6.5.3); an update of an installed core goes to where that core lies.
 
-6.5.3 **The home medium.** The host puts a core on the medium of the default entry of `boot.cfg` (the auto entry). Without a default entry it takes the medium that most entries are on. When the boot menu has no core yet, the host asks once:
+6.5.3 **The home medium.** Every new file (a core that you install or download, a patch, a host update) goes to the medium of the MultiCore folder (8.20), also when the auto core lies on another medium.
+
+While no MultiCore folder is named, the host takes the medium of the default entry of `boot.cfg` (the auto entry). Without a default entry it takes the medium that most entries are on. When the boot menu has no core yet, the host asks once:
 
 | Part | Content |
 |---|---|
@@ -139,7 +141,7 @@
 
 **LEFT** and **RIGHT** pick another medium (`SD`, `Usb0`). **RETURN** takes it, and the install goes on. **<-** or any other key does nothing; the note reads `Not done. Nothing was changed.` The answer holds until you leave F5. The host never uses `Flash`. Without an SD card and without a USB stick the note reads `No SD card or USB stick is in: a core has nowhere to go.`
 
-When the boot menu names a medium that does not answer (a stick that is pulled out or hangs), F5 installs and downloads nothing and asks for no other medium. The note reads `<core>: USB1 does not answer. Nothing was changed. Check the stick or restart.` (for the SD card: `Check the card or restart.`). To put the cores on another medium for good, make a core on that medium the auto entry in F7.
+When the home medium does not answer (the medium of the MultiCore folder, or without a folder the medium that the boot menu names: a stick that is pulled out or hangs), F5 installs and downloads nothing and asks for no other medium. The note reads `<core>: USB1 does not answer. Nothing was changed. Check the stick or restart.` (for the SD card: `Check the card or restart.`). A stick that holds only the auto core does not matter while the MultiCore folder's medium answers.
 
 6.5.3a **A USB stick that fails.** After a failed read or write the host resets the connection to the stick and repeats the access. A stick that still fails is given up: files on it are closed, and its cores are marked as missing. The host tries it again after 2, 4, 8 and 16 seconds and then every 30 seconds, and connects it anew as if you had pulled it and put it in. When it answers, its cores, files and settings work again without a restart. A stick that hangs for good comes back only when you pull it and put it in again. The bug report (8.8) counts the errors in the line `USB counters`.
 
@@ -184,7 +186,7 @@ When the boot menu names a medium that does not answer (a stick that is pulled o
 | `<registry>: <reason>.` on one line and `Check the network, then press RETURN.` on the next (for a name that does not resolve the reason reads `github.com was not found`) | The network or GitHub did not answer |
 | `Not read: cancelled. Press RETURN to read the registries.` | **<-** stopped the first read |
 
-6.6.6 **Cores that are new or changed.** The host keeps what it read from each `.cor`. When F5 opens it looks at the names, sizes and dates in the core folders and reads only the files that are new or changed, for example a `.cor` that you copied by FTP. Their rows show `...`, and the sub line reads `reading core <k> of <n>` with a bar under it. The rows fill one after another; the keys answer meanwhile. **RETURN**, **D** and **DEL** on a row that shows `...` say `Still being read. One moment.` A change that you make in F5 (install, update, remove) shows at once and needs no second read.
+6.6.6 **Cores that are new or changed.** The host keeps what it read from each `.cor`. When F5 opens it looks at the names, sizes and dates in the core folders and reads only the files that are new or changed, for example a `.cor` that you copied by FTP. Their rows show `...`, and the sub line reads `reading core <k> of <n>` with a bar under it. The rows fill one after another; the keys answer meanwhile. **RETURN**, **D** and **DEL** on a row that shows `...` say `Still being read. One moment.` A change that you make in F5 (install, update, remove) shows at once and needs no second read; what is not read yet is read on afterwards. **U** says `Still being read. One moment.` until every row is read.
 
 6.6.7 **A registry that has not changed.** The host asks each registry with the mark of the list that it keeps. A registry with nothing new answers so, the host takes nothing in and writes nothing, and the page shows the new time. While the host reads behind the list, the sub line reads `reading the registries ...` and **UP** and **DOWN** move the cursor.
 
@@ -240,7 +242,7 @@ When a `.txu` of the matching update is on an SD card or a USB stick, the host w
 
 ## 6.9 What the host keeps
 
-6.9.1 `registry.idx` and `cores.tbl` lie in the folder `caches` of the MultiCore folder (`/Flash/trx` while no card or stick holds that folder). The other files lie where the settings live (8.19), in the folder `trx`; `registry.u2a` lies in `cores/apps`:
+6.9.1 `registry.idx` and `cores.tbl` lie in the folder `caches` of the MultiCore folder. While no card or stick holds that folder (the settings in the flash), `registry.idx` lies in `/Flash/trx` and what is known about the cores is kept in memory only: after a start, F5 reads the `.cor` files once more (6.6.6). The other files lie where the settings live (8.19), in the folder `trx`; `registry.u2a` lies in `cores/apps`:
 
 | File | Content |
 |---|---|

@@ -868,8 +868,11 @@ int cmp_path(const char *a, const char *b) { return strcasecmp(a, b); }
 
 RegClient::RegClient(RcEnv &env)
     : env_(env), nsrc_(0), nent_(0), nrows_(0), nskip_(0), nloose_(0), prog_(0), prog_ctx_(0), aprog_(0), aprog_ctx_(0), batch_(false), watch_(0), read_(0),
-      read_utc_(0), wstep_(0), sess_in_(false), snap_(0), npend_(0), tpend_(0), link_(0), old_(0)
+      read_utc_(0), wstep_(0), sess_in_(false), snap_(0), npend_(0), tpend_(0), seen_(0), nseen_(0), extra_(0), nextra_(0), noted_(false), relist_(false), kfsize_(0),
+      kfmtime_(0), link_(0), old_(0)
 {
+    kfpath_[0] = 0;
+    memset(srcsum_, 0, sizeof(srcsum_));
     memset(kbody_, 0, sizeof(kbody_));
     memset(klen_, 0, sizeof(klen_));
     memset(ketag_, 0, sizeof(ketag_));
@@ -885,6 +888,14 @@ RegClient::RegClient(RcEnv &env)
 
 static bool g_sources_bad;                                              // the file of the added sources is there and could not be read: it is not written over
 
+static void text_sum(const char *t, int n, uint8_t out[32])
+{
+    sha256_t c;
+    sha256_init(&c);
+    sha256_update(&c, (const uint8_t *)t, n > 0 ? (uint32_t)n : 0);
+    sha256_final(&c, out);
+}
+
 void RegClient::load_sources()
 {
     nsrc_ = 1;
@@ -896,6 +907,7 @@ void RegClient::load_sources()
     static char text[RC_SOURCES * (RC_URL_MAX + 2) + 8];
     int n = env_.sources_load(text, (int)sizeof(text) - 1);
     g_sources_bad = n < -1;
+    text_sum(text, n, srcsum_);
     if (n <= 0) {
         return;
     }
@@ -935,7 +947,12 @@ bool RegClient::save_sources()
     for (int i = 1; i < nsrc_; i++) {
         n += snprintf(text + n, sizeof(text) - n, "%s\n", src_[i].url);
     }
-    return env_.sources_save(text, n);
+    if (!env_.sources_save(text, n)) {
+        return false;
+    }
+    text_sum(text, n, srcsum_);
+    relist_ = true;                                                  // F7: the kept file names the old list
+    return true;
 }
 
 RcResult RegClient::source_add(const char *typed)
@@ -1017,7 +1034,7 @@ RcResult RegClient::source_remove(int i)
     }
     nent_ = w;
     nskip_ = 0;
-    rows_make(true);
+    rows_make(false);
     return RCR_OK;
 }
 
@@ -1027,7 +1044,7 @@ RcResult RegClient::set_show_test(bool on)
     if (!env_.set_show_test(on)) {
         return RCR_SAVE;
     }
-    rows_make(true);
+    rows_make(false);
     return RCR_OK;
 }
 
@@ -1215,16 +1232,71 @@ static void read_free(RcRead *rd)
     }
 }
 
-RegClient::~RegClient()
+// T407: F5 is left and the host keeps the client for the next opening: nothing runs on, no connection stays, the table is on the card (F9)
+void RegClient::park()
 {
     link_stop();
+    env_.cor_save();
+    noted_ = false;
+    free(extra_);
+    extra_ = 0;
+    nextra_ = 0;
+    https_close_all();                                              // T331 P1 (#447): F5 closes: the kept TLS connections end
+}
+
+// T407: the next opening of a kept client: only the folders are listed and the rows made. False (the caller makes a new client): there is no list, the added
+// registries are not the ones it has, or the kept file is not the one it read or wrote (another card, removed, written by someone else).
+bool RegClient::resume()
+{
+    static char text[RC_SOURCES * (RC_URL_MAX + 2) + 8];
+    const char *kf = env_.keep_file();
+    uint64_t size = 0;
+    uint32_t mtime = 0;
+    if (!read_utc_ || !kf || strcmp(kf, kfpath_) || !env_.file_date(kf, &size, &mtime) || size != kfsize_ || mtime != kfmtime_) {
+        return false;
+    }
+    const uint32_t t0 = env_.ms();
+    uint8_t sum[32];
+    const int n = env_.sources_load(text, (int)sizeof(text) - 1);
+    text_sum(text, n, sum);
+    if (n < -1 || memcmp(sum, srcsum_, 32)) {
+        return false;
+    }
+    iwhy_[0] = 0;
+    const uint32_t t1 = env_.ms();
+    scan();
+    const uint32_t t2 = env_.ms();
+    rows_make(false);
+    const uint32_t t3 = env_.ms();
+    if (!npend_) {
+        env_.cor_save();
+    }
+    char l[160];
+    snprintf(l, sizeof(l), "registry: time: kept client: checks %u ms, folders %u ms, rows %u ms, table %u ms", (unsigned)(t1 - t0), (unsigned)(t2 - t1), (unsigned)(t3 - t2),
+             (unsigned)(env_.ms() - t3));
+    env_.log(l);
+    return true;
+}
+
+// The kept file as this client knows it (resume)
+void RegClient::stamp_take(const char *kf)
+{
+    copy(kfpath_, sizeof(kfpath_), kf);
+    if (!env_.file_date(kf, &kfsize_, &kfmtime_)) {
+        kfpath_[0] = 0;
+    }
+}
+
+RegClient::~RegClient()
+{
+    park();
+    free(seen_);
     free(link_);
     free(old_);
     snap_free();
     for (int i = 0; i < RC_SOURCES; i++) {
         free(kbody_[i]);
     }
-    https_close_all();                                              // T331 P1 (#447): F5 closes: the kept TLS connections end
     read_free(read_);
 }
 
@@ -1295,6 +1367,7 @@ RcResult RegClient::load()
 // part, another list of sources, an index that no longer parses.
 bool RegClient::index_kept()
 {
+    const uint32_t ts = env_.ms();
     sessions_in();
     const char *kf = env_.keep_file();
     if (!kf) {
@@ -1308,6 +1381,7 @@ bool RegClient::index_kept()
         return false;
     }
     const uint32_t t_read = env_.ms();
+    uint32_t t_sum = t_read;
     const char *why = 0;
     char t[RC_URL_MAX];
     const char *part = part_of(env_.fpga_type());
@@ -1319,6 +1393,7 @@ bool RegClient::index_kept()
         sha256_init(&c);
         sha256_update(&c, b, n - 32);
         sha256_final(&c, dig);
+        t_sum = env_.ms();
         if (memcmp(dig, b + n - 32, 32) || memcmp(b, KEEP_MAGIC, sizeof(KEEP_MAGIC))) {
             why = "it does not decode";
         }
@@ -1404,14 +1479,17 @@ bool RegClient::index_kept()
         return false;
     }
     read_utc_ = utc;
+    relist_ = false;
+    stamp_take(kf);
     const uint32_t t_parsed = env_.ms();
     scan();
     rows_make(false);                                                   // from the card: what is not kept yet is read in steps
     if (!npend_) {
         env_.cor_save();
     }
-    char l[120];
-    snprintf(l, sizeof(l), "registry: time: kept index: read %u ms, parse %u ms, rows %u ms", (unsigned)(t_read - t0), (unsigned)(t_parsed - t_read), (unsigned)(env_.ms() - t_parsed));
+    char l[160];
+    snprintf(l, sizeof(l), "registry: time: kept index: sessions %u ms, read %u ms, checksum %u ms, parse %u ms, rows %u ms", (unsigned)(t0 - ts), (unsigned)(t_read - t0),
+             (unsigned)(t_sum - t_read), (unsigned)(t_parsed - t_sum), (unsigned)(env_.ms() - t_parsed));
     env_.log(l);
     return true;
 }
@@ -1535,7 +1613,7 @@ RcResult RegClient::index_take()
             env_.log(l);
         }
     }
-    bool unchanged = r == RCR_OK && read_utc_ != 0;
+    bool unchanged = r == RCR_OK && read_utc_ != 0 && !relist_;       // F7: another list of registries is written, also when every one answers 304
     for (int i = 0; i < nsrc_ && unchanged; i++) {
         unchanged = rd->ok[i] ? rd->same[i] && src_[i].ok : !src_[i].ok;
     }
@@ -1675,6 +1753,8 @@ void RegClient::keep_save(const RcRead *rd)
         snprintf(l, sizeof(l), "registry: %s could not be written", kf);
         env_.log(l);
     } else {
+        relist_ = false;
+        stamp_take(kf);
         const char *was = env_.keep_old();                            // E10: the place before caches/
         if (was && strcmp(was, kf) && is_file(env_.fs(), was)) {
             env_.fs().remove(was);
@@ -1776,6 +1856,17 @@ void RegClient::clean_cut()
 
 #define RC_SNAP_DIRS (RC_MEDIA * 2 + 2)
 
+struct RcPatchSeen {                                   // F12: what an installed patch and its record say, while the listing gives the same size and date
+    char path[FO_PATH_MAX];
+    uint32_t size, mtime, ssize, smtime;
+    char ver[RC_VER_MAX], bits[65], url[RC_URL_MAX], name[48];
+};
+struct RcExtra {                                       // F15: a core a step read and the full table did not keep: known while this opening lasts
+    char path[FO_PATH_MAX];
+    uint32_t size, mtime;
+    RcCor c;
+};
+
 struct RcDirSnap {
     char path[RC_CDIR_MAX];
     RcFile *f;
@@ -1859,7 +1950,10 @@ void RegClient::scan()
         return;
     }
     RcSnap &s = *snap_;
+    const uint32_t t0 = env_.ms();
     s.nm = env_.media(s.media, RC_MEDIA);
+    const uint32_t t_media = env_.ms();
+    uint32_t t_list = 0, t_table = 0;
     for (int m = 0; m < s.nm; m++) {
         char d[2][RC_CDIR_MAX];
         const int n = env_.cores_dirs(s.media[m], d);
@@ -1875,13 +1969,13 @@ void RegClient::scan()
     for (int i = 0; i < np && s.nd < RC_SNAP_DIRS; i++) {
         copy(s.d[s.nd++].path, RC_CDIR_MAX, pf[i]);
     }
+    const uint32_t t_dirs = env_.ms();
     for (int i = 0; i < s.nd; i++) {
         RcDirSnap &d = s.d[i];
-        int r;
-        {
-            Timed t(env_, T_DIRS);
-            r = env_.scan(d.path, snap_put_listed, &d);
-        }
+        const uint32_t a = env_.ms();
+        const int r = env_.scan(d.path, snap_put_listed, &d);
+        const uint32_t b = env_.ms();
+        t_list += b - a;
         if (!d.cores) {
             continue;
         }
@@ -1889,7 +1983,12 @@ void RegClient::scan()
         if (r) {
             env_.cor_known(d.path, snap_put_known, &d);
         }
+        t_table += env_.ms() - b;
     }
+    char l[160];
+    snprintf(l, sizeof(l), "registry: time: folders: media %u ms, which folders %u ms, listings %u ms, core table %u ms", (unsigned)(t_media - t0), (unsigned)(t_dirs - t_media),
+             (unsigned)t_list, (unsigned)t_table);
+    env_.log(l);
 }
 
 // The file or folder of a listed folder; null: not in it (*dir >= 0), or that folder is not one of the listed (*dir -1)
@@ -2057,6 +2156,13 @@ int RegClient::core_info(const char *cdir, const char *id, bool read, RcCor *c, 
         Timed t(env_, T_COR);
         have = env_.cor_row(p, f->size, f->mtime, read, c);
     }
+    for (int i = 0; !have && i < nextra_; i++) {
+        const RcExtra &x = extra_[i];
+        if (x.size == f->size && x.mtime == f->mtime && !strcasecmp(x.path, p)) {
+            *c = x.c;
+            have = true;
+        }
+    }
     if (!have) {
         memset(c, 0, sizeof(*c));
         if (!read && !tried) {
@@ -2179,8 +2285,73 @@ void RegClient::refresh()
 {
     link_stop();
     scan();
-    rows_make(true);
+    rows_make(false);
     env_.cor_save();
+}
+
+// The row of entry i, from the folders as listed and boot.cfg
+void RegClient::row_fill(RcRow &r, int i, bool read)
+{
+    const RcEntry &e = ent_[i];
+    memset(&r, 0, sizeof(r));
+    r.entry = i;
+    r.loose = -1;
+    r.mark = RCM_NONE;
+    if (e.listed == RCL_TEST) {
+        r.flags |= RCF_TEST;
+        r.mark = RCM_TEST;
+    }
+    if (e.kind == RCK_HOST) {
+        r.mark = RCM_HOST;
+        int c = semver_cmp(e.version, env_.host_version());
+        if (c == 1 || c == SEMVER_NONE) {
+            r.flags |= RCF_HOST_NEWER;
+        }
+    } else if (e.kind == RCK_PATCH) {
+        patch_row(r, e, read);
+    } else if (find_cor(e.id, r.medium)) {
+        char cor[FO_PATH_MAX], text[RC_URL_MAX + 96];
+        char cdir[RC_CDIR_MAX];
+        cores_dir(r.medium, e.id, cdir, sizeof(cdir));
+        snprintf(cor, sizeof(cor), "%s/%s.cor", cdir, e.id);
+        r.flags |= RCF_INSTALLED;
+        int idx[BOOT_MAX];
+        if (fo_boot_refs(env_.boot(), cor, idx, BOOT_MAX) > 0) {
+            r.flags |= RCF_IN_MENU;
+        }
+        RcCor c;
+        if (!core_info(cdir, e.id, read, &c, text, sizeof(text))) {
+            r.flags |= RCF_PENDING;                                  // E5: no mark and no version until a step has read it
+            r.mark = RCM_NONE;
+            return;
+        }
+        copy(r.installed, sizeof(r.installed), c.ok ? c.version : "");
+        char url[RC_URL_MAX] = "", rname[48] = "";
+        if (text[0]) {
+            rec_get(text, "url", url, sizeof(url));
+            rec_get(text, "name", rname, sizeof(rname));
+        }
+        int owner = -1;
+        for (int s = 0; s < nsrc_ && url[0]; s++) {
+            if (!cmp_path(src_[s].url, url)) {
+                owner = s;
+            }
+        }
+        if (e.fw && owner >= 0) {                                    // T374: the version the list named when this .cor was made; the .cor says what the firmware calls itself
+            rec_get(text, "version", r.installed, sizeof(r.installed));
+        }
+        if (owner >= 0) {                                            // Alex 2026-12-18: the Registry cell of an installed core is its origin, "-" when it has no record
+            bind_row(r, e, owner, src_[owner]);
+            if (e.fw) {
+                copy(r.origin, sizeof(r.origin), e.site);
+            }
+        } else if (url[0]) {
+            copy(r.origin, sizeof(r.origin), rname[0] ? rname : url);
+        }
+        if (owner < 0) {
+            r.mark = RCM_NOSOURCE;                                   // no record, or a source that is not in the list any more (T328 D18)
+        }
+    }
 }
 
 // The rows from the list of entries, the folders as listed and boot.cfg. Without `read` a file that is not kept is not opened: its row is pending (E5).
@@ -2200,74 +2371,10 @@ void RegClient::rows_make(bool read)
     }
     memset(&g_times, 0, sizeof(g_times));
     nrows_ = 0;
-    const char *hostv = env_.host_version();
     for (int i = 0; i < nent_; i++) {
-        const RcEntry &e = ent_[i];
-        if (e.listed == RCL_HIDDEN) {
-            continue;
+        if (ent_[i].listed != RCL_HIDDEN) {
+            row_fill(rows_[nrows_++], i, read);
         }
-        RcRow &r = rows_[nrows_];
-        memset(&r, 0, sizeof(r));
-        r.entry = i;
-        r.loose = -1;
-        r.mark = RCM_NONE;
-        if (e.listed == RCL_TEST) {
-            r.flags |= RCF_TEST;
-            r.mark = RCM_TEST;
-        }
-        if (e.kind == RCK_HOST) {
-            r.mark = RCM_HOST;
-            int c = semver_cmp(e.version, hostv);
-            if (c == 1 || c == SEMVER_NONE) {
-                r.flags |= RCF_HOST_NEWER;
-            }
-        } else if (e.kind == RCK_PATCH) {
-            patch_row(r, e, read);
-        } else if (find_cor(e.id, r.medium)) {
-            char cor[FO_PATH_MAX], text[RC_URL_MAX + 96];
-            char cdir[RC_CDIR_MAX];
-            cores_dir(r.medium, e.id, cdir, sizeof(cdir));
-            snprintf(cor, sizeof(cor), "%s/%s.cor", cdir, e.id);
-            r.flags |= RCF_INSTALLED;
-            int idx[BOOT_MAX];
-            if (fo_boot_refs(env_.boot(), cor, idx, BOOT_MAX) > 0) {
-                r.flags |= RCF_IN_MENU;
-            }
-            RcCor c;
-            if (!core_info(cdir, e.id, read, &c, text, sizeof(text))) {
-                r.flags |= RCF_PENDING;                                  // E5: no mark and no version until a step has read it
-                r.mark = RCM_NONE;
-                nrows_++;
-                continue;
-            }
-            copy(r.installed, sizeof(r.installed), c.ok ? c.version : "");
-            char url[RC_URL_MAX] = "", rname[48] = "";
-            if (text[0]) {
-                rec_get(text, "url", url, sizeof(url));
-                rec_get(text, "name", rname, sizeof(rname));
-            }
-            int owner = -1;
-            for (int s = 0; s < nsrc_ && url[0]; s++) {
-                if (!cmp_path(src_[s].url, url)) {
-                    owner = s;
-                }
-            }
-            if (e.fw && owner >= 0) {                                    // T374: the version the list named when this .cor was made; the .cor says what the firmware calls itself
-                rec_get(text, "version", r.installed, sizeof(r.installed));
-            }
-            if (owner >= 0) {                                            // Alex 2026-12-18: the Registry cell of an installed core is its origin, "-" when it has no record
-                bind_row(r, e, owner, src_[owner]);
-                if (e.fw) {
-                    copy(r.origin, sizeof(r.origin), e.site);
-                }
-            } else if (url[0]) {
-                copy(r.origin, sizeof(r.origin), rname[0] ? rname : url);
-            }
-            if (owner < 0) {
-                r.mark = RCM_NOSOURCE;                                   // no record, or a source that is not in the list any more (T328 D18)
-            }
-        }
-        nrows_++;
     }
     // T391 D6, Show test entries off: a test entry keeps its row only for an installed core or patch. With a source record the record must name this
     // registry. Without a record no other shown row may have the id (a core another registry lists normally would get a second row).
@@ -2401,7 +2508,7 @@ int RegClient::link_bind(const char *cor, int ent, uint64_t size, uint32_t mtime
     }
     snap_put(folder, true);
     env_.cor_note(cor, text, hex);
-    env_.cor_save();
+    noted_ = true;                                                      // F11: written once, at the end of the comparison or when F5 is left
     char l[200];
     snprintf(l, sizeof(l), "registry: %s is a file of %s: source record written (bound)", en.id, src_[en.src].name);
     env_.log(l);
@@ -2423,27 +2530,60 @@ static void hex_bytes(const char *hex, uint8_t out[32])
     }
 }
 
-// T407 E8: one file the rows wait for is read (its .cor and its record), then the rows are made again
+// T407 E8: one file the rows wait for is read (its .cor and its record), and the rows that wait for it are filled; with the last one all rows are made again
 int RegClient::read_step()
 {
-    for (int i = 0; snap_ && i < snap_->nd; i++) {
+    char id[RC_ID_MAX], text[RC_URL_MAX + 96];
+    bool read_one = false;
+    for (int i = 0; snap_ && i < snap_->nd && !read_one; i++) {
         RcDirSnap &d = snap_->d[i];
-        for (int k = 0; k < d.n; k++) {
-            char id[RC_ID_MAX], text[RC_URL_MAX + 96];
+        for (int k = 0; k < d.n && !read_one; k++) {
             if (d.f[k].state != 1 || !cor_stem(d.f[k].name, id, sizeof(id))) {
                 continue;
             }
             d.f[k].state = 2;
+            read_one = true;
+            noted_ = true;
             RcCor c;
             core_info(d.path, id, true, &c, text, sizeof(text));
-            rows_make(false);
-            if (!npend_) {
-                env_.cor_save();                                        // E11: written once, when the steps have finished
+            char p[FO_PATH_MAX];
+            snprintf(p, sizeof(p), "%s/%s.cor", d.path, id);
+            RcCor kept;
+            if (c.ok && !env_.cor_row(p, d.f[k].size, d.f[k].mtime, false, &kept)) {      // F15: the table is full
+                RcExtra *x = (RcExtra *)realloc(extra_, (size_t)(nextra_ + 1) * sizeof(RcExtra));
+                if (x) {
+                    extra_ = x;
+                    RcExtra &n = extra_[nextra_++];
+                    copy(n.path, sizeof(n.path), p);
+                    n.size = d.f[k].size;
+                    n.mtime = d.f[k].mtime;
+                    n.c = c;
+                    n.c.need_source = false;
+                    n.c.have_source = strlen(text) < sizeof(n.c.source);
+                    copy(n.c.source, sizeof(n.c.source), n.c.have_source ? text : "");
+                }
             }
-            return RCLK_ROW;
+        }
+    }
+    if (read_one) {
+        for (int i = 0; i < nrows_; i++) {
+            const int e = rows_[i].entry;
+            if (e >= 0 && (rows_[i].flags & RCF_PENDING) && !strcmp(ent_[e].kind == RCK_PATCH ? ent_[e].fwid : ent_[e].id, id)) {
+                row_fill(rows_[i], e, false);
+            }
         }
     }
     npend_ = 0;
+    for (int i = 0; snap_ && i < snap_->nd; i++) {
+        for (int k = 0; k < snap_->d[i].n; k++) {
+            npend_ += read_one && snap_->d[i].f[k].state == 1;
+        }
+    }
+    if (!npend_) {
+        rows_make(false);
+        env_.cor_save();                                                // E11: written once, when the steps have finished
+        noted_ = false;
+    }
     return RCLK_ROW;
 }
 
@@ -2514,6 +2654,10 @@ int RegClient::link_step()
             sha256_init(&L.sha);
             return RCLK_WORK;
         }
+        if (noted_) {
+            noted_ = false;
+            env_.cor_save();
+        }
         return RCLK_IDLE;
     }
     if (L.row >= nrows_ || rows_[L.row].entry != L.ent || rows_[L.row].mark != RCM_NOSOURCE) {
@@ -2542,15 +2686,21 @@ int RegClient::link_step()
     const uint64_t size = L.size;
     const uint32_t mtime = L.mtime;
     const int ent = L.ent;
-    const bool read_whole = r == 0 && L.done == L.size;
+    uint64_t now_size = 0;
+    uint32_t now_mtime = 0;
+    const bool changed = env_.file_date(cor, &now_size, &now_mtime) && (now_size != size || now_mtime != mtime);   // F10: written while it was read: the hash is of a mix
+    const bool read_whole = r == 0 && L.done == L.size && !changed;
     const bool whole = read_whole && known_file(L.ent, L.size, hex, dig);
     link_stop();
     if (read_whole) {
         env_.cor_note(cor, 0, hex);                                     // T407: kept, so the file is not hashed again
-        env_.cor_save();
+        noted_ = true;
     }
     if (!whole) {
         env_.link_remember(cor, size, mtime);
+        if (changed) {
+            snap_put(cor, false);                                       // the next pass sees its date
+        }
         return RCLK_WORK;
     }
     return link_bind(cor, ent, size, mtime, hex);
@@ -2563,6 +2713,21 @@ RcResult RegClient::home(char *medium, int cap)
     char media[RC_MEDIA][RC_MEDIUM_MAX];
     int nm = env_.media(media, RC_MEDIA);
     char h[RC_MEDIUM_MAX];
+    const int named = env_.folder_medium(h, sizeof(h));                 // T404 D10: a new file goes into the MultiCore folder, wherever the auto core lies
+    if (named) {
+        bool there = false;
+        for (int m = 0; m < nm; m++) {
+            if (!strcasecmp(media[m], h)) {
+                copy(h, sizeof(h), media[m]);
+                there = named == 1;
+            }
+        }
+        if ((int)strlen(h) >= cap) {
+            return RCR_HOME_ASK;
+        }
+        strcpy(medium, h);
+        return there ? RCR_OK : RCR_HOME_GONE;
+    }
     bool have = rc_home_medium(env_.boot(), h, sizeof(h));
     if (have) {
         have = false;
@@ -3062,9 +3227,6 @@ void RegClient::patch_row(RcRow &r, const RcEntry &e, bool read)
         }
     }
     const int unfit = r.fit == RCP_OTHER ? RCM_NOFIT : RCM_NEEDFW;
-    if (r.flags & RCF_PENDING) {
-        return;
-    }
     if (patch_dir(dir, sizeof(dir), e.id)) {
         snprintf(p, sizeof(p), "%s/%s.txp", dir, e.id);
         if (has_file(p)) {
@@ -3074,18 +3236,13 @@ void RegClient::patch_row(RcRow &r, const RcEntry &e, bool read)
             mn = mn < (int)sizeof(r.medium) - 1 ? mn : (int)sizeof(r.medium) - 1;
             memcpy(r.medium, dir + 1, mn);
             r.medium[mn] = 0;
-            if (!env_.txp_info(p, r.installed, sizeof(r.installed), bits)) {
-                r.installed[0] = 0;
-                bits[0] = 0;
+            if (r.flags & RCF_PENDING) {                                   // F14: installed and where; the mark follows
+                return;
             }
+            char url[RC_URL_MAX] = "", name[48] = "";
+            patch_seen(p, dir, e.id, r.installed, bits, url, name);
             if (bits[0] && env_.bits_in_menu(bits)) {
                 r.flags |= RCF_HOLDS;
-            }
-            char text[RC_URL_MAX + 96], url[RC_URL_MAX] = "", name[48] = "";
-            snprintf(p, sizeof(p), "%s/%s.source", dir, e.id);
-            if (has_file(p) && read_text(env_.fs(), p, text, sizeof(text)) > 0) {
-                rec_get(text, "url", url, sizeof(url));
-                rec_get(text, "name", name, sizeof(name));
             }
             int owner = -1;
             for (int s = 0; s < nsrc_ && url[0]; s++) {
@@ -3110,8 +3267,69 @@ void RegClient::patch_row(RcRow &r, const RcEntry &e, bool read)
             return;
         }
     }
-    if (r.fit != RCP_FITS) {
+    if (r.fit != RCP_FITS && !(r.flags & RCF_PENDING)) {
         r.mark = unfit;
+    }
+}
+
+// F12: the installed patch `txp` of <dir> and its record: opened when new or changed (their size and date in the listing), else from what was read before
+void RegClient::patch_seen(const char *txp, const char *dir, const char *id, char *ver, char *bits, char *url, char *name)
+{
+    char rec[FO_PATH_MAX];
+    snprintf(rec, sizeof(rec), "%s/%s.source", dir, id);
+    int d;
+    const RcFile *f = snap_file(txp, &d);
+    const RcFile *s = snap_file(rec, &d);
+    const uint32_t size = f ? f->size : 0, mtime = f ? f->mtime : 0, ssize = s ? s->size : 0, smtime = s ? s->mtime : 0;
+    RcPatchSeen *at = 0;
+    for (int i = 0; i < nseen_ && !at; i++) {
+        at = !strcasecmp(seen_[i].path, txp) ? &seen_[i] : 0;
+    }
+    if (f && at && at->size == size && at->mtime == mtime && at->ssize == ssize && at->smtime == smtime) {
+        copy(ver, RC_VER_MAX, at->ver);
+        copy(bits, 65, at->bits);
+        copy(url, RC_URL_MAX, at->url);
+        copy(name, 48, at->name);
+        return;
+    }
+    if (!env_.txp_info(txp, ver, RC_VER_MAX, bits)) {
+        ver[0] = 0;
+        bits[0] = 0;
+    }
+    char text[RC_URL_MAX + 96];
+    if (has_file(rec) && read_text(env_.fs(), rec, text, sizeof(text)) > 0) {
+        rec_get(text, "url", url, RC_URL_MAX);
+        rec_get(text, "name", name, 48);
+    }
+    if (!f) {
+        return;                                                         // not in a listing: nothing says when it changes
+    }
+    if (!at) {
+        RcPatchSeen *g = (RcPatchSeen *)realloc(seen_, (size_t)(nseen_ + 1) * sizeof(RcPatchSeen));
+        if (!g) {
+            return;
+        }
+        seen_ = g;
+        at = &seen_[nseen_++];
+    }
+    copy(at->path, sizeof(at->path), txp);
+    at->size = size;
+    at->mtime = mtime;
+    at->ssize = ssize;
+    at->smtime = smtime;
+    copy(at->ver, sizeof(at->ver), ver);
+    copy(at->bits, sizeof(at->bits), bits);
+    copy(at->url, sizeof(at->url), url);
+    copy(at->name, sizeof(at->name), name);
+}
+
+void RegClient::seen_drop(const char *txp)
+{
+    for (int i = 0; i < nseen_; i++) {
+        if (!strcasecmp(seen_[i].path, txp)) {
+            seen_[i] = seen_[--nseen_];
+            return;
+        }
     }
 }
 
@@ -3168,6 +3386,11 @@ RcResult RegClient::patch_act(int row, RcOutcome *o)
         return RCR_NO_FIT;
     }
     char dir[RC_CDIR_MAX], txp[FO_PATH_MAX], part[FO_PATH_MAX], rec[FO_PATH_MAX], text[RC_URL_MAX + 96], l[200];
+    char mc[RC_MEDIUM_MAX];
+    if (!there && env_.folder_medium(mc, sizeof(mc)) && home(mc, sizeof(mc)) == RCR_HOME_GONE) {    // T404 D10: a new patch has one place
+        home_gone(RCR_HOME_GONE, mc, o);
+        return RCR_HOME_GONE;
+    }
     if (!patch_dir(dir, sizeof(dir), e.id)) {
         copy(o->why, RC_WHY, "there is no SD card and no MultiCore folder for the patch");
         return RCR_WRITE;
@@ -3196,10 +3419,12 @@ RcResult RegClient::patch_act(int row, RcOutcome *o)
     env_.patch_changed(txp + strlen(dir) + 1, false);
     snap_put(txp, false);
     snap_put(rec, false);
+    seen_drop(txp);
     snprintf(l, sizeof(l), "registry: patch %s %s from %s -> %s%s", e.id, e.version, src_[e.src].name, txp, o->replaced ? " (replaced)" : "");
     env_.log(l);
     if (!batch_) {
-        rows_make(true);
+        rows_make(false);
+        env_.cor_save();
     }
     return res;
 }
@@ -3230,7 +3455,7 @@ RcResult RegClient::patch_remove(int row, RcOutcome *o)
     env_.patch_changed(o->path + strlen(dir) + 1, true);
     snprintf(l, sizeof(l), "registry: removed %s", o->path);
     env_.log(l);
-    rows_make(true);
+    rows_make(false);
     return RCR_OK;
 }
 
@@ -3239,6 +3464,9 @@ RcResult RegClient::act(int row, bool menu, RcOutcome *o)
     link_stop();                                                        // T347 D9: a comparison in flight ends with anything that changes rows or files
     memset(o, 0, sizeof(*o));
     if (row >= 0 && row < nrows_ && rows_[row].entry >= 0 && ent_[rows_[row].entry].kind == RCK_PATCH) {
+        if (rows_[row].flags & RCF_PENDING) {
+            return RCR_READING;
+        }
         return patch_act(row, o);
     }
     if (row < 0 || row >= nrows_ || rows_[row].entry < 0 || ent_[rows_[row].entry].kind != RCK_CORE) {
@@ -3337,7 +3565,7 @@ RcResult RegClient::act(int row, bool menu, RcOutcome *o)
     snprintf(l, sizeof(l), "registry: %s %s from %s -> %s%s%s", e.id, e.version, src_[e.src].name, cor, o->replaced ? " (replaced)" : "", o->bound ? " (bound)" : "");
     env_.log(l);
     if (!batch_) {
-        rows_make(true);
+        rows_make(false);                                              // F4: what still waits is read in the steps
         env_.cor_save();                                               // E11: before a core can be started
     }
     return res;
@@ -3400,7 +3628,7 @@ RcResult RegClient::update_all(RcAllOutcome *o)
     }
     batch_ = false;
     sessions_out();                                                    // D11: once for the run
-    rows_make(true);
+    rows_make(false);
     env_.cor_save();
     return ret;
 }
@@ -3411,6 +3639,9 @@ RcResult RegClient::remove(int row, RcOutcome *o)
     link_stop();                                                        // T347 D9: a comparison in flight ends with anything that changes rows or files
     memset(o, 0, sizeof(*o));
     if (row >= 0 && row < nrows_ && rows_[row].entry >= 0 && ent_[rows_[row].entry].kind == RCK_PATCH) {
+        if (rows_[row].flags & RCF_PENDING) {
+            return RCR_READING;
+        }
         return patch_remove(row, o);
     }
     if (row < 0 || row >= nrows_ || (rows_[row].entry >= 0 && ent_[rows_[row].entry].kind != RCK_CORE)) {
@@ -3447,14 +3678,18 @@ RcResult RegClient::remove(int row, RcOutcome *o)
     if (!fs.remove(cor)) {
         snprintf(o->why, RC_WHY, "%s could not be deleted", cor);
         res = RCR_WRITE;
-    }
-    if (is_file(fs, rec) && !fs.remove(rec)) {                         // the source record only: <id>.cfg, roms/, saves/ and configs/ are the core's own
-        if (res == RCR_OK) {
-            snprintf(o->why, RC_WHY, "%s could not be deleted", rec);
-        }
-        res = RCR_WRITE;
     } else {
         snap_del(cor);
+    }
+    if (is_file(fs, rec)) {                                            // the source record only: <id>.cfg, roms/, saves/ and configs/ are the core's own
+        if (!fs.remove(rec)) {
+            if (res == RCR_OK) {
+                snprintf(o->why, RC_WHY, "%s could not be deleted", rec);
+            }
+            res = RCR_WRITE;
+        } else {
+            snap_del(rec);
+        }
     }
     env_.touched(cor);
     char l[200];

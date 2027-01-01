@@ -5,6 +5,8 @@
 #define TESTS_HOSTAPP_HOST_RIG_H
 
 #include "host_core.h"
+#include <set>
+#include <string>
 #include <string>
 #include "lvgl.h"
 #include "hostfs.h"
@@ -1243,7 +1245,35 @@ void https_close_all(void) {}                                           // T331 
 // The board's RcEnv (regclient_board.cc BoardEnv) over the bench's tree: the media of its root, the boot menu of the core, the .cor checks of cor.cc.
 // g_rig_src_save_fail: the list of sources cannot be stored; g_rig_boot_remove_fail: the boot menu refuses to drop a line.
 int g_rig_src_save_fail, g_rig_boot_remove_fail;
+bool g_rig_rc_pend;                                 // T407: a row without a read file waits (as the board's core table answers); off: every ask reads
+std::set<std::string> g_rig_rc_seen;
+int g_rig_rc_reads;
 struct RigRcEnv : RcEnv {
+    bool cor_row(const char *path, uint32_t size, uint32_t mtime, bool read, RcCor *out)
+    {
+        char k[700];
+        snprintf(k, sizeof(k), "%s%s|%u|%u", g_root, path, (unsigned)size, (unsigned)mtime);
+        if (g_rig_rc_pend && !read && !g_rig_rc_seen.count(k)) {
+            return false;
+        }
+        if (g_rig_rc_pend && read) {
+            g_rig_rc_reads++;
+        }
+        g_rig_rc_seen.insert(k);
+        return RcEnv::cor_row(path, size, mtime, read, out);
+    }
+    bool file_date(const char *path, uint64_t *size, uint32_t *mtime)
+    {
+        char p[700];
+        struct stat st;
+        snprintf(p, sizeof(p), "%s%s", g_root, path);
+        if (stat(p, &st) || S_ISDIR(st.st_mode)) {
+            return false;
+        }
+        *size = (uint64_t)st.st_size;
+        *mtime = (uint32_t)st.st_mtime;
+        return true;
+    }
     FoFs &fs() { return *hostfs_fo(); }
     int fpga_type() { return 2; }
     int media(char out[][RC_MEDIUM_MAX], int max)
