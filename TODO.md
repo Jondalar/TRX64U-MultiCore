@@ -61,7 +61,7 @@ Built and benched; what is left is a step on the board (Alex, 2026-10-28, transl
 | T112 | 3 | ✅ | One folder per core (.cor, .cfg, roms/); ROM search starts beside the core | Done 12-07: shipped in 0.3.0-rc3 and in use (spec sweep) | [T112](docs/todo/T112.md) |
 | T125 | 3 | 📅 | BBC Micro core | Spec PROPOSED 2026-11-05: BeebFpga/MiSTer core, non-commercial licence; 10 questions open | [T125](docs/todo/T125.md) |
 | T165 | 3 | 📅 | Acorn Archimedes core | On the core list (Alex, 2026-10-31); source and licence not chosen, spec not written | [T165](docs/todo/T165.md) |
-| T375 | 3 | ⏸ | MultiCore with large cores on the old Ultimate 64 (Cyclone V) | 01-01: PoC works: host in flash starts C264 and 3.16; next: 50T/100T build, architect, T410 | [T375](docs/specs/T375-u64-cyclone.md) |
+| T375 | 3 | ⏸ | MultiCore with large cores on the old Ultimate 64 (Cyclone V) | 01-01: PoC works: host in flash starts C264 and 3.16; 50T/100T build too; next: Plus/4 XL fault, architect, T410 | [T375](docs/specs/T375-u64-cyclone.md) |
 | T173 | 3 | 📅 | Game Boy / Game Boy Color core | Not in MultiCore (Alex 12-13: never in the core list); lives in trx64-mc/gameboy | [T173](docs/todo/T173.md) |
 | T183 | 3 | 📅 | Game Boy Advance core (large core, if it fits the XC7A50T) | Not in MultiCore (Alex 12-13: never in the core list); lives in trx64-mc/gameboy | [T183](docs/todo/T183.md) |
 | T184 | 3 | ✅ | WiFi in the host menu and the core apps: FTP over WiFi as over Ethernet (#45) | Done 11-15 (Alex: in builds for weeks) | [T184](docs/todo/T184.md) |
@@ -292,7 +292,7 @@ Built and benched; what is left is a step on the board (Alex, 2026-10-28, transl
 | T413 | 3 | 📋 | A patch with `Auto update` on is up to date at power-on, together with the firmware it needs (#550) | PROPOSED (01-01, #550); architect PASS; both questions answered (01-01); build after T405 | [T413](docs/specs/T413-patch-and-firmware-auto-update.md) |
 | T414 | 3 | 📅 | One ROM folder set in F8: the import takes it, and every core searches it when a ROM is missing (#588) | 0.4.1 (Alex 01-01); built and emulator-walked; board test open (S1, S2, S6, S11) | [T414](docs/specs/T414-one-rom-folder.md) |
 | T415 | 3 | 🔨 | `SD` stands on the screen only when a card is in; `Core program` says `Core medium` or `Flash` | 0.4.1: built on t415-sd-only-with-card, reviewed; merge and board open | [T415](docs/specs/T415-sd-only-when-a-card-is-in.md) |
-| T416 | 3 | 📋 | The edges of the menu are cut off on one screen (#561, seen in #511) | 0.4.1; cause being looked for (01-01) | #561 |
+| T416 | 3 | 📋 | The edges of the menu are cut off on one screen: tell the screen to show every pixel, and a line in the manual (#561) | 0.4.1; cause very likely the screen (overscan); architect, then one constant in the host bitstream | [T416](docs/specs/T416-menu-edges.md) |
 | T347 | 3 | ✅ | The boot menu holds 256 cores in menu.cfg, and F5 links a registry core that came by ZIP or FTP (#479) | DONE 12-22: board passed; #479 closed; release 0.3.7 | [T347](docs/specs/done/T347-menu-256-and-registry-link.md) |
 | T224 | 2 | ✅ | "Boot safe graphics mode" in the config overlay (RIGHT): one start with Picture Auto, Scale Integer, Smoothing Off | Done 11-18 (Alex: shipped = done) | [T224](docs/specs/done/T224-picture-reset.md) |
 | T175 | 3 | ✅ | Diag core: a timed probe engine plus TOML tests measure the joystick/paddle ports, results to SD | Done 12-07: shipped in 0.3.0-rc3 and in use (spec sweep) | [T175](docs/todo/T175.md) |
