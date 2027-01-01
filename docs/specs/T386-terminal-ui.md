@@ -226,6 +226,17 @@ Only on the mock: change of machine, older core, WiFi password. Not run: a real 
 For Alex to see: a question never takes a single letter at once, RETURN confirms (a `y` in a line being typed would have confirmed a delete); a core cannot check an upload yet, so the client looks into the folder and asks before it overwrites; the host names no
 choices for its settings, so `Tab` cannot complete those values.
 
+**W4, the board's application, is built (2027-01-01), not reviewed, no emulator, no board.** `apps/terminal/` in sdk-foundation, branch `t386-terminal`: 59,304 bytes, RISC-V build and its unit green. S6: twenty lines through both clients give the same results
+and error sentences (against the mock board). Not proven: S11, S12, S14, S16, and S15 in part. It needs more memory than estimated: about 165 KB of heap in the native test, not measured on the board.
+
+Different from the text above:
+- The base's popup asks a question and takes the answer (T324 D10 2); the log says what was asked and what was answered. 3.6 is not built as text in the terminal.
+- No question of its own for `*` and `?`; the log says how many files match.
+- One colour for all entries of a listing. Characters outside ASCII are shown as `?`.
+- Requests run on the application's own task, not in a job: a running job makes the host refuse to start a core.
+- RUN/STOP cancels the running job, also one started elsewhere.
+- `ws_max` of a core stays 3: this terminal opens no connection.
+
 ## §6 Questions for Alex
 
 Decided by Alex, 2026-12-30 (translated): "Yes. I want both. So a cli tool for the Mac (that may become a separate repo please! Gladly in Rust) and the app on the board with TUI / shell looks." So the terminal is on both;
