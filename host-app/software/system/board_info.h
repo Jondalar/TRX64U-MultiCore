@@ -15,7 +15,9 @@
 typedef struct {
     uint32_t clock_hz;                  // the application's processor and everything that divides its clock: timer, UART, SD card, the drive's bit timer
     uint16_t picture_rows;              // the rows of the gateware's picture table (family * 6 + resolution) the board can put out
+    uint16_t width_480p;                // pixels of a line in 480p60: 640 (25.2 MHz), or 720 where the board has the 27 MHz clock only
     uint8_t  parts;                     // BOARD_PART_*
+    const char *product;                // the machine's name; 0 = product.cc reads it from the board (C64 Ultimate or Elite II)
 } BoardInfo;
 
 #ifdef RISCV
@@ -28,8 +30,8 @@ static inline uint8_t board_type(void) { return BOARD_TYPE_C64U; }
 static inline const BoardInfo *board_info(void)
 {
     static const BoardInfo boards[] = {
-        /* BOARD_TYPE_C64U */ { 100000000u, 0xFFFF, 0 },
-        /* BOARD_TYPE_U64  */ {  60000000u, 0x0041, BOARD_PART_SGTL5000 | BOARD_PART_NO_PLL | BOARD_PART_NO_KBEXP },     // 576p50 and 480p60
+        /* BOARD_TYPE_C64U */ { 100000000u, 0xFFFF, 640, 0, 0 },
+        /* BOARD_TYPE_U64  */ {  60000000u, 0x0041, 720, BOARD_PART_SGTL5000 | BOARD_PART_NO_PLL | BOARD_PART_NO_KBEXP, "Ultimate 64" },     // 576p50 and 480p60
     };
     const uint8_t t = board_type();
     return &boards[t < sizeof(boards) / sizeof(boards[0]) ? t : BOARD_TYPE_C64U];
