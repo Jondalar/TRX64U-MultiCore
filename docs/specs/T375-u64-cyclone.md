@@ -202,4 +202,8 @@ normal firmware runs, about 250 samples a second; the board ran on undisturbed. 
   DDR2 together with this jump, and a real host or core.
 - **The firmware write-protects the lower 4 MB of the flash.** An installer has to lift that for the host bitstream, as on the C64 Ultimate (T406).
 - **Quartus in Docker needs `--ulimit nofile=1024:4096` and a memory limit.** With Docker's default of about 10^9 open files it asks for 48 GB; two builds blocked the builder for 15 minutes.
+- **Cartridge port and serial bus:** with a cartridge in the port ROML, ROMH, GAME, EXROM, IRQ, NMI and the serial DATA line are measured too. Open there: BA, DMA, PHI2, dot clock, reset.
+- **Compared with the C64 Ultimate** (Alex: "I cannot imagine that Gideon redesigned everything completely", translated): he did not. The signals and their groups match Gideon's published C64 Ultimate
+  constraints, the pins differ because the FPGA is another one. Real differences: joysticks, keyboard and most of CIA 2 go through a PLD (its source is public in 1541ultimate), HDMI comes from ordinary
+  pins instead of a transceiver, and the DDR2 has 8 data lines instead of 16.
 - **Next:** decide whether a first host for this board is built; open before that are the remaining pins (section 11, DDR2, HDMI and USB order).
