@@ -1263,6 +1263,21 @@ static void t407_review()
         rc.set_home("SD");
         CHECK(rc.install(row_of(rc, "one"), &o) == RCR_HOME_GONE && strstr(o.why, "USB does not answer") && web_log.size() == web);
     }
+    {   // the stick with the MultiCore folder comes back while F5 is open: what lies on it is read first, nothing is fetched over it
+        TEnv t;
+        t.ram.dirs.insert("/SD/cores");
+        t.fm = 2;
+        t.fmed = "Usb1";
+        RegClient rc(t);
+        CHECK(rc.load() == RCR_OK && !(rc.row(row_of(rc, "new")).flags & RCF_INSTALLED));
+        t.ram.dirs.insert("/Usb1");
+        t.ram.dirs.insert("/Usb1/cores");
+        t.ram.put(cor_path("Usb1", "new"), A1);
+        t.mediav.push_back("Usb1");
+        t.fm = 1;
+        const size_t web = web_log.size();
+        CHECK(rc.install(row_of(rc, "new"), &o) == RCR_READING && web_log.size() == web && (rc.row(row_of(rc, "new")).flags & RCF_INSTALLED));
+    }
     PASS("T407 review and T404 D10 PASS: a record that stays leaves no installed row; actions read no waiting core; F5 left writes the table; the kept client resumes "
          "without the index, not after other registries or another kept file; a changed list of registries is written on 304; a full table keeps the step's version; "
          "new files go into the MultiCore folder\n");

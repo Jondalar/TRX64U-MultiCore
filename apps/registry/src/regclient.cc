@@ -3499,6 +3499,25 @@ RcResult RegClient::act(int row, bool menu, RcOutcome *o)
             home_gone(hr, medium, o);
             return hr;
         }
+        auto listed = [&]() {
+            for (int m = 0; snap_ && m < snap_->nm; m++) {
+                if (!strcasecmp(snap_->media[m], medium)) {
+                    return true;
+                }
+            }
+            return !snap_;
+        };
+        if (!listed()) {                                             // it came up after the folders were listed (T404): what lies there is not in the rows yet
+            const int en = r.entry;
+            scan();
+            rows_make(false);
+            for (int i = 0; i < nrows_ && listed(); i++) {
+                if (rows_[i].entry == en) {
+                    return act(i, menu, o);                          // the row as it is now: installed there already, still to be read, or new
+                }
+            }
+            return RCR_READING;
+        }
     }
     char dir[FO_PATH_MAX], cor[FO_PATH_MAX], part[FO_PATH_MAX], folder[FO_PATH_MAX], rec[FO_PATH_MAX];
     cores_dir(medium, e.id, dir, sizeof(dir));                     // T358: the folder that holds it (an update replaces where it is), else the first of the medium
