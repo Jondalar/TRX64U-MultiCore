@@ -84,7 +84,7 @@ The way back (`picture_event()`) stays as it is: shell and page are built, then 
 
 **D2 (P2) No change.** The line in #561 is ticked off with the reference to T358.
 
-**D3 (P3) Ask first, build nothing yet.** The person is asked for the mode in use and to set the screen to "Just Scan", "1:1" or "Screen fit". If the edges are there then, it is the screen, and the manual gets one sentence. If not, it gets a ticket of its own with the bug report.
+**D3 (P3) Ask first, build nothing yet.** (Replaced by T416, 2027-01-01.) The person is asked for the mode in use and to set the screen to "Just Scan", "1:1" or "Screen fit". If the edges are there then, it is the screen, and the manual gets one sentence. If not, it gets a ticket of its own with the bug report.
 
 **D4 (P4)** trx64-mc/gameboy: `[[rom]]` in `cores/gba/app/desc.toml` with the name `gba_bios.bin`, size 16384, required. The core goes on loading the file itself; whether the row also needs a `put_op` is for whoever builds that core to check against `tools/descrec.py`. It reaches people with the core's next release, not with the host.
 
