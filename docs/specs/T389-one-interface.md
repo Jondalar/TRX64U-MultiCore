@@ -1,6 +1,6 @@
 # T389 — Every function of host and core is one declared operation, and every screen, page and terminal calls that one
 
-**Status:** in progress: W1 and W2 built (2026-12-30), two reviews, tests, board build and emulator scripts green, not on a board; W3 built (2026-12-30), D9 built (2026-12-31), not on a board; W4 and W5 built (2026-12-31), the page used in a browser against the real host image in ue2emu, not on a board; W6 (the core apps with the new SDK) open.
+**Status:** in progress: W1 and W2 built (2026-12-30), two reviews, tests, board build and emulator scripts green, not on a board; W3 built (2026-12-30), D9 built (2026-12-31), not on a board; W4 and W5 built (2026-12-31), the page used in a browser against the real host image in ue2emu, not on a board; W6 done with the core releases of 2026-12-31 (SDK 0.11: panels and command words in every core of trx64-mc).
 **Repo:** trx64-mc/sdk-foundation first: it owns `coreapp/`, `uicore/`, `app/`, `host-app/`, `host/app/lib/` and `tests/coreapp/` (`tools/foundation_sync.py`). Then this repository: sync, SDK pin,
 and what stays here (3.8). Then the core repositories, with the new SDK.
 **Number:** T389 (given by the coordinating session).
