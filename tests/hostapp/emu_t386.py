@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import time
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -57,6 +58,11 @@ def host_flash(tag):
     put(m, b"countdown=0\ndirect=0\ndefault=0\ncore=/Usb0/cores/vc20.cor|Commodore VIC-20|||0|0\nend=1\n")
     sh(FAT + ["put", b, "trx/menu.cfg", m])
     sh(FAT + ["put", b, "boot.cfg", m])
+    # T383 D3: A copies into the MultiCore folder, so one is named: the stick's root (the pointer's text, setloc.h)
+    ptr = b"multicore=usb\nsettings=flash\nserial=%s\n" % E4.U0_SER.encode()
+    p = os.path.join(W, "settings.ptr")
+    put(p, ptr + b"check=%08X\n" % zlib.crc32(ptr))
+    sh(FAT + ["put", b, "trx/settings.ptr", p])
     token(b)
     return b
 
@@ -117,7 +123,7 @@ class Walk:
     def browse(self, *path, up=4):
         """From any page: the File Browser with the cursor on the last name. up: the folders to climb first."""
         self.keys("f1", "f3", wait=1500)
-        self.keys(*["larrow"] * up, wait=500)
+        self.keys(*["left"] * up, wait=500)              # LEFT is a folder up; <- leaves the File Browser
         for i, name in enumerate(path):
             if not self.seek(name):
                 self.check("the File Browser at %s" % name, False, "focus=%r" % self.focus())
@@ -129,14 +135,17 @@ class Walk:
         return next((a for a in self.e.snap().get("areas", []) if a.get("id") == "apps"), None)
 
     def files(self, path):
-        return [x.lower() for x in self.e.files(path)]
+        """The names of a folder: the host's list says "n", a core's says "name"."""
+        items = self.e.js("GET", "/v1/list/files?path=%s" % path)[1].get("items", [])
+        return [(x.get("n") or x.get("name", "")).lower() for x in items]
 
     def loads(self):
         return self.e.text().count(LOADED)
 
     def closed(self):
         """app.close with nothing open says so; with the terminal open it would close it (the row is then red)."""
-        msg = self.e.opr("app.close").get("msg", "")
+        r = self.e.opr("app.close")                          # a refusal's sentence is in "why"
+        msg = r.get("why") or r.get("msg", "")
         self.e.ctl("wait 1500", 60)
         return msg == "No application is open.", msg
 
