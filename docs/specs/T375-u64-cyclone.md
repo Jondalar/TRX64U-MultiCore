@@ -264,3 +264,18 @@ original firmware 3.16 or the C264.
 - New in the build: switches per target (`defs` is one value for all parts), and `rtl_check.py` with the list of the target.
 - Settings of a missing block must be kept. Today a normal save writes only the keys the app knows (`Settings::build()`, `coreapp/src/settings.cc`), so the setting has to stay registered while its row is hidden.
 - It changes SDK, core template and packer: a spec of its own and the architect first, not in 0.4.1.
+
+### One tree, three columns: override, not only exclusion (Alex, 2027-01-01, translated)
+
+"I meant something else ... U64 | Shared | Artix7. It has to be possible like that. So not only exclusion but override as well." And before that: "What matters is that both still build, so all variants."
+
+So a board can leave a block out (`without`, [T410](T410-one-core-fewer-blocks-per-board.md)) or put its own version in the place of the shared one. The PoC is built that way: the shared sources stay as they are, a U64 file with the same
+module name takes the place of the shared one in the U64's file list only.
+
+### First results of the PoC (2027-01-01)
+
+- **The original starts from a core slot with its application from the DDR2.** The start program reads the application's address from the flash; a start record of ours sends it to a stub in the DDR2, which copies the application to its place.
+  Measured: version 3.16 with a marked application ("PoC1" in `/v1/info`), FPGA 125, BASIC "READY.", 5.1 s from the jump, one run. The flash was put back afterwards and compared, no difference.
+- **The C264 with the whole common part goes through Quartus 18.1.1.** Estimate after synthesis: 15,946 of 18,480 ALMs (86 %), 21,902 registers, 32 of 66 DSP blocks. Placement and timing are not done yet; the block RAM count is open.
+  Seven PLLs are used, the chip has four, so the clocks have to be put together.
+- What Quartus needs written differently: unions, real-number functions for tables, Xilinx' names of memory styles (`distributed` became registers: 254 % before, 86 % after), a RAM with two writing ports.
