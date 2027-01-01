@@ -254,7 +254,7 @@ original firmware 3.16 or the C264.
 "Everything together in MultiCore and the cores would be best, so the code together and simply a third target." "I expect that we can offer the same core for the U64 with a subset of the gateware, as it will happen with the 50T and the
 100T for other cores in the medium term. We need a generic solution for that."
 
-Not decided: the form. Proposal (the fork and the main session, from the code, nothing built):
+**Decided in outline (Alex, 2027-01-01), now a spec of its own: [T410](T410-one-core-fewer-blocks-per-board.md), release 0.5.0.** PoC and tests until then on a branch. The first proposal, for the record:
 
 - `core.toml`, beside `parts`: `[target.u64]` with `without = ["<block>", ...]`; no entry = everything. The list enters the bitstream key of that target only. Lint checks the names against `gateware.toml`.
 - One app for all targets, as today (`same_app()` in the core tools stops on a difference). The list goes into each `.cor` as data.
