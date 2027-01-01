@@ -1973,7 +1973,7 @@ static void apps_d16(const std::string &dir)
     // S17: the row, the key and the area are there
     look();
     CHECK(trx_host_nav_item(5) != 0);
-    CHECK(in(state(), "{\"id\":\"apps\",\"title\":\"Apps\",\"key\":\"f6\",\"active\":false}"));
+    CHECK(in(state(), "{\"id\":\"apps\",\"title\":\"Apps\",\"key\":\"f6\",\"active\":false,\"rev\":"));
     KEY(KEY_F6);
     CHECK(pump([] { return hostui_test_apps_screen(); }));
     CHECK(in(state(), "\"key\":\"f6\",\"active\":true"));

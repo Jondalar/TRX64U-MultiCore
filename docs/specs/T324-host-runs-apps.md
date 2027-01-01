@@ -227,6 +227,12 @@ Decided while building:
 5. A resident application that is loaded keeps running its old image after its file is replaced, until the next start of the host.
 6. Proof: S17 and S18 `tests/hostapp/test_hostops.cc` (`apps_d16`), S19 `tests/coreapp/test_appsf6.cc`. Open: the emulator walk of S17, the menusim picture of S19, the web page in a browser, the board.
 
+**Review of D16, repaired (2027-01-01).** The page Apps is rebuilt after any scan of the folders (a counter in the index), also one made by `app.open`, `app.add` or RETURN on a file, and the cursor stays on its
+application. A core with a route of its own (`[[area]]`) gets the default area F6 when an application asks for the page. The rail waits while the picture question, the find overlay or a page is up. The snapshot's
+area `apps` carries `rev`; the web page reads the list again when it changes and after a job.
+
+Known limit: a power cut between the removal of the old file and the rename of the new one in `app.add` leaves `<name>.u2a.part` in the apps folder.
+
 ## §6 Question for Alex
 
 **Decided (Alex, 2026-12-30, translated): "No, the application should not be startable from F8. I want you to build it so that we have Apps under F6. Whatever we call it. The placeholder can be Apps for now. And then we have to look again. Later it should be able to
