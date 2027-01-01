@@ -137,6 +137,8 @@ The test applications live under `tests/` and are not shipped. Pictures come fro
 | W4 | D8, D10 | S10, S14 |
 | W5 | D12, api.md, manual, UX review, board | S15, S16 |
 | W6 | D16 in host, web page and core | S17-S19 |
+- **D16.1 Names in the cores: F6 `Apps`, F7 `Menu`** (Alex, 2027-01-01, translated: "Then F7 = Menu is ok for me"). F7 was called `App` and holds the settings of the core's menu (storage, menu, hotkeys), no applications; right below `Apps` the two were mistaken for one another.
+  F8 `System` stays (actions and state of the board), and so do the host's names.
 
 ## §4 Out
 
