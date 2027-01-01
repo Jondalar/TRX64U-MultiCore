@@ -240,3 +240,10 @@ Asked by Alex (translated): "Does the UI run 1:1 on the U64 (in 576p)? How much 
 | Kawari | 28,752 | 73 | 98 %: (28,752 - 4,660) x 0.75; block RAM about 300 of 308 | does not fit as it is; the full Kawari VIC alone costs 3,300 LUT more than a plain one |
 
 - **Recommendation (Claude, not decided):** C264 first. The estimate becomes a number with one Quartus run of common part plus core, without the board.
+
+### Scope of a proof of concept (Alex, 2027-01-01, translated)
+"Basically like 0.4.0 today. The host is in the flash. I can start 3.16, start C264." No second slot and no wear levelling (T400). So: power-on starts our host from address 0, one slot takes the chosen bitstream, either the
+original firmware 3.16 or the C264.
+
+- His app (0x290000), his settings (0x7E8000) and his flash drive (from 0x400000) have to stay where his firmware looks for them; the slot has to come out of the space of the drive.
+- To be tried first: his bitstream from another address than 0; his drive with a smaller size. His bitstream is not ours to publish: the host would take it from the user's own `update.u64`.
