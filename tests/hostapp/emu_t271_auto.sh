@@ -25,17 +25,26 @@ w="$out/work-$scr"; rm -rf "$w"; mkdir -p "$w/cors" "$w/profiles" "$w/stick/core
 python3 -I "$HERE/mktxptest.py" "$w/gen" || exit 1
 cp "$w/gen/fw121.ue2" "$w/stick/cores/a_fw121.ue2"; cp "$w/gen/good.txp" "$w/stick/cores/b_prkl_p19.txp"
 P="$out/t271a-$scr"
+# the image with its version stamped, and a flash whose host.cfg says the setup wizard has run for that version: the keys below start on the boot menu
+mkdir -p "$w/img"; cp "$img/hostapp_emu.elf" "$w/img/"
+for fld in "TRXVSTAMP hostapp" "TRXHSTAMP host" "TRXBSTAMP bundle"; do
+    python3 -I "$ROOT/tools/stamp_version.py" stamp "$w/img/hostapp_emu.elf" --marker "${fld% *}" --version "$("$ROOT/ci/version.sh" "${fld#* }")" >/dev/null || exit 1
+done
+newflash() {
+    cp "$kit/flash.bin" "$out/flash-$scr.bin"
+    python3 -I "$ROOT/tests/updater/fatwrite.py" section "$out/flash-$scr.bin" trx/host.cfg Setup Wizard=none "Version=$("$ROOT/ci/version.sh" hostapp)" >/dev/null || exit 1
+}
 FAIL=0
 emu() {   # emu NAME CTL
     local name=$1 ctl=$2
-    ( cd "$w" && nice -n 15 timeout 900 "$UE2EMU" run --board c64u --caps 24E40226 --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
+    ( cd "$w" && nice -n 15 timeout 900 "$UE2EMU" run --board c64u --caps 24E40226 --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$w/img/hostapp_emu.elf" \
         --roms "$kit/roms" --flash "$out/flash-$scr.bin" --usb-dir "$w/stick" --usb-dir-work "$w/usbwork-$name" --headless --speed max --screen "$scr" --sd "$out/sd-$scr.img" \
         --script "$ctl" --max-seconds 800 > "$out/t271a-$scr-$name.log" 2>&1 )
     local rc=$?
     # a start of the fake firmware ends in the emulator's halt "IPROG ... holds the bitstream of no large .cor" (exit 1): that is the jump, the end of the run
     [ $rc -eq 0 ] || { [ $rc -eq 1 ] && grep -q "^Error: halted: IPROG" "$out/t271a-$scr-$name.log"; } || { echo "FAIL T271 S4 $name: the emulator exited $rc (see $out/t271a-$scr-$name.log)"; FAIL=1; }
 }
-cp "$kit/flash.bin" "$out/flash-$scr.bin"; cp "$sd0" "$out/sd-$scr.img"
+newflash; cp "$sd0" "$out/sd-$scr.img"
 # the browser opens on the boot menu; F3, USB0 (second row of the roots), cores
 nav() { printf 'wait 15000\nkey space\nwait 800\nkey f3\nwait 1500\nkey down\nwait 500\nkey down\nwait 500\nkey return\nwait 2500\nkey down\nwait 500\nkey return\nwait 3000\n'; }
 # run 1: row 1 = the firmware, row 2 = the patch
@@ -64,7 +73,7 @@ printf 'wait 30000\npng %s-5a-lost.png\nquit\n' "$P" > "$w/f5.ctl"
 emu run5 "$w/f5.ctl"
 # run 6: a second card and flash, a patch whose ESP32 question is due (esp130.txp) as the auto config, registered as in run 1
 cp "$w/gen/esp130.txp" "$w/stick/cores/b_prkl_p19.txp"
-cp "$kit/flash.bin" "$out/flash-$scr.bin"; cp "$sd0" "$out/sd-$scr.img"
+newflash; cp "$sd0" "$out/sd-$scr.img"
 emu run6 "$w/f1.ctl"
 cp "$out/flash-$scr.bin" "$w/flash-ask.bin"; cp "$out/sd-$scr.img" "$w/sd-ask.img"
 # run 7 (S4): nobody presses a key: the menu comes up and asks
