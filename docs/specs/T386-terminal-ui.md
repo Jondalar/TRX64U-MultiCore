@@ -258,7 +258,7 @@ No question is open.
 
 ### 6.1 Not established
 
-- Whether a C module can be linked into the Rust client on Windows without extra steps for the build. It is the usual way (crate `cc`), but it was not tried.
+- Answered 2027-01-01: the C module links on Windows with the crate `cc` and nothing else. `release-binaries.yml` of trx64-mc/terminal builds six targets as TRX64 does (macOS, Linux, Windows; arm64 and x86_64): run 53198168424, all six green, the tests on five of them (the Intel Mac build is checked, not run). Linux needs glibc 2.34 or newer. Nobody has used the Linux or Windows program on a board yet; no release.
 - Whether 8 x 13 cells can be read at 640 pixels width.
 - Whether CTRL alone gets in the way of a core's own shortcuts while the terminal is open.
 - How long a board is away when a core starts. The 60 s are assumed.
