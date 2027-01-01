@@ -23,7 +23,7 @@ the setting stays. A choice of a folder or a file (copy, move, import) opens whe
 
 ![The first level of the File Browser](img/host-browser-media.png)
 
-*Figure 5-1. F3 File Browser, first level: the media `SD`, `Flash` and `USB0`; the panel names the medium that is selected (here `SD`, with no card in it).*
+*Figure 5-1. F3 File Browser, first level: the media `SD`, `Flash` and `USB0`; the panel names the medium that is selected (here `SD`).* `SD` is listed only while an SD card is in; the picture is from an earlier build, which listed it without one.
 
 ## 5.2 Keys
 

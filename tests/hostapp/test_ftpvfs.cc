@@ -158,6 +158,24 @@ int main()
     f = vfs_open(v, "f", "wb");
     CHECK(f && vfs_open_elsewhere(v, "f") == 1); if (f) vfs_close(f);
 #endif
+    // T415 S1: a hidden drive of the root (the card slot while it is empty) is in no listing, not over FTP and not in the web page's listing of all files; its path opens as before
+    {
+        Node h("h", &fs);
+        h.get_file_info()->attrib = AM_DIR | AM_HID;
+        fm->add_root_entry(&h);
+        Path root;
+        IndexedList<FileInfo *> listed(4, NULL);
+        CHECK(fm->get_directory(&root, listed, NULL) == FR_OK && listed.get_elements() == 1 && !strcmp(listed[0]->lfname, "m"));
+        for (int i = 0; i < listed.get_elements(); i++) delete listed[i];
+#ifndef VENDOR_VFS
+        std::string all;
+        CHECK(fm->walk_directory(&root, [](void *o, FileInfo &i) { *(std::string *)o += i.lfname; *(std::string *)o += ' '; }, &all, true) == FR_OK);
+        CHECK(all == "m ");
+#endif
+        CHECK(vfs_chdir(v, "/h") == 0);
+        CHECK(vfs_chdir(v, "/m") == 0);
+        fm->remove_root_entry(&h);
+    }
     vfs_closefs(v); vfs_closefs(w);
     fm->remove_root_entry(&n);         // the FileManager deletes what is still in its root
     printf("test_ftpvfs: %d checks, %d failed\n", checks, fails);

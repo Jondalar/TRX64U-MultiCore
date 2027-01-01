@@ -1157,6 +1157,12 @@ static void by_key_and_call(void)
         OP("settings.set", std::string("{\"name\":\"") + k + "\",\"value\":\"" + was + "\"}");
     }
 
+    // T415 S4, S5: Core program by every word that means the medium (the one of 0.4.0 too) and by "flash"
+    for (const char *v : { "medium", "sd", "SD card", "Core medium" }) {
+        CHECK(OP("settings.set", "{\"name\":\"settings.coreapp\",\"value\":\"flash\"}").status == 200 && val_of("settings.coreapp") == "Flash");
+        CHECK(OP("settings.set", std::string("{\"name\":\"settings.coreapp\",\"value\":\"") + v + "\"}").status == 200 && val_of("settings.coreapp") == "Core medium");
+    }
+
     // the MultiCore folder: H in F3 and folder.use ask the same; the move itself needs the board's media (hostsetup.cc is a stub here)
     fresh();
     put("/Usb0/s2/mc/x.txt", 5, 1);

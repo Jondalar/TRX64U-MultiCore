@@ -1,6 +1,6 @@
 # T415 — "SD" stands on the screen only when a card is in
 
-Status: BUILDING (2027-01-01, asked by Alex). Release 0.4.1 (Alex, 2027-01-01, translated: "Yes, but then properly."): every place at once, host, cores, web page, terminal and manual. Architect 2027-01-01: FAIL for the first text (two premises were wrong), its corrections are worked in here.
+Status: BUILT (2027-01-01, asked by Alex; not merged, not reviewed, not on a board). Release 0.4.1 (Alex, 2027-01-01, translated: "Yes, but then properly."): every place at once, host, cores, web page, terminal and manual. Architect 2027-01-01: FAIL for the first text (two premises were wrong), its corrections are worked in here.
 
 ## 1. Problem
 
@@ -40,4 +40,35 @@ Seen on the Ultimate 64, which has no SD slot; a C64 Ultimate without a card sho
 
 ## 5. Record
 
-Nothing built yet.
+Built 2027-01-01 on `t415-sd-only-with-card`: sdk-foundation `9cafb8d7` (taken over with `tools/foundation_sync.py`) and this repository.
+
+**Way.** `SdCardManager::follow` sets the hidden bit of the root entry `SD` from the state and the card detect: hidden in `no_media`, and in `unknown` while no card is
+detected; it runs before the first poll, before every event and on every poll. `FileManager::walk_directory(all)` keeps the bit in the root (the listing of all files
+showed it otherwise); hidden files of a card are listed as before. `panels_list` leaves out a row of the state `media.sd` without a value. Opening `/SD/...` does not read
+the root listing; `medium_wait` lists `/SD` itself, and the waits of T404, T408 and T411 go by the drive and volume, not by the root: none needed a change.
+Found while building: the host drew the chip `SD` greyed without a card (`hc_chips`), and it is now drawn only with one; the installer's `Test install` text said `USB/SD`.
+
+| # | Evidence |
+|---|---|
+| S1 | `test_ftpvfs` (FTP and the all-files listing, host copy), `test_panels389`, `test_sdmgr`; `emu_t415.py` at 1080p60: `drives ['Flash', 'USB0']`, no panel row, F3 without `SD`, no chip. The core's Library and the terminal read the same listing: no picture, no own run |
+| S2 | `test_sdmgr` (the real manager): in, out, and the state of the entry when the event arrives |
+| S3 | the list below |
+| S4 | `test_hostops` (key and call), `render` (keys), `emu_t415.py`: `Core medium` > `Flash` > `Core medium`, and the item the web page's select reads (`choices` `Core medium`, `Flash`, its value one of them). The page in a browser and the terminal were not run |
+| S5 | `test_hostcfg` (`Core program=SD card` stays the stored word), `test_hostops` (`sd`, `SD card`, `medium`) |
+| S6 | `test_sdmgr`: a card that does not answer stays listed. A blank card is a card in the state ready: listed; its format was not run |
+| S7 | `test_svc324`: a root without `SD`, no chosen folder: the new file is on the stick |
+
+**Texts (S3).** What still names the SD card: `setloc.h` (the medium the settings name), the backup of the flash (`flashhealth_board.cc`, the medium that is in), the move of the
+settings and the update's question (a card that is in), the recovery block's medium (`host_core_flow_guard.cc`), the bug report file (`SD card: present/absent` and the SD
+counters), the installer's row of a card that is in, driver names and log lines, the recovery program's serial console, the ZX Spectrum Next's own card, and the word stored in `host.cfg`.
+`host_core_flow_fileops.cc`, `host_core_flow_patch.cc` and `regclient.cc` say `there is no card and no MultiCore folder`: a patch without a MultiCore folder goes to the card only, so "card or stick" would be wrong.
+
+**Manual.** Changed where it quotes or describes a screen (02, 03, 04, 05, 06, 08, 10, 11, 15). Pictures of an earlier build: `host-browser-media`, `host-menu-empty`,
+`core-library`, F8 tab 1; none was drawn anew.
+
+**Checks.** `ci/lint.sh host`, `check_d24`, `check_board_printf`, `check_one_interface`, `check_menuctl_gate`, `check_web_pkg`, `check_todo`, `regabi.py --check`: 0.
+`tools/dev.sh riscv` on the builder: 0. `tools/dev.sh test` (hostapp, hostapp_render, view, coreapp, coreapp_render): first run red in `panels389` (the test did not
+compile), `rpt_ok` (old words) and `render_main` (the longer help text did not fit tab 1 at 480p; shortened); the rerun of the red suites: 0.
+After the installer texts: hostapp and hostapp_render once more: 0. The installer itself is built by the pipeline only: not compiled here.
+
+**Open.** core-c128 and core-sinclair texts (§4); released cores (§4); no board step.

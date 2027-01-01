@@ -37,7 +37,7 @@ Above the rows of tab 1 a box shows the FPGA part and the flash chip with their 
 | Tab | Row | Values | Default | Effect |
 |---|---|---|---|---|
 | 1 | `Boot behaviour` | `Auto`, `Last`, `Menu`; RIGHT and RETURN step forward, LEFT back | `Auto` | 8.2 |
-| 1 | `Core program` | `SD card`, `Flash`; every change key toggles it. The note reads `Core program: SD card - no fast start for large cores` or `Core program: Flash - later starts are fast starts` | `SD card` | 8.2.6 |
+| 1 | `Core program` | `Core medium`, `Flash`; every change key toggles it. The note reads `Core program: Core medium - no fast start for large cores` or `Core program: Flash - later starts are fast starts` | `Core medium` | 8.2.6 |
 | 1 | `Picture` | `from the screen: <mode>` or a mode that the screen names; **RETURN** opens the Picture page | `from the screen` | 8.4 |
 | 1 | `Sync pause` | `Short`, `0.3 s`, `0.6 s`, `1 s`, `2 s`; RIGHT and RETURN step forward, LEFT back. The note reads `Sync pause: <value> - used at the next change of the picture` | `0.6 s` | 8.4.9 |
 | 1 | `Confirm time` | `8 s`, `12 s`, `20 s`, `30 s`; RIGHT and RETURN step forward, LEFT back. The note reads `Confirm time: <value> - used at the next change of the picture` | `12 s` | 8.4.9 |
@@ -49,7 +49,7 @@ Above the rows of tab 1 a box shows the FPGA part and the flash chip with their 
 | 1 | `LED 3` | `Auto`, `Off`, `Power`, `Drive`, `Drive idle`, `Hard disk`, `Audio filter`; RIGHT and RETURN step forward, LEFT back. The note reads `LED 3: <value> - a core follows at its next start` | `Auto` | 8.1.10 |
 | 1 | `Setup` | `open` | none | 8.11 |
 | 1 | `Cores and ROMs` | `open` | none | 8.7 |
-| 1 | `Bug report` (**B**) | `write to SD/USB`, or the name of the last report file | none | 8.8 |
+| 1 | `Bug report` (**B**) | `write a file`, or the name of the last report file | none | 8.8 |
 | 1 | `Power cycle` (**P**) | none; asks first | none | 8.12 |
 | 1 | `Power off` (**O**) | none; asks first | none | 8.12 |
 | 2 | `Ethernet` | `open` | none | 8.14 |
@@ -108,7 +108,7 @@ A value other than `Auto` wins on that LED over `LED Load Indicator`; the keyboa
 
 8.2.5 A core can ask for the menu with `Return to host menu`. The menu then shows, whatever the setting is, with no note. A full firmware (a `.cfw` or a `.cor` made from one) starts through the ESP32 power cycle with `Auto` and `Last`, as from the menu (T297); a large `.cor` of our own does so only with `Core program` = `Flash` (8.2.6).
 
-8.2.6 `Core program` (T297 D16) applies to the large `.cor` files of our own (Amiga 1200, C128 and the other large cores), not to a full firmware. `SD card`: the first start of such a core writes only its bitstream to the flash drive (the Amiga 1200 measured 22.9 s against 35.2 s with `Flash`); every start reads its program from the SD card and the host hands over by itself, without a power cycle. A second start of the same core writes nothing. `Flash`: the program goes into the flash drive too, and every start goes through the ESP32 power cycle (4.5.6). A full firmware always takes the way of `Flash`: it needs the power-on to find the keyboard board.
+8.2.6 `Core program` (T297 D16) applies to the large `.cor` files of our own (Amiga 1200, C128 and the other large cores), not to a full firmware. `Core medium`: the first start of such a core writes only its bitstream to the flash drive (the Amiga 1200 measured 22.9 s against 35.2 s with `Flash`); every start reads its program from the medium the core lies on (a card or a stick) and the host hands over by itself, without a power cycle. A second start of the same core writes nothing. `Flash`: the program goes into the flash drive too, and every start goes through the ESP32 power cycle (4.5.6). A full firmware always takes the way of `Flash`: it needs the power-on to find the keyboard board.
 
 8.2.7 The REST service has one field for each setting: `settings.boot` (`auto`, `last` or `menu`; the action `set.boot` steps it forward) and `settings.coreapp` (`sd` or `flash`; the action `set.coreapp` toggles it) and `settings.joymenu` (`off` or `on`; the action `set.joymenu` toggles it). The fields `settings.direct`, `settings.auto` and `settings.secs`, and the web page's countdown, no longer exist.
 

@@ -19,7 +19,7 @@
 | Installer: `The flash is locked until the board has no power. Switch it off and on, then start this file again.` | The flash chip takes no change of its write protection until the power goes off. Nothing was written | Switch the board off and on, then start the file again. If it comes again when you start from MultiCore: set `Protect Flash from updates` to `off` in F8, then start again (8.5) |
 | Installer: `The protection could not be lifted.` | The flash chip kept its write protection. The firmware was not written; a new installation may have its files on the card or stick and its boot menu already | Switch the board off and on, then start the file again. If it comes again, report the screen (15.4) |
 | Installer: `This file is damaged:` | The file is damaged | Copy the file again. Compare it with `SHA256SUMS`. Nothing was written |
-| Installer: `Backup: no room on /...` or `No SD card and no USB stick found.` | No medium has room for the backup and the old firmware | Free space or insert a medium. Select **Try again** |
+| Installer: `Backup: no room on /...` or `No card and no stick found.` | No medium has room for the backup and the old firmware | Free space or insert a medium. Select **Try again** |
 | Installer: `The backup could not be written.` | The medium is not writable, is full or was pulled | Use a medium that is writable and has room. Nothing was written to the flash |
 | Installer: `The medium that you chose is gone,` | The card or stick was pulled or changed after you chose it | Put it in and run the file again. Nothing was written |
 | Installer: `The boot menu could not be written.` on the last page | The flash drive or the medium of the settings took no file | The menu comes up. Add the cores there (3.3) |
@@ -37,7 +37,7 @@
 | VIC-20 or C16 / Plus/4 in System Mode NTSC: the picture sits right of and below the centre, a notice names the NTSC KERNAL | The NTSC KERNAL is missing, so the PAL KERNAL runs | Put the NTSC KERNAL in the core's `roms/` and reset (11.4.1, 11.5.1) |
 | A ROM row of F5 shows `chosen file missing, Auto used` in yellow | The chosen file is gone, has the wrong size or another content | Choose the file again, or `Auto` (12.2.8) |
 | A joystick or a mouse does not move the menu | `Joystick in menus` is `Off`, the default since 0.3.4 | Set it `On` in F8, tab 1 (8.1.9) |
-| F3 **RETURN** on a `.zip`: `No application in the folder cores/apps opens this file.` | `unzip.u2a` is not in `cores/apps` on the SD card | Copy the file from the release into `cores/apps` on the SD card |
+| F3 **RETURN** on a `.zip`: `No application in the folder cores/apps opens this file.` | `unzip.u2a` is not in `cores/apps` on the card or stick | Copy the file from the release into `cores/apps` on the card or stick |
 | Core says a file has the wrong size | Wrong ROM | Use the file with the size that the screen shows |
 | Amiga: `Kickstart not found` | No `.rom` in the `roms/` folder of the core | Put a 256 KB or 512 KB `.rom` in `cores/amiga/roms/` |
 | ZX Spectrum Next: `Error initializing SD card!` | No `next.img` yet | Put the image in `cores/zxnext/roms/` or mount one (11.12). The core looks again every second and starts over when the image is there |

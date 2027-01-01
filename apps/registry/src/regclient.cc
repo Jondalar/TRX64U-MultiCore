@@ -3399,7 +3399,7 @@ RcResult RegClient::patch_act(int row, RcOutcome *o)
         return RCR_HOME_GONE;
     }
     if (!patch_dir(dir, sizeof(dir), e.id)) {
-        copy(o->why, RC_WHY, "there is no SD card and no MultiCore folder for the patch");
+        copy(o->why, RC_WHY, "there is no card and no MultiCore folder for the patch");
         return RCR_WRITE;
     }
     HttpsGate g;

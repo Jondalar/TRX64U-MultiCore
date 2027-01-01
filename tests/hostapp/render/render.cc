@@ -1671,7 +1671,7 @@ static void scenarios_t139(const char *out)
     CHECK(has("view=4 ") && has("foot='UP/DOWN select    LEFT/RIGHT or RETURN change    1-5 tab    V picture    C colour test'"));
     char se[1024];
     hostui_test_settings(se, sizeof(se));
-    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Sync pause=0.6 s|Confirm time=12 s|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|LED 1=Auto|LED 2=Auto|LED 3=Auto|Setup=open|Cores and ROMs=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
+    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=Core medium|Picture=from the screen: 576p / 480p|Sync pause=0.6 s|Confirm time=12 s|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|LED 1=Auto|LED 2=Auto|LED 3=Auto|Setup=open|Cores and ROMs=open|Bug report=write a file|Power cycle=|Power off=|") ||
           (printf("settings: %s\n", se), false));                       // T290 D8 S18: one row for the boot behaviour, no autostart rows
     g_saves = 0; g_state_saves = 0;
     hostui_test_key(KEY_RETURN);                                         // Auto -> Last
@@ -1693,13 +1693,13 @@ static void scenarios_t139(const char *out)
     g_vid_sys = g_vid_hdmi = -1;
     hostui_test_settings(se, sizeof(se));
     CHECK(strstr(se, "Picture=from the screen"));
-    set_pick("Core program");                                          // T297 D16 (S10): every change key flips SD card / Flash through hs_app_flash_set; the note says the effect
+    set_pick("Core program");                                          // T297 D16 (S10): every change key flips Core medium / Flash through hs_app_flash_set; the note says the effect
     hostui_test_key(KEY_RETURN);
     hostui_test_settings(se, sizeof(se));
     CHECK(strstr(se, "Core program=Flash|") && g_rig_app_flash && has("Core program: Flash - later starts are fast starts"));
     hostui_test_key(KEY_LEFT);
     hostui_test_settings(se, sizeof(se));
-    CHECK(strstr(se, "Core program=SD card|") && !g_rig_app_flash && has("Core program: SD card - no fast start for large cores"));
+    CHECK(strstr(se, "Core program=Core medium|") && !g_rig_app_flash && has("Core program: Core medium - no fast start for large cores"));
     set_pick("Joystick in menus");                                     // T287 S1 (D1): every change key flips Off / On through hs_joystick_menu_set; the note says the effect
     CHECK(!g_rig_joymenu && strstr(se, "Joystick in menus=Off|"));
     hostui_test_key(KEY_RETURN);
@@ -1744,7 +1744,7 @@ static void scenarios_t139(const char *out)
     hostui_test_init("default=0\ncore=/SD/cores/trx64.cor|C64|ab12cd34|1234|77\n");
     hostui_test_key(KEY_F8);
     hostui_test_settings(se, sizeof(se));
-    CHECK(strstr(se, "Bug report=write to SD/USB|"));
+    CHECK(strstr(se, "Bug report=write a file|"));
     CHECK(g_rep_saves == 0);
     set_pick("Bug report");
     hostui_test_key(KEY_RETURN);
@@ -4284,7 +4284,7 @@ static void nolock_scenario(const char *out)
     hostui_test_key(KEY_F8);
     char se[1024], p[512];
     hostui_test_settings(se, sizeof(se));
-    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Sync pause=0.6 s|Confirm time=12 s|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|LED 1=Auto|LED 2=Auto|LED 3=Auto|Setup=open|Cores and ROMs=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
+    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=Core medium|Picture=from the screen: 576p / 480p|Sync pause=0.6 s|Confirm time=12 s|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|LED 1=Auto|LED 2=Auto|LED 3=Auto|Setup=open|Cores and ROMs=open|Bug report=write a file|Power cycle=|Power off=|") ||
           (printf("settings: %s\n", se), false));
     CHECK(!strstr(se, "Protect Flash"));
     hostui_test_key('3');                                                                       // T328, T327 S7: the flash tab without Protect
@@ -6027,7 +6027,7 @@ static void scenarios_ui2(const char *out)
           hc_set_row_text(SK_PROTECT, name, vv, hp, true);
           help = help && !strstr(hp, "SR1") && !strstr(hp, "status registers") && strstr(hp, "LEFT/RIGHT");
           hc_set_row_text(SK_FHBACKUP, name, vv, hp, true);
-          help = help && !strcmp(hp, "LEFT/RIGHT: DDR2 (fast) or the SD card / USB stick (survives a power cut)."); }
+          help = help && !strcmp(hp, "LEFT/RIGHT: DDR2 (fast) or a card or stick (survives a power cut)."); }
         printf("ux flash texts: geo %d slots %d help %d; %d texts measured, %d cut; widths at 480p: value %d, note %d, help %d px; the widest note %d px\n", (int)geo, (int)sl, (int)help, nchk, nbad, vw, nw, hw, widest);
         ui2("T327", "S7", geo && nbad == 0 && sl && help && nchk > 400,
             "UX review 2026-12-18: at 480p every Check, Largest-free, Lost, Slots value and every note (cut rewrite, damaged FAT or directory, core over the slot with a 32-letter name, slot missing, split or small, needs room, "

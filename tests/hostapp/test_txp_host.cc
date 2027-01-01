@@ -739,14 +739,14 @@ int main(int argc, char **argv)
         hc_fo_register_txp(g_fo, src.c_str());
         CHECK(g_note.find("Cannot register: plain ASCII") == 0 && !vfs.files.count(std::string("/SD/patches/") + bad) && hc_txp_n() == 4);
     }
-    // no SD card: it says so and registers nothing
+    // no card and no MultiCore folder: it says so and registers nothing
     vfs.dirs.erase("/SD/patches");
     vfs.dirs.erase("/SD");
     auto saved = vfs.files;
     for (auto it = vfs.files.begin(); it != vfs.files.end();) { if (it->first.compare(0, 4, "/SD/") == 0) it = vfs.files.erase(it); else ++it; }
     hc_cfgov_forget();
     hc_fo_register_txp(g_fo, "/Usb0/inbox/esp09.txp");
-    CHECK(!hc_txp_place() && g_note == "Cannot register: there is no SD card and no MultiCore folder." && g_note_tone == HCT_BAD && !vfs.files.count("/SD/patches/esp09.txp"));
+    CHECK(!hc_txp_place() && g_note == "Cannot register: there is no card and no MultiCore folder." && g_note_tone == HCT_BAD && !vfs.files.count("/SD/patches/esp09.txp"));
     CHECK(hc_txp_n() == 0 && hc_entry_patch_count(0) == 0);                                   // no card: nothing is offered
     vfs.dirs.insert("/SD");
     vfs.dirs.insert("/SD/patches");

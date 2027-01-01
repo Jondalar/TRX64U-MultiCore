@@ -187,7 +187,7 @@ int main()
         // no SD card, a folder that cannot be made, a card that does not take the file: false, a reason, no file
         g_files.clear();
         s.sd = false; s.usb = false;
-        CHECK(!hostreport_write(&s, name, sizeof(name), why, sizeof(why)) && strstr(why, "SD") && g_files.empty());
+        CHECK(!hostreport_write(&s, name, sizeof(name), why, sizeof(why)) && strstr(why, "card or stick") && g_files.empty());
         s.sd = true; s.usb = true;
         g_dir_ok = false; s.usb = false;
         CHECK(!hostreport_write(&s, name, sizeof(name), why, sizeof(why)) && strstr(why, "takes a folder") && g_files.empty());
@@ -220,7 +220,7 @@ int main()
         CHECK(hostreport_write(&s, name, sizeof(name), why, sizeof(why)) && g_files.count("/Usb0/report/20261030-140510.txt") == 1);
         g_files.clear();
         s.usb = false;
-        CHECK(!hostreport_write(&s, name, sizeof(name), why, sizeof(why)) && !strcmp(why, "no SD card or USB stick") && g_files.empty());
+        CHECK(!hostreport_write(&s, name, sizeof(name), why, sizeof(why)) && !strcmp(why, "no card or stick") && g_files.empty());
         s.usb = true;
         for (int u = 0; u < 4; u++) g_usb_ok[u] = false;
         CHECK(!hostreport_write(&s, name, sizeof(name), why, sizeof(why)) && g_files.empty());

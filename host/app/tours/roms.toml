@@ -28,7 +28,7 @@ text = [
 type = "mark"
 goto = "set.cores_open"
 text = [
-  "A ROM file goes into $romdir on the card, by FTP or with a card reader.",
+  "A ROM file goes into $romdir on the card or the stick, by FTP or with a card reader.",
   "VICE's file names work for every Commodore core. No ROM comes with the firmware.",
 ]
 

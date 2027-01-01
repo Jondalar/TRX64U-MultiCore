@@ -27,7 +27,7 @@ type = "do"
 goto = "nav.menu"
 anchor = "nav:nav.browse"
 wait = ["nav.browse"]
-text = ["Press F3. The File Browser shows the files of the card and the USB stick."]
+text = ["Press F3. The File Browser shows the files of the card or the stick."]
 
 [[step]]
 type = "do"

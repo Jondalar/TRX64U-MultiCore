@@ -1177,7 +1177,7 @@ def f_pin(scr, page, fl0, im):
     row(s + "D21 the PIN gives the key, wrong ones are refused without a pause", good[0] == 200 and good[1].get("key") == b.e.tok and set(bad) == {403} and pin("4711")[0] == 200, str(bad))
     st, body, _ = b.e.http("GET", "/v1/report")
     rep = body.decode("latin1") if isinstance(body, bytes) else body
-    want = ["Core program: SD card", "Web PIN: set", "Script access: set", "Boot behaviour: ", "ESP32 module: ", "WiFi: "]
+    want = ["Core program: Core medium", "Web PIN: set", "Script access: set", "Boot behaviour: ", "ESP32 module: ", "WiFi: "]
     row(s + "T383 D9 the report has the settings", st == 200 and all(w in rep for w in want), "; ".join(w for w in want if w not in rep))
     row(s + "T383 D9 ... and the start log of the stick", "last start by power cycle: " in rep and "settings: Boot behaviour: " in rep, "")
     row(s + "T383 D9 ... and neither the PIN nor the key", "4711" not in rep and b.e.tok not in rep, "")

@@ -662,7 +662,7 @@ async function hostUpdate(f) {                                    // the .txu go
 }
 async function romDrop(files) {                                     // ROM files go into a folder of their own on a drive, then the board's import shows what each core gets
   const vol = S.vols?.find(v => !/flash/i.test(v.name))?.path || (S.vols = (await list('media').catch(() => ({}))).items)?.find(v => !/flash/i.test(v.name))?.path
-  if (!vol) return toast('Put an SD card or a USB stick into the board first.')
+  if (!vol) return toast('Put a card or stick into the board first.')
   const wait = async (item, path) => {                                     // the page Cores and ROMs may still be reading (again, after an import): wait for it, before the files and after them
     for (let t = 0; ; t++) {
       try { return await op(item, { path }) } catch (e) { if (t > 40 || !/busy/.test(e.why)) throw e }

@@ -657,9 +657,9 @@ static void start_sequence()
         rec.clear();
         r = run_seq(true, false, false, HC_START_MENU);
         CHECK(!has(r.calls, "restage") && has(r.calls, "fast_oneshot"));
-        CHECK_S(line_with("staging:"), "[host] staging: core copied to flash (SD read 9000 ms, bitstream 2500 ms, application 1800 ms), 14000 ms in all, largest free flash run 2000 KiB");
+        CHECK_S(line_with("staging:"), "[host] staging: core copied to flash (medium read 9000 ms, bitstream 2500 ms, application 1800 ms), 14000 ms in all, largest free flash run 2000 KiB");
         CHECK(!rec.empty() && rec[0].compare(0, 8, "staging:") == 0 && has(r.calls, "record_flush"));
-        // T297 D16 (S10): [Start] Core program = SD card: an own large core is staged with app_sd, arms no record, cycles no power and hands over from here; in the flash
+        // T297 D16 (S10): [Start] Core program = Core medium: an own large core is staged with app_sd, arms no record, cycles no power and hands over from here; in the flash
         // already, its application is read from the SD card for that; a stock firmware takes the flash way whatever the setting says
         {
             extern bool stub_app_flash;
@@ -671,7 +671,7 @@ static void start_sequence()
             rec.clear();
             r = run_seq(true, false, false, HC_START_MENU);
             CHECK(has(r.calls, "legacy_stage sd|") && !has(r.calls, "fast_oneshot") && !has(r.calls, "restage") && has(r.calls, "record_flush|lock_flash|av_core|before_jump full|legacy_jump"));
-            CHECK_S(line_with("staging:"), "[host] staging: bitstream copied to flash, program from the SD card (SD read 9000 ms, bitstream 2500 ms), 14000 ms in all, largest free flash run 2000 KiB");
+            CHECK_S(line_with("staging:"), "[host] staging: bitstream copied to flash, program from the core's medium (medium read 9000 ms, bitstream 2500 ms), 14000 ms in all, largest free flash run 2000 KiB");
             stub_in_flash = true;
             lines.clear();
             r = run_seq(true, false, false, HC_START_DIRECT);
