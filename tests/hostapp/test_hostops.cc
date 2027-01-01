@@ -423,8 +423,9 @@ static void update(void)
     const int w = hostui_test_up_writes();
     loop(true);
     CHECK(hostui_test_job_active());
-    for (int i = 0; i < 5 && hostui_test_job_active(); i++) { kb_push(KEY_ESCAPE); loop(true); }
+    for (int i = 0; i < 5 && hostui_test_job_active(); i++) { kb_push(KEY_BREAK); loop(true); }
     CHECK(!hostui_test_job_active() && fl->writes == 0 && hostui_test_up_writes() == w);
+    CHECK(in(GETR("/v1/ui/state"), "\"phase\":\"cancelled\""));          // RUN/STOP at the board: the job is cancelled, not failed
     hostui_test_flash = 0;
     snprintf(g_root, sizeof(g_root), "%s", main_root);
 }

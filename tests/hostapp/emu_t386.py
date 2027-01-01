@@ -207,7 +207,7 @@ def host_walk(scr):
         w.keys("larrow", wait=3000)
         w.pic("13-delete-no")
         w.check("3 no keeps the file", "copy.txt" in w.files("/Usb0/files"), "question=%r" % w.question())
-        w.type("!delete copy.txt", wait=3000)
+        w.type("!delete copy.txt", wait=7000)              # the question's page is up after a few seconds here; its first second takes no RETURN
         w.keys("return", wait=4000)
         w.pic("14-delete-yes")
         w.check("3 yes deletes it", "copy.txt" not in w.files("/Usb0/files"), "files=%r question=%r" % (w.files("/Usb0/files"), w.question()))
@@ -249,9 +249,7 @@ def host_walk(scr):
         w.browse("USB0", "cores", "apps", "terminal.u2a")
         w.keys("del", wait=2000)
         w.pic("26-delete-app-question")
-        w.keys("return", wait=3000)
-        if "terminal.u2a" in w.files("/Usb0/cores/apps"):          # a second step of the question (DEL again)
-            w.keys("del", wait=3000)
+        w.keys("del", wait=3000)                             # the File Browser's delete: DEL again
         w.e.ctl("wait 5000", 60)
         w.pic("27-app-deleted")
         w.check("5 the file goes, F6 goes", "terminal.u2a" not in w.files("/Usb0/cores/apps") and w.tab() is None,
