@@ -97,7 +97,8 @@ No negative controls: no flash, no persistence.
 
 1. D1 goes into the host's 0.4.1 bitstream without waiting for the reporter: the coordinator's reading of Alex's go (2027-01-01).
 2. Open, for Alex: if a screen still cuts the edges and has no setting of its own, 1 = `1280 x 720` is the answer and nothing more is built; 2 = a `Menu size` row in F8, as a spec of its own. Until he says otherwise: 1.
-3. Open, for Alex: the question to the reporter in #511.
+3. Settled (2027-01-01): Alex asked the reporter directly. The monitor had been changed and the values were set by hand, so `Picture` still held the value for the old one. No question is posted.
+4. Open, for Alex, because of 3: 1 = the change stays out of 0.4.1 (built on the branch `t416-scan-info`, not pushed), 2 = it goes in, with new host bitstreams and a look at the picture.
 
 ## Proposal for the question to the reporter (not posted)
 

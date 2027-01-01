@@ -275,3 +275,4 @@ Built on 2026-12-31 (SDK 0.11.0): 80 columns of 8 pixels, centred, at 720p and 1
 
 **The terminal on the computer, 2027-01-01:** command code of SDK 0.12.0, all tests pass. Used by Alex on a real board (host c50c1185): "Woa .. TUI ist gut". Found there: with another firmware on the board it said only "The board answered 404."; it now says that MultiCore
 is not running. Its repository is public since the same day (Alex: yes): https://github.com/trx64-mc/terminal. No release yet. Not checked one by one on a board: S9 (100 MB), S17 (page and both terminals at once).
+- **Release 0.1.0 of the client (2027-01-01):** trx64-mc/terminal, tag `v0.1.0`, run 53200061367: six archives with their checksums; the arm64 file for the Mac was downloaded, its checksum checked and started once (`trx64mc 0.1.0`). The first attempt ended because GitHub had no free Mac; nothing in the code changed.
