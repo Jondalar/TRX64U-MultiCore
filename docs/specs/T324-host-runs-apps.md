@@ -217,6 +217,16 @@ The message "lib_register failed (1)" of the UX review was no fault of the host:
    This replaces point 6. It holds for a text screen and for a normal screen, in the host and in a core; F10 and Scroll Lock close too, on a USB keyboard it is Windows or Command with the key left of 1. While a question of the
    application is open the menu button puts the question away and leaves the application open. A client on the network sends the key name `close`. Proof: `tests/coreapp/test_apptext.cc`; open: the board.
 
+**D16 as built (2027-01-01).** The rule is `AppIndex::on_page` (`coreapp/src/appindex.h`); the page, the rail, key F6, the snapshot's `areas` and the list `apps` use it. `app.add(path)` is an operation and a job of the File Browser's kind.
+Decided while building:
+
+1. A `<name>.u2a` in the apps folder that holds something else is not overwritten: `Not added: <name>.u2a in the apps folder is another file.`
+2. An application whose `abi` range does not hold this base's major is refused like a newer base: `Not added: <name> was built for another base.`
+3. The row F6 changes only on a view as it stands (no job, question, page over it, wizard, or the WiFi and Ethernet pages); it changes when that view is back.
+4. The web page keeps its tab F6 on itself: the board has no screen for it. While the board shows its page Apps, the web page does too.
+5. A resident application that is loaded keeps running its old image after its file is replaced, until the next start of the host.
+6. Proof: S17 and S18 `tests/hostapp/test_hostops.cc` (`apps_d16`), S19 `tests/coreapp/test_appsf6.cc`. Open: the emulator walk of S17, the menusim picture of S19, the web page in a browser, the board.
+
 ## §6 Question for Alex
 
 **Decided (Alex, 2026-12-30, translated): "No, the application should not be startable from F8. I want you to build it so that we have Apps under F6. Whatever we call it. The placeholder can be Apps for now. And then we have to look again. Later it should be able to

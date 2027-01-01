@@ -49,6 +49,7 @@ the setting stays. A choice of a folder or a file (copy, move, import) opens whe
 | Key | Selection | Action |
 |---|---|---|
 | **A** | `.cor`, `.cfw`, `.ue2` | Add the file to the boot menu (5.4) |
+| **A** | `.u2a` | Add the application to the apps folder (5.11.4) |
 | **S** | `.cor`, `.cfw`, `.ue2` | Start the file once, without adding it (5.5) |
 | **C** | A file or a folder, or the marked rows | Copy (5.6) |
 | **M** | A file or a folder, or the marked rows | Move (5.6) |
@@ -336,8 +337,11 @@ what is left: `Nothing was written. The medium is as it was.`, `The medium is bl
 
 ## 5.11 Apps (F6)
 
-5.11.1 **F6** opens the page `Apps`: the applications of the folder `cores/apps` that have screens of their own and ask to be listed there, with name and version. The foot reads `UP/DOWN select    RETURN open    <- back` (`<- back` alone on the empty page). **UP**, **DOWN** select, **RETURN** starts one, **<-**, **RUN/STOP**, **F10** or **F6** again leave the page; **F1**, **F3**, **F5**, **F7** and **F8** leave it for their view. With no such application it says `No application here yet. Start one from the File Browser: RETURN on its file.`
+5.11.1 **F6** opens the page `Apps`: the applications of the folder `cores/apps` that have screens of their own, ask to be listed there and run on this host, with name and version. The row `F6 Apps` on the left, the key and the page are there only while at least one such application is in the folder, or while an application with screens is open; otherwise **F6** does nothing. The host looks at the folder every 3 seconds, so the row comes and goes with the file and with the stick. The foot reads `UP/DOWN select    RETURN open    <- back`. **UP**, **DOWN** select, **RETURN** starts one, **<-**, **RUN/STOP**, **F10** or **F6** again leave the page; **F1**, **F3**, **F5**, **F7** and **F8** leave it for their view. When the last application goes, the page closes.
 
 5.11.2 An application that does not ask to be listed starts as before: from a file of its own kind, or with **RETURN** on its `.u2a` in the File Browser.
 
 5.11.3 The screens of an application have the picture and the keys until you close it. **<-** goes back a level, **RUN/STOP**, **C= and <-** together, **F10** or **Scroll Lock** close it. On a text screen of an application **RUN/STOP** and **<-** go to the application; close it with **C= and <-**, **F10** or **Scroll Lock**. On a USB keyboard C= is the Windows or Command key and **<-** the key left of **1**. The board's Menu button closes no application.
+
+5.11.4 **A** on a `.u2a` copies it into `cores/apps` of the MultiCore folder. The copy gets the name of the application that is written inside the file, plus `.u2a`, whatever the file is called. A file of the same application that is there (under whatever name) is replaced after the question `<name> <old version> is there already. Replace it with <new version>?`. The closing line says how the application starts: `Start it with F6.`, `It starts with its files, not from F6.`, `It runs in cores only.` or `It does not run under the MultiCore host.`; when an earlier folder holds an application of the same name, it names the file that is used. Refused with one line: a library, a file that is no valid application, a name that is not 1 to 15 of a-z, 0-9 and _, `registry` and `netdrives` (the host's own), an application that needs a newer base, a ninth application (a replacement is always allowed), and no MultiCore folder. The web page has the same as `Add to apps` in Files.
+
