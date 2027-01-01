@@ -8,7 +8,7 @@
 **Milestone:** M3.
 **Architecture:** PASS with notes (2027-01-01, for the reworked design), 4 findings answered in D1, D3 and D4.
 
-Second of three: T412, T405, T411. This is stage 1; stage 2, a patch and its firmware, is T411.
+Second of three: T412, T405, T413. This is stage 1; stage 2, a patch and its firmware, is T413.
 
 Open (one line, as in the TODO table): PROPOSED, reworked 01-01 (#576); architect PASS; then M0 (times on the board); after T407 and T412
 
@@ -80,7 +80,7 @@ New steps beside those of T412 §2:
 | S4 | P2 | Auto update is Off, as it is for every core until a person changes it: the installed version starts and no connection is made | unit | `tests/hostapp` |
 | S5 | P2 | The switch changes from board, page and terminal, all three show it, and it survives power off, an update and a move of the MultiCore folder. DEL in F5 ends it. A core without a source record and a maker's firmware refuse it and say why | operation tests; `ux-review` PASS | `tests/hostapp`, `tests/hostweb` |
 | S6 | P2 | A start from the menu, a restart asked for by a core, `boot=menu`, C= or fire held, the wizard: no check, all as today | unit | `tests/hostapp` |
-| S7 | P2 | The default config is a patch: no check, no file changes (T411) | unit | `tests/hostapp` |
+| S7 | P2 | The default config is a patch: no check, no file changes (T413) | unit | `tests/hostapp` |
 | S8 | P2 | After a way back (T412) the skipped version is not installed; the next newer one is | unit | `tests/hostapp` |
 | S9 | P3 | No address, no time, no name, no TLS, 404, silence, a slow line: the installed version starts within D4's limits and the start line has the reason | unit with the fake port and clock of `https/stub.cc`; no address and 404 in the emulator | `tests/hostapp`; ue2emu |
 | S10 | P3 | C= or fire during the check or the download: the menu comes and the installed file is unchanged | unit; emulator | `tests/hostapp`; ue2emu |
@@ -94,7 +94,7 @@ Power cuts are T412 S6; the update here uses the same replace.
 
 Agreed on #576: the switch per core, Off by default, no global switch and no flag of the author; T407 as the base; measure before the limits are set. The rest is proposed.
 
-- **D1 The switch is per core and belongs to the user.** `Auto update: Off / On` on the row of an installed core in F5, Off until a person changes it. Operation `cores.auto` with the id and `on` or `off`; the list `cores` gets the value. The key is proposed as `A`, which is free in F5. `cores.auto` refuses a maker's firmware (T411 D1). It is stored as `auto=on` in `<id>.update` (T412 D2); no file, or an empty one, means Off.
+- **D1 The switch is per core and belongs to the user.** `Auto update: Off / On` on the row of an installed core in F5, Off until a person changes it. Operation `cores.auto` with the id and `on` or `off`; the list `cores` gets the value. The key is proposed as `A`, which is free in F5. `cores.auto` refuses a maker's firmware (T413 D1). It is stored as `auto=on` in `<id>.update` (T412 D2); no file, or an empty one, means Off.
   Lost: the flag in the registry entry and the global setting in F8 of the first draft. With a switch per core neither decides anything more, and the registry stays as it is.
 - **D2 When the host looks.** Only when the decision is `DB_START` and, for the core about to start: the switch is on, its default config is no patch, it has a source record whose registry is in the list, it is the file of that row, and its boot menu line fits it. All of this comes from the card. If one fails, no connection is made.
   The help line says that the switch acts at power-on, on the core that starts by itself; other cores keep the setting until they are that core.
@@ -116,7 +116,7 @@ Agreed on #576: the switch per core, Off by default, no global switch and no fla
 
 ## §4 Out
 
-- A core that starts with a patch, and makers' firmware: T411.
+- A core that starts with a patch, and makers' firmware: T413.
 - Cores that are not about to start, the host itself, release channels.
 - **Frozen versions** (Alex, #550, 2026-12-30: users "should be able to define a (frozen) state 'version' they want to keep in parallel"). Off is the frozen state of the installed core. In parallel works today: F5 knows a core by its file name, so a copy `zx-060.cor` with a line of its own stays while `zx.cor` moves on. A function that makes such a copy is not part of this.
 - Progress on page and terminal during the start: they are not up during a direct start, as today.

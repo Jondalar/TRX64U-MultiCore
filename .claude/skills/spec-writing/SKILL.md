@@ -93,9 +93,9 @@ First go through §1 to §6 again, point by point, with the finished text beside
 - 2026-12-31 (T405): two points of the issue, a choice per core and patches, were first answered too thinly. The list in §2 exists for that.
 - 2026-12-31 (T405): the first draft of this skill made that spec's own habits a rule for all (scenarios that `runner.py` parses). Before a habit becomes a
   rule, count how many specs keep it.
-- 2027-01-01 (T405): one spec of 278 lines held three outcomes. Nothing here asked about length or a split; the answer on #576 asked for a small set. Now T412, T405, T411.
+- 2027-01-01 (T405): one spec of 278 lines held three outcomes. Nothing here asked about length or a split; the answer on #576 asked for a small set. Now T412, T405, T413.
 - 2027-01-01 (T412): a scenario said "U does not install 1.1.0", and nobody outside F5 knows U. "Free text" had been read as "no rules".
-- 2027-01-01 (T405, T412, T411): this skill was read before the draft and not gone through after it. Places in the code without a line, points not marked
+- 2027-01-01 (T405, T412, T413): this skill was read before the draft and not gone through after it. Places in the code without a line, points not marked
   "proposed" and a dropped scenario were found only when the user asked. The walk from every client (§5) was skipped as well: the review found that the
-  pair of T411 could be updated at power-on but not in F5.
+  pair of T413 could be updated at power-on but not in F5.
 - New learnings go here in the change that taught them.

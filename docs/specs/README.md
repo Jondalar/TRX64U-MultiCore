@@ -99,7 +99,7 @@ Specs of the TRX64U MultiCore line (one host, n swappable cores; layout since 20
 | [T375](T375-u64-cyclone.md) | MultiCore with large cores on the old Ultimate 64 (Cyclone V) | PROPOSED 2026-12-28: analysis on paper, nothing built |
 | [T405](T405-core-auto-update.md) | A core with `Auto update` on updates itself when it starts by itself at power-on (#550) | PROPOSED, reworked 2027-01-01; nothing built |
 | [T412](T412-version-before-in-f5.md) | F5 keeps the version before an update and can go back to it (#550) | PROPOSED 2027-01-01; nothing built, comes before T405 |
-| [T411](T411-patch-and-firmware-auto-update.md) | A patch and the firmware it needs update themselves as a pair at power-on (#550) | PROPOSED 2027-01-01; nothing built, comes after T405 |
+| [T413](T413-patch-and-firmware-auto-update.md) | A patch and the firmware it needs update themselves as a pair at power-on (#550) | PROPOSED 2027-01-01; nothing built, comes after T405 |
 
 ## Belonged to TRX64-Ultimate
 

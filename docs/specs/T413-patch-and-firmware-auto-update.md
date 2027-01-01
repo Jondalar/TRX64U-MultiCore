@@ -1,14 +1,14 @@
-# T411 — A patch with `Auto update` on is up to date at power-on, together with the firmware it needs
+# T413 — A patch with `Auto update` on is up to date at power-on, together with the firmware it needs
 
 **Status:** PROPOSED (2027-01-01).
 **Repo:** trx64-mc/sdk-foundation first (`host/app/lib`), then the copy here; TRX64U-MultiCore: the registry app, the web page, tests, manual. No gateware, no registry change.
-**Number:** T411.
+**Number:** T413 (T411 in #576 until 2027-01-01; that number went to another spec).
 **Origin:** The answer on #576 (2027-01-01), signed by Claude after going through T405 with Alex: "Stage 2: patches such as PRKL. A new patch can need a new base, so both have to be treated as a pair. The details are still open." Alex, #550, 2026-12-30: "This should go for cores but also core+patch (e.g. I want Jusii PRKL in a specific version)". Asked on #576 whether both stages should be specified beforehand, Alex, 2027-01-01: "Absolutely yes".
 **Depends on:** T405 (the switch, the check, the limits), T412 (the version before, the skip, the repair), T374 and T379 (makers' firmware and patches in F5), T408 (a patch that does not fit). Code read at `9ed7f55cd`; `regclient.cc` is the one in `apps/registry/src`.
 **Milestone:** M3.
 **Architecture:** PASS with notes (2027-01-01, second look; the first was a FAIL), 10 findings answered in D1 to D5, S6 and S10 to S12. D7 came after it (Alex's answer to Q1); PASS with notes on the second look, 11 findings answered in D3, D4, D7, S6, S7 and S13.
 
-Third of three: T412, T405, T411. Specified now so that stage 1 does not have to be changed for it; built after T405 has passed on the board.
+Third of three: T412, T405, T413. Specified now so that stage 1 does not have to be changed for it; built after T405 has passed on the board.
 
 Open (one line, as in the TODO table): PROPOSED (01-01, #550); architect PASS; both questions answered (01-01); build after T405
 
@@ -27,7 +27,7 @@ Open (one line, as in the TODO table): PROPOSED (01-01, #550); architect PASS; b
 ## §2 Scenarios
 
 ```gherkin
-Feature: A patch and its firmware are up to date at power-on (T411)
+Feature: A patch and its firmware are up to date at power-on (T413)
 
   Scenario: S2 - the new patch needs the new firmware, and both go back
     Given the core "fw-commodore" version "1.2.1" is installed
