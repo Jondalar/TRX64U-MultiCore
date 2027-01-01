@@ -279,3 +279,27 @@ module name takes the place of the shared one in the U64's file list only.
 - **The C264 with the whole common part goes through Quartus 18.1.1.** Estimate after synthesis: 15,946 of 18,480 ALMs (86 %), 21,902 registers, 32 of 66 DSP blocks. Placement and timing are not done yet; the block RAM count is open.
   Seven PLLs are used, the chip has four, so the clocks have to be put together.
 - What Quartus needs written differently: unions, real-number functions for tables, Xilinx' names of memory styles (`distributed` became registers: 254 % before, 86 % after), a RAM with two writing ports.
+
+### C264 runs on the board (2027-01-01)
+
+The whole C264 core with the unchanged application of its package (0.6.0-dev+1efe2e97), loaded over JTAG into SRAM and DDR2, nothing in the flash. The shared sources are unchanged; the U64 files take the place of shared ones in a staged copy.
+
+| Checked | Result |
+|---|---|
+| Size | 14,956 of 18,480 ALM (81 %), 285 of 308 M10K (93 %), 26 of 66 DSP, 4 of 4 PLL (build before the USB recorder and the hub clock went in) |
+| Timing | that build met all clocks, worst setup slack +1.46 ns. Later builds have rules for the USB pins added and miss them by 2.8 ns; path not analysed yet |
+| DDR2 controller alone | 3 passes over 128 MB with random byte masks, 25,165,824 line operations, 0 errors |
+| Start | ROMs found on the USB stick, "Commodore 264 released" 2.8 s after the application starts; BASIC 3.5 "READY." captured from HDMI at 576p50 |
+| USB | hub and stick at high speed |
+| Network | DHCP, time, REST, FTP |
+| Not checked | keyboard, joysticks, menu, sound, disk drive, 480p |
+| Not connected | WiFi, SD, IEC, cassette, cartridge port, flash |
+| 50T and 100T | not built with this; no shared source changed |
+
+What is different for the application (input for [T410](T410-one-core-fewer-blocks-per-board.md)):
+
+- Processor clock 60 MHz instead of 100: the application has 100 MHz compiled in, so everything it derives from it runs at 0.6 of the speed (its "2.8 s" is about 4.7 s). It must read the clock from the bitstream.
+- Only 576p50 and 480p60 exist. The application asks for 1080p as its default, is refused and keeps 576p; it still names 1080p in its log.
+- Another sound chip; the set-up of the C64U's chip goes unanswered. No clock chip: its set-up goes unanswered too.
+- The keyboard comes through the board's PLD, presented as the C64U's serial keyboard. One button instead of three.
+- No HDMI hot plug and no EDID yet.
