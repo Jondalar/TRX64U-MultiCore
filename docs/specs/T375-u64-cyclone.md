@@ -178,3 +178,18 @@ C64 core, drive, Timewarp engine, monitor and streams) is about 5,500 ALM with n
   - **HDMI** very likely sits on four pin pairs driven by the FPGA itself (SSTL, 1.8 V).
   - 209 pins carry a setting, at 1.8 V and at 3.3 V. The bitstream has no names: DDR2 and HDMI are recognised as groups, the order inside a group and all the other signals have to be measured on the board.
   - The hard memory controller of section 1 is not available in the F23 package (Mistral's device table), so the controller in logic is the only way.
+
+## §11 First measurement on the board (2027-01-01)
+
+Alex connected a U64 (firmware 3.16) with the USB Blaster and allowed writing its flash ("we can always recover the board over JTAG", translated). So far only reading: JTAG SAMPLE while the
+normal firmware runs, about 250 samples a second; the board ran on undisturbed. The pin list with its evidence is private.
+
+- **Measured:** the address bus A0-A15, the data bus D0-D7, IO1, IO2, cassette motor and write, IEC ATN and CLK (in and out), two user port lines, both LEDs, speaker enable.
+- **Concluded:** R/W, SID select, bus buffer enable, Ethernet transmit enable, the HDMI pairs, the USB chip (ULPI, eight data lines at 1.8 V), the analogue video DAC (1.8 V, about 30 lines).
+  The analogue output therefore seems drivable by our own design; not tried.
+- **Confirmed:** the groups of section 10. The 25 pins of one I/O standard are exactly A0-A15, D0-D7 and, by elimination, R/W.
+- **Open:** IEC DATA, the other cartridge lines, the byte bus to the PLD, sound, the ESP32 line, and the order inside DDR2, HDMI, USB and video DAC.
+- **Core start from the DDR2 (Alex asked): no.** The chip loads itself only from the flash; while it loads, its logic is gone, so nothing could read the DDR2. An outside helper does not exist
+  on this board (the ESP32 has no JTAG lines, section 7).
+- **Two core slots may fit after all (corrects section 3).** Cyclone V loads compressed bitstreams. A simple size model (4 mask bits for every 4 half-bytes, zero half-bytes dropped) gives about
+  1.3 MiB for Gideon's finished U64 bitstream instead of 2.5 MiB. Host, application and two cores would then take about 5.3 of 8 MiB. Not checked with Quartus; a full core can be larger.
