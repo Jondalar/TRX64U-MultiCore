@@ -6,7 +6,7 @@ What it refuses in menuctl.cc and menuctl.h (comments and string contents do not
   - a name that begins pad_ wb_ t64_ mon_ volume_ or wifi (a call, a member, a type)
   - ops_call / ops_call_direct / ops_state / ops_run_bound with a literal operation or state name (the name of an operation is data: the key table, the flow table, the
     descriptor - never a string in the controller)
-  - a KEY_ constant outside the raw-input handlers (text_key, pick_key, entry_key, text_screen_key): the keys are the table's (menukeytab.cc)
+  - a KEY_ constant outside the raw-input handlers (text_key, pick_key, entry_key, text_screen_key, remote_local_key): the keys are the table's (menukeytab.cc)
   - the C64's magic left-arrow code 0x60 outside those handlers
 
     tools/check_menuctl_gate.py             check the tree
@@ -19,7 +19,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FILES = ["coreapp/src/menuctl.cc", "coreapp/src/menuctl.h"]
-RAW_HANDLERS = {"text_key", "pick_key", "entry_key", "text_screen_key"}
+RAW_HANDLERS = {"text_key", "pick_key", "entry_key", "text_screen_key", "remote_local_key"}   # the last: may this raw key answer a question already (T324 D16)
 BAD_INCLUDES = {"pad.h", "writeback.h", "t64.h", "monitor.h", "volume.h", "wifinet.h", "partial.h", "home.h", "engines.h", "video.h"}
 BAD_PREFIX = re.compile(r"\b(?:pad_|wb_|t64_|mon_|volume_|wifi)\w*")
 OPS_LITERAL = re.compile(r"\b(ops_call|ops_call_direct|ops_state|ops_run_bound)\s*\(\s*[^,()]+,\s*\"")
