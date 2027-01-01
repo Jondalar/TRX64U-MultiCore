@@ -7,6 +7,7 @@
 #include "host_core_nav.h"
 #include "host_core_txp.h"
 #include "host_core_nd.h"
+#include "romstart.h"
 #include "setloc.h"
 #include "keyboard.h"
 #include <stdio.h>
