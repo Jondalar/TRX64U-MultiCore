@@ -61,7 +61,7 @@ Built and benched; what is left is a step on the board (Alex, 2026-10-28, transl
 | T112 | 3 | ✅ | One folder per core (.cor, .cfg, roms/); ROM search starts beside the core | Done 12-07: shipped in 0.3.0-rc3 and in use (spec sweep) | [T112](docs/todo/T112.md) |
 | T125 | 3 | 📅 | BBC Micro core | Spec PROPOSED 2026-11-05: BeebFpga/MiSTer core, non-commercial licence; 10 questions open | [T125](docs/todo/T125.md) |
 | T165 | 3 | 📅 | Acorn Archimedes core | On the core list (Alex, 2026-10-31); source and licence not chosen, spec not written | [T165](docs/todo/T165.md) |
-| T375 | 3 | ⏸ | MultiCore with large cores on the old Ultimate 64 (Cyclone V) | 01-01: own tests of HDMI, DDR2, USB, network, sound chip, PLD work; host yes/no (Alex) | [T375](docs/specs/T375-u64-cyclone.md) |
+| T375 | 3 | ⏸ | MultiCore with large cores on the old Ultimate 64 (Cyclone V) | 01-01: PoC: C264 runs on the board (READY. at 576p); open: keyboard, menu, sound, then the host | [T375](docs/specs/T375-u64-cyclone.md) |
 | T173 | 3 | 📅 | Game Boy / Game Boy Color core | Not in MultiCore (Alex 12-13: never in the core list); lives in trx64-mc/gameboy | [T173](docs/todo/T173.md) |
 | T183 | 3 | 📅 | Game Boy Advance core (large core, if it fits the XC7A50T) | Not in MultiCore (Alex 12-13: never in the core list); lives in trx64-mc/gameboy | [T183](docs/todo/T183.md) |
 | T184 | 3 | ✅ | WiFi in the host menu and the core apps: FTP over WiFi as over Ethernet (#45) | Done 11-15 (Alex: in builds for weeks) | [T184](docs/todo/T184.md) |
@@ -290,6 +290,7 @@ Built and benched; what is left is a step on the board (Alex, 2026-10-28, transl
 | T411 | 2 | 📋 | C= at power-on no longer ends the wait for the settings stick (#578) | 0.4.1 (Alex 01-01); host app only; built, unit and emulator pass (01-01); join with 0.4.1, then board test | [T411](docs/specs/T411-menu-key-keeps-the-wait-for-the-stick.md) |
 | T412 | 3 | 📋 | F5 keeps the version a core had before an update, and can go back to it (#550) | PROPOSED (01-01, #550); architect PASS; Q1 answered (01-01); before T405 | [T412](docs/specs/T412-version-before-in-f5.md) |
 | T413 | 3 | 📋 | A patch with `Auto update` on is up to date at power-on, together with the firmware it needs (#550) | PROPOSED (01-01, #550); architect PASS; both questions answered (01-01); build after T405 | [T413](docs/specs/T413-patch-and-firmware-auto-update.md) |
+| T414 | 3 | 📅 | One ROM folder set in F8: the import takes it, and every core searches it when a ROM is missing (#588) | 0.4.1 (Alex 01-01); the host searches before the start and copies into the core's folder; being built | [T414](docs/specs/T414-one-rom-folder.md) |
 | T347 | 3 | ✅ | The boot menu holds 256 cores in menu.cfg, and F5 links a registry core that came by ZIP or FTP (#479) | DONE 12-22: board passed; #479 closed; release 0.3.7 | [T347](docs/specs/done/T347-menu-256-and-registry-link.md) |
 | T224 | 2 | ✅ | "Boot safe graphics mode" in the config overlay (RIGHT): one start with Picture Auto, Scale Integer, Smoothing Off | Done 11-18 (Alex: shipped = done) | [T224](docs/specs/done/T224-picture-reset.md) |
 | T175 | 3 | ✅ | Diag core: a timed probe engine plus TOML tests measure the joystick/paddle ports, results to SD | Done 12-07: shipped in 0.3.0-rc3 and in use (spec sweep) | [T175](docs/todo/T175.md) |

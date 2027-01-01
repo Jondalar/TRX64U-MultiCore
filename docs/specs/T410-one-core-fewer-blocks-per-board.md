@@ -25,6 +25,7 @@ Today `parts` in `core.toml` names the boards, but every board gets the same blo
   `[target.u64]` with `without = ["<block>", ...]`.
 - D4 (Alex to the fork session, 2027-01-01, translated: "I meant something else ... U64 | Shared | Artix7. That has to be possible. So not only exclusion but override too"; and: "What matters is that both still build, so all variants") Leaving
   out is not enough: a board can also put its own version of a file or a block in the place of the shared one. Shared sources stay as they are, every board has its own part beside them, and every variant has to keep building.
+- D5 (Alex, 2027-01-01, on how the app learns what a board does differently, translated: "Derive it from the board type.") The app knows which board it runs on and takes clock rate, picture modes, chips, buttons and the like from that. No extra description per core.
 - D2 (the same answer) One app for all boards. The list goes into each `.cor` as data, and the app hides the rows.
 - D3 (Alex, 2027-01-01, translated) "And yes, that will be 0.5.0. But until then he has to be able to build a PoC and tests on a branch." The fork session builds them on branches of its own; nothing of it goes to `integration` before this
   spec is complete and the architect has read it. The main session owns this spec and the plan.
@@ -47,12 +48,17 @@ Proposed, not decided (from the code, nothing built):
 Nothing of this spec yet. PoC of the fork session for the Ultimate 64 (2027-01-01, as reported, not checked here):
 
 - Private tools repository, branch `jtag/u64-sample`: da8132f, the original 3.16 started from a core slot with its app from the DDR2, one run on the board, works. dc864d3 plus a fix that is not committed: the whole C264 through Quartus
-  synthesis, estimate 15,946 of 18,480 ALM (86 %); no placement, no timing yet.
+  synthesis, estimate 15,946 of 18,480 ALM (86 %).
+- Same branch, e867c34 (folder `pinmap/u64/c264` = the column of the Ultimate 64): the C264 runs on the board with the unchanged app of its package, `READY.` captured at 576p50. Keyboard, menu, sound and drive not checked.
+  Details and measurements: [T375](T375-u64-cyclone.md), "C264 runs on the board".
+- What differs for the app and not only for the chip, so a list of missing blocks is not enough: the CPU clock is 60 MHz while the app has 100 MHz compiled in; only 576p50 and 480p60 exist, the app's 1080p default is refused and its
+  log still says 1080p; another sound chip and no clock chip, their set-up goes unanswered; one button, no hot plug and no EDID yet.
+- A few shared files are still patched by a script in the copy that is built (clock constants, things Quartus 18.1 cannot read). For the real thing they need parameters or a file of that board.
 - trx64-mc/c264, branch `poc/u64-cyclone`, local, no source change. The PoC replaces by name: a file of the Ultimate 64 with the same module name takes the place of the shared file in that board's file list.
 
 ## 6. Open
 
 - How `core.toml` writes the override: a list of replaced files per board, or a folder per board whose files win by name.
-- What the app and `gateware.toml` have to know when a replaced block behaves differently (registers, capabilities).
+- Where the board type is read from, and where the one table of boards lives (D5): architect.
 - Where in the `.cor` the list lies, and what an older host or app does with it.
 - Whether the registry needs a field of its own or reads the list from the `.cor`.
