@@ -252,5 +252,15 @@ original firmware 3.16 or the C264.
 
 ### Source and pipeline, features per target (Alex, 2027-01-01, translated)
 "Everything together in MultiCore and the cores would be best, so the code together and simply a third target." "I expect that we can offer the same core for the U64 with a subset of the gateware, as it will happen with the 50T and the
-100T for other cores in the medium term. We need a generic solution for that." Not decided: the form. Proposal (Claude): the blocks in the core's `gateware.toml` are already capabilities, and libraries and menu rows depend on them. New
-would be only that each target names the blocks it leaves out, once; the build takes its switches from there, and the `.cor` of a target carries the list that is true for it.
+100T for other cores in the medium term. We need a generic solution for that."
+
+Not decided: the form. Proposal (the fork and the main session, from the code, nothing built):
+
+- `core.toml`, beside `parts`: `[target.u64]` with `without = ["<block>", ...]`; no entry = everything. The list enters the bitstream key of that target only. Lint checks the names against `gateware.toml`.
+- One app for all targets, as today (`same_app()` in the core tools stops on a difference). The list goes into each `.cor` as data.
+- At the start the app strikes the named capabilities where it already strikes what the hardware does not answer for (`board_effective_caps()`, `coreapp/src/board.cc`, seven fixed names today). Rows and libraries hide by capability
+  already. `descrec_has_block()` needs the list too: it says yes when the record or the linked table has the block.
+- A block says in `gateware.toml` which capability goes with it (block `c64cart`, capability `cartridge`): the two lists of names are separate today.
+- New in the build: switches per target (`defs` is one value for all parts), and `rtl_check.py` with the list of the target.
+- Settings of a missing block must be kept. Today a normal save writes only the keys the app knows (`Settings::build()`, `coreapp/src/settings.cc`), so the setting has to stay registered while its row is hidden.
+- It changes SDK, core template and packer: a spec of its own and the architect first, not in 0.4.1.
