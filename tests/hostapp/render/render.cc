@@ -2551,6 +2551,7 @@ static void lazy_scenario(const char *out)
     g_rows.clear();
     hostui_test_video(VID_SYS_PAL50, VID_HDMI_1080P);
     hostui_test_lazy_build(lazy);
+    g_bench_ticks = 200;                                                       // a running clock, as on the board: an area built after the first frame leaves its mark (at 0 there is no first frame yet)
     hostui_test_startup(0);
     int mask = hostui_test_built();
     printf("T229 LAZY %s: first frame, areas built mask 0x%02x\n", var, mask);
