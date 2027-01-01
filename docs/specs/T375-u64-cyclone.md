@@ -219,4 +219,6 @@ normal firmware runs, about 250 samples a second; the board ran on undisturbed. 
   chip, concluded from their addresses). One line switches the board off; the tools refuse it now.
 - **Port expander (2027-01-01):** found and working: it shares the cartridge port's data and address lines and is addressed like the two CIAs, with a read and a write strobe of its own. Values written come back, the
   keyboard columns are seen on the pins; a pressed key was not tested yet.
+- **Board revisions (2027-01-01):** Gideon's update file for this board carries one FPGA image for all revisions (V1.1 to V1.4, standard and Elite), so the pins must be the same on all of them (concluded, measured on V1.2
+  only); the firmware tells the revisions apart at run time. One bitstream per core is enough here too.
 - **Next:** a pressed key, a tone, the analogue video converter and a few cartridge port lines; then decide whether a first host for this board is built (Alex).
