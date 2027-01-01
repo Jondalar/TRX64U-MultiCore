@@ -53,6 +53,8 @@ Read in the code of 0.4.0:
 - D9 (Alex, 2026-12-31: "Können wir den Treiber re-initialisieren ? damit der Stick dann wieder da ist ?") Second stage: when D4's tries at 2, 4 and 8 s did not bring the stick back, the port it is on is reset and the stick is enumerated anew. Read in `usb_hub.cc`: after a port
   reset the hub only takes a device away that is still in `children[]`, it installs one only into an empty place, and `reset_port` does not set `reset_busy`. So the hub first gives the old device up as at a disconnect (`queueDeinstall`, `children[j] = NULL`), then resets the
   port with the same state as at a connection (`port_in_reset`, `reset_busy`, `reset_timeout`), not while another port is in reset. It is done in the hub's `poll`, after the child's `poll` has returned, never from inside the driver that is taken away, as if it had been pulled and put in again. Then again at each later try of D4. Only the port of that stick; a stick that sits on no hub keeps to D4.
+- D10 (Alex, 2027-01-01, asked "1 = yes, always into the MultiCore folder, 2 = no, where the auto core lies": "Ja bitte !") F5 always installs into the MultiCore folder, also when the auto core lies on a stick. An update of an installed core goes to where
+  that core lies. The refusal of D5 is about the medium that is the target: the MultiCore folder's. Without a named folder (root layout) today's rule stays. Built with T407, which changes the same code.
 - D8 No setting, no new screen, no change of the gateware: the bitstreams of 0.4.0 stay.
 
 ## 4. Out
