@@ -1,6 +1,6 @@
 # T414 — One ROM folder, set in F8, that every core searches
 
-Status: PROPOSED (2027-01-01, asked by Alex). Architect before code. Release not decided.
+Status: PROPOSED (2027-01-01, asked by Alex). Issue #588. Release 0.4.1 (Alex, 2027-01-01, translated: "Yes. We are in no hurry."). Architect before code.
 
 ## 1. Problem
 
