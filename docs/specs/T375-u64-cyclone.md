@@ -249,3 +249,18 @@ original firmware 3.16 or the C264.
   three words at flash address 0x290000: where to, how long, where to start. With length 0 it jumps straight to the app that is already in the DDR2, so 12 bytes in the flash are enough; read in the source, not tried.
   His settings (0x7E8000) and his flash drive (from 0x400000) stay where his firmware looks for them; the slot has to come out of the space of the app and the drive.
 - To be tried first: his bitstream from another address than 0; his drive with a smaller size. His bitstream is not ours to publish: the host would take it from the user's own `update.u64`.
+
+### Source and pipeline, features per target (Alex, 2027-01-01, translated)
+"Everything together in MultiCore and the cores would be best, so the code together and simply a third target." "I expect that we can offer the same core for the U64 with a subset of the gateware, as it will happen with the 50T and the
+100T for other cores in the medium term. We need a generic solution for that."
+
+**Decided in outline (Alex, 2027-01-01), now a spec of its own: [T410](T410-one-core-fewer-blocks-per-board.md), release 0.5.0.** PoC and tests until then on a branch. The first proposal, for the record:
+
+- `core.toml`, beside `parts`: `[target.u64]` with `without = ["<block>", ...]`; no entry = everything. The list enters the bitstream key of that target only. Lint checks the names against `gateware.toml`.
+- One app for all targets, as today (`same_app()` in the core tools stops on a difference). The list goes into each `.cor` as data.
+- At the start the app strikes the named capabilities where it already strikes what the hardware does not answer for (`board_effective_caps()`, `coreapp/src/board.cc`, seven fixed names today). Rows and libraries hide by capability
+  already. `descrec_has_block()` needs the list too: it says yes when the record or the linked table has the block.
+- A block says in `gateware.toml` which capability goes with it (block `c64cart`, capability `cartridge`): the two lists of names are separate today.
+- New in the build: switches per target (`defs` is one value for all parts), and `rtl_check.py` with the list of the target.
+- Settings of a missing block must be kept. Today a normal save writes only the keys the app knows (`Settings::build()`, `coreapp/src/settings.cc`), so the setting has to stay registered while its row is hidden.
+- It changes SDK, core template and packer: a spec of its own and the architect first, not in 0.4.1.

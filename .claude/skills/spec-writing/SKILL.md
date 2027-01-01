@@ -1,6 +1,6 @@
 ---
 name: spec-writing
-description: Writing a spec for docs/specs - a new one, a new section, or a rework after a review. Use before the first line of a spec, and again before shortening one. Covers what to read, the problem in parts, the scenarios, decisions with evidence, and the hand-over to the review. The template docs/specs/_TEMPLATE.md stays the form; the gate afterwards is the architecture-review skill, run by a separate agent.
+description: Writing a spec for docs/specs - a new one, a new section, or a rework after a review. Use before the first line of a spec, and again before shortening one. Covers what to read, one spec or several, the problem in parts, the scenarios, decisions with evidence, and the hand-over to the review. The template docs/specs/_TEMPLATE.md stays the form; the gate afterwards is the architecture-review skill, run by a separate agent.
 ---
 
 # Writing a spec: from the issue to the review
@@ -16,6 +16,17 @@ A **T number** (T405) is the number of a spec. A **board step** is a check by ha
 - The project maintains the formal specs (`CONTRIBUTING.md`). A contributor proposes scenarios in the issue ([issue-writing](../issue-writing/SKILL.md)) and
   writes the spec when invited to in the issue, as in #550.
 - The number is the next free one from the table in `TODO.md`, never from memory.
+- A rework after an answer or a review is writing too: start again at §2, with the new comments.
+
+**One spec or several.** Decide before the first scenario, and again after every rework.
+
+- One spec is one outcome that a user gets and that can be released alone. T374 (makers' firmware in F5) and T379 (patches on it) are two.
+- Split when a part is useful without the rest, when the work comes in stages, or when a part waits for something the others do not need. Do not split what
+  only works together.
+- A rule that several specs need stands in one of them; the others name it ("T412 D3"). Each says in its head which comes before and after it, and
+  **Depends on** names them.
+- Length is a sign, not a limit. In the specs from T330 on, the part before §5 has a median of 60 lines, and three quarters have at most 87 (counted
+  2027-01-01). A text well over that holds a second outcome, or detail that belongs to the build. Look for which, and say so if it has to stay long.
 
 ## 2. Read first
 
@@ -41,7 +52,10 @@ A **T number** (T405) is the number of a spec. A **board step** is a check by ha
 - `Then` is something a person or a program can check: a text, a number, a file, a picture. "Works" and "as fast as today" are none.
 - Negative controls only for flash and persistence operations.
 - A scenario that is meant to become a feature of `tests/ui` uses the steps of `tests/ui/steps.py` where they exist, one step per line; `runner.py` knows
-  `Feature`, `Background` and `Scenario`, no outlines and no tables. All other scenarios are free text.
+  `Feature`, `Background` and `Scenario`, no outlines and no tables. New steps are listed once with what they do, and every line is compared with the steps
+  by a script, not by eye. The runner drives the core app, not the host (T247): a scenario that cannot run yet says so.
+- All other scenarios are free text, which is the usual case. They are still read by people who do not know the page: one action or one check per line, and a
+  key or a name of the screen is explained where it first appears ("U (Update all)", not "U").
 - A changed screen names the `ux-review` with its pictures as proof.
 
 ## 5. The decisions
@@ -63,6 +77,8 @@ Before it, note the P, S and D with their numbers and limits; after it, compare.
 
 ## 7. Hand-over
 
+First go through §1 to §6 again, point by point, with the finished text beside it. Reading this skill before the draft does not replace that.
+
 1. Each point of Alex's from §2 has a place in the spec, or its §4 says why not.
 2. The row in `TODO.md`, its Open cell at most 120 characters; `python3 tools/check_todo.py`, `python3 tools/check_public_tree.py`, `git diff --check`.
 3. The maintainer's session commits the text to `integration`; a contributor opens a pull request ([pr-writing](../pr-writing/SKILL.md)).
@@ -77,4 +93,9 @@ Before it, note the P, S and D with their numbers and limits; after it, compare.
 - 2026-12-31 (T405): two points of the issue, a choice per core and patches, were first answered too thinly. The list in §2 exists for that.
 - 2026-12-31 (T405): the first draft of this skill made that spec's own habits a rule for all (scenarios that `runner.py` parses). Before a habit becomes a
   rule, count how many specs keep it.
+- 2027-01-01 (T405): one spec of 278 lines held three outcomes. Nothing here asked about length or a split; the answer on #576 asked for a small set. Now T412, T405, T411.
+- 2027-01-01 (T412): a scenario said "U does not install 1.1.0", and nobody outside F5 knows U. "Free text" had been read as "no rules".
+- 2027-01-01 (T405, T412, T411): this skill was read before the draft and not gone through after it. Places in the code without a line, points not marked
+  "proposed" and a dropped scenario were found only when the user asked. The walk from every client (§5) was skipped as well: the review found that the
+  pair of T411 could be updated at power-on but not in F5.
 - New learnings go here in the change that taught them.

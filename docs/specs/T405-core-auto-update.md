@@ -4,13 +4,13 @@
 **Repo:** trx64-mc/sdk-foundation first (`host/app/lib`), then the copy here; TRX64U-MultiCore: the registry app, the web page, tests, manual. No gateware, no registry change, no core application.
 **Number:** T405.
 **Origin:** #550 (2026-12-29), written on Alex's invitation. The answer on #576 (2027-01-01), signed by Claude after going through the spec with Alex: "The user decides, per core. `Auto update: Off / On` for each installed core, off by default. No global switch, and no flag needed from the author: authors publish, users subscribe." "Stage 1: a core without a patch that starts at power-on."
-**Depends on:** T407 (the kept registry and core table), T410 (the version before, the skip, the repair), T408 (C= stops every automatic start). Code read at `9ed7f55cd`; `regclient.cc` is the one in `apps/registry/src`.
+**Depends on:** T407 (the kept registry and core table), T412 (the version before, the skip, the repair), T408 (C= stops every automatic start). Code read at `9ed7f55cd`; `regclient.cc` is the one in `apps/registry/src`.
 **Milestone:** M3.
 **Architecture:** PASS with notes (2027-01-01, for the reworked design), 4 findings answered in D1, D3 and D4.
 
-Second of three: T410, T405, T411. This is stage 1; stage 2, a patch and its firmware, is T411.
+Second of three: T412, T405, T411. This is stage 1; stage 2, a patch and its firmware, is T411.
 
-Open (one line, as in the TODO table): PROPOSED, reworked 01-01 (#576); architect PASS; then M0 (times on the board); after T407 and T410
+Open (one line, as in the TODO table): PROPOSED, reworked 01-01 (#576); architect PASS; then M0 (times on the board); after T407 and T412
 
 ---
 
@@ -59,7 +59,7 @@ Feature: A core with Auto update on is up to date at power-on (T405)
     And no connection is made
 ```
 
-New steps beside those of T410 §2:
+New steps beside those of T412 §2:
 
 | Step | What it does |
 |---|---|
@@ -81,25 +81,25 @@ New steps beside those of T410 §2:
 | S5 | P2 | The switch changes from board, page and terminal, all three show it, and it survives power off, an update and a move of the MultiCore folder. DEL in F5 ends it. A core without a source record and a maker's firmware refuse it and say why | operation tests; `ux-review` PASS | `tests/hostapp`, `tests/hostweb` |
 | S6 | P2 | A start from the menu, a restart asked for by a core, `boot=menu`, C= or fire held, the wizard: no check, all as today | unit | `tests/hostapp` |
 | S7 | P2 | The default config is a patch: no check, no file changes (T411) | unit | `tests/hostapp` |
-| S8 | P2 | After a way back (T410) the skipped version is not installed; the next newer one is | unit | `tests/hostapp` |
+| S8 | P2 | After a way back (T412) the skipped version is not installed; the next newer one is | unit | `tests/hostapp` |
 | S9 | P3 | No address, no time, no name, no TLS, 404, silence, a slow line: the installed version starts within D4's limits and the start line has the reason | unit with the fake port and clock of `https/stub.cc`; no address and 404 in the emulator | `tests/hostapp`; ue2emu |
 | S10 | P3 | C= or fire during the check or the download: the menu comes and the installed file is unchanged | unit; emulator | `tests/hostapp`; ue2emu |
 | S11 | P3 | M0, before the build: times by cable and by WiFi, 10 cold starts each | start log of a test build | board |
 | S12 | P1 | Wrong size or SHA-256, not a `.cor`, the other FPGA part, no room: the installed version starts and no `.part` stays | unit | `tests/hostapp` |
 | S13 | P2 | The boot menu cannot be saved: the new version starts in the power-on that installed it, and there is no further update until the menu line fits again | unit | `tests/hostapp` |
 
-Power cuts are T410 S6; the update here uses the same replace.
+Power cuts are T412 S6; the update here uses the same replace.
 
 ## §3 Decision
 
 Agreed on #576: the switch per core, Off by default, no global switch and no flag of the author; T407 as the base; measure before the limits are set. The rest is proposed.
 
-- **D1 The switch is per core and belongs to the user.** `Auto update: Off / On` on the row of an installed core in F5, Off until a person changes it. Operation `cores.auto` with the id and `on` or `off`; the list `cores` gets the value. The key is proposed as `A`, which is free in F5. `cores.auto` refuses a maker's firmware (T411 D1). It is stored as `auto=on` in `<id>.update` (T410 D2); no file, or an empty one, means Off.
+- **D1 The switch is per core and belongs to the user.** `Auto update: Off / On` on the row of an installed core in F5, Off until a person changes it. Operation `cores.auto` with the id and `on` or `off`; the list `cores` gets the value. The key is proposed as `A`, which is free in F5. `cores.auto` refuses a maker's firmware (T411 D1). It is stored as `auto=on` in `<id>.update` (T412 D2); no file, or an empty one, means Off.
   Lost: the flag in the registry entry and the global setting in F8 of the first draft. With a switch per core neither decides anything more, and the registry stays as it is.
 - **D2 When the host looks.** Only when the decision is `DB_START` and, for the core about to start: the switch is on, its default config is no patch, it has a source record whose registry is in the list, it is the file of that row, and its boot menu line fits it. All of this comes from the card. If one fails, no connection is made.
   The help line says that the switch acts at power-on, on the core that starts by itself; other cores keep the setting until they are that core.
 - **D3 One question, on T407's cache.** The host loads the registry app, takes the kept index and asks the registry of that core only, with its mark (T407 D4). Only the row of this core is made, not the whole list, and no other core is read, also when nothing is kept yet. 304: the kept index counts. 200: the new one is taken in, and kept as T407 E11 writes it, but not when it lies in the flash. `tls.sessions` is read and not written (T358 D18).
-  The version is installed when `semver_cmp` says it is newer than the installed and the skipped one (T410 D3), by the code F5 uses (`act()`), on a task of its own while `direct_phase` draws the line and samples the keys. Then the core starts.
+  The version is installed when `semver_cmp` says it is newer than the installed and the skipped one (T412 D3), by the code F5 uses (`act()`), on a task of its own while `direct_phase` draws the line and samples the keys. Then the core starts.
   For F5 too, the FPGA part is checked before the replace and no longer after it (`regclient.cc:2209`, `fetch`).
 - **D4 The limits follow M0.** Nothing is fixed before the board is measured. M0 starts with these values, counted from the end of the key window:
 

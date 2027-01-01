@@ -41,4 +41,9 @@ Branch `t409-one-access` in trx64-mc/amiga (62cb6b8), bitstreams being built.
 | S3: program in fast RAM, random reads, 4 bitplanes, 2 MB | 51 wrong of 749,835 | 0 of 885,425 |
 | S3: blitter and bitplanes, 2 MB and 4 MB | 0 wrong (does not show the fault) | 0 wrong of 339,571 |
 
+The bench is in the core repository (450c2dc): `cores/amiga/sim/run_cpuport.sh`, no ROM image needed. Run there with both files: the v0.11.0 file fails S1 (0 of 12 answered), S2 (1,795 of 2,816 cycles with two or more requests) and
+S3 (45 wrong of 741,597 reads, with 2 MB and with 4 MB); the repaired one passes all (0 wrong of 876,633). The blitter pattern passes with both. The counts differ a little from the table, which is from the first, scratch bench.
+
+The reporter was told in #537 and #584 (01-01, Alex: "ja bitte") and asked in #525 for a run with 512 KB + 512 KB and a fresh 10 MB image without the shared folder driver.
+
 Open: timing on both parts, the board (S4, S5). Until a release with it, the way around #584 is Fast RAM = None; for #537 there is none on this core.

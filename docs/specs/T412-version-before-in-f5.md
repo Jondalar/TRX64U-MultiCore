@@ -1,16 +1,16 @@
-# T410 — F5 keeps the version a core had before an update, and can go back to it
+# T412 — F5 keeps the version a core had before an update, and can go back to it
 
 **Status:** PROPOSED (2027-01-01).
 **Repo:** trx64-mc/sdk-foundation first (`host/app/lib`), then the copy here; TRX64U-MultiCore: the registry app, the web page, tests, manual. No gateware, no registry change, no core application.
-**Number:** T410.
+**Number:** T412 (T410 in #576 until 2027-01-01; that number went to another spec).
 **Origin:** #550. The answer there of 2026-12-29, written by Claude on Alex's account: "Keeping the previous version, with a way back to it in F5, comes first." Alex's account on #576, 2027-01-01, signed by Claude: what stays is "keeping the old version and the way back in F5"; "keep the handling of power cuts as small as possible".
 **Depends on:** T407 (the core table with the folder's listing). Code read at `9ed7f55cd`; `regclient.cc` is the one in `apps/registry/src`.
 **Milestone:** M3.
 **Architecture:** PASS with notes (2027-01-01), 5 findings answered in D1, D3, D4, D5 and S7.
 
-First of three: T410 is useful alone; T405 (a core updates itself at power-on) and T411 (a patch and its firmware as a pair) build on it. Each rule stands in one of them and the others name it.
+First of three: T412 is useful alone; T405 (a core updates itself at power-on) and T411 (a patch and its firmware as a pair) build on it. Each rule stands in one of them and the others name it.
 
-Open (one line, as in the TODO table): PROPOSED (01-01, #550); architect PASS; 1 question to Alex (§6); before T405
+Open (one line, as in the TODO table): PROPOSED (01-01, #550); architect PASS; Q1 answered (01-01); before T405
 
 ---
 
@@ -27,7 +27,7 @@ Open (one line, as in the TODO table): PROPOSED (01-01, #550); architect PASS; 1
 ## §2 Scenarios
 
 ```gherkin
-Feature: F5 keeps the version before an update (T410)
+Feature: F5 keeps the version before an update (T412)
 
   Scenario: S2 - back to the version before, and the next newer one
     Given the core "demo" version "1.0.0" is installed
@@ -57,7 +57,7 @@ Feature: F5 keeps the version before an update (T410)
     And the version before of "demo" is "1.0.0"
 ```
 
-The scenarios of T410, T405 and T411 have the form `tests/ui/runner.py` reads. `I press`, `I move to`, `no dialog is open` and `the menu is shown` are steps of `tests/ui/steps.py`. The runner drives the core app only; until it can drive the host (T247), the same steps are functions of the unit tests in `tests/hostapp`. New steps, each written once and used by all three specs:
+The scenarios of T412, T405 and T411 have the form `tests/ui/runner.py` reads. `I press`, `I move to`, `no dialog is open` and `the menu is shown` are steps of `tests/ui/steps.py`. The runner drives the core app only; until it can drive the host (T247), the same steps are functions of the unit tests in `tests/hostapp`. New steps, each written once and used by all three specs:
 
 | Step | What it does |
 |---|---|
@@ -82,7 +82,7 @@ The scenarios of T410, T405 and T411 have the form `tests/ui/runner.py` reads. `
 
 Agreed on #576: the old version is kept, F5 has the way back, and power cuts get as little as possible. How, in D1 to D5, is proposed.
 
-- **D1 `<id>.cor.old` stays** after every update of a core from a registry, one per core. The next update deletes it once its download is checked, just before the renames. So a medium holds a core twice, and three times during an update; the present check for room decides, and without room there is no update, as today. Makers' firmware and patches stay as they are until T411. "Before" means installed before, not known to work.
+- **D1 `<id>.cor.old` stays** after every update of a core from a registry, one per core, whether its `Auto update` is on or not. Alex, 2027-01-01, #576: "Yes, Version n and n-1 makes sense to me." The next update deletes it once its download is checked, just before the renames. So a medium holds a core twice, and three times during an update; the present check for room decides, and without room there is no update, as today. Makers' firmware and patches stay as they are until T411. "Before" means installed before, not known to work.
 - **D2 The record `<id>.update`** lies beside `<id>.source`, with one `key=value` per line. This spec writes `skip=<version>`; T405 adds `auto=on`. It is a file of its own because F5 writes `.source` anew at every install. It is written in place: a cut can empty it, and then nothing is skipped and nothing updates itself.
 - **D3 The way back is an operation, `cores.previous` with the id.** It asks, writes `skip=` with the version it leaves when that is the newer one (else it takes the skip out), and swaps the two files: `.cor` to `.cor.part`, `.cor.old` to `.cor`, `.cor.part` to `.cor.old`. Then the line follows the file.
   U offers a core's version, and T405 takes it, only when it is newer than the installed one **and** newer than the skipped one. The row of a skipped version has a mark of its own, which U leaves out and RETURN accepts; today `act()` refuses a row that needs no update (`regclient.cc:2743`). Every install takes the skip out.
@@ -107,4 +107,4 @@ Agreed on #576: the old version is kept, F5 has the way back, and power cuts get
 
 ## §6 Question for Alex
 
-- **Q1** Does every update in F5 keep the version before (proposed), or only those of cores with `Auto update` on (T405)? It costs the size of the core once more, 3 to 5 MB for most.
+- **Q1** Does every update in F5 keep the version before, or only those of cores with `Auto update` on? Answered 2027-01-01: every update (D1). It costs the size of the core once more, 3 to 5 MB for most.
