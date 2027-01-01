@@ -1,12 +1,12 @@
 # T416 — We tell the screen to show every pixel, and the manual says what to do when it still cuts the edges
 
-**Status:** PROPOSED (2027-01-01). Alex, 2027-01-01, on the open list of 0.4.1 with this item in it, translated: "Go? Build."
+**Status:** BUILDING (2027-01-01). Alex, 2027-01-01, on the open list of 0.4.1 with this item in it, translated: "Go? Build."
 **Repo:** TRX64U-MultiCore (host gateware, its bench, the manual); trx64-mc/sdk-foundation (the shared host block); each core's own copy with its next bitstream. No application change.
 **Number:** T416.
 **Origin:** #561, seen by mrr19121970 in #511 on 2026-12-29 (XC7A100T, 0.4.0-rc1): top line, key line, left and right side of the host menu are cut off.
 **Depends on:** nothing. Replaces T391 D3 ("ask first, build nothing yet"). Independent of T390.
 **Milestone:** M3, 0.4.1.
-**Architecture:** open.
+**Architecture:** PASS (2027-01-01), notes in §5.
 
 ---
 
@@ -87,7 +87,11 @@ No negative controls: no flash, no persistence.
 
 ## §5 Decisions taken while building
 
-(empty)
+- **Architecture review (2027-01-01, PASS with notes).** The value sits in bits 1:0 of data byte 1 and is covered by the checksum. Only the host's two bitstreams (50T, 100T) are rebuilt.
+- **S5 waits.** The core releases of 2026-12-31 were built before this change, so host 0.4.1 sends the bits and the cores' menus do not, until a core gets its next bitstream.
+- **Diag** (`cores/diag/mono/host`) keeps its copy until it is built for another reason.
+- **S2:** the cut can come at random per start (T118), so each host is started two or three times.
+- Foundation: the shared host block, its `c128` variant, the reference machine `ddt-mandelbrot`, and the diff in `menu-host`. No kit release for it; the next one takes it.
 
 ## §6 Questions
 
