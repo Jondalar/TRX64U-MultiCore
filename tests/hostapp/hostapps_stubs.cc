@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "host_core_flow_fileops.h"
+#include "host_core_rows.h"
 #include "hostapps.h"
 #include "hostops.h"
 #include "keyboard.h"
@@ -25,6 +26,7 @@ void (*hc_file_labels)(const char *, char *, int);
 int (*hc_apps_state)(void);                          // T324 D16: host_core_rows.cc's and host_core_flow_fileops.cc's
 uint32_t (*hc_apps_rev)(void);
 const HcAppAdd *hc_app_add;
+const HcAppsList *hc_apps_list;                       // T324 D17
 static CoreCtx g_host_ctx;
 CoreCtx *hostops_ctx(void) { return &g_host_ctx; }
 // T324 D7: the host draws an application's screens with the base's ui.cc (hostui.cc); a test has a screen and draws nothing.

@@ -5,7 +5,7 @@ T153 (uistate.cc, `?v=1`, the `seq` counter) is gone; this gate is red if it or 
 What it refuses (comments do not count; strings do, because a route or a JSON key is a string):
   - a file named uistate.* anywhere in the tree
   - the names uistate_*, rest_ui_state, UiState, in any source, script or Makefile
-  - the route /v1/ui/state anywhere in C/C++ code outside uicore/uic_net.cc, tests/ and cores/<id>/app/tests/ (the service owns the route)
+  - the route /v1/ui/state anywhere in C/C++ code outside uicore/uic_net.cc, tests/, cores/<id>/app/tests/ and apps/terminal/ (the service owns the route)
   - `v=1` on the state route, in any source, script or test
   - a v1 body: the JSON key "v":1 in coreapp/ or app/ code, or a test that reads `['seq']` / `.get('seq')` from the state
   - ui_shell_info_now (the screen's own top bar) outside ui.cc, ui.h and uiapp_board.cc: the snapshot gets the bar from the platform hook, nobody else reads it
@@ -31,6 +31,7 @@ V1_BODY = re.compile(r"\\\"v\\\"\s*:\s*1\b")
 SEQ = re.compile(r"""\[['"]seq['"]\]|\.get\(['"]seq['"]""")
 SHELL = re.compile(r"\bui_shell_info_now\b")
 SHELL_OK = {"coreapp/src/ui.cc", "coreapp/src/ui.h", "coreapp/src/uiapp_board.cc"}
+ROUTE_CLIENTS = ("apps/terminal/",)     # T386: the terminal reads GET /v1/ui/state through the service, as any client does
 
 
 def files(root):
@@ -70,7 +71,7 @@ def check(root):
             if ROUTE_V1.search(line):
                 hit("the state route with v=1")
             is_test = f.startswith("tests/") or re.match(r"cores/[^/]+/app/tests/", f)          # a core's own tests count as tests (T239 D17)
-            if cpp and ROUTE.search(line) and f != "uicore/uic_net.cc" and not is_test:
+            if cpp and ROUTE.search(line) and f != "uicore/uic_net.cc" and not is_test and not f.startswith(ROUTE_CLIENTS):
                 hit("the state route outside the service")
             if V1_BODY.search(line) and (f.startswith(("coreapp/", "app/")) or f.startswith("tests/ui/")):
                 hit('a v1 body ("v":1)')
@@ -109,6 +110,8 @@ def selftest():
         os.makedirs(os.path.join(d, "uicore"))
         open(os.path.join(d, "uicore/uic_net.cc"), "w").write('const char *r = "/v1/ui/state";\n')
         os.makedirs(os.path.join(d, "coreapp/src"))
+        os.makedirs(os.path.join(d, "apps/terminal/src"))
+        open(os.path.join(d, "apps/terminal/src/term.cc"), "w").write('const char *r = "/v1/ui/state";\n')
         open(os.path.join(d, "coreapp/src/ok.cc"), "w").write("// uistate_request is gone, /v1/ui/state?v=1 too\nint x;\n")
         if check(d):
             print("selftest: a false finding: %s" % check(d))

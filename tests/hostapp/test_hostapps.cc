@@ -11,7 +11,7 @@
 #include <sstream>
 #include <thread>
 #include "check.h"
-#include "appspage.h"
+#include "host_core_rows.h"
 #include "fakes.h"
 #include "hostos.h"
 #include "hostapps.h"
@@ -365,48 +365,59 @@ int main(int argc, char **argv)
         }
     }
 
-    // ---- S5: the page Apps (F6) has the application that asks, RETURN starts it, its screens have the keys and F10 closes them
+    // ---- S5: the page Apps (F6) lists the application that asks (D17: hc_apps_list, the host draws it), RETURN starts it, its screens have the keys and F10 closes them
     hostapps_open_page();
-    CHECK(hostapps_screen() && !hostapps_apphost()->session());
-    CHECK(hostapps_key(KEY_RETURN));
+    CHECK(!hostapps_screen());                                  // the page is the host's own, no screen of an application
+    CHECK_EQ(hostapps_state(), 1);
+    CHECK_EQ(hc_apps_list->count(), 1);
+    {
+        char name[32], ver[16];
+        CHECK(hc_apps_list->row(0, name, sizeof(name), ver, sizeof(ver)));
+        CHECK_STR(name, "scr");
+        CHECK_STR(ver, "0.2");
+        CHECK(!hc_apps_list->row(1, name, sizeof(name), ver, sizeof(ver)));
+    }
+    hc_apps_list->open();
     CHECK(pump([] { return hostapps_apphost()->session() != 0; }));
     CHECK(hostapps_screen() == hostapps_apphost()->session());
+    CHECK_EQ(hostapps_state(), 3);
     CHECK_STR(hostapps_apphost()->open_name(), "scr");
     CHECK(!hostapps_page(&g_pg));
+    g_note.clear();
     CHECK(hostapps_key(KEY_F10));
     CHECK(pump(closed));
-    CHECK(hostapps_screen() && !hostapps_apphost()->session());   // started from the page Apps: back on it
-    CHECK_STR(hostapps_screen()->status(), "scr closed.");        // the page says it: it covers the host's note line
-    hostapps_close_page();
     CHECK(!hostapps_screen());
-    // a function key leaves the page for the host's area; F6 itself only leaves it
-    hostapps_open_page();
-    CHECK(!hostapps_key(KEY_F3));
-    CHECK(!hostapps_screen());
-    hostapps_open_page();
-    CHECK(hostapps_key(KEY_F6));
-    CHECK(!hostapps_screen());
+    CHECK_STR(g_note.c_str(), "scr closed.");
+    CHECK(!hostapps_key(KEY_F3));                               // no application: the keys are the host's
 
-    // ---- S17: the page follows the folder while it is up, the cursor stays on its application; a scan done elsewhere does not hide a change
+    // ---- S17: the list follows the folder, the cursor stays on its application; a scan done elsewhere does not hide a change
+    auto sel_name = [] {
+        static char name[32];
+        char ver[16];
+        name[0] = 0;
+        hc_apps_list->row(hc_apps_list->sel(), name, sizeof(name), ver, sizeof(ver));
+        return (const char *)name;
+    };
     fs.put("/SD/cores/apps/zed.u2a", slurp(dir + "/zed.u2a"));
     hostapps_open_page();
-    CHECK_STR(apps_page_selected(), "scr");
+    CHECK_STR(sel_name(), "scr");
     CHECK(!hostapps_rescan());                                 // nothing changed
-    CHECK(hostapps_key(KEY_DOWN));
-    CHECK_STR(apps_page_selected(), "zed");
+    hc_apps_list->select(1);
+    CHECK_STR(sel_name(), "zed");
     CHECK(fs.remove("/SD/cores/apps/scr.u2a"));                // one of two goes
     CHECK(hostapps_rescan());
-    CHECK(apps_page() && apps_page()->rows() == 1);
-    CHECK_STR(apps_page_selected(), "zed");
+    CHECK_EQ(hc_apps_list->count(), 1);
+    CHECK_STR(sel_name(), "zed");
     fs.put("/SD/cores/apps/scr.u2a", slurp(dir + "/scr.u2a"));  // one comes, and app.open reads the folders before the loop does
     CHECK(op("app.open", "nosuch", "", "", &msg) != OPE_OK);
     CHECK(hostapps_rescan());
-    CHECK(apps_page() && apps_page()->rows() == 2);
-    CHECK_STR(apps_page_selected(), "zed");
+    CHECK_EQ(hc_apps_list->count(), 2);
+    CHECK_STR(sel_name(), "zed");
     CHECK(fs.remove("/SD/cores/apps/scr.u2a"));
     CHECK(fs.remove("/SD/cores/apps/zed.u2a"));
-    CHECK(hostapps_rescan());                                  // the last one goes: the page closes
-    CHECK(!apps_page() && !hostapps_screen());
+    CHECK(hostapps_rescan());                                  // the last one goes: no page
+    CHECK_EQ(hostapps_state(), 0);
+    CHECK_EQ(hc_apps_list->count(), 0);
 
     hostapps_reset();
     os.join_all();

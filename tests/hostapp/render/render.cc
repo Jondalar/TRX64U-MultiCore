@@ -2554,12 +2554,12 @@ static void lazy_scenario(const char *out)
     hostui_test_startup(0);
     int mask = hostui_test_built();
     printf("T229 LAZY %s: first frame, areas built mask 0x%02x\n", var, mask);
-    CHECK(lazy ? mask == 0 : mask == 0x1ff);                                  // the first frame needs the F1 parts only
+    CHECK(lazy ? mask == 0 : mask == 0x3ff);                                  // the first frame needs the F1 parts only
     lazy_shot(out, var, "1080", "first");
     if (slices) {
         int n = hostui_test_build_steps();
         printf("T229 LAZY slices: %d main-loop passes (each within the pass budget) to build the rest, mask 0x%02x\n", n, hostui_test_built());
-        CHECK(hostui_test_built() == 0x1ff && n > 8);
+        CHECK(hostui_test_built() == 0x3ff && n > 8);
         hostui_test_view(0);
     }
     struct { const char *n; int sys, hdmi; } res[] = { { "480", VID_SYS_NTSC60, VID_HDMI_480_576 }, { "720", VID_SYS_PAL50, VID_HDMI_720P }, { "1080", VID_SYS_PAL50, VID_HDMI_1080P } };
@@ -2574,7 +2574,7 @@ static void lazy_scenario(const char *out)
         hostui_test_confirm_panel(true); lazy_shot(out, var, r.n, "confirm"); hostui_test_confirm_panel(false);
         printf("T229 LAZY %s %s: frames written, mask 0x%02x\n", var, r.n, hostui_test_built());
     }
-    CHECK((hostui_test_built() & 0xff) == 0xff);                               // the box of the picture question is built when it is asked
+    CHECK((hostui_test_built() & 0x1df) == 0x1df);                            // all but the box of the picture question (built when asked) and the page Apps (bit 5), which this walk does not show
 }
 
 // ---- T229: a start with the row cache of the run above (S2-S6, S8). T229_CASE: cache, none, magic, format, key, crc, trunc, touch, missing, swap, remove, add, line, cfgadd, cfgdel

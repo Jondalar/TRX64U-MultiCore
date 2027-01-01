@@ -122,7 +122,7 @@ async function followStep() {
 // ---- the board's state (T360 D13): board and page are ONE operation with two displays -----------------------------------------------------
 // The tab, the sub-tab, the selected row, the folder and every dialog come from the board's own snapshot (the WebSocket of the UI service). A click is an intent of the board; the page
 // shows it as pending at once and takes what the board then says. There is no second copy of the tab, the selection or the folder that the page treats as true.
-const SCREEN = { menu: 'F1', browse: 'F3', download: 'F5', edit: 'F7', settings: 'F8', net: 'F8', 'settings/wifi': 'F8', 'settings/eth': 'F8', 'settings/cores': 'F8', colors: 'F8' }
+const SCREEN = { apps: 'F6', menu: 'F1', browse: 'F3', download: 'F5', edit: 'F7', settings: 'F8', net: 'F8', 'settings/wifi': 'F8', 'settings/eth': 'F8', 'settings/cores': 'F8', colors: 'F8' }
 const OPEN = { F1: 'menu', F3: 'browse', F5: 'download', F7: 'edit', F8: 'settings' }
 const send = b => call('POST', '/v1/ui/intent', b)
 let pendTab = null, pendSel = null

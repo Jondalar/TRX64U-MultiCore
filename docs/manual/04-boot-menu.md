@@ -214,6 +214,7 @@ The rules 2 to 6 show no note, except the keys of rules 3 and 4 during the stagi
 
 4.7.3 The keys are read for 1.5 s from the moment the `Starting` line is up (0.5 s when no core is to start). Hold **C=** or the fire button from power-on. The keys
 are read again during the staging up to the jump. A key then stops the start before anything is loaded.
+When the menu comes up first and starts the core by itself (4.7.6), **C=** or fire pressed while it comes up keeps the menu; the note says which.
 
 4.7.4 While the host decides, the screen shows the line `Starting <name> - hold C= for the menu` (two lines when the name is long). While the host waits for the medium of the auto file the line reads `Waiting for <medium> - hold C= for the menu`. A direct start
 does not start the graphics of the menu. An auto file on SD or USB that is not there yet is waited for up to 30 s
@@ -223,6 +224,8 @@ does not start the graphics of the menu. An auto file on SD or USB that is not t
 added.
 
 4.7.6 A patch as the auto config starts at power-on like any other config. The question `Boot anyway?` (the module's ESP32 firmware is older than the patch needs, or could not be read) comes only when no **Y** was ever given for this patch: after **Y**, the host remembers the patch with the module version (`/Flash/trx/txp.cfg`) and starts it without a question at power-on, from **RETURN** and from the network. A **Y** given while the module's version could not be read is remembered for the patch whatever the version is later. A known module version that was never answered with **Y** and is older than the patch needs asks again. When the question is due at power-on, the menu comes up and starts the auto entry at once: **Y** starts it, **N** stays in the menu.
+A patch as the auto config that is gone, or was made for another core, is left out: the core starts directly without it, and the start log names the patch. Only while the medium of the patches (the MultiCore folder
+or the SD card) does not answer yet does the menu come up and start the core a moment later.
 
 ## 4.8 What the host keeps about the menu
 
@@ -285,7 +288,7 @@ about 550 of the 576 lines, so all 540 fit), **480p** (640 x 480) and **800 x 60
 |---|---|
 | **UP**, **DOWN** | Pick a row |
 | **RETURN** | Start the core with the config (`No config`: without, whatever the auto config is) |
-| **A** | Make the config the auto config of the entry. **A** again clears it. `Auto`, `Last` and **RETURN** on the row use it. Not for a core that is not in the menu |
+| **A** | Make the config the auto config of the entry. **A** again clears it; on `No config` it takes out an auto config that is set, also one whose patch is gone. `Auto`, `Last` and **RETURN** on the row use it. Not for a core that is not in the menu |
 | **R** | Rename the config |
 | **DEL**, **DEL** | Delete the config file |
 | **N** | New config: type the name, **RETURN**. It is made from the saved settings of the core. Not for a firmware file |

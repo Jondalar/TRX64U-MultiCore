@@ -657,6 +657,12 @@ static void asking(void)               // S4
     CHECK(OP("files.delete", "{\"path\":\"/Usb0/w2\"}").status == 202 && in(GETR("/v1/ui/state"), "Delete w2 and the "));      // T393 D9: a folder with its content, after its question
     answer("no");
     passes(50);
+    {   // an intent that opened its question: r=asked with its q and no refusal beside it
+        const Resp asked = INTENT("{\"do\":\"op\",\"item\":\"files.delete\",\"args\":{\"path\":\"/Usb0/w2\"}}");
+        CHECK(field(asked, "r") == "asked" && !field(asked, "q").empty() && field(asked, "why").empty());
+        answer("no");
+        passes(50);
+    }
 
     // format: the medium's name as a text, a wrong one asks again, then the last question
     const int f0 = g_fmt_calls;
@@ -1996,13 +2002,23 @@ static void apps_d16(const std::string &dir)
     CHECK(trx_host_nav_item(5) != 0);
     CHECK(in(state(), "{\"id\":\"apps\",\"title\":\"Apps\",\"key\":\"f6\",\"active\":false,\"open\":false,\"rev\":"));
     KEY(KEY_F6);
-    CHECK(pump([] { return hostui_test_apps_screen(); }));
+    // D17: a host page like the others: the rail stays, the state has its screen, its rows and its legend
+    CHECK(hc_nav().view == HCV_APPS && !hostui_test_apps_screen() && trx_host_nav_item(5) != 0);
+    CHECK(in(state(), "\"screen\":\"apps\"") && in(state(), "\"title\":\"Apps\""));
     CHECK(in(state(), "\"key\":\"f6\",\"active\":true"));
+    CHECK(in(state(), "\"id\":\"app:page\"") && in(state(), "\"ver\":\"0.1\""));
+    CHECK(in(state(), "UP/DOWN select    RETURN open    <- back"));
+    KEY(KEY_F1);
+    CHECK(hc_nav().view == HCV_MENU);
+    KEY(KEY_F6);
+    KEY(KEY_ESCAPE);                                                          // the C64's left arrow
+    CHECK(hc_nav().view == HCV_MENU);
+    KEY(KEY_F6);
     // the last application goes while the page is up: the page closes, and the row with it
     rmtree("/SD/MultiCore/cores/apps");
     sh("mkdir -p '%s/SD/MultiCore/cores/apps'");
     look();
-    CHECK(pump([] { return !hostui_test_apps_screen(); }));
+    CHECK(pump([] { return hc_nav().view == HCV_MENU; }));
     look();
     CHECK(!trx_host_nav_item(5) && !in(state(), "\"id\":\"apps\""));
 

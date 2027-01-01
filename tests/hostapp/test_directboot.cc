@@ -54,6 +54,20 @@ static DbDefault usb_case(uint32_t mount_at, bool file, uint32_t limit, uint32_t
 
 int main()
 {
+    {   // T408 S1..S5: an auto config that is a patch. { wanted, resolved, asks, answers }
+        const DbPatch gone = { true, false, false, true }, away = { true, false, false, false }, due = { true, true, true, true }, quiet = { true, true, false, true }, none = { false, false, false, true };
+        CHECK(!directboot_patch_asks(gone) && directboot_patch_unused(gone));       // S1, S2: gone or made for another core: a direct start, plain, said in the log
+        CHECK(directboot_patch_asks(away) && !directboot_patch_unused(away));       // S3: its medium does not answer yet: the menu
+        CHECK(directboot_patch_asks(due) && !directboot_patch_unused(due));         // S4: the question is due: the menu asks
+        CHECK(!directboot_patch_asks(quiet) && !directboot_patch_asks(none) && !directboot_patch_unused(none));
+        DirectIn in = base();
+        in.ask = directboot_patch_asks(gone);
+        CHECK(directboot_decide(in) == DB_START);
+        in.ask = directboot_patch_asks(due);
+        CHECK(directboot_decide(in) == DB_ASK);
+        // S5: a key seen while the menu came up keeps the menu
+        CHECK(directboot_menu_start(false, false) == DB_START && directboot_menu_start(true, false) == DB_KEY_CBM && directboot_menu_start(false, true) == DB_KEY_FIRE);
+    }
     const uint32_t OLD_WAIT = 4000, NEW_WAIT = 30000;
     // #14 S1: the stick mounts 3 s after the start, the default is on it -> starts
     CHECK(usb_case(3000, true, NEW_WAIT, DB_GRACE_MS) == DD_OK);

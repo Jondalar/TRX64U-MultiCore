@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # T271 S4 as T290 D8 reads it: a patch set as the "auto" config of a firmware starts with the firmware whenever the entry is started by Auto and by RETURN on its row;
 # RIGHT on the row, "No config" (the list's first row), starts the firmware plain. Nothing starts from the menu by itself.
-# The real host application in ue2emu, four runs on one flash image and one SD card image (no vendor bytes: tests/hostapp/mktxptest.py):
+# The real host application in ue2emu, runs on a flash image and one SD card image (no vendor bytes: tests/hostapp/mktxptest.py):
 #   run 1: the stick holds one vendor-style firmware and one patch for it; A adds the firmware, P registers the patch, F1 > RIGHT opens its Config menu, the patch row is
 #          picked and A sets it as the auto entry.
 #   run 2: a new boot (the host reads boot.cfg again; no boot= line reads Auto); nothing is pressed: Auto starts the default entry and the log must say that the start went with the patch.
 #   run 3: a new boot with C= held (the menu comes); RETURN on the firmware's row: the log must say that the start went with the patch too.
 #   run 4: a new boot with C= held; RIGHT on the firmware's row, the first row of the list ("No config"), RETURN: the log must say that no patch was used.
+#
+#   runs 5 to 8 are T408 (#585): a lost patch, a due ESP32 question, C= while the menu comes up.
 #
 #   tests/hostapp/emu_t271_auto.sh <images dir with hostapp_emu.elf> <out dir> <SD image (scripts/make-sd-image.sh of u64-emulator, 64 MB)>
 # EMU_SCREEN=480p60 | 720p60 | 1080p60 sets the monitor; the pictures are <out>/t271a-<screen>-*.png.
@@ -56,5 +58,25 @@ n2=$(grep -c "start with the patch" "$out/t271a-$scr-run2.log"); n3=$(grep -c "s
 if [ "$n2" -ge 1 ]; then echo "PASS T271 S4: Auto starts the firmware with its auto config"; else echo "FAIL T271 S4: Auto did not start with the patch (see $out/t271a-$scr-run2.log)"; FAIL=1; fi
 if [ "$n3" -ge 1 ]; then echo "PASS T271 S4: RETURN starts the firmware with its auto config"; else echo "FAIL T271 S4: RETURN did not start with the patch (see $out/t271a-$scr-run3.log)"; FAIL=1; fi
 if [ "$n4" -eq 0 ] && grep -q "\[host\] legacy: " "$out/t271a-$scr-run4.log"; then echo "PASS T271 S4: RIGHT, No config starts the firmware plain"; else echo "FAIL T271 S4: No config started with the patch or not at all (see $out/t271a-$scr-run4.log)"; FAIL=1; fi
+# T408 (#585). run 5 (S1): the patch is gone for good (the flash as the runs left it, the SD card as it was before the patch was registered): a direct start, plain, and the log says so.
+cp "$sd0" "$out/sd-$scr.img"
+printf 'wait 30000\npng %s-5a-lost.png\nquit\n' "$P" > "$w/f5.ctl"
+emu run5 "$w/f5.ctl"
+# run 6: a second card and flash, a patch whose ESP32 question is due (esp130.txp) as the auto config, registered as in run 1
+cp "$w/gen/esp130.txp" "$w/stick/cores/b_prkl_p19.txp"
+cp "$kit/flash.bin" "$out/flash-$scr.bin"; cp "$sd0" "$out/sd-$scr.img"
+emu run6 "$w/f1.ctl"
+cp "$out/flash-$scr.bin" "$w/flash-ask.bin"; cp "$out/sd-$scr.img" "$w/sd-ask.img"
+# run 7 (S4): nobody presses a key: the menu comes up and asks
+printf 'wait 30000\npng %s-7a-ask.png\nquit\n' "$P" > "$w/f7.ctl"
+emu run7 "$w/f7.ctl"
+# run 8 (S5): C= pressed after the decision, while the menu comes up: nothing starts, the note says so (S6, C= from power-on: runs 3 and 4)
+cp "$w/flash-ask.bin" "$out/flash-$scr.bin"; cp "$w/sd-ask.img" "$out/sd-$scr.img"
+printf 'expect-console "ESP32 question due" 60000\nhold cbm\nwait 6000\nrelease cbm\nwait 15000\npng %s-8a-kept.png\nquit\n' "$P" > "$w/f8.ctl"
+emu run8 "$w/f8.ctl"
+has() { grep -q "$2" "$out/t271a-$scr-$1.log"; }
+if has run5 "is not there or does not fit: started without it" && has run5 "\[host\] legacy: " && ! has run5 "start with the patch"; then echo "PASS T408 S1: a lost patch: the direct start, plain"; else echo "FAIL T408 S1 (see $out/t271a-$scr-run5.log)"; FAIL=1; fi
+if has run7 "ESP32 question due" && ! has run7 "automatic start cancelled\|direct boot: not started"; then echo "PASS T408 S4: a due question: the menu asks (picture 7a)"; else echo "FAIL T408 S4 (see $out/t271a-$scr-run7.log)"; FAIL=1; fi
+if has run8 "direct boot: not started, Menu: C= was held" && ! has run8 "start with the patch"; then echo "PASS T408 S5: C= while the menu comes up keeps the menu"; else echo "FAIL T408 S5 (see $out/t271a-$scr-run8.log)"; FAIL=1; fi
 rm -rf "$w" "$out/flash-$scr.bin" "$out/sd-$scr.img"
 exit $FAIL
