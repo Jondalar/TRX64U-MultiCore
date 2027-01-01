@@ -54,6 +54,7 @@ int stub_avcol_applied = -1;
 void hv_av_apply(int on, int col) { stub_av_applied = on; stub_avcol_applied = col; }
 int stub_av_core_calls;
 extern std::vector<std::string> stub_calls;
+int (*hc_apps_state)(void);   // T324 D16: host_core_rows.cc's, which this test does not link
 void hv_av_core(void) { stub_av_core_calls++; stub_calls.push_back("av_core"); }
 void hv_start(bool, int *sys, int *hdmi) { stub_hv_start_calls++; *sys = 0; *hdmi = 1; }
 HvEvent hv_tick(void) { stub_hv_tick_calls++; return HV_NONE; }

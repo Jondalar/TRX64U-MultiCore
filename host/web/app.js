@@ -7,7 +7,10 @@ import * as P from './pages.js'
 const $ = s => document.querySelector(s)
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const pages = { F1: 'Boot Menu', F3: 'Files', F5: 'Download', F7: 'Edit Menu', F8: 'System' }
-const S = { sysTab: 0, tab: 'F1', sel: '', search: '', expanded: false, menu: null, error: null, vols: null, vol: '', path: '', list: null, more: false, busy: 0, ups: [], snap: null, reg: null, set: null, roms: {}, regSel: '', regFilter: '' }
+// T324 D16: the page Apps is there while the host's `areas` have it; its title is the host's
+const appsArea = () => (net.snap?.areas || []).find(a => a.id === 'apps')
+const tabsNow = () => { const a = appsArea(); if (!a) return pages; const { F1, F3, F5, F7, F8 } = pages; return { F1, F3, F5, F6: a.title, F7, F8 } }
+const S = { sysTab: 0, apps: null, tab: 'F1', sel: '', search: '', expanded: false, menu: null, error: null, vols: null, vol: '', path: '', list: null, more: false, busy: 0, ups: [], snap: null, reg: null, set: null, roms: {}, regSel: '', regFilter: '' }
 const dialog = $('dialog')
 let timer, loading = 0
 
@@ -137,7 +140,13 @@ function syncBoard() {
   const b = net.snap
   if (!b || !b.screen) return
   const was = S.tab + '|' + S.sysTab + '|' + S.sel + '|' + S.path + '|' + S.regSel
-  const tab = SCREEN[b.screen] || S.tab
+  const under = SCREEN[b.screen] || S.tab, a = appsArea()
+  // Apps is no screen of the board: the page stays on it until the board changes its screen; while the board shows its own page Apps, so does this one
+  const stay = S.tab === 'F6' && a && !S.appsUp && under === S.boardTab
+  const tab = a?.active ? 'F6' : stay ? 'F6' : under
+  S.appsUp = !!a?.active
+  S.boardTab = under
+  if (S.tab === 'F6' && !a) pendTab = null
   if (pendTab && (pendTab.tab === tab || Date.now() - pendTab.t > 3000)) pendTab = null
   if (!pendTab && tab !== S.tab) { leaving(tab); S.tab = tab; S.search = ''; S.error = null; S.expanded = false; S.cfgOpen = false }
   if (b.tab !== undefined) S.sysTab = b.tab
@@ -173,7 +182,7 @@ function syncBoard() {
   if (S.tab === 'F5' && b.dl?.sel && (!pendSel || pendSel.id === b.dl.sel)) { S.regSel = b.dl.sel; pendSel = null }
   if (was !== S.tab + '|' + S.sysTab + '|' + S.sel + '|' + S.path + '|' + S.regSel) { S.tabChanged = true }
 }
-function leaving(t) { if (t !== 'F1' && t !== 'F7') { S.menuStale = false } }
+function leaving(t) { if (t === 'F6') { S.apps = null; later() } if (t !== 'F1' && t !== 'F7') { S.menuStale = false } }
 function selectRow(kind, id, extra) {                               // a click on a row: shown at once, sent to the board, taken from the board's next state
   pendSel = { id, tab: S.tab, t: Date.now() }; settleLater()
   if (kind === 'menu') S.sel = id
@@ -286,6 +295,7 @@ async function refresh() {
       S.reg = r.state === 'list' && !r.rows ? { ...old, state: old?.rows ? 'list' : 'reading', busy: r.busy, note: r.note } : r      // while the board installs it sends no rows: the last ones stay
       poll()
     }
+    if (S.tab === 'F6') S.apps = (await list('apps')).items.filter(a => a.apps_page)
     if (S.tab === 'F8') {
       const [items, f8] = await Promise.all([list('settings'), list('f8')])
       S.set = { ...f8, items: items.items }
@@ -364,7 +374,7 @@ function filesView() {
   const items = L ? L.items.map(f => {
     const p = S.path.replace(/\/$/, '') + '/' + f.n
     return `<div class="row pad ${f.n === S.selFile ? 'selected' : ''}" data-file="${esc(f.n)}"><span>${pick ? '' : `<input type="checkbox" data-mark="${esc(f.n)}" aria-label="Mark ${esc(f.n)}" ${marked.includes(f.n) ? 'checked' : ''}> `}${f.dir ? btn('cd', '📁 ' + esc(f.n), p, 'plain') : esc(f.n) + ' <small>' + size(f.size) + '</small>'}</span>${S.pick?.verb === 'esp' && !f.dir && /\.(cfw|ue2)$/i.test(f.n) ? btn('pickfile', 'Inspect', p, 'primary') : ''}${pick ? '' : `<div class="tools">
- ${f.dir ? '' : btn('get', 'Download', p, 'start')}${/\.(cor|cfw|ue2)$/i.test(f.n) ? btn('addmenu', 'Add to boot menu', p, 'start') : ''}
+ ${f.dir ? '' : btn('get', 'Download', p, 'start')}${/\.(cor|cfw|ue2)$/i.test(f.n) ? btn('addmenu', 'Add to boot menu', p, 'start') : ''}${/\.u2a$/i.test(f.n) ? btn('addapp', 'Add to apps', p, 'start') : ''}
  ${btn('rename', 'Rename', p, 'start')}${marked.length ? '' : btn('copy', 'Copy', p, 'start') + btn('move', 'Move', p, 'start') + btn('delete', 'Delete', p, 'start warn')}</div>`}</div>`
   }).join('') : ''
   const ups = S.ups.map((u, i) => `<div class="row pad"><span>${esc(u.name)}</span><span class="tools"><span class="meta">${u.err ? esc(u.err) : u.done ? 'Done' : Math.floor(100 * u.sent / Math.max(1, u.total)) + ' %'}</span>${u.err || u.done ? '' : btn('upcancel', 'Cancel', String(i), 'start')}</span></div>`).join('')
@@ -408,6 +418,12 @@ function stateView() {
   return ''
 }
 
+// ---- F6: the applications that ask to be shown (T324 D16) -------------------------------------------------------------------------
+function appsView() {
+  const rows = S.apps.map(a => `<div class="row pad"><span>${esc(a.name)} <small>${esc(a.version)}</small></span><div class="tools">${btn('appopen', 'Open', a.name, 'start')}</div></div>`).join('')
+  return `<div class="panel">${rows || '<section>No application here.</section>'}</div><p>${btn('appclose', 'Close the application', '', 'start')}</p>`
+}
+
 let shownState = '', shownMain = '', shownNav = ''
 // The board announces a new state many times a second, also when nothing on the page changes. What is the same is left in place: a replaced element closes an open list and loses a click.
 // redraw() for the moments when the page's own elements differ from what was drawn (a tick box, a list's choice, a dragged row).
@@ -419,7 +435,7 @@ function render() {
   if (S.drag) { if (S.tab === 'F7' && !bd?.open && !S.error && !stateView()) return; dragEnd() }       // the list stays as it is while a row is in the hand; the drop draws it
   $('#host').textContent = net.hello ? ['C64 Ultimate', net.hello.version].filter(Boolean).join(' · ') : ''
   $('#conn').textContent = net.taken ? 'Other device' : { online: net.token ? 'Connected' : 'No access', offline: 'Offline', away: 'Host away', connecting: 'Connecting' }[net.conn]
-  const nav = net.taken ? '' : Object.entries(pages).map(([k, v]) => btn('tab', `<kbd>${k}</kbd>${v}`, k, S.tab === k ? 'active' : '')).join('')
+  const nav = net.taken ? '' : Object.entries(tabsNow()).map(([k, v]) => btn('tab', `<kbd>${k}</kbd>${v}`, k, S.tab === k ? 'active' : '')).join('')
   if (nav !== shownNav) $('nav').innerHTML = shownNav = nav
   const st = stateView()
   if (st) { if (st !== shownState) $('main').innerHTML = shownState = st; redraw(); return }       // unchanged: what the person types into the key's field stays
@@ -431,11 +447,12 @@ function render() {
   } else if (S.tab === 'F1' || S.tab === 'F7') body = S.menu ? menuView() : '<section class="panel"><h2>Loading…</h2></section>'
   else if (S.tab === 'F3') body = S.vols ? filesView() : '<section class="panel"><h2>Loading…</h2></section>'
   else if (S.tab === 'F5') body = P.regView(H)
+  else if (S.tab === 'F6') body = S.apps ? appsView() : '<section class="panel"><h2>Loading…</h2></section>'
   else if (S.tab === 'F8') body = P.sysView(H)
   const count = S.menu && (S.tab === 'F1' || S.tab === 'F7') ? S.menu.entries.length + ' / 256' : ''
   const find = S.tab === 'F1' || S.tab === 'F7' ? `<input type="search" placeholder="Search the host" aria-label="Search the host" id="search" value="">` : S.tab === 'F5' && S.reg?.state === 'list' ? `<input type="search" placeholder="Search cores" aria-label="Search cores" id="search" value="${esc(S.search)}">${P.regTools(H)}` : ''
   const extra = S.tab === 'F3' && S.vols ? `<select aria-label="Drive" id="drive">${S.vols.map(x => `<option value="${esc(x.path)}" ${x.path === S.vol ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''
-  const main = banner() + `<div class="heading"><h1>${pages[S.tab]}<small>${count}</small></h1><div class="tools">${find}${extra}</div></div>` + body
+  const main = banner() + `<div class="heading"><h1>${tabsNow()[S.tab] || ''}<small>${count}</small></h1><div class="tools">${find}${extra}</div></div>` + body
   if (main !== shownMain) $('main').innerHTML = shownMain = main
   quietToast()
 }
@@ -522,6 +539,9 @@ async function action(a, n, el) {
   switch (a) {
     case 'tab': return go(n)
     case 'close': dialog.close(); return
+    case 'appopen': return act('app.open', { app: n })
+    case 'appclose': return act('app.close', {})
+    case 'addapp': return act('app.add', { path: n })                  // the board asks before it replaces a file; the question shows on both
     case 'retry': probe().then(refresh); return
     case 'usehere': useHere(); return
     case 'expand': S.expanded = !S.expanded; return render()
@@ -573,9 +593,10 @@ async function action(a, n, el) {
 }
 function go(t) {
   if (t === S.tab && !S.cfgOpen) return
-  pendTab = { tab: t, t: Date.now() }; settleLater()
+  pendTab = t === 'F6' ? null : { tab: t, t: Date.now() }; settleLater()
   S.tab = t; S.search = ''; S.error = null; if (!(t === 'F1' || t === 'F7')) S.expanded = false
   render(); window.scrollTo(0, 0)
+  if (t === 'F6') return refresh()                                  // T324 D16: the board has no screen for it: the page reads the list itself
   board({ do: 'open', target: OPEN[t] }).then(() => refresh())
 }
 const until = async (f, ms = 2500) => { for (const t0 = Date.now(); Date.now() - t0 < ms; await pause(80)) if (f()) return true; return false }
@@ -712,7 +733,7 @@ document.onchange = e => {
 }
 document.onkeydown = e => {
   if (dialog.open) return
-  if (e.key in pages) { e.preventDefault(); return go(e.key) }
+  if (e.key in tabsNow()) { e.preventDefault(); return go(e.key) }
   if (e.target.closest('input,select,button,textarea')) return
   const rows = [...document.querySelectorAll('tr[data-id]')]
   if (!rows.length) return
