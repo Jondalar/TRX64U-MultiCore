@@ -280,4 +280,4 @@ Open: the board; the browser page's close button; the reply `the board cannot as
 (the rail at the left, top bar, foot). Only an application that is running may use the whole screen. The host's page Apps is changed to it before the board test.
 
 Built 2027-01-01 (foundation f23dc95b). It brought a tenth screen area while the table of their names had nine places: the tenth name was written over the first row of the boot menu, and the host halted or ran with damaged memory. Found in the
-emulator before any release (0.4.0 has eight and eight), shown with gdb and with AddressSanitizer, repaired in 2e1a5e36: the names are constants now and a missing one stops the build. Three of three starts pass since. Open: the walk with pictures, the board.
+emulator before any release (0.4.0 has eight and eight), shown with gdb and with AddressSanitizer, repaired in 2e1a5e36: the names are constants now and a missing one stops the build. Three of three starts pass since. The walk `tests/hostapp/emu_t386.py` passes at 1080p and 480p (58 rows, f9150f682; rail, top bar and foot as on the other pages). Open: the board.
