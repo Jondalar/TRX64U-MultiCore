@@ -108,6 +108,15 @@ The test applications live under `tests/` and are not shipped. Pictures come fro
   - The page is one piece of the base that takes the list `apps`, with nothing of the host in it, so a core can show the same page on its F6 later. What a core shows today stays as it is until Alex decides that.
   - Nothing about it is in F8. The web page and the terminal get the same list and the same mark through `apps`.
 
+- **D16 F6 is there only when there is an application for it, and `A` in F3 adds one** (Alex, 2027-01-01, translated: "I want it to show up only when an app is installed or running. It must also work in the F3 browser to add an app with "A" to
+  the apps (and so to copy it into the apps folder)."). PROPOSED, before the architect.
+  - **Shown:** the row `F6 Apps` in the rail, the key and the page are there while at least one file of the apps folders asks for the page (D15), has screens and can run here, or while an application with screens is open. Otherwise there is no row and F6 does
+    nothing; the empty page ("No application asks to be shown here.") goes. The rail follows a change of the folder without a restart. The web page follows the same value.
+  - **`A` on a `.u2a` in F3** copies it into `cores/apps` of the MultiCore folder, as one operation that every client can call. The file gets the name of the application in its header plus `.u2a`, never the name it happens to have. So a newer file of the
+    same application replaces the older one, after a question that names both versions, and two applications can never overwrite each other. Refused with one sentence: a library, a file that is damaged or needs a newer base, a full folder (8 applications).
+    An application that does not ask for the page is copied too; the note says that it starts with its files and not from F6. The copy is written under a temporary name until it is complete.
+  - **In a core** F6 shows the same page by the same rule. Its name there is Alex's (question below).
+
 **Order.** One after the other; the release has all of them (no part moves without Alex's decision).
 
 | # | Work | Scenarios |
@@ -208,3 +217,20 @@ work in the core just the same. And the U2A application should say itself whethe
 key together close a text screen of an application, and the board's Menu button does not close an application any more. Built after PR #574, together with T403.
 
 **Board test, 2026-12-31** (Alex, host 3a095712, cores with SDK 0.11.0, XC7A50T, the sample application): C= + left arrow closes it. Alex (translated): "C= + <- closes it, but not quickly (!) and it feels odd. It is okay like this for now." The menu button closes nothing.
+
+**Open: what the page is called in the cores** (Alex, 2027-01-01: the name for the cores is still to be decided). `Apps` is the placeholder in the host.
+
+## §7 The questions asked about the same idea at GideonZ/1541ultimate#1320, answered for us (2027-01-01)
+
+Chris Gleissner reviewed Alex's application loader for the stock firmware. Read from our code (SDK `2e6996e6b`), not tried:
+
+| Question there | Here |
+|---|---|
+| A new major version of the tables stops every older application | The same rule here (`abi_major`, `needs base >= 4.x`). New groups are added at the end, so the minor number grows and old files run on. A new major needs Alex's decision |
+| A fixed address is part of every file | Not here: the image is placed on the heap and relocated (`libload.cc:1432`) |
+| An application that hangs blocks the menu | C= and left arrow, F10 and Scroll Lock close one. Whether that also ends one whose own code never returns is **not established** |
+| No checksum: a changed byte is not noticed | **Open here too:** the loader checks sizes, offsets and entries, no checksum was found in `libload.cc` and `libfmt.h` |
+| An application from any drive has full access | The same here, there is no memory protection. Through `svc` a `yes` does not count (D10) |
+| Two applications with one file name overwrite each other | D16: the file is named after the application |
+| What an application changed is not always undone at its end | Jobs, blocks, events and registrations are given back at release; hardware an application changed itself is not covered by that |
+| The list of applications has no lock | `AppIndex` has none of its own either. Who may call it from another task is **to be checked** with D16 |
