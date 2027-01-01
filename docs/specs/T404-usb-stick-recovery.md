@@ -73,3 +73,9 @@ Read in the code of 0.4.0:
 ## 6. Decided
 
 F5 when the stick of the auto entry does not answer, asked with two choices (1 the question for a medium stays with a line above it, 2 F5 changes nothing and says to check the stick or restart). Alex, 2026-12-31: "Auf jeden Fall 2!"
+
+**Board test with a real stick, 2027-01-01 (Alex, 50T, test host 578ff9b7): all six steps PASS.** Update; copy a core to the stick and start it from there; pull the stick and put it back without a restart; pull it during a copy (`Cannot write the target`
+at once, the copy ends); F5 with the auto core on the pulled stick (`USB1 does not answer ...`, nothing changed); F7 names the folder. Still not proven: a stick that fails by itself (S1-S3).
+
+**Found in that test, to be decided by Alex:** the MultiCore folder is on the card, the auto core on the stick. F5 installs to the medium of the auto core (`RegClient::home()`), so D5 refuses although the folder on the card is there. Alex expected the
+installation to stay in the MultiCore folder. Proposal: F5 installs into the MultiCore folder and refuses only when its medium is away.
