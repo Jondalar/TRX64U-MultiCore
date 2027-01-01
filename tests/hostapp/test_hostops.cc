@@ -1969,12 +1969,14 @@ static void apps_d16(const std::string &dir)
     // no pointer, but a cores folder (the root layout): its apps folder takes it
     sh("mkdir -p '%s/SD/cores'");
     fs.mkdir("/SD/cores");
+    sh("[ -e '%s/sd' ] || ln -s SD '%s/sd'");                        // without a list of volumes the media are spelt in small letters; the board's file system does not tell them apart, Linux does
     {
         const Resp r = add("/SD/d16/page.u2a");
         CHECK(r.status == 200 || r.status == 202);
     }
     passes(100);
     CHECK(text_of("/SD/cores/apps/page.u2a") == v1);
+    sh("[ ! -L '%s/sd' ] || rm '%s/sd'");
     rmtree("/SD/cores");
     fs.remove("/SD/cores/apps/page.u2a");
     fs.remove("/SD/cores/apps");
