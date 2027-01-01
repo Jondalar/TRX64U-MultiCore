@@ -86,3 +86,18 @@ Chosen by the coordinator from the review, open to Alex's word.
 Nothing decided. The time the menu itself takes after a start (`menutime.txt`) is not part of this.
 
 ## §5 Decisions taken while building
+
+**M1 Where the time goes (board, 50T, log build 01c8792e, 2027-01-01; one medium with cores, a network drive connected, no stick).** Lines of the host's log:
+
+```
+registry: time: 53 rows 10205 ms (number/ms): stat 124/4470, cores folders 124/925, .cor 33/2070, source 33/2030, firmware in menu 2/0
+registry: time: index taken: parse 55 ms, keep 165 ms, cut downloads 15810 ms, rows 10220 ms
+registry: time: kept index: read 130 ms, parse 135 ms, rows 10210 ms
+registry: time: application load 440 ms, client 120 ms
+listing /SD/MultiCore/cores: 92 entries, 70 ms
+```
+
+- The search for rests of cut downloads is the biggest part (15.8 s), then the rows (10.2 s, the same with the second F5). One `stat` takes 36 ms, the whole listing with size and date 70 ms. So E1 and D2 take nearly all of it away.
+- The index's text is no cost (55 ms and 135 ms): E2 is confirmed, no other form.
+- `bits_in_menu` (E3) cost nothing here: the hashes of the boot menu were known.
+- Loading the application is 0.56 s with its client and takes 366 KB of memory (3503 KB free before). E12 stays: without it S1 would use more than half of its second for that.
