@@ -55,6 +55,9 @@ Why, read from `apps/registry/src/regclient.cc`:
 - **D4 The registry by its mark.** The server's `ETag` is kept with each index and sent along (`If-None-Match`). 304: the kept index counts. Tried on 2027-01-01 against the released index: 304, 0 bytes, through the redirect. So no registry needs a new file, others'
   registries included. There is no SHA file today.
 - **D5 The index's text does not depend on the host,** so neither the host's version nor the boundary stamp throws it away; its own format number does. The FPGA part and the address stay in the key.
+- **D7 A folder of its own, `caches`, in the MultiCore folder; binary files, fast look-up** (Alex, 2027-01-01, translated: "you can create a caches folder under MultiCore. And then really fast algorithms. Binary for all I care."). Rows of fixed size, sorted by
+  name or by a hash of it, read in one go and searched in memory; no text to parse. The index is kept in the form F5 uses, not as JSON that is parsed again. Everything in `caches` may be deleted at any time: it is made again, nothing is lost. `registry.idx`
+  moves there. Whether the other remembered files (`menu.rows`) follow: architect. This replaces "in the settings folder" in D1.
 - **D6** The application stays loaded or not: to be decided when its share is measured (P5).
 
 ## §4 Out
