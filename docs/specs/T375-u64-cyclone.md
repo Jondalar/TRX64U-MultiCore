@@ -221,4 +221,6 @@ normal firmware runs, about 250 samples a second; the board ran on undisturbed. 
   keyboard columns are seen on the pins; a pressed key was not tested yet.
 - **Board revisions (2027-01-01):** Gideon's update file for this board carries one FPGA image for all revisions (V1.1 to V1.4, standard and Elite), so the pins must be the same on all of them (concluded, measured on V1.2
   only); the firmware tells the revisions apart at run time. One bitstream per core is enough here too.
-- **Next:** a pressed key, a tone, the analogue video converter and a few cartridge port lines; then decide whether a first host for this board is built (Alex).
+- **Keys, joysticks, SID socket (2027-01-01, Alex at the board):** four keys and fire on both joystick ports arrive through the port expander (directions: no change recorded), RESTORE, the HDMI cable
+  detection and the power button have lines of their own. An ARMSID in socket 1 plays under our own test bitstream: its registers read back and the sound chip's input hears the tone (about 16,000 against 2,000 peak to peak).
+- **Next:** a tone on the A/V socket, the analogue video converter, DMA and reset of the cartridge port; then decide whether a first host for this board is built (Alex).
