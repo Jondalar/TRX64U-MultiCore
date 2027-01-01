@@ -12,7 +12,7 @@
 #   D  the card is missing: defaults, the notice, nothing written to the flash; the same for a stick
 #   E  a core started from the host: its own application reads the pointer and finds the card (what it then reads from it is tests/coreapp/test_hostwifi.cc, test_hostlayer.cc: the kit has no core whose own hooks run on the shared app)
 #   F  a pointer to a stick that enumerates late: the picture comes first, the countdown line is on it, the stick is found inside the 15 s, host.cfg read (picture of the countdown)
-#   G  a key (C=) during the countdown: the menu comes at once with the notice, nothing started, nothing written
+#   G  C= held from the start, no stick (T411): the key is noted, the wait goes on the full 15 s, then the menu with the notice; G2 let go and pressed again: the menu at once
 #   H  the stick never comes: 15 s in all (the log's measured time), then the menu with the notice; the countdown at 8 s in a picture
 #   I  two sticks with the same serial: the question on the boot menu, 1 or 2 answers, the pointer in the flash holds drive and size; J the next start takes it without asking
 #   K  the medium is missing: F7 refuses with the same words as the empty page; the page's words are in the picture
@@ -127,14 +127,18 @@ run F "$PF" "$W/F.ctl" --usb "$W/usb.img"
 check "F the stick comes late: the picture and the line were up first, the stick found inside the limit, host.cfg read from it ($(grep -a '\[setloc\] pointer' $out/F.log | head -1 | sed 's/.*: there on/there on/'))" \
     bash -c "grep -aq 'phase waiting for the settings stick (limit 15000 ms): the picture first' $out/F.log && grep -aq '\[setloc\] pointer: usb.*there on /USB' $out/F.log && grep -aq \"host.cfg: 'Setup' read from the file\" $out/F.log && grep -aq 'phase Building the menu' $out/F.log"
 
-# G: C= held from the start while the stick is not there: the menu comes with the notice, at once
-printf 'hold cbm\nwait 6000\npng %s/t358-G-key.png\nwait 4000\nquit\n' "$out" > "$W/G.ctl"
+# G: C= held from the start while the stick is not there (T411): the key is noted and the wait goes on for the whole limit; G2: let go and press again: the menu at once
+printf 'hold cbm\nwait 3000\npng %s/t358-G-noted.png\nwait 27000\npng %s/t358-G-menu.png\nquit\n' "$out" "$out" > "$W/G.ctl"
 PG="$(ptr G $'multicore=usb\nsettings=multicore\nserial='$USB_SER$'\n')"
 run G "$PG" "$W/G.ctl" --usb "$W/decoy.img"
-check "G a key during the countdown: the wait ends (not 15 s), MISSING, nothing written, the menu comes ($(grep -a '\[setloc\] pointer' $out/G.log | head -1 | sed 's/.*MISSING/MISSING/'))" \
-    bash -c "grep -aq '\[setloc\] pointer: usb.*MISSING' $out/G.log && [ \"\$($M hostcfg $W/G-flash.bin)\" = NONE ] && grep -aq 'phase Building the menu' $out/G.log && ! grep -aq 'direct boot: decision START' $out/G.log"
+printf 'hold cbm\nwait 3000\nrelease cbm\nwait 1000\nhold cbm\nwait 1000\nrelease cbm\nwait 5000\npng %s/t358-G2-menu.png\nquit\n' "$out" > "$W/G2.ctl"
+run G2 "$PG" "$W/G2.ctl" --usb "$W/decoy.img"
 g_ms="$(grep -a '\[setloc\] pointer' $out/G.log | head -1 | sed 's/.* after \([0-9]*\) ms.*/\1/')"
-check "G the wait ended on the key, far under the limit (${g_ms:-?} ms)" bash -c "[ -n '${g_ms:-}' ] && [ '${g_ms:-99999}' -lt 12000 ]"
+check "G C= held, no stick: the whole limit (the log says ${g_ms:-?} ms), then MISSING and the menu, nothing written, no start" \
+    bash -c "[ -n '${g_ms:-}' ] && [ '${g_ms:-0}' -ge 15000 ] && [ '${g_ms:-99999}' -lt 16500 ] && grep -aq 'C= or fire pressed' $out/G.log && grep -aq '\[setloc\] pointer: usb.*MISSING' $out/G.log && [ \"\$($M hostcfg $W/G-flash.bin)\" = NONE ] && grep -aq 'phase Building the menu' $out/G.log && ! grep -aq 'direct boot: decision START' $out/G.log"
+g2_ms="$(grep -a '\[setloc\] pointer' $out/G2.log | head -1 | sed 's/.* after \([0-9]*\) ms.*/\1/')"
+check "G2 let go and pressed again: the wait ends on the second press (${g2_ms:-?} ms), MISSING, the menu comes, no start" \
+    bash -c "[ -n '${g2_ms:-}' ] && [ '${g2_ms:-99999}' -lt 12000 ] && [ \$(grep -ac 'C= or fire pressed' $out/G2.log) -ge 2 ] && grep -aq '\[setloc\] pointer: usb.*MISSING' $out/G2.log && grep -aq 'phase Building the menu' $out/G2.log && ! grep -aq 'direct boot: decision START' $out/G2.log"
 
 # H: the stick never comes
 printf 'wait 8000\npng %s/t358-H-countdown-8s.png\nwait 22000\npng %s/t358-H-menu.png\nquit\n' "$out" "$out" > "$W/H.ctl"
@@ -236,5 +240,5 @@ check "Q a core started from the boot menu, its entry in /SD/Part2: the start fi
     bash -c "grep -aq 'start file for /SD/Part2/TRX64/MultiCore/cores/diag.cor.*: written' $out/Q.log && grep -aq 'legacy handover' $out/Q.log && grep -a '\[coreapp\]' $out/Q.log | grep -aq '/SD/Part2/TRX64/MultiCore/cores/diag.cor'"
 
 echo "emu_t358: $fails FAIL"
-[ "$fails" -eq 0 ] || { for n in A B C D E F G H I J K Q P-three P-two L-old L-new L-both L-mid1 L-mid2; do [ -f "$out/$n.log" ] && { echo "--- $n: setloc lines"; grep -a 'setloc\|host.cfg\|wifi\]' "$out/$n.log" | head -12 | cut -c1-200; }; done; }
+[ "$fails" -eq 0 ] || { for n in A B C D E F G G2 H I J K Q P-three P-two L-old L-new L-both L-mid1 L-mid2; do [ -f "$out/$n.log" ] && { echo "--- $n: setloc lines"; grep -a 'setloc\|host.cfg\|wifi\]' "$out/$n.log" | head -12 | cut -c1-200; }; done; }
 exit $fails
