@@ -224,3 +224,19 @@ normal firmware runs, about 250 samples a second; the board ran on undisturbed. 
 - **Keys, joysticks, SID socket (2027-01-01, Alex at the board):** four keys and fire on both joystick ports arrive through the port expander (directions: no change recorded), RESTORE, the HDMI cable
   detection and the power button have lines of their own. An ARMSID in socket 1 plays under our own test bitstream: its registers read back and the sound chip's input hears the tone (about 16,000 against 2,000 peak to peak).
 - **Next:** a tone on the A/V socket, the analogue video converter, DMA and reset of the cartridge port; then decide whether a first host for this board is built (Alex).
+
+## §12 Menu, room and a first core (2027-01-01, on paper)
+
+Asked by Alex (translated): "Does the UI run 1:1 on the U64 (in 576p)? How much room do we have for a core? Can we do a PoC with the Kawari core and maybe Amiga 500 or C264?"
+
+- **Menu:** the compact layout for 576p (720 x 540) and 480p (640 x 480) exists in the host and in the core menus (manual 4.10, 11.1.11), so no new design is needed. What the board lacks goes away: the SD card, the modes
+  above 576p, the Bling board. Not known: the lines on which the screen names its modes (EDID); without them PAL or NTSC is chosen by hand.
+- **Room:** 80 to 85 % of 18,480 ALM can be used (T70), the common part of step A takes about 5,100: about 9,700 to 10,600 ALM are left, worth about 13,000 to 14,000 LUT. Of 308 block RAMs the host alone uses about 82.
+
+| Candidate | LUT today | tiles | on the U64 (estimate, +/- 10 %) | |
+|---|---:|---:|---|---|
+| C264 | 17,945 (0.5.0) | 68.5 | 54 % of the logic (61 % in section 9 from an older build), about 282 of 308 block RAMs | fits, block RAM is tight |
+| Amiga 500 | see section 9 | | 89 % | over the practical limit, has to be cut |
+| Kawari | 28,752 | 73 | 98 %: (28,752 - 4,660) x 0.75; block RAM about 300 of 308 | does not fit as it is; the full Kawari VIC alone costs 3,300 LUT more than a plain one |
+
+- **Recommendation (Claude, not decided):** C264 first. The estimate becomes a number with one Quartus run of common part plus core, without the board.
