@@ -7,7 +7,7 @@
 registry beside it too, persisted, it has a SHA file, hasn't it? When that changes, load anew, else the cache counts." Before that: "Reading the registry takes much longer now ... the progress bar should perhaps come back there?"
 **Depends on:** T239.4.2 D10 (the kept index), T319 (the core table), T363 (a core recognised by its SHA-256), T404 D5 (where F5 installs).
 **Milestone:** M3; release 0.4.1.
-**Architecture:** open.
+**Architecture:** FAIL with small repairs, no new structure (2027-01-01); all of them are taken in §3.1, which goes before D1 to D7 where they differ.
 
 ---
 
@@ -59,6 +59,27 @@ Why, read from `apps/registry/src/regclient.cc`:
   name or by a hash of it, read in one go and searched in memory; no text to parse. The index is kept in the form F5 uses, not as JSON that is parsed again. Everything in `caches` may be deleted at any time: it is made again, nothing is lost. `registry.idx`
   moves there. Whether the other remembered files (`menu.rows`) follow: architect. This replaces "in the settings folder" in D1.
 - **D6** The application stays loaded or not: to be decided when its share is measured (P5).
+
+### §3.1 After the architect's review (2027-01-01)
+
+Chosen by the coordinator from the review, open to Alex's word.
+
+- **E1 (D1) No second table: `CoreTable` (T319) is extended and written to the card.** It has a row per `.cor` with size and date already, and F8, the setup and the page use it; F5 goes past it. New in a row: version, bitstream hash, file SHA-256 (empty: not known), the text of
+  the `.source` record (up to 160 bytes). 128 rows, about 59 KB (estimate). The host owns it; `registry.u2a` asks through `RcEnv`. The boot menu keeps its own `menu.rows`.
+- **E2 (D7) The index stays as the JSON text it came as, inside the binary file.** A dump of the structures would be void after every host update, which is P4 again. 45 KB are one parse; its time is measured, and another form is talked about above 200 ms.
+- **E3 (P1) The patch rows** take the bitstream hash from the table (`bits_in_menu` opens up to every `.cor` of the boot menu today).
+- **E4 Order:** the table is told after the `.source` record is written, in `act()` and in `link_step()`.
+- **E5 A row whose file is not read yet** shows `...`; install, update and remove on it say that it is still being read. The page gets the same mark.
+- **E6 The listing has no limit** (256 entries today, folders first). One that breaks off never means "not installed": the old rows stay.
+- **E7 A medium that is away** keeps its rows in the file; they are not shown.
+- **E8 Short steps on the menu's task,** one per pass, none within 200 ms of a key, like the comparison of T363. The listing at once, then only new and changed files, then the network. No job of T389.
+- **E9 (D4)** The mark is sent only when that registry's index came from the file. No mark from the server: compare the body, equal counts as 304. One registry 304 and another 200: the first one's text comes from the file. On 304 nothing is written.
+- **E10 Folder:** a class of its own in `setloc`: `<MultiCore folder>/caches`, `/SD/caches` in the root layout. Not inside `cores`. The move in F8 does not copy it and removes it at the old place. Settings in the flash without a folder: the index stays in `/Flash/trx`, the table
+  lives in memory only. The old `trx/registry.idx` goes when the new one is written. `menu.rows` and `tls.sessions` stay where they are.
+- **E11 Writing:** once when the steps are finished and after each action, only when the content differs, with a checksum and a format number; before a core can be started. "Not a core this host reads" is never kept.
+- **E12 (D6) The application stays loaded after the first F5;** only its client is made anew. Loading is about 0.8 s (estimate) of the 1 s, against 275 KB of about 5 MB of memory. Checked by the measurement.
+- **E13 S2 does not cover the very first time,** when nothing is kept: every core is read once, in steps, with the bar.
+- **Known limits:** a file replaced by one of the same size and date is not seen (T319 D8); a `.source` changed from outside alone is seen only when the `.cor` changes; a dead network drive blocks for its own timeout.
 
 ## §4 Out
 
