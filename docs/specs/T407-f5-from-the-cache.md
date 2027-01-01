@@ -113,3 +113,10 @@ listing /SD/MultiCore/cores: 92 entries, 70 ms
 The pass: client 120, index read 135, parse 130, rows 400 (listing 65), the rest not yet known. `caches` holds `cores.tbl` (33440 bytes) and `registry.idx` (45281 bytes). Not measured: the first F5 after power-on with a filled cache (S2).
 
 **Review (2027-01-01):** no-go for one deviation (the table went to the flash without a MultiCore folder, against E10) and smaller faults; all in repair, with the search for the unknown part of the pass.
+
+**M3 After the repair (board, 50T, build 21c9f20c, 2027-01-01).** F5 again: 0.8 s, twice (one pass of 770 ms and 780 ms: checks 85, folders 230 of them the listing 70, rows 65, drawing 45; the rest is not itemised). First F5 after a restart with a filled cache: an answer
+after 1.8 s, quiet after 9 s with the question to the registry behind the list. S1 and S2 are met. The client with its index stays loaded after F5 is closed; the former unknown part was a loading screen and a second drawing, the kept TLS sessions, a table written
+without a change, and the patch folders.
+
+**Second review (2027-01-01, the repair only):** three medium and two low faults, all repaired (`remove()` read all waiting cores; a registry added while a client was in use was not read by the next F5; F8 worked on the parked client's list; the answer to "which medium"
+outlived F5; the record of a core beyond 128 rows). `test_regclient` green with two new checks. These last lines have not been on a board.
