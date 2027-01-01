@@ -52,6 +52,7 @@ const char *rc_result_str(int r)
     case RCR_FIXED: return "the official registry stays";
     case RCR_FULL: return "the list of registries is full";
     case RCR_SAVE: return "it could not be stored";
+    case RCR_HOME_GONE: return "the medium of the boot menu does not answer";
     case RCR_NO_FIT: return "it needs another firmware than the installed patch";
     }
     return "?";
@@ -2099,6 +2100,13 @@ RcResult RegClient::home(char *medium, int cap)
                 have = true;
             }
         }
+        if (!have) {                                                    // T404 D5: a stick that is silent is not a reason to put the cores somewhere else
+            if ((int)strlen(h) < cap) {
+                strcpy(medium, h);
+                return RCR_HOME_GONE;
+            }
+            return RCR_HOME_ASK;
+        }
     }
     if (!have && home_[0]) {
         copy(h, sizeof(h), home_);
@@ -2109,6 +2117,21 @@ RcResult RegClient::home(char *medium, int cap)
     }
     strcpy(medium, h);
     return RCR_OK;
+}
+
+// "Usb1" -> "USB1 does not answer. ...": the words of the refusal (T404 D5)
+static void home_gone(RcResult r, const char *medium, RcOutcome *o)
+{
+    if (r != RCR_HOME_GONE) {
+        return;
+    }
+    char n[RC_MEDIUM_MAX];
+    copy(n, sizeof(n), medium);
+    const bool usb = !strncasecmp(n, "usb", 3);
+    if (usb) {
+        memcpy(n, "USB", 3);
+    }
+    snprintf(o->why, RC_WHY, "%s does not answer. Nothing was changed. Check the %s or restart.", n, usb ? "stick" : "card");
 }
 
 void RegClient::set_home(const char *medium)
@@ -2749,6 +2772,7 @@ RcResult RegClient::act(int row, bool menu, RcOutcome *o)
     } else {
         RcResult hr = home(medium, sizeof(medium));
         if (hr != RCR_OK) {
+            home_gone(hr, medium, o);
             return hr;
         }
     }
@@ -2947,6 +2971,7 @@ RcResult RegClient::install_host(int row, RcOutcome *o)
     char medium[RC_MEDIUM_MAX];
     RcResult hr = home(medium, sizeof(medium));
     if (hr != RCR_OK) {
+        home_gone(hr, medium, o);
         return hr;
     }
     HttpsGate g;

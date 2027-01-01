@@ -15,7 +15,7 @@ state of the selected entry shows in the status line.
 | Info line | Content |
 |---|---|
 | `Auto: <core> (<config>)` | The auto entry and its auto config. Without a config: `Auto: <core>`. Without an auto entry: `Auto: (none)` |
-| `Menu: on the flash disk` | Where the menu is stored (the list is `Flash:/trx/menu.cfg`, 8.9.7) |
+| `Menu: on the flash disk`, `Menu: in the MultiCore folder <path>` | Where the menu is stored: `Flash:/trx/menu.cfg` (8.9.7) or the MultiCore folder (8.20). `SD card missing` or `USB stick missing` behind it: the medium of the folder is not in |
 
 ![The Edit menu: the info panel on top, the entries below, the selected one marked](img/host-edit-menu.png)
 

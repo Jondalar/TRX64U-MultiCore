@@ -129,7 +129,7 @@
 
 6.5.2 **RETURN** and **I** write the file `<medium>/cores/<name>.cor`, add a line to the boot menu and write the source record `<medium>/cores/<name>/<name>.source`. **D** writes the file and the record and adds no line to the boot menu. The note reads `Downloaded: <path> (not in the boot menu)`. The medium is the home medium (6.5.3).
 
-6.5.3 **The home medium.** The host puts a core on the medium of the default entry of `boot.cfg` (the auto entry). Without a default entry it takes the medium that most entries are on. When neither names a medium that is in, the host asks once:
+6.5.3 **The home medium.** The host puts a core on the medium of the default entry of `boot.cfg` (the auto entry). Without a default entry it takes the medium that most entries are on. When the boot menu has no core yet, the host asks once:
 
 | Part | Content |
 |---|---|
@@ -137,6 +137,10 @@
 | Footer | `LEFT/RIGHT medium    RETURN yes    <- no` |
 
 **LEFT** and **RIGHT** pick another medium (`SD`, `Usb0`). **RETURN** takes it, and the install goes on. **<-** or any other key does nothing; the note reads `Not done. Nothing was changed.` The answer holds until you leave F5. The host never uses `Flash`. Without an SD card and without a USB stick the note reads `No SD card or USB stick is in: a core has nowhere to go.`
+
+When the boot menu names a medium that does not answer (a stick that is pulled out or hangs), F5 installs and downloads nothing and asks for no other medium. The note reads `<core>: USB1 does not answer. Nothing was changed. Check the stick or restart.` (for the SD card: `Check the card or restart.`). To put the cores on another medium for good, make a core on that medium the auto entry in F7.
+
+6.5.3a **A USB stick that fails.** After a failed read or write the host resets the connection to the stick and repeats the access. A stick that still fails is given up: files on it are closed, and its cores are marked as missing. The host tries it again after 2, 4, 8 and 16 seconds and then every 30 seconds, and connects it anew as if you had pulled it and put it in. When it answers, its cores, files and settings work again without a restart. A stick that hangs for good comes back only when you pull it and put it in again. The bug report (8.8) counts the errors in the line `USB counters`.
 
 6.5.4 **Update.** **RETURN** or **I** on a row marked `update` writes the new `.cor` under a temporary name, checks it and then replaces the old file. The folder of the core stays: `<name>.cfg`, `roms/`, `saves/` and `configs/`. The note reads `<name> updated to <version>`. If a step fails, the old `.cor` stays.
 
