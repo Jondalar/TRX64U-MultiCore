@@ -226,6 +226,8 @@ Only on the mock: change of machine, older core, WiFi password. Not run: a real 
 For Alex to see: a question never takes a single letter at once, RETURN confirms (a `y` in a line being typed would have confirmed a delete); a core cannot check an upload yet, so the client looks into the folder and asks before it overwrites; the host names no
 choices for its settings, so `Tab` cannot complete those values.
 
+**W4 taken into MultiCore (2027-01-01).** `terminal.u2a` is built, packaged and released beside `unzip.u2a` (package, release files, install text); the manual has section 5.12. The walk is `tests/hostapp/emu_t386.py`.
+
 ## §6 Questions for Alex
 
 Decided by Alex, 2026-12-30 (translated): "Yes. I want both. So a cli tool for the Mac (that may become a separate repo please! Gladly in Rust) and the app on the board with TUI / shell looks." So the terminal is on both;

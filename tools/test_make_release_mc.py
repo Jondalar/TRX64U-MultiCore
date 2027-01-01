@@ -110,6 +110,18 @@ class ReleaseBundleTest(unittest.TestCase):
         self.assertRegex(txt, r"[0-9a-f]{64}  unzip\.u2a")
         self.assertIn("unzip.u2a", open(os.path.join(d, "SHA256SUMS")).read())
 
+    def test_the_terminal_ships_with_its_own_words(self):
+        # T386 W4: a second application beside Unzip; each one's text comes with its own file
+        u2a = os.path.join(self.d, "terminal.u2a")
+        open(u2a, "wb").write(b"TRM" * 50)
+        r = self.run_it("--update", self.cfw, "--update-ue2", self.ue2, "--u2a", u2a)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        d = os.path.join(self.out, "trx64mc-main-deadbeef")
+        txt = open(os.path.join(d, "INSTALL.md"), encoding="utf-8").read()
+        self.assertIn("| `terminal.u2a` |", txt)
+        self.assertIn("- **Terminal:**", txt)
+        self.assertNotIn("**Unzip (all cores):**", txt)
+
     def test_no_u2a_no_unzip_text(self):
         # the control: without --u2a the bundle says nothing about Unzip, so the line above comes from the file and not from the template
         r = self.run_it("--update", self.cfw, "--update-ue2", self.ue2)

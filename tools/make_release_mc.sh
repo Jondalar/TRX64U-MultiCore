@@ -6,7 +6,7 @@
 #       --bit-commit <sha> --app-commit <sha> --cor <file> [--cor <file> ...] [--out <dir>] [--name <base>]
 #       [--update <file.cfw> --update-ue2 <file.ue2>]   the update file the pipeline already built; without them it is built here
 #       [--bit100 <c64_basic_100t.bit>]                 for that own build: the host for the XC7A100T, the installer's second bitstream (T53 D6)
-#       [--u2a <file.u2a> ...]                          applications every core reads from /cores/apps/ (T180 D9: unzip.u2a)
+#       [--u2a <file.u2a> ...]                          applications every core reads from /cores/apps/ (T180 D9: unzip.u2a; T386: terminal.u2a)
 #       [--netdrives <netdrives.u2a>]                   the library of the network drives (T352 D1): beside registry.u2a, written by the installer to /Flash/trx
 #       [--registry <registry.u2a>]                     the registry app (T239.4.2 D9): beside the installer, which writes it to /Flash/trx (never to /cores/apps)
 #       [--notice <docs/NOTICE-<id>> ...]               the licence notice of a core, copied flat into the bundle as NOTICE-<id> (T282)

@@ -345,3 +345,40 @@ what is left: `Nothing was written. The medium is as it was.`, `The medium is bl
 
 5.11.4 **A** on a `.u2a` copies it into `cores/apps` of the MultiCore folder. The copy gets the name of the application that is written inside the file, plus `.u2a`, whatever the file is called. A file of the same application that is there (under whatever name) is replaced after the question `<name> <old version> is there already. Replace it with <new version>?`. The closing line says how the application starts: `Start it with F6.`, `It starts with its files, not from F6.`, `It runs in cores only.` or `It does not run under the MultiCore host.`; when an earlier folder holds an application of the same name, it names the file that is used. Refused with one line: a library, a file that is no valid application, a name that is not 1 to 15 of a-z, 0-9 and _, `registry` and `netdrives` (the host's own), an application that needs a newer base, a ninth application (a replacement is always allowed), and no MultiCore folder. The web page has the same as `Add to apps` in Files.
 
+
+## 5.12 Terminal
+
+5.12.1 The application `terminal.u2a` is a command line on the board for what the menu does: files, settings, starting, the machine. It lies in `cores/apps` (the installer writes it there; after an update with a `.txu`, copy it there yourself or press **A** on it, 5.11.4). It asks to be listed on the page `Apps`: **F6**, then **RETURN** on `terminal`.
+
+5.12.2 The screen has panels on top, the log in the middle and the command line at the bottom; the prompt shows what runs and the folder, for example `host:/SD>`. Type a command and press **RETURN**. `/help` lists the commands and `/help copy` explains one; the list comes from the board, so it names what this host or this core can do.
+
+| Command | Does |
+|---|---|
+| `!ls [folder]`, `!cd [folder]`, `!pwd` | List, change and show the folder |
+| `!copy <from> <to>`, `!move <from> <to>` | Copy or move; it asks before it writes over a file |
+| `!delete <file or folder>` | Delete; it asks first |
+| `!mkdir <name>` | New folder |
+| `/get [setting]`, `/set <setting> <value>` | Show and change a setting |
+| `/media` | The drives, and what is in the machine |
+| `/join <name> [key]` | Join a WiFi, where the board can |
+| `/clear`, `/exit` | Empty the log; leave |
+
+A name with blanks is written in quotes. `*` and `?` stand for parts of a file name.
+
+5.12.3 A question (delete, overwrite) comes as the board's own page over the terminal; answer it there, and the log says what was asked and what was answered. A password is shown as `****` while it is typed, and a line with a password is not kept in the history.
+
+5.12.4 Keys.
+
+| Key | Does |
+|---|---|
+| **RETURN** | Runs the line |
+| **CTRL** alone, or **TAB** on a USB keyboard | Completes the word |
+| Cursor **UP**, **DOWN** | The last 50 lines (kept only while the terminal is open) |
+| Cursor **LEFT**, **RIGHT**, **HOME**, **DEL**, **INST** | Edit the line |
+| **SHIFT** + **HOME** | Empties the log |
+| **CTRL** + **U**, **CTRL** + **D**; **Page Up**, **Page Down** | A page of the log |
+| **RUN/STOP** | Cancels a running job, else empties the line; it never closes the terminal |
+| **<-** on an empty line, `/exit` | Leaves |
+| **C=** and **<-**, **F10**, **Scroll Lock** | Closes, as every application (5.11.3) |
+
+5.12.5 In a core, the terminal is the same application on **F6** of the core's menu, with that core's commands and settings; files and their questions work there too. It needs a core built with an SDK of base 4.7. An older core refuses the file with `"terminal" needs base 4.7, this base is 4.6.` and is otherwise unchanged.
