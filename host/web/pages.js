@@ -196,7 +196,8 @@ export async function sysAct(h, a, id) {
     case 'bop': {
       if (id === 'wifi.scan') return scan(h)
       if (id === 'wifi.manual') return h.ask('Enter an access point', [['Name', ''], ['Key', '', 'password']], 'Join', (ssid, key) => h.act('wifi.join', { ssid, key }))
-      if (id === 'cores.import') return h.pick('roms')
+      if (id === 'cores.folder') return h.pick('romdir')
+      if (id === 'cores.import') return (await h.get('/v1/state/roms.folder').catch(() => ({}))).value ? h.act('roms.import', {}) : h.pick('roms')      // T414 D8, D9: the set folder, else one of yours
       return h.act(id === 'cores.delete' ? 'roms.clean' : id, {})
     }
     case 'setval': return modal(it.title, `<input aria-label="${esc(it.title)}" value="${esc(it.value)}">`, 'Save', set)

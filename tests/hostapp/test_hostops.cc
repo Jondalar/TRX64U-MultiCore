@@ -900,7 +900,7 @@ static void w3(void)
     for (const char *n : { "menu.rename", "menu.check", "menu.check_all", "config.default", "config.rename", "config.delete", "config.create", "config.get", "config.set", "config.take",
                            "settings.pick_medium", "files.info", "files.rename", "files.mkdir", "files.set_home", "files.start", "app.open", "app.close", "firmware.convert", "folder.use", "folder.move", "cores.download",
                            "cores.remove", "cores.update_all", "cores.read", "registry.add", "registry.remove", "netdrive.add", "netdrive.set", "netdrive.remove", "netdrive.test", "roms.clean",
-                           "access.pin", "access.key_new", "roms.drop", "esp.inspect", "setup.start", "picture.test", "wifi.scan", "wifi.last", "wifi.disconnect", "wifi.forget" }) {
+                           "access.pin", "access.key_new", "roms.drop", "roms.folder", "esp.inspect", "setup.start", "picture.test", "wifi.scan", "wifi.last", "wifi.disconnect", "wifi.forget" }) {
         const OpDesc *d = svc_desc(n);
         CHECK(ops_of(hostops_ctx())->find_op(n) && d && d->title[0] && d->help[0] && d->word[0]);
     }
@@ -1630,6 +1630,32 @@ static void t403(void)
     rmtree("/Usb0/t403");
 }
 
+// T414 S1, S13: the ROM folder by the operation and the state; the import without a path takes it
+static void t414(void)
+{
+    fresh();
+    put("/Usb0/t414/lib/kernal.bin", 8192, 5);
+    hs_romdir_set("");
+    {
+        auto r = OP("roms.import");
+        CHECK(r.status == 400 && in(r, "Set a ROM folder or give one"));
+    }
+    CHECK(OP("roms.folder", "{\"path\":\"/Usb0/t414/lib\"}").status == 200 && !strcmp(hs_romdir(), "/Usb0/t414/lib"));
+    CHECK(in(GETR("/v1/state/roms.folder"), "/Usb0/t414/lib"));
+    CHECK(OP("roms.folder", "{\"path\":\"/Usb0/t414/nowhere\"}").status == 404 && !strcmp(hs_romdir(), "/Usb0/t414/lib"));
+    {
+        auto r = OP("roms.import");
+        CHECK(r.status == 200 && in(r, "\"job\":\""));
+    }
+    for (int i = 0; i < 5 && hostui_test_job_active(); i++) { loop(true); kb_push(KEY_ESCAPE); }
+    loop();
+    CHECK(!hostui_test_job_active());
+    rmtree("/Usb0/t414/lib");
+    CHECK(OP("roms.import").status == 404);
+    CHECK(OP("roms.folder", "{\"path\":\"/\"}").status == 200 && !hs_romdir()[0]);
+    rmtree("/Usb0/t414");
+}
+
 static void t393(void)
 {
     static const char ENT[] = "default=0\ncore=/SD/cores/trx64.cor|TRX64 Ultimate (C64)||0\ncore=/Usb0/t393/from/g/sub/2.cor|In the folder||0\n";
@@ -2161,6 +2187,7 @@ int main(int argc, char **argv)
     questions();
     t393();                            // early: the later parts leave pages open (Setup)
     t403();
+    t414();
     wifi();
     asking();
     repair();

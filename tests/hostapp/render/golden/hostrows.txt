@@ -49,7 +49,7 @@ page settings|System|UP/DOWN select    LEFT/RIGHT or RETURN change    1-5 tab   
     settings.led2|LED 2|Auto|What this LED at P6 shows; Auto: as before, the core sets it. The host follows at once, a core at its next start.|
     settings.led3|LED 3|Auto|What the third LED line at P6 shows; Auto: off. The host follows at once, a core at its next start.|
     settings.setup|Setup|open|The setup wizard of the first start: System Mode, the core folders, the ROMs of each core, the boot menu and the configs. RETURN opens it; <- ends it on any page.|
-    settings.cores|Cores and ROMs|open|Each core's folder, its ROM files and saves. The page imports ROMs from a folder (I) and deletes the files that belong to no core (DEL).|SEL
+    settings.cores|Cores and ROMs|open|Each core's folder, its ROM files and saves. The page sets the ROM folder (R), imports from it (I) and deletes the files of no core (DEL).|SEL
     settings.report|Bug report|20261030-140510.txt|RETURN writes report/<date-time>.txt to the MultiCore folder, SD card or USB stick: versions, settings, cores, last log lines. No passwords or keys. Also at /v1/report.|DIV 
     settings.power_cycle|Power cycle||RETURN asks first, then the ESP32 control module switches the board off and on, as the power button does. What is running ends.|
     settings.power_off|Power off||RETURN asks first, then the ESP32 control module switches the board off. What is running ends; the power button starts it again.|
@@ -98,8 +98,8 @@ page settings/eth|Ethernet|UP/DOWN select    LEFT/RIGHT or RETURN change    <- b
   eth.gw|Static Gateway|192.168.2.1|muted|dim 
   eth.dns|Static DNS|8.8.8.8|muted|dim 
   note||warn
-page settings/cores|Cores and ROMs|UP/DOWN scroll    I import ROMs    <- back
-  head|Each core keeps its ROMs and saves in a folder beside its .cor.|muted
+page settings/cores|Cores and ROMs|UP/DOWN scroll    R ROM folder    I import ROMs    <- back
+  head|No ROM folder set: R picks one.|muted
   line 0|Cores (folder beside the .cor, its ROM files, its saves)|host
   line 1|SD trx64.cor  no folder yet|muted
   line 2|Usb0 badicon.cor  no folder yet|muted

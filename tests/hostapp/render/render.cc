@@ -1966,7 +1966,7 @@ static void scenarios_t148(const char *out)
     CHECK(strstr(cm, "goes /SD/cores/junk.txt") && strstr(cm, "goes /SD/cores/ghost/ghost.cfg") && strstr(cm, "goes /SD/roms/zx/48.rom"));
     CHECK(strstr(cm, "kept /SD/cores/ghost/saves/s.sav") && strstr(cm, "kept /SD/cores/ghost/    (holds saves, kept)"));
     CHECK(strstr(cm, "There twice or more") && strstr(cm, "in 2 places"));
-    CHECK(!strcmp(hostui_test_foot(), "UP/DOWN scroll    I import ROMs    DEL delete the files of no core    <- back"));
+    CHECK(!strcmp(hostui_test_foot(), "UP/DOWN scroll    R ROM folder    I import ROMs    DEL delete the files of no core    <- back"));
     snprintf(p, sizeof(p), "%s/cores_roms.png", out); png(p, 2);
     // DEL asks, RETURN is No
     hostui_test_key(KEY_DELETE);
@@ -1995,7 +1995,7 @@ static void scenarios_t148(const char *out)
     CHECK(fsize("/SD/cores/c16/c16.cfg") == 40 && fsize("/SD/cores/c16/saves/a.sav") == 10 && fsize("/SD/cores/ghost/saves/s.sav") == 50);
     CHECK(!strcmp(hostui_test_cm_note(), "Deleted 3 entries (17 KiB)."));
     CHECK(!strstr(cm, "goes /") && !strstr(cm, "There twice or more"));
-    CHECK(!strcmp(hostui_test_foot(), "UP/DOWN scroll    I import ROMs    <- back"));
+    CHECK(!strcmp(hostui_test_foot(), "UP/DOWN scroll    R ROM folder    I import ROMs    <- back"));
     snprintf(p, sizeof(p), "%s/cores_roms_done.png", out); png(p, 2);
     // DEL with nothing to delete does nothing
     hostui_test_key(KEY_DELETE);

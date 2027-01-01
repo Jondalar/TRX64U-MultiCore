@@ -62,7 +62,7 @@ static void legends()
     CHECK_S(hc_foot(HCF_BR_TXU), "UP/DOWN select    SPACE mark    U update    C copy    M move    E rename    N new folder    DEL delete    LEFT up a folder    V picture");
     CHECK_S(hc_foot(HCF_BR_INSPECT), "UP/DOWN select    RIGHT open folder    LEFT up a folder    RETURN inspects a .cfw/.ue2    <- back");
     CHECK_S(hc_foot(HCF_BR_CFW), "UP/DOWN select    SPACE mark    A add    S start    P package    R restore    C copy    M move    E rename    N new folder    DEL delete    LEFT up    V picture");
-    CHECK_S(hc_foot(HCF_CM_LIST), "UP/DOWN scroll    I import ROMs    DEL delete the files of no core    <- back");
+    CHECK_S(hc_foot(HCF_CM_LIST), "UP/DOWN scroll    R ROM folder    I import ROMs    DEL delete the files of no core    <- back");
     CHECK_S(hc_foot(HCF_CM_ASK1), "Y continues    RETURN or any other key cancels (No)");
     CHECK_S(hc_foot(HCF_CM_ASK2), "Y deletes the entries listed    RETURN or any other key cancels (No)");
     CHECK_S(hc_foot(HCF_WM), "UP/DOWN select    LEFT/RIGHT or RETURN change    S AP list    M enter AP    L last AP    D disconnect    F forget    <- back");
@@ -71,7 +71,7 @@ static void legends()
           && hc_resolve(HCX_PICMODES, KEY_RIGHT) == HCA_NONE && hc_resolve(HCX_PICMODES, 'x') == HCA_NONE);
     CHECK(hc_resolve(HCX_PICMODES, 'v') == HCA_PICTURE_STEP);                                   // V opens the page; on the page it is the global key again
     CHECK(hc_resolve(HCX_SET, KEY_LEFT) == HCA_SET_DEC);       // the closed Picture row is a row of the list: LEFT / RIGHT are consumed in settings_key (Q-D5.1)
-    CHECK_S(hc_foot(HCF_CM_EMPTY), "UP/DOWN scroll    I import ROMs    <- back");
+    CHECK_S(hc_foot(HCF_CM_EMPTY), "UP/DOWN scroll    R ROM folder    I import ROMs    <- back");
     CHECK_S(hc_nav_key(0), "F1");
     CHECK_S(hc_nav_key(1), "F3");
     CHECK_S(hc_nav_key(2), "F5");
@@ -532,6 +532,26 @@ static void start_sequence()
         }
         r = run_seq(true, false, false, HC_START_DIRECT, 0, false, "/SD/a.cfw");
         CHECK(!has(r.calls, "settle_cfg"));
+        static const HcPlatform none = { p_load, p_save, p_changed };
+        hc_init(&none);
+    }
+    // T414 S2: the search for the ROMs comes after the staging, before the last point to stop; not for a stock firmware; RI_STOPPED stops the start, RI_FAILED says why
+    {
+        static int rc;
+        HcPlatform plat = { p_load, p_save, p_changed };
+        plat.roms = [](const char *p, const HcStartHooks &, bool direct, const char **why) { stub_calls.push_back(std::string(direct ? "roms direct " : "roms ") + p); *why = "x.bin not copied: full"; return rc; };
+        hc_init(&plat);
+        rc = RI_GO;
+        r = run_seq(true, false, false, HC_START_MENU);
+        CHECK(r.jumped && r.calls.find("legacy_stage") < r.calls.find("roms /SD/a.cor") && r.calls.find("roms /SD/a.cor") < r.calls.find("progress 2 100"));
+        rc = RI_STOPPED;
+        r = run_seq(true, false, false, HC_START_DIRECT);
+        CHECK(!r.jumped && r.why == CORE_ABORTED && has(r.calls, "roms direct /SD/a.cor"));
+        rc = RI_FAILED;
+        r = run_seq(true, false, false, HC_START_MENU);
+        CHECK(!r.jumped && r.why == "x.bin not copied: full" && !has(r.calls, "lock_flash"));
+        r = run_seq(true, false, false, HC_START_MENU, 0, false, "/SD/a.cfw");
+        CHECK(!has(r.calls, "roms"));
         static const HcPlatform none = { p_load, p_save, p_changed };
         hc_init(&none);
     }

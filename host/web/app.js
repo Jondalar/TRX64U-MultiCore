@@ -379,7 +379,7 @@ function filesView() {
  ${btn('rename', 'Rename', p, 'start')}${marked.length ? '' : btn('copy', 'Copy', p, 'start') + btn('move', 'Move', p, 'start') + btn('delete', 'Delete', p, 'start warn')}</div>`}</div>`
   }).join('') : ''
   const ups = S.ups.map((u, i) => `<div class="row pad"><span>${esc(u.name)}</span><span class="tools"><span class="meta">${u.err ? esc(u.err) : u.done ? 'Done' : Math.floor(100 * u.sent / Math.max(1, u.total)) + ' %'}</span>${u.err || u.done ? '' : btn('upcancel', 'Cancel', String(i), 'start')}</span></div>`).join('')
-  const VERB = { copy: 'Copy', move: 'Move', roms: 'Import ROMs', esp: 'Inspect for the ESP32' }, P2 = S.pick
+  const VERB = { copy: 'Copy', move: 'Move', roms: 'Import ROMs', romdir: 'ROM folder', esp: 'Inspect for the ESP32' }, P2 = S.pick
   const pp = !P2 ? '' : P2.verb === 'esp' ? `<section class="panel q"><b>Choose the .cfw or .ue2 file to inspect.</b><div class="tools">${btn('nopick', 'Cancel', '', 'start')}</div></section>`
     : `<section class="panel q"><b>${VERB[P2.verb]}${P2.from ? ' ' + esc(base(P2.from)) : ''}: open the folder, then use it.</b><div class="tools">${btn('usefolder', 'Use this folder', '', 'primary', S.path === '/')}${btn('nopick', 'Cancel', '', 'start')}</div></section>`
   const pk = net.snap?.mode === 'pick' ? `<section class="panel q"><b>Choose the folder in the list, then use it.</b><div class="tools">${btn('pickhere', 'Use this folder', '', 'primary')}${btn('pickcancel', 'Cancel', '', 'start')}</div></section>` : ''
@@ -388,7 +388,7 @@ function filesView() {
  ${ups ? `<div class="panel">${ups}</div><p></p>` : ''}
  <div class="panel">${nav}${bar}${media || items || (L ? '<section>No files here.</section>' : '<section>Loading…</section>')}
  ${L?.cut ? '<section class="warn">The folder could not be read to its end. This is what was read.</section>' : ''}${L && L.items.length < L.total ? `<section>${btn('more', 'Load more (' + (L.total - L.items.length) + ' left)')}</section>` : ''}</div>
- <p><button data-a="mkdir">+ New folder</button>${L && !pick && S.path !== '/' ? ' ' + btn('sethome', 'Set as home folder', '', 'start') : ''}${!pick && S.path === '/' && S.home ? ' ' + btn('gohome', 'Open home folder', '', 'start') + ' ' + btn('clearhome', 'Clear home folder', '', 'start') : ''}${L && !pick && S.path !== '/' && L.items.length ? ' ' + btn('mall', 'Mark all', '', 'start') : ''}${L && !pick && S.path !== '/' && L.items.some(f => f.dir && f.n.toLowerCase() === 'cores') ? ' ' + btn('mcuse', 'Use as MultiCore folder', '', 'start') : ''}</p>`
+ <p><button data-a="mkdir">+ New folder</button>${L && !pick && S.path !== '/' ? ' ' + btn('sethome', 'Set as home folder', '', 'start') + ' ' + btn('setrom', 'Set as ROM folder', '', 'start') : ''}${!pick && S.path === '/' && S.home ? ' ' + btn('gohome', 'Open home folder', '', 'start') + ' ' + btn('clearhome', 'Clear home folder', '', 'start') : ''}${L && !pick && S.path !== '/' && L.items.length ? ' ' + btn('mall', 'Mark all', '', 'start') : ''}${L && !pick && S.path !== '/' && L.items.some(f => f.dir && f.n.toLowerCase() === 'cores') ? ' ' + btn('mcuse', 'Use as MultiCore folder', '', 'start') : ''}</p>`
 }
 
 function banner() {
@@ -531,6 +531,7 @@ async function pickDone(path) {
   S.pick = null
   if (verb === 'copy' || verb === 'move') await act('files.' + verb, { from, to: path })
   else if (verb === 'roms') await act('roms.import', { path })
+  else if (verb === 'romdir') await act('roms.folder', { path })
   else await act('esp.inspect', { path })
   render()
 }
@@ -574,6 +575,7 @@ async function action(a, n, el) {
     case 'bpick': { const r = board({ do: 'activate', item: n }); if (net.snap?.modal?.cfg && net.snap.items?.find(i => i.id === n)?.title !== TAKE_ROW) r.then(ok => { if (ok) starting(entry(S.cfgId)?.name || '') }); return r }          // in the config list a pick is a start: the host is about to leave
     case 'more': return more()
     case 'sethome': return act('files.set_home', { path: S.path })                    // T403: the folder that is open
+    case 'setrom': return act('roms.folder', { path: S.path })                        // T414 D9
     case 'gohome': return cdTo(S.home)
     case 'clearhome': return act('files.set_home', { path: '/' }).then(() => refresh())
     case 'mkdir': { const d = (net.snap?.path || S.path || '/').replace(/\/$/, ''); return ask('New folder in ' + (d || '/'), [['Name', '']], 'Make', v => act('files.mkdir', { name: d + '/' + v })) }

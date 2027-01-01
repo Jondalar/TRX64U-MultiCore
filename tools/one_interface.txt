@@ -156,6 +156,7 @@ wifi.last wifi.last
 wifi.disconnect wifi.disconnect
 wifi.forget wifi.forget
 cores.import roms.import
+cores.folder roms.folder
 cores.delete roms.clean
 net.colors picture.test
 download.install cores.install
