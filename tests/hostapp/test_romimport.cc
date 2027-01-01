@@ -258,6 +258,12 @@ static void t414(void)
         CHECK(start_of(r, "/Usb1/lib", s, &why) == RI_GO && r.files.count(own));
         setloc_volumes_fn() = 0;
     }
+    setloc_volumes_fn() = [](SetVolume *v, int max) {                                // the board's volume names (without a source the roots are spelt in lower case)
+        memset(v, 0, sizeof(*v) * 2);
+        snprintf(v[0].name, sizeof(v[0].name), "%s", "SD");
+        snprintf(v[1].name, sizeof(v[1].name), "%s", "Usb0");
+        return max > 1 ? 2 : 0;
+    };
     {                                                                                 // review 1a: what the core copies from its own old places is not looked for
         const char *places[] = { "/SD/roms/vic20/kernal.bin", "/SD/cores/roms/kernal.bin", "/flash/roms/vic20/kernal" };
         for (const char *pl : places) {
@@ -292,6 +298,7 @@ static void t414(void)
         r.put(lib + "/kernal.bin", 8192, 2);
         CHECK(start_of(r, lib.c_str(), s, &why) == RI_GO && s.lines.empty() && !read_below(r, "/Usb0") && !r.files.count(own));
     }
+    setloc_volumes_fn() = 0;
     {                                                                                 // review 1b: dumps are listed: another file of the name and size is not taken; in a folder named as the core it is
         Ram r; make(r); Screen s, t;
         r.files.erase(lib + "/b/kernal.bin");

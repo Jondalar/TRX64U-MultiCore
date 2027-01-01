@@ -35,10 +35,15 @@ Asked by Alex (2027-01-01, translated): "Instead of only 'install ROMs from fold
 - D3 (Alex, 2027-01-01, translated: "Let's try it", asked whether the host searches right before the start instead of each core) The host searches, in `hc_start_sequence`, for every start of a TRX core (menu, power-on, restart): after the staging, before
   the last point at which a start can be stopped. It uses the import's code for this one core. The core applications do not change, so it works for every installed core at once.
 - D4 It searches only when a folder is set and the core cannot start with what it has (a ROM it needs, or a complete set, is missing). Optional ROMs found on that walk are copied too. No folder set: nothing is read.
+  What the core copies itself at its start from its old places counts as there (review, 1a): `<root>/roms/<folder>`, `<root>/roms` for a shared drive ROM, the old `roms/` beside the `.cor`, and `/flash/roms` for a core whose `.cor` states no
+  ROM needs (TRX64U, on a standalone board). The core and the host read the places from one list (`corefolder.h` `rom_place`), the folder name comes from the `.cor`'s record. A ROM found there is not searched; when all needed ones are there:
+  no search and no notice.
 - D5 Matching, renaming, Kickstarts and limits are the import's (T373, T378). It copies without a question and overwrites nothing.
+  One rule is stricter at a start (review, 1b): where the core lists dumps for a ROM, only a listed dump or a file in a folder named after the core is taken, never a file that has only the name and the size (a Kickstart found by its version
+  stays as in the import). ROMs without checksums go by name and size. The import in F8 keeps its rule.
 - D6 The start panel says `Looking for ROMs in <folder>`. Cancel is the start's own. Not found: `Not found in <folder>: <ROMs>` for 2 s and in the start log, then the core starts and shows its message as today. Folder away: the same with
-  `<folder> is not there`. A copy that fails stops the start with the reason.
-- D7 `host.cfg`, `[ROMs] Folder`. Operation `roms.folder` (a path; `/` = none), state `roms.folder`, after the pattern of the home folder (T403). When the path is not there, the same path on the other USB volumes is tried.
+  `<folder> is not there`. A copy that fails is logged, the others still run; the start stops with the reason only when the core then lacks a ROM.
+- D7 `host.cfg`, `[ROMs] Folder`. Operation `roms.folder` (a path; `/` = none), state `roms.folder`, after the pattern of the home folder (T403). When the path is not there, the same path on the other USB volumes is tried (a partition stays one; a drive alone has no second place).
 - D8 F8, Cores and ROMs: the head shows the folder, `R` picks it, `I` imports from it. `roms.import` with a path takes another folder once. Without a path and without a set folder `I` picks as today and the picked folder becomes the set one; a client
   gets `Set a ROM folder or give one`.
 - D9 The web page shows the folder on Cores and ROMs and offers `Set as ROM folder` in its file browser, as for the home folder.
@@ -60,7 +65,9 @@ PET a missing ROM of only the chosen model. Zipped ROMs are not read, as in the 
 - `host_core.cc` calls it in `hc_start_sequence` for a TRX `.cor` through the platform hook `roms`; `hostui.cc` draws the lines and logs `[host] roms: ...`.
 - Setting `[ROMs] Folder` (`hostsetup_board.cc`), operation and state `roms.folder`, `roms.import` without a path; F8 head, `R`, `I`; the web page's `Set as ROM folder`.
 - D11 in `coreapp/src/corefolder.cc`.
-- The host looks only at the core's own `roms/` folder to decide whether something is missing. A core whose ROMs lie only in an old place (12.2.3) gets the search, and one `Not found` line if the set folder lacks them.
+- Review of 2027-01-01, repaired: the core's old places count (D4), listed dumps only at a start (D5), a misnamed dump is copied under the name the core takes, a failed copy does not end the loop (D6), the USB fallback keeps the partition (D7),
+  the ROM folder is looked at with a plain stat (a network drive that failed once is asked again; a dead one costs one network timeout, then fails at once until it is tried again), a list of missing names ends in `...` at a name, and the start
+  panel shows the names directly under the sentence, without the bar of the step before.
 - Only `R` picks the folder at the board; it is cleared by `roms.folder` with `/` (REST, terminal).
 
 Evidence (unit: `tests/hostapp`, suites `hostapp` and `hostapp_render` PASS on 2027-01-01; emulator: `tests/hostapp/emu_t414.py`, 1080p60 and 480p60, 12 of 12 PASS, with the released VC-20 0.11.0 and made-up ROM files; the emulator ends at the
