@@ -1,4 +1,4 @@
-# T410 — One core, fewer gateware blocks on a smaller board
+# T410 — One core for several boards: shared gateware, blocks left out or replaced per board
 
 Status: PROPOSED | 2027-01-01 | asked for by Alex | release 0.5.0 | touches SDK, core template, packer, lint, core app, registry and website
 
@@ -15,12 +15,16 @@ Today `parts` in `core.toml` names the boards, but every board gets the same blo
 - S3 On that board the rows and libraries of the block are not shown, on the other board they are, with the same app. Proof: emulator pictures of both files.
 - S4 A `.cfg` saved on the smaller board and loaded on the bigger one still has the settings of the missing block. Proof: unit test of the save, then the emulator.
 - S5 A name in `without` that is no block of the core makes lint red.
+- S7 A board has its own version of a file: its bitstream is built with it, the other boards with the shared one, and only its key changes when that file changes. Proof: keys, file lists of the builds.
+- S8 A change of a shared file builds every board's variant anew, and a board that no longer builds makes the run red. Proof: pipeline run.
 - S6 Registry and website show what a board's file lacks.
 
 ## 3. Decision
 
 - D1 (Alex, 2027-01-01: "Passt für mich", fine for me) The list is in `core.toml`, beside `parts`, one entry per board; no entry = everything:
   `[target.u64]` with `without = ["<block>", ...]`.
+- D4 (Alex to the fork session, 2027-01-01, translated: "I meant something else ... U64 | Shared | Artix7. That has to be possible. So not only exclusion but override too"; and: "What matters is that both still build, so all variants") Leaving
+  out is not enough: a board can also put its own version of a file or a block in the place of the shared one. Shared sources stay as they are, every board has its own part beside them, and every variant has to keep building.
 - D2 (the same answer) One app for all boards. The list goes into each `.cor` as data, and the app hides the rows.
 - D3 (Alex, 2027-01-01, translated) "And yes, that will be 0.5.0. But until then he has to be able to build a PoC and tests on a branch." The fork session builds them on branches of its own; nothing of it goes to `integration` before this
   spec is complete and the architect has read it. The main session owns this spec and the plan.
@@ -40,9 +44,15 @@ Proposed, not decided (from the code, nothing built):
 
 ## 5. Built
 
-Nothing yet. Results of the PoC branches are entered here with branch and commit.
+Nothing of this spec yet. PoC of the fork session for the Ultimate 64 (2027-01-01, as reported, not checked here):
+
+- Private tools repository, branch `jtag/u64-sample`: da8132f, the original 3.16 started from a core slot with its app from the DDR2, one run on the board, works. dc864d3 plus a fix that is not committed: the whole C264 through Quartus
+  synthesis, estimate 15,946 of 18,480 ALM (86 %); no placement, no timing yet.
+- trx64-mc/c264, branch `poc/u64-cyclone`, local, no source change. The PoC replaces by name: a file of the Ultimate 64 with the same module name takes the place of the shared file in that board's file list.
 
 ## 6. Open
 
+- How `core.toml` writes the override: a list of replaced files per board, or a folder per board whose files win by name.
+- What the app and `gateware.toml` have to know when a replaced block behaves differently (registers, capabilities).
 - Where in the `.cor` the list lies, and what an older host or app does with it.
 - Whether the registry needs a field of its own or reads the list from the `.cor`.
