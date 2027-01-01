@@ -53,7 +53,8 @@ struct Ram : FoFs, CmFs {
         return (int)k;
     }
     bool nowrite = false;                                                             // a write fails (a full card)
-    bool write(void *hh, const void *buf, uint32_t n) { if (nowrite) return false; Bytes &b = files[((H *)hh)->path]; b.insert(b.end(), (const uint8_t *)buf, (const uint8_t *)buf + n); return true; }
+    int bad_byte = -1;                                                                // T414: a write of a file that starts with this byte fails
+    bool write(void *hh, const void *buf, uint32_t n) { if (nowrite || (n && *(const uint8_t *)buf == bad_byte)) return false; Bytes &b = files[((H *)hh)->path]; b.insert(b.end(), (const uint8_t *)buf, (const uint8_t *)buf + n); return true; }
     bool close(void *hh) { delete (H *)hh; return true; }
     bool remove(const char *p) { return files.erase(p) || dirs.erase(p); }
     bool rename(const char *a, const char *b) { if (!files.count(a) || files.count(b)) return false; files[b] = files[a]; files.erase(a); return true; }
@@ -80,7 +81,9 @@ struct Ram : FoFs, CmFs {
         }
         return n;
     }
-    bool core_name(const char *p, char *name, int n) { snprintf(name, n, "%s", p); return true; }
+    std::map<std::string, std::string> names, folders;                                // the core's name (else its path) and the record's folder
+    bool core_name(const char *p, char *name, int n) { snprintf(name, n, "%s", names.count(p) ? names[p].c_str() : p); return true; }
+    bool core_folder(const char *p, char *out, int n) { if (!folders.count(p)) return false; snprintf(out, n, "%s", folders[p].c_str()); return true; }
     bool core_roms(const char *p, CmRows *o)
     {
         if (!needs.count(p)) return false;
@@ -254,6 +257,88 @@ static void t414(void)
         CHECK(!ri_folder("/SD/lib", there, at, sizeof(at)) && !strcmp(at, "/SD/lib"));
         CHECK(start_of(r, "/Usb1/lib", s, &why) == RI_GO && r.files.count(own));
         setloc_volumes_fn() = 0;
+    }
+    {                                                                                 // review 1a: what the core copies from its own old places is not looked for
+        const char *places[] = { "/SD/roms/vic20/kernal.bin", "/SD/cores/roms/kernal.bin", "/flash/roms/vic20/kernal" };
+        for (const char *pl : places) {
+            Ram r; make(r); Screen s;
+            r.folders[cor] = "vic20";
+            r.put(pl, 8192, 7);
+            CHECK(start_of(r, lib.c_str(), s, &why) == RI_GO && s.lines.empty() && !read_below(r, "/Usb0") && !r.files.count(own));
+        }
+    }
+    {                                                                                 // review 1a: one lies in an old place, one does not: only the other comes from the set folder
+        const CmReq basic = { "", "", "BASIC", "basic.bin", { 8192 }, 1, 0 };
+        Ram r; make(r); Screen s;
+        r.needs[cor] = { kernal, basic };
+        r.folders[cor] = "vic20";
+        r.put("/SD/roms/vic20/kernal.bin", 8192, 7);
+        r.put(lib + "/basic.bin", 8192, 8);
+        CHECK(start_of(r, lib.c_str(), s, &why) == RI_GO && r.files.count("/SD/cores/c64/roms/basic.bin") && !r.files.count(own) && !said(s, "Not found"));
+    }
+    {                                                                                 // review 1a: a core with a record does not read /flash/roms itself: the search goes on
+        Ram r; make(r); Screen s;
+        r.put("/flash/roms/kernal.bin", 8192, 7);
+        CHECK(start_of(r, lib.c_str(), s, &why) == RI_GO && r.files.count(own));
+    }
+    {                                                                                 // review 1a: a core without a record (the compiled table: TRX64U) has them on the flash
+        Ram r; Screen s;
+        r.folder("/SD/cores");
+        r.put(cor, 10, 1);
+        r.names[cor] = "TRX64U";
+        r.put("/flash/roms/kernal.bin", 8192, 7);
+        r.put("/flash/roms/basic.bin", 8192, 7);
+        r.put("/flash/roms/chars.bin", 4096, 7);
+        r.put(lib + "/kernal.bin", 8192, 2);
+        CHECK(start_of(r, lib.c_str(), s, &why) == RI_GO && s.lines.empty() && !read_below(r, "/Usb0") && !r.files.count(own));
+    }
+    {                                                                                 // review 1b: dumps are listed: another file of the name and size is not taken; in a folder named as the core it is
+        Ram r; make(r); Screen s, t;
+        r.files.erase(lib + "/b/kernal.bin");
+        CHECK(start_of(r, lib.c_str(), s, &why) == RI_GO && !r.files.count(own) && said(s, "Not found in /Usb0/lib:\nkernal"));
+        r.put(lib + "/c64/kernal.bin", 8192, 6);
+        CHECK(start_of(r, lib.c_str(), t, &why) == RI_GO && r.files[own] == r.files[lib + "/c64/kernal.bin"]);
+    }
+    {                                                                                 // review 2: a misnamed dump in the core's own folder is copied under the right name
+        Ram r; make(r); Screen s;
+        const std::string odd = "/SD/cores/c64/roms/odd.bin";
+        r.put(odd, 8192, 5);
+        r.sums[cor].clear();
+        r.list_dump(cor, 0, odd, "901227-03");
+        CHECK(start_of(r, "/SD/cores/c64", s, &why) == RI_GO && r.files.count("/SD/cores/c64/roms/kernal") && r.files["/SD/cores/c64/roms/kernal"] == r.files[odd]);
+    }
+    {                                                                                 // review 3: a copy that fails does not end the loop, and stops the start only when the core lacks a ROM
+        Ram r; make(r); Screen s, t;
+        r.bad_byte = 4;                                                               // the optional one
+        why = 0;
+        CHECK(start_of(r, lib.c_str(), s, &why) == RI_GO && r.files.count(own) && !why);
+        Ram q; make(q);
+        q.bad_byte = 3;                                                               // the required one: the next is still copied
+        CHECK(start_of(q, lib.c_str(), t, &why) == RI_FAILED && why && strstr(why, "kernal.bin not copied") && q.files.count("/SD/cores/c64/roms/jiffy.bin") && !q.files.count(own));
+    }
+    {                                                                                 // review 4: a partition stays one; a drive alone has no second place
+        setloc_volumes_fn() = [](SetVolume *v, int max) {
+            memset(v, 0, sizeof(*v) * 2);
+            snprintf(v[0].name, sizeof(v[0].name), "%s", "SD");
+            snprintf(v[1].name, sizeof(v[1].name), "%s", "Usb1/Part2");
+            return max > 1 ? 2 : 0;
+        };
+        Ram r; Screen s;
+        char at[CM_PATH];
+        g_ram = &r;
+        r.folder("/Usb1/Part2/lib");
+        r.folder("/Usb1/lib");
+        CHECK(ri_folder("/Usb0/Part2/lib", there, at, sizeof(at)) && !strcmp(at, "/Usb1/Part2/lib"));
+        CHECK(!ri_folder("/Usb0", there, at, sizeof(at)) && !strcmp(at, "/Usb0"));
+        CHECK(!ri_folder("/Usb0/Part2", there, at, sizeof(at)));
+        setloc_volumes_fn() = 0;
+    }
+    {                                                                                 // review 7: a cut list ends at a name
+        char o[64];
+        ri_cut_names("basic.bin, char.bin", o, sizeof(o), 55);
+        CHECK(!strcmp(o, "basic.bin, char.bin"));
+        ri_cut_names("basic-901226-01.bin, kernal-901227-03.bin, chargen-901225-01.bin", o, sizeof(o), 55);
+        CHECK(!strcmp(o, "basic-901226-01.bin, kernal-901227-03.bin, ..."));
     }
     {
         char o[48];

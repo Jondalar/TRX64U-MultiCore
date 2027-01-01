@@ -57,10 +57,10 @@ def media(tag):
     # "big": many files and no ROM (the walk that is cancelled); "partial": the KERNAL alone; "my ROM files": all three, in folders below it
     for i in range(1500):
         put(os.path.join(s, "big", "file-%04d.dat" % i), 16)
-    put(os.path.join(s, "partial", "kernal.bin"))
+    put(os.path.join(s, "partial", "vc20", "kernal.bin"))     # a folder named as the core: taken whatever dumps the core lists (made-up bytes)
     put(os.path.join(s, "my ROM files", "vc20", "basic.bin"))
     put(os.path.join(s, "my ROM files", "vc20", "kernal.bin"))
-    put(os.path.join(s, "my ROM files", "chips", "char.bin"), 4096)
+    put(os.path.join(s, "my ROM files", "chips", "vc20", "char.bin"), 4096)
     return b, E4.mkimg("u0-" + tag, s, E4.U0_SER, "256M")
 
 
