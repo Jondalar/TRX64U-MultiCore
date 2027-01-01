@@ -54,6 +54,8 @@ static void legends()
     CHECK_S(hc_foot(HCF_BR_MARKS), "UP/DOWN select    SPACE mark    C= A all    C= N none    C copy    M move    DEL delete    LEFT up a folder    V picture");      // T393
     CHECK_S(hc_foot(HCF_BR_PICK_COPY), "UP/DOWN select    RETURN opens a folder    LEFT up a folder    RETURN on .. or a file copies here    <- cancels");
     CHECK_S(hc_foot(HCF_BR_PICK_MOVE), "UP/DOWN select    RETURN opens a folder    LEFT up a folder    RETURN on .. or a file moves here    <- cancels");
+    CHECK_S(hc_foot(HCF_BR_PICK_ROMS), "UP/DOWN select    RETURN opens a folder    LEFT up a folder    RETURN on .. or a file uses this folder    O clear ROM folder    <- cancels");      // T414 D12
+    CHECK(hc_resolve(HCX_BROWSE_PICK, 'o') == HCA_BROWSE_HOME);
     CHECK_S(hc_foot(HCF_BR_ASK), "RETURN replaces the file    any other key cancels");
     CHECK_S(hc_foot(HCF_BR_ASK_REG), "RETURN or Y replaces the file    any other key cancels");      // T271 D14: Replace? Y/N
     CHECK_S(hc_foot(HCF_BR_TXP), "UP/DOWN select    SPACE mark    P register patch    C copy    M move    E rename    N new folder    DEL delete    LEFT up a folder    V picture");

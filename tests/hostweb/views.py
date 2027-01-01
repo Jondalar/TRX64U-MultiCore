@@ -312,12 +312,12 @@ def views(pw, width):
 
     # ---- Cores and ROMs ----
     setgo("cores")
-    check("Cores and ROMs opens its page (%d)" % width, waitfor(lambda: state()["screen"] == "settings/cores" and "Import ROMs from a folder" in T()), state()["screen"] + T()[:300])
+    check("Cores and ROMs opens its page (%d)" % width, waitfor(lambda: state()["screen"] == "settings/cores" and "Import ROMs" in T()), state()["screen"] + T()[:300])
     shot("roms")
     pw.rpc("A", "setInputFiles", "#upload", {"__gen": {"name": "made.rom", "size": 64}})
     check("a dropped ROM file is sent to the import folder (%d)" % width, sent("roms.drop") and waitfor(lambda: any(p.endswith("/trx64-rom-drop/made.rom") for p, n in state()["uploads"])) and sent("roms.import"), str(state()["ops"][-3:]) + toast())
     answer(True, "romimport-drop")
-    button("main", "Import ROMs from a folder")
+    button("main", "Import ROMs")
     check("the import asks for the folder in F3 (%d)" % width, waitfor(lambda: state()["screen"] == "browse" and "Import ROMs: open the folder" in T()), T()[:300])
     if state()["path"] == "/":
         press("button[data-a=cdmedia][data-n=SD]")

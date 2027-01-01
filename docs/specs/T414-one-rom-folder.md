@@ -27,6 +27,7 @@ Asked by Alex (2027-01-01, translated): "Instead of only 'install ROMs from fold
 | S12 | P2 | Cancel during the search: back in the menu, no half file | emulator |
 | S13 | P1 | The folder is set and read over REST, web page and terminal; the board shows the same | unit, page |
 | S14 | P2 | Only an optional ROM is missing (JiffyDOS, 1571): no search | unit |
+| S15 | P1 | The ROM folder is cleared at the board and on the web page: no search at a start, the import asks for a folder again | unit, emulator, page |
 
 ## 3. Decision
 
@@ -52,6 +53,7 @@ Asked by Alex (2027-01-01, translated): "Instead of only 'install ROMs from fold
 - D11 Separate, in the foundation: a copy of a ROM in a core that fails half way (full card) removes its file (`corefolder_copy_verified`). Today the half file counts as there. It reaches the cores with their next build.
 
 D4 to D11 are the architect's (2027-01-01) and the coordinator's choice, open to Alex's word.
+- D12 (Alex, 2027-01-01, translated: "The ROM folder shall be deletable, yes.") **O** in the pick of the ROM folder clears it, while one is set, and the page comes back; the key is the one that clears the home folder (T403). The web page offers `Clear ROM folder` on the list of drives. The folder and its files stay.
 
 ## 4. Out
 
@@ -88,6 +90,8 @@ hand-over to the core, so the core's own run is not seen there):
 | S13 | unit (`test_hostops`: set, read, refuse, import). Page: `tests/hostweb/check_romdir.py` (by hand; headless Firefox against `mock_host.py`, whose `roms.folder` and head row the script makes up): `Set as ROM folder` sends `roms.folder`, Cores and ROMs shows the folder. Not against a board |
 
 D11: unit (`test_corefolder`). The review's rules (old places, listed dumps, target name, failed copy, partition, cut list): units in `test_romimport`.
+
+**After the UX review (2027-01-01, PASS with small findings):** `Nothing to copy` in place of `No ROM file to copy in this folder`, amber only while a core misses a ROM; `<folder> is not there. R picks another.`; the action is called `Import ROMs` everywhere.
 
 ## 6. Open
 

@@ -460,8 +460,8 @@ def f_roms(b, img):
     time.sleep(1.5)
     b.pic("pick-use-this")
     b.folder("..")                                                      # after an import the File Browser stays in the folder that was used
-    t = b.e.upto(["No ROM file to copy", "to the cores?"], 120)
-    row(s + "S5 a second run copies nothing", "No ROM file to copy" in t, t[:300])
+    t = b.e.upto(["Nothing to copy", "to the cores?"], 120)
+    row(s + "S5 a second run copies nothing", "Nothing to copy" in t, t[:300])
     b.pic("roms-nothing", True)
     b.e.keys("return")
     if b.pw:

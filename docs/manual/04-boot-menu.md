@@ -62,7 +62,7 @@ the Edit menu (7.1), not here.
 
 4.2.4 With no entries, the page shows `No cores yet. Press F5 to download one, or F3 to add a .cor or .cfw from a card or stick.` (Figure 4-2).
 
-![The boot menu with no entry: it tells you to download a core (F5) or add one from SD or USB (F3)](img/host-menu-empty.png)
+![The boot menu with no entry: it tells you to download a core (F5) or add one from a card or stick (F3)](img/host-menu-empty.png)
 
 *Figure 4-2. F1 Boot menu with no entry.*
 

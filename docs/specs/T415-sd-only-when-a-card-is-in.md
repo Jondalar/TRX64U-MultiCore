@@ -1,6 +1,6 @@
 # T415 — "SD" stands on the screen only when a card is in
 
-Status: BUILT (2027-01-01, asked by Alex; not merged, not reviewed, not on a board). Release 0.4.1 (Alex, 2027-01-01, translated: "Yes, but then properly."): every place at once, host, cores, web page, terminal and manual. Architect 2027-01-01: FAIL for the first text (two premises were wrong), its corrections are worked in here.
+Status: BUILT (2027-01-01, asked by Alex; reviewed; not merged, not on a board). Release 0.4.1 (Alex, 2027-01-01, translated: "Yes, but then properly."): every place at once, host, cores, web page, terminal and manual. Architect 2027-01-01: FAIL for the first text (two premises were wrong), its corrections are worked in here.
 
 ## 1. Problem
 
@@ -58,10 +58,14 @@ Found while building: the host drew the chip `SD` greyed without a card (`hc_chi
 | S6 | `test_sdmgr`: a card that does not answer stays listed. A blank card is a card in the state ready: listed; its format was not run |
 | S7 | `test_svc324`: a root without `SD`, no chosen folder: the new file is on the stick |
 
+**After the reviews (2027-01-01).** Code: NO-GO for one fault, repaired: with the card hidden, `ctx_target_path` took whatever stood first in the root, which could be a network drive or the RAM disk `Temp` (files gone at
+power-off). It now takes the card, else the first stick that can be listed, else another drive of the root, never the flash or `Temp`. The panel row of the card asks the card's volume (a card of several partitions had
+no row) and says `in` for a card with no room to tell. The three patch files of `host-app/patches` are made again. UX: FAIL for two texts that said "the card" (`wizard.cc`, `txp.cc`), repaired, with the texts of a patch without a place.
+
 **Texts (S3).** What still names the SD card: `setloc.h` (the medium the settings name), the backup of the flash (`flashhealth_board.cc`, the medium that is in), the move of the
 settings and the update's question (a card that is in), the recovery block's medium (`host_core_flow_guard.cc`), the bug report file (`SD card: present/absent` and the SD
 counters), the installer's row of a card that is in, driver names and log lines, the recovery program's serial console, the ZX Spectrum Next's own card, and the word stored in `host.cfg`.
-`host_core_flow_fileops.cc`, `host_core_flow_patch.cc` and `regclient.cc` say `there is no card and no MultiCore folder`: a patch without a MultiCore folder goes to the card only, so "card or stick" would be wrong.
+A patch without a place says what to do: `The patch needs a MultiCore folder. Make one in F8.`
 
 **Manual.** Changed where it quotes or describes a screen (02, 03, 04, 05, 06, 08, 10, 11, 15). Pictures of an earlier build: `host-browser-media`, `host-menu-empty`,
 `core-library`, F8 tab 1; none was drawn anew.

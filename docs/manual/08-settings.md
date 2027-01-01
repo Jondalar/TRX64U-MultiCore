@@ -276,7 +276,7 @@ there twice. It deletes the files that belong to no core.
 **The ROM folder.** Put all your ROM files into one folder, on an SD card, a USB stick, the flash or a network drive. Subfolders are searched, too. Set it once: press **R** on the page
 `Cores and ROMs`, open the folder and press **RETURN** on `..` or on a file. The head of the page shows `ROM folder: <path>`. The setting is kept in `host.cfg` (`[ROMs] Folder`). When the
 folder was on a USB stick and the stick is now in the other port, the host finds it there. On the web page the button is `Set as ROM folder` in the file browser; the operation is
-`roms.folder` with `path` (none: the folder shown, `/`: no ROM folder).
+`roms.folder` with `path` (none: the folder shown, `/`: no ROM folder). To have no ROM folder again, press **R** and then **O**; on the web page, `Clear ROM folder` on the list of drives.
 
 **Import ROMs from the folder.** Press **I** on the page `Cores and ROMs`. Without a ROM folder you choose one first, and it becomes the ROM folder. The host shows which core gets which file and what is still missing. **RETURN** copies the files into
 `cores/<core>/roms/` and reads each one back; **<-** cancels. The operation `roms.import` takes the ROM folder, or with `path` another folder once; without both it answers `Set a ROM folder or give one`. What a core needs comes from its `.cor`: file names and sizes. A Kickstart is known by its size and by the version in the
@@ -305,7 +305,7 @@ them only when a core folder holds a copy with the same bytes (12.2.3).
 | **UP**, **DOWN** | Scroll |
 | **+**, **-**, **PAGE DOWN**, **PAGE UP** | One page down, one page up (the lines the page shows); the footer names `+/- page` when the list is longer than the page |
 | **SHIFT** + **+**, **SHIFT** + **-** | Four pages down, four pages up (to the last or the first row at the end). On a USB keyboard **SHIFT** with the key of **+** or **-**; the bare keys page as before |
-| **R** | Choose the ROM folder (8.7.2) |
+| **R** | Choose the ROM folder; **O** there clears it (8.7.2) |
 | **I** | Import ROMs from the ROM folder (8.7.2) |
 | **DEL** | Delete the files that belong to no core (8.7.6). Without such files the note reads `Nothing belongs to no core: nothing to delete.` |
 | **<-**, **RUN/STOP**, **LEFT** | Close the page |

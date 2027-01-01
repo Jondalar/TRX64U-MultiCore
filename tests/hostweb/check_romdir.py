@@ -57,6 +57,10 @@ ws.onopen = async () => {
     await go('settings/cores')
     await until(`document.body.innerText.includes('ROM folder: /SD/roms')`, 'the folder on Cores and ROMs')
     await shot('web-2-cores-and-roms.png')
+    await go('browse:/')
+    await until(`!!document.querySelector('[data-a=clearrom]')`, 'the button Clear ROM folder')
+    await js(`document.querySelector('[data-a=clearrom]').click()`)
+    await until(`!document.querySelector('[data-a=clearrom]')`, 'the button gone: no ROM folder')
     console.log('page: ok')
     process.exit(0)
   } catch (e) { console.log(String(e.message || e)); process.exit(1) }

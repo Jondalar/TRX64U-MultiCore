@@ -133,6 +133,13 @@ def run(scr):
         w.pic("01-cores-no-folder")
         w.pick("big")
         w.pic("02-cores-folder-set")
+        w.keys("r", wait=2000)
+        w.pic("02b-pick-with-clear")
+        w.keys("o", wait=3000)
+        w.pic("02c-cleared")
+        row("%s S15 R and O: no ROM folder, back on Cores and ROMs" % scr, w.state("roms.folder") == "" and w.e.snap().get("screen") == "settings/cores",
+            "state %r screen %r" % (w.state("roms.folder"), w.e.snap().get("screen")))
+        w.pick("big")
         row("%s S1 R sets the folder" % scr, w.state("roms.folder").lower() == "/usb0/big", "state %r" % w.state("roms.folder"))
         w.keys("f1", wait=1500)
         w.e.key("return", 0)

@@ -304,7 +304,7 @@ async function refresh() {
     if (S.tab === 'F3') {
       if (!S.vols) S.vols = (await list('media')).items
       if (S.path && S.path !== '/') S.list = await get('/v1/list/files?path=' + q(S.path))
-      else S.home = (await get('/v1/state/files.home').catch(() => ({}))).value || ''          // T403: the list of media offers to clear it
+      else [S.home, S.romdir] = (await Promise.all(['files.home', 'roms.folder'].map(s => get('/v1/state/' + s).catch(() => ({}))))).map(v => v.value || '')          // T403, T414: the list of media offers to clear them
     }
     if (mine !== loading) return
     S.error = null
@@ -388,7 +388,7 @@ function filesView() {
  ${ups ? `<div class="panel">${ups}</div><p></p>` : ''}
  <div class="panel">${nav}${bar}${media || items || (L ? '<section>No files here.</section>' : '<section>Loading…</section>')}
  ${L?.cut ? '<section class="warn">The folder could not be read to its end. This is what was read.</section>' : ''}${L && L.items.length < L.total ? `<section>${btn('more', 'Load more (' + (L.total - L.items.length) + ' left)')}</section>` : ''}</div>
- <p><button data-a="mkdir">+ New folder</button>${L && !pick && S.path !== '/' ? ' ' + btn('sethome', 'Set as home folder', '', 'start') + ' ' + btn('setrom', 'Set as ROM folder', '', 'start') : ''}${!pick && S.path === '/' && S.home ? ' ' + btn('gohome', 'Open home folder', '', 'start') + ' ' + btn('clearhome', 'Clear home folder', '', 'start') : ''}${L && !pick && S.path !== '/' && L.items.length ? ' ' + btn('mall', 'Mark all', '', 'start') : ''}${L && !pick && S.path !== '/' && L.items.some(f => f.dir && f.n.toLowerCase() === 'cores') ? ' ' + btn('mcuse', 'Use as MultiCore folder', '', 'start') : ''}</p>`
+ <p><button data-a="mkdir">+ New folder</button>${L && !pick && S.path !== '/' ? ' ' + btn('sethome', 'Set as home folder', '', 'start') + ' ' + btn('setrom', 'Set as ROM folder', '', 'start') : ''}${!pick && S.path === '/' && S.home ? ' ' + btn('gohome', 'Open home folder', '', 'start') + ' ' + btn('clearhome', 'Clear home folder', '', 'start') : ''}${!pick && S.path === '/' && S.romdir ? ' ' + btn('clearrom', 'Clear ROM folder', '', 'start') : ''}${L && !pick && S.path !== '/' && L.items.length ? ' ' + btn('mall', 'Mark all', '', 'start') : ''}${L && !pick && S.path !== '/' && L.items.some(f => f.dir && f.n.toLowerCase() === 'cores') ? ' ' + btn('mcuse', 'Use as MultiCore folder', '', 'start') : ''}</p>`
 }
 
 function banner() {
@@ -577,6 +577,7 @@ async function action(a, n, el) {
     case 'sethome': return act('files.set_home', { path: S.path })                    // T403: the folder that is open
     case 'setrom': return act('roms.folder', { path: S.path })                        // T414 D9
     case 'gohome': return cdTo(S.home)
+    case 'clearrom': return act('roms.folder', { path: '/' }).then(() => refresh())          // T414 D12
     case 'clearhome': return act('files.set_home', { path: '/' }).then(() => refresh())
     case 'mkdir': { const d = (net.snap?.path || S.path || '/').replace(/\/$/, ''); return ask('New folder in ' + (d || '/'), [['Name', '']], 'Make', v => act('files.mkdir', { name: d + '/' + v })) }
     case 'copy': case 'move': return pickFor(a, n)                       // choose the folder in the list, then Use this folder

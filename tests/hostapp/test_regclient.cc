@@ -975,7 +975,7 @@ static void t379()
         const Bytes wrong = txp("1.2.1s2p24", BB);                                                                             // the file is for another bitstream than the entry says
         CHECK(offer(rc, "1.2.1s2p24", BA, "1.2.1", wrong)); same(RCR_NOT_COR, rc.install(row_of(rc, "mod"), &o));
         CHECK(offer(rc, "1.2.1s2p24", BA, "1.2.1", P24));
-        e.no_sd = true; reread(rc); CHECK(rc.install(row_of(rc, "mod"), &o) == RCR_WRITE && strstr(o.why, "no card and no MultiCore folder")); e.no_sd = false;
+        e.no_sd = true; reread(rc); CHECK(rc.install(row_of(rc, "mod"), &o) == RCR_WRITE && strstr(o.why, "needs a MultiCore folder")); e.no_sd = false;
         e.ram.files[T + ".old"] = P9; e.ram.files.erase(T); e.ram.put(T + ".part", "half"); CHECK(rc.load() == RCR_OK); same(RCR_BAD_ROW, rc.install(-1, &o));    // a power cut between the two names
         e.ram.files.erase(T); e.ram.files[T + ".old"] = P9; e.ram.files[T + ".part"] = P24; CHECK(rc.load() == RCR_OK && e.ram.files[T] == P24 && rest(e) == 0);
         PASS("T379 S6 PASS: a wrong checksum, no room, a cancel, no network, a file for another bitstream, no card and a power cut leave the installed patch and no rest\n");
