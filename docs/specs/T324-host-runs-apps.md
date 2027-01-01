@@ -59,6 +59,9 @@ The test applications live under `tests/` and are not shipped. Pictures come fro
 | S14 | P7 | The test application gets the same answer from `svc->request` as the network gives for the same call, and sees the event of a change; host and core. In an older core the file is refused by `needs base` | unit, host and core | apptests |
 | S15 | P8 | The example builds from the unpacked SDK package and runs in a core's menu (ue2emu) and in the host (menusim) | `tools/sdk_check.sh` and the two runs | sdk lane |
 | S16 | P1-P4 | On the board: Unzip, the example and a text screen from the host menu, with the C64 keyboard and a USB keyboard, F5 in between | by hand | board session |
+| S17 | P1 | F6 appears and goes with the file and with the stick, in the host and on the web page (D16) | `tests/hostapp` unit; emulator walk | apptests; emulator |
+| S18 | P1 | `A` by key and from the web page: a new file; a newer one over an older one with the question; the old copy under another file name; each refusal of D16 | `tests/hostapp` unit | apptests |
+| S19 | P1 | F6 in a core, with and without an application that asks for it | `tests/coreapp` unit; menusim picture | apptests |
 
 ## §3 Decision
 
@@ -108,6 +111,22 @@ The test applications live under `tests/` and are not shipped. Pictures come fro
   - The page is one piece of the base that takes the list `apps`, with nothing of the host in it, so a core can show the same page on its F6 later. What a core shows today stays as it is until Alex decides that.
   - Nothing about it is in F8. The web page and the terminal get the same list and the same mark through `apps`.
 
+- **D16 F6 is there only when there is an application for it, and `A` in F3 adds one** (Alex, 2027-01-01, translated: "I want it to show up only when an app is installed or running. It must also work in the F3 browser to add an app with "A" to
+  the apps (and so to copy it into the apps folder)."). Architect: PASS with notes (2027-01-01), the notes are in the text.
+  - **Shown:** the row `F6 Apps` in the rail, the key and the page are there while at least one file of the apps folders asks for the page (D15), has screens and can run here, or while an application with screens is open. Otherwise there is no row and F6 does
+    nothing; the empty page ("No application asks to be shown here.") goes. The rail follows a change of the folder without a restart. The web page follows the same value.
+    One rule for all: `AppIndex::on_page(entry)` = offered, available, has screens, asks for the page, and the base is new enough (the index keeps the file's need of the base for this). Page, rail, key, the snapshot's `areas` and the list `apps` use it. The
+    host looks at the folders every 3 s as today; while an application is open it does not. Nothing is redrawn during a job, a text field or a question. If the last application goes while the page is up, the page closes. The web page has no such page
+    today: it gets the tab from `areas`, with open and close, and "Add to apps" on a `.u2a` in Files.
+  - **`A` on a `.u2a` in F3** copies it into `cores/apps` of the MultiCore folder, as one operation that every client can call. The file gets the name of the application in its header plus `.u2a`, never the name it happens to have. So a newer file of the
+    same application replaces the older one, after a question that names both versions, and applications with different names never overwrite each other. If the folder already has that application under another file name, that file is the one replaced; if
+    an earlier folder holds it, the closing note says which file is used. Refused with one sentence: a library, an invalid header or menu record, a name that is not `[a-z0-9_]` with 1 to 15 characters, `registry` and `netdrives` (the host's own), a newer base, 8 applications already (a
+    replacement is always allowed), no MultiCore folder. An application that runs only in cores is copied, and the note says so.
+    An application that does not ask for the page is copied too; the note says that it starts with its files and not from F6. The copy is written under a temporary name until it is complete.
+    It is an operation of its own, `app.add(path)`, a job with the copy code of the File Browser (temporary name, room, read back with SHA-256); the key picks it by the file type, as `P` does for patches. It forces a new scan, because a
+    replaced file of the same size is not noticed otherwise.
+  - **In a core** F6 is one more area with one tab, rows by the same rule; an area without rows does not appear, so nothing else is needed. A core reads the folder when its menu opens. Cores get it with their next build. No released core uses F6. Its name there is Alex's (question below).
+
 **Order.** One after the other; the release has all of them (no part moves without Alex's decision).
 
 | # | Work | Scenarios |
@@ -117,6 +136,9 @@ The test applications live under `tests/` and are not shipped. Pictures come fro
 | W3 | D7, the page of D15 (the entry in the `.u2a` and the mark in the list are W2) | S5, S9 |
 | W4 | D8, D10 | S10, S14 |
 | W5 | D12, api.md, manual, UX review, board | S15, S16 |
+| W6 | D16 in host, web page and core | S17-S19 |
+- **D16.1 Names in the cores: F6 `Apps`, F7 `Menu`** (Alex, 2027-01-01, translated: "Then F7 = Menu is ok for me"). F7 was called `App` and holds the settings of the core's menu (storage, menu, hotkeys), no applications; right below `Apps` the two were mistaken for one another.
+  F8 `System` stays (actions and state of the board), and so do the host's names.
 
 ## §4 Out
 
@@ -208,3 +230,34 @@ work in the core just the same. And the U2A application should say itself whethe
 key together close a text screen of an application, and the board's Menu button does not close an application any more. Built after PR #574, together with T403.
 
 **Board test, 2026-12-31** (Alex, host 3a095712, cores with SDK 0.11.0, XC7A50T, the sample application): C= + left arrow closes it. Alex (translated): "C= + <- closes it, but not quickly (!) and it feels odd. It is okay like this for now." The menu button closes nothing.
+
+**Open: what the page is called in the cores** (Alex, 2027-01-01: the name for the cores is still to be decided). `Apps` is the placeholder in the host.
+
+## §7 The questions asked about the same idea at GideonZ/1541ultimate#1320, answered for us (2027-01-01)
+
+Chris Gleissner reviewed Alex's application loader for the stock firmware. Read from our code (SDK `2e6996e6b`), not tried:
+
+| Question there | Here |
+|---|---|
+| A new major version of the tables stops every older application | The same rule here (`abi_major`, `needs base >= 4.x`). New groups are added at the end, so the minor number grows and old files run on. A new major needs Alex's decision |
+| A fixed address is part of every file | Not here: the image is placed on the heap and relocated (`libload.cc:1432`) |
+| An application that hangs blocks the menu | C= and left arrow, F10 and Scroll Lock close one. An application whose own code never returns is **not** ended: the menu asks it to stop, waits 4 s and says that it cannot stop yet; then only the power switch helps. Known limit: killing a task would leave locks, files and memory broken. To be said in api.md |
+| No checksum: a changed byte is not noticed | The same here (confirmed by the architect): sizes, offsets and entries are checked, there is no checksum. Known limit, no change of the format |
+| An application from any drive has full access | The same here, there is no memory protection. Through `svc` a `yes` does not count (D10) |
+| Two applications with one file name overwrite each other | D16: the file is named after the application |
+| What an application changed is not always undone at its end | Jobs, blocks, events and registrations are given back at release; hardware an application changed itself is not covered by that |
+| The list of applications has no lock | None needed as built: only the menu's task, or an operation it waits for, touches `AppIndex`; a network read opens the files itself. This stays the rule |
+
+**UX round and emulator walk (2027-01-01, SDK `a746e6009`, 1080p and 480p).** The walk of D16 passes in host and core: no F6 without an application, `A` copies and F6 appears, the page follows a deleted file (also while it is open), closing by `/exit`, left arrow,
+C= and left arrow and F10, `A` without a named MultiCore folder, the replace question. It was not one clean run: the host part was repeated after a repair of the script, and two faults seen in the pictures were repaired and looked at once more (1080p only).
+
+Changed by it, decided while building:
+
+- A question takes RETURN (and `A` = yes to all) only after its first second, so that typed-ahead keys confirm nothing. An answer from the web page is not delayed.
+- A file job started by an application keeps the application's screen in host and core (before, the progress page replaced it). RUN/STOP cancels it there as ESC did.
+- After closing, the page Apps is shown again with `<name> closed.`
+
+Open: the board; the browser page's close button; the reply `the board cannot ask now` to an operation over HTTP although the question is on screen (seen in step 6, cause not looked for).
+
+**D17 (Alex, 2027-01-01, asked with both pictures whether the host's page Apps gets the rail):** "Ja klar. Die Navigation bleibt immer gleich. Nur Apps können den Screen komplett anders darstellen." Rule for host and cores: every page of the menu has the same navigation
+(the rail at the left, top bar, foot). Only an application that is running may use the whole screen. The host's page Apps is changed to it before the board test.

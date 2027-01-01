@@ -24,8 +24,10 @@ one plain50 "${R[@]}" "$fix/host50.bit" "$fix/host.app"
 one t100 "${R[@]}" --test-menu "$fix/host100.bit" "$fix/host.app"
 one t50 "${R[@]}" --test-menu "$fix/host50.bit" "$fix/host.app"
 for m in 1 2; do TRX_RO_MUTANT=$m one mut$m "${R[@]}" --test-menu "$fix/host100.bit" "$fix/host.app"; done
-for s in 1 2 3 4; do TRX_PROT_SEAM=$s one prot$s "${R[@]}" --test-menu "$fix/host100.bit" "$fix/host.app"; done
-TRX_PROT_SEAM=2 one prot2_50 "${R[@]}" --test-menu "$fix/host50.bit" "$fix/host.app"
+for s in 1 2 3 4 7; do TRX_PROT_SEAM=$s one prot$s "${R[@]}" --test-menu "$fix/host100.bit" "$fix/host.app"; done
+TRX_PROT_SEAM=5 one prot5t "${R[@]}" --test-menu "$fix/host100.bit" "$fix/host.app"
+for s in 1 2; do TRX_PROT_SEAM=$s one prot${s}_50 "${R[@]}" --test-menu "$fix/host50.bit" "$fix/host.app"; done
+for v in "plock 1" "psrl 5" "pskip 6"; do set -- $v; TRX_PROT_SEAM=$2 one $1 "${R[@]}" "$fix/host100.bit" "$fix/host.app"; done   # T406, no test menu
 # F5: a package the packer refuses, made with a copy of the packer that takes the whole slot
 mkdir "$W/f5"; cp -r "$ROOT/tools" "$W/f5/tools"; ln -s "$ROOT/vendor" "$ROOT/coreapp" "$W/f5/"
 sed -i 's/if flags & FLAG_RESTORE else pm\["bit_max"\]/if flags \& FLAG_RESTORE else pm["bit_slot"]/' "$W/f5/tools/trx_pkg.py"

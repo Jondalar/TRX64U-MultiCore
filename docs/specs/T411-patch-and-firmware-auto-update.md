@@ -1,0 +1,88 @@
+# T411 — A patch with `Auto update` on is up to date at power-on, together with the firmware it needs
+
+**Status:** PROPOSED (2027-01-01).
+**Repo:** trx64-mc/sdk-foundation first (`host/app/lib`), then the copy here; TRX64U-MultiCore: the registry app, the web page, tests, manual. No gateware, no registry change.
+**Number:** T411.
+**Origin:** The answer on #576 (2027-01-01), signed by Claude after going through T405 with Alex: "Stage 2: patches such as PRKL. A new patch can need a new base, so both have to be treated as a pair. The details are still open." Alex, #550, 2026-12-30: "This should go for cores but also core+patch (e.g. I want Jusii PRKL in a specific version)".
+**Depends on:** T405 (the switch, the check, the limits), T410 (the version before, the skip, the repair), T374 and T379 (makers' firmware and patches in F5), T408 (a patch that does not fit).
+**Milestone:** M3.
+**Architecture:** open.
+
+Third of three: T410, T405, T411. Specified now so that stage 1 does not have to be changed for it; built after T405 has passed on the board.
+
+Open (one line, as in the TODO table): PROPOSED (01-01, #550); architect; 2 questions to Alex (§6); build after T405
+
+---
+
+## §1 The problem
+
+**Who:** everybody whose board starts a maker's firmware with a patch, for example Commodore 1.2.1 with `prkl`.
+
+**What a pair is:** the patch `<id>.txp` names the SHA-256 of the bitstream it belongs to, and the firmware `fw-commodore.cor` or `fw-gideon.cor` has to hold exactly that one. F5 keeps one file per maker (T374 D5) and one per patch (T379 D6), and the registry lists the newest of each.
+
+- **P1** T405 leaves a core that starts with a patch alone, so these people still have to open F5.
+- **P2** A new patch can need a new firmware. With only one of the two replaced, the core starts without the patch.
+- **P3** Two patches can share one firmware (`prkl` and `prkl-next` do). A new firmware for one can leave the other without its base.
+
+## §2 Scenarios
+
+```gherkin
+Scenario: the new patch needs the new firmware
+  Given Commodore 1.2.1 starts by itself with "prkl" 1.2.1s2p25, whose Auto update is On
+  And   the registry lists "prkl" 1.3.0s2p1 and Commodore 1.3.0, whose bitstream that patch names
+  When  the board is powered on
+  Then  Commodore 1.3.0 starts with "prkl" 1.3.0s2p1
+  When  I go back to the version before of "prkl" and the board is powered on
+  Then  Commodore 1.2.1 starts with "prkl" 1.2.1s2p25
+```
+
+Versions and files in the tests are made up.
+
+| # | Solves | Scenario | Test | Where |
+|---|---|---|---|---|
+| S1 | P1 | The new patch fits the installed firmware: only the patch is replaced | unit; emulator | `tests/hostapp`; ue2emu |
+| S2 | P2 | As above | unit; emulator | `tests/hostapp`; ue2emu |
+| S3 | P2 | The patch needs a firmware the registry does not list: both files stay and start, and the start line says `No update: see F5` | unit | `tests/hostapp` |
+| S4 | P2 | A newer firmware is listed and no newer patch: nothing changes | unit | `tests/hostapp` |
+| S5 | P2 | One of the two downloads fails, does not unpack or has no room: both old files start together | unit | `tests/hostapp` |
+| S6 | P2 | The power goes after each of the four renames of D3: old with old or new with new starts, never the firmware alone. Negative control: without D4 the firmware starts without its patch | unit, four cuts | `tests/hostapp` |
+| S7 | P3 | Another installed patch fits the present firmware and not the new one: no pair update, and F5 names that patch | unit | `tests/hostapp` |
+| S8 | P1 | Auto update of the patch is Off, or the line starts the firmware without a patch: no connection is made | unit | `tests/hostapp` |
+| S9 | P1 | The new patch has an ESP32 question: it is asked as today, before the start | unit | `tests/hostapp` |
+| S10 | P1 | The real `prkl` updates itself; a pair, once the author and the maker have published one | start log | board |
+
+## §3 Decision
+
+- **D1 The switch is on the patch's row** and is T405's, in `<patches folder>/<id>.update`. Switching it on asks once and says that the firmware under the patch is replaced with it when a new version needs that. A maker's firmware has no switch: it never updates itself alone, because that could leave its patch without a base.
+- **D2 What is done,** when the line about to start has this patch as its default config and T405 D2 holds for it. The patch's version is newer than the installed and the skipped one (`patch_newer`), and:
+
+  | The new patch names | Then |
+  |---|---|
+  | the bitstream of the installed firmware | the patch alone is replaced |
+  | the bitstream of the firmware the registry lists now, and no other installed patch would lose its base | both are replaced |
+  | anything else | nothing; `No update: see F5` |
+
+  The firmware is replaced only when it is the file F5 installed (`fw-<maker>.cor` with its source record). A renamed copy gets the first case only.
+- **D3 Everything is fetched and checked before anything is replaced.** The patch comes as `.txp.part`. The firmware is downloaded, unpacked and converted (T374 D7) into `.cor.part`; its bitstream has to be the one the patch names. Then four renames, the firmware's last one at the end: `.cor` to `.cor.old`, `.txp` to `.txp.old`, `.txp.part` to `.txp`, `.cor.part` to `.cor`.
+  The converter (`hc_convert_quiet`) replaces its target itself today; for this it has to stop before that.
+- **D4 The repair** is T410 D4 for both files, the firmware first. One line is added: when the patch does not fit the firmware and `.txp.old` does, `.txp.old` takes its name again. So a cut anywhere before the last rename gives the old pair, and after it the new one.
+- **D5 The way back** is `cores.previous` on the patch's row. When `.txp.old` fits the present firmware, only the patch goes back; when it fits `.cor.old`, both go back; else it is refused with the reason. The patch's version is skipped as in T410 D3.
+  For this, `.txp.old` and the firmware's `.cor.old` stay after an update too. This extends T410 D1 to both, in F5 as well.
+- **D6 The start** is decided again after an update, because the new patch can have an ESP32 question (`hc_config_asks`). The check and the download keep T405's limits. A pair takes longer: the zip is 6 MB (Commodore 1.2.1) or 13 MB (Gideon 3.16), about 1 to 2.5 minutes with the patch at 95 KB/s (calculated), and the conversion is not measured. The limit for it follows a measurement, as T405 D4.
+- **Room:** both files twice, and for the moment the zip with the unpacked firmware (about 22 MB for Gideon 3.16, T374 §5). Without it there is no update.
+
+## §4 Out
+
+- A maker's firmware that updates itself without a patch.
+- More than one version of a maker's firmware side by side (T374 D5 stays). The guard of D2 is enough for two patches on one firmware.
+- **A pair frozen in one version** (Alex's example, PRKL) needs nothing new: with its switch Off the patch stays, and D2's guard keeps another patch from replacing its firmware. By hand in F5 a firmware can still be replaced, as today.
+- Patches for cores that are not a maker's firmware (T379 §4).
+
+## §5 Decisions taken while building
+
+(none yet)
+
+## §6 Questions for Alex
+
+- **Q1** Another installed patch would lose its base: no pair update (proposed), or update and leave that patch unusable until it has a new version?
+- **Q2** Does one switch on the patch cover the firmware too (proposed, D1), or does the firmware need a yes of its own?

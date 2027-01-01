@@ -178,3 +178,49 @@ C64 core, drive, Timewarp engine, monitor and streams) is about 5,500 ALM with n
   - **HDMI** very likely sits on four pin pairs driven by the FPGA itself (SSTL, 1.8 V).
   - 209 pins carry a setting, at 1.8 V and at 3.3 V. The bitstream has no names: DDR2 and HDMI are recognised as groups, the order inside a group and all the other signals have to be measured on the board.
   - The hard memory controller of section 1 is not available in the F23 package (Mistral's device table), so the controller in logic is the only way.
+
+## §11 First measurement on the board (2027-01-01)
+
+Alex connected a U64 (firmware 3.16) with the USB Blaster and allowed writing its flash ("we can always recover the board over JTAG", translated). So far only reading: JTAG SAMPLE while the
+normal firmware runs, about 250 samples a second; the board ran on undisturbed. The pin list with its evidence is private.
+
+- **Measured:** the address bus A0-A15, the data bus D0-D7, IO1, IO2, cassette motor and write, IEC ATN and CLK (in and out), two user port lines, both LEDs, speaker enable.
+- **Concluded:** R/W, SID select, bus buffer enable, Ethernet transmit enable, the HDMI pairs, the USB chip (ULPI, eight data lines at 1.8 V), the analogue video DAC (1.8 V, about 30 lines).
+  The analogue output therefore seems drivable by our own design; not tried.
+- **Confirmed:** the groups of section 10. The 25 pins of one I/O standard are exactly A0-A15, D0-D7 and, by elimination, R/W.
+- **Open:** IEC DATA, the other cartridge lines, the byte bus to the PLD, sound, the ESP32 line, and the order inside DDR2, HDMI, USB and video DAC.
+- **Core start from the DDR2 (Alex asked): no.** The chip loads itself only from the flash; while it loads, its logic is gone, so nothing could read the DDR2. An outside helper does not exist
+  on this board (the ESP32 has no JTAG lines, section 7).
+- **Two core slots fit by size (corrects section 3).** Cyclone V loads compressed bitstreams. Quartus 18.1.1 on Gideon's finished U64 bitstream: 2,632,660 bytes plain, 1,902,852 compressed;
+  an almost empty design 764,564. With two slots of 1.9 MB, a host bitstream of at most the same size and an application of 1.5 MB that is 7.2 of 8.4 MB (10^6 bytes). Our own host and cores are not built for this chip yet.
+- **The DDR2 keeps its contents while the FPGA loads from the flash.** 64 KB pseudo random pattern in the REU (DDR2 at 0x1100000), its inverse written and read first as a check, then JTAG
+  PULSE_NCONFIG: the network was back after 6.7 s, the REU setting back at its stored value, and 0 of 65,536 bytes differed. One run. So the hand-over in the DDR2 can work as on the C64 Ultimate (T115).
+- **Quartus:** the image `raetro/quartus:pocket` (18.1.1 Lite) is on the builder and builds for 5CEBA4F23C8; a tiny design takes about a minute.
+- **A second bitstream starts from the flash, and the way back works.** Two small test images: the first (over JTAG) gives the remote update block the address 0x700000 and triggers it, the second
+  (compressed, in the flash) triggers again and the chip loads the original from address 0. The chip's user code showed first, second, original in 3 of 3 runs, and in the 2 runs that waited for it the
+  original firmware answered on the network again. The image that gives the address needs the Quartus setting `STRATIXIII_UPDATE_MODE REMOTE`. The test area is erased again. Not tested: a hand-over in the
+  DDR2 together with this jump, and a real host or core.
+- **The firmware write-protects the lower 4 MB of the flash.** An installer has to lift that for the host bitstream, as on the C64 Ultimate (T406).
+- **Quartus in Docker needs `--ulimit nofile=1024:4096` and a memory limit.** With Docker's default of about 10^9 open files it asks for 48 GB; two builds blocked the builder for 15 minutes.
+- **Cartridge port and serial bus:** with a cartridge in the port ROML, ROMH, GAME, EXROM, IRQ, NMI and the serial DATA line are measured too. Open there: BA, DMA, PHI2, dot clock, reset.
+- **Compared with the C64 Ultimate** (Alex: "I cannot imagine that Gideon redesigned everything completely", translated): he did not. The signals and their groups match Gideon's published C64 Ultimate
+  constraints, the pins differ because the FPGA is another one. Real differences: joysticks, keyboard and most of CIA 2 go through a PLD (its source is public in 1541ultimate), HDMI comes from ordinary
+  pins instead of a transceiver, and the DDR2 has 8 data lines instead of 16.
+- **DDR2 lines:** address and command lines are solved from the running firmware without a bitstream of our own: 14 of 14 test addresses fit exactly one bit per line. The data strobe, the mask and the clock pair are
+  concluded; which of five constant lines is clock enable, termination or an unused address line is open. The pins are in the private pin map.
+- **Picture tests need nobody at the screen:** the capture device takes the board's HDMI picture (720x576, 50 Hz).
+- **Own bitstreams run (2027-01-01):** a test picture (720x576, 50 Hz) over HDMI, seen with the capture device with correct colours; and a DDR2 controller of our own at 125 MHz. The board has **128 MB**, not 32:
+  all of it written and read twice, 0 wrong of 33,554,432 words (control with another seed: all wrong). The constant lines are settled by it: clock enable, third bank line, highest address line. Board clock 50 MHz.
+  Only the DVI part of HDMI is shown, no sound yet.
+- **USB and network chips answer our own test designs (2027-01-01):** USB chip (Microchip USB331x) identified, 500 register values written and read without an error; Ethernet chip (KSZ8081) identified, its loopback
+  works and 12 of 12 frames from the cable were read. No USB device was driven yet and no frame was sent out on the cable. So picture, memory, USB, network and the start from the flash are proven one by one, each
+  with a small design of its own, not together.
+- **Sound chip (2027-01-01):** an SGTL5000, all its lines found: it is identified, gives its clocks as master and sends input data back. No tone was played yet. A second control bus has two more chips (USB hub and clock
+  chip, concluded from their addresses). One line switches the board off; the tools refuse it now.
+- **Port expander (2027-01-01):** found and working: it shares the cartridge port's data and address lines and is addressed like the two CIAs, with a read and a write strobe of its own. Values written come back, the
+  keyboard columns are seen on the pins; a pressed key was not tested yet.
+- **Board revisions (2027-01-01):** Gideon's update file for this board carries one FPGA image for all revisions (V1.1 to V1.4, standard and Elite), so the pins must be the same on all of them (concluded, measured on V1.2
+  only); the firmware tells the revisions apart at run time. One bitstream per core is enough here too.
+- **Keys, joysticks, SID socket (2027-01-01, Alex at the board):** four keys and fire on both joystick ports arrive through the port expander (directions: no change recorded), RESTORE, the HDMI cable
+  detection and the power button have lines of their own. An ARMSID in socket 1 plays under our own test bitstream: its registers read back and the sound chip's input hears the tone (about 16,000 against 2,000 peak to peak).
+- **Next:** a tone on the A/V socket, the analogue video converter, DMA and reset of the cartridge port; then decide whether a first host for this board is built (Alex).
