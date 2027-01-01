@@ -27,14 +27,40 @@ Open (one line, as in the TODO table): PROPOSED (01-01, #550); architect PASS; 2
 ## §2 Scenarios
 
 ```gherkin
-Scenario: the new patch needs the new firmware
-  Given Commodore 1.2.1 starts by itself with "prkl" 1.2.1s2p25, whose Auto update is On
-  And   the registry lists "prkl" 1.3.0s2p1 and Commodore 1.3.0, whose bitstream that patch names
-  When  the board is powered on
-  Then  Commodore 1.3.0 starts with "prkl" 1.3.0s2p1
-  When  I go back to the version before of "prkl" and the board is powered on
-  Then  Commodore 1.2.1 starts with "prkl" 1.2.1s2p25
+Feature: A patch and its firmware are up to date at power-on (T411)
+
+  Scenario: S2 - the new patch needs the new firmware, and both go back
+    Given the core "fw-commodore" version "1.2.1" is installed
+    And the patch "prkl" version "1.2.1s2p25" is installed for "fw-commodore" version "1.2.1"
+    And the core "fw-commodore" starts by itself
+    And the core "fw-commodore" has the patch "prkl" as its default config
+    And the network is "up"
+    And I switch Auto update of "prkl" to "On"
+    And the registry lists "fw-commodore" version "1.3.0"
+    And the registry lists the patch "prkl" version "1.3.0s2p1" for "fw-commodore" version "1.3.0"
+    When the board is powered on
+    Then the core "fw-commodore" version "1.3.0" starts with the patch "prkl" version "1.3.0s2p1"
+    When the board is powered on with C= held
+    Then the menu is shown
+    When I press F5
+    And the registries are read
+    And I move to "prkl"
+    # B goes back to the version before; RETURN answers its question
+    And I press B
+    And I press RETURN
+    And the board is powered on
+    Then the core "fw-commodore" version "1.2.1" starts with the patch "prkl" version "1.2.1s2p25"
 ```
+
+New steps beside those of T410 §2 and T405 §2:
+
+| Step | What it does |
+|---|---|
+| `the patch "<id>" version "<v>" is installed for "<firmware>" version "<v>"` | a made-up patch with its source record that names the bitstream of that firmware |
+| `the core "<id>" has the patch "<id>" as its default config` | sets the default config of the core's boot menu line |
+| `the registry lists the patch "<id>" version "<v>" for "<firmware>" version "<v>"` | writes the patch into the made-up index |
+| `the core "<id>" version "<v>" starts with the patch "<id>" version "<v>"` | which two files the start hands over |
+| `the board is powered on with C= held` | a new start on the same medium that ends in the menu |
 
 Versions and files in the tests are made up.
 
@@ -49,7 +75,7 @@ Versions and files in the tests are made up.
 | S7 | P3 | Another installed patch fits the present firmware and not the new one: no pair update, and F5 names that patch | unit | `tests/hostapp` |
 | S8 | P1 | Auto update of the patch is Off, or the line starts the firmware without a patch: no connection is made | unit | `tests/hostapp` |
 | S9 | P1 | The new patch has an ESP32 question: it is asked as today, before the start | unit | `tests/hostapp` |
-| S10 | P2 | In F5, RETURN on the patch's row and U replace the pair of S2 as well. U leaves a firmware out when an installed patch would lose its base | unit | `tests/hostapp` |
+| S10 | P2 | In F5, RETURN on the patch's row and U (Update all) replace the pair of S2 as well. U leaves a firmware out when an installed patch would lose its base | unit | `tests/hostapp` |
 | S11 | P2 | After going back with both, F5 shows the old firmware version, and U brings neither the skipped patch nor the newer firmware. A later patch for that firmware brings both | unit | `tests/hostapp` |
 | S12 | P1 | The switch, and the versions before, move with the MultiCore folder | unit | `tests/hostapp` |
 | S13 | P1 | The real `prkl` updates itself; a pair, once the author and the maker have published one | start log | board |

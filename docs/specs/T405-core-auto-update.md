@@ -29,16 +29,48 @@ Open (one line, as in the TODO table): PROPOSED, reworked 01-01 (#576); architec
 "Starts" means: no key pressed, in the same power-on.
 
 ```gherkin
-Scenario: switched on, switched off, switched on
-  Given "demo" 1.0.0 starts by itself and its Auto update is On
-  And   the registry lists 1.1.0
-  When  the board is powered on
-  Then  "demo" 1.1.0 starts, and 1.0.0 is the version before
-  When  the board is powered on again
-  Then  "demo" 1.1.0 starts, nothing is downloaded, and neither the core's files nor the boot menu are written
-  When  the registry lists 1.2.0, the network is down and the board is powered on
-  Then  "demo" 1.1.0 starts, and the start line says "No update: no network"
+Feature: A core with Auto update on is up to date at power-on (T405)
+
+  Background:
+    Given the core "demo" version "1.0.0" is installed
+    And the core "demo" starts by itself
+    And the network is "up"
+
+  Scenario: S1 - a new version, nothing new, and no network
+    Given I switch Auto update of "demo" to "On"
+    And the registry lists "demo" version "1.1.0"
+    When the board is powered on
+    Then the core "demo" version "1.1.0" starts
+    And the version before of "demo" is "1.0.0"
+    When the board is powered on
+    Then the core "demo" version "1.1.0" starts
+    And nothing is downloaded
+    And the files of "demo" and the boot menu are unchanged
+    Given the registry lists "demo" version "1.2.0"
+    And the network is "no address"
+    When the board is powered on
+    Then the core "demo" version "1.1.0" starts
+    And the start line says "No update: no network"
+
+  Scenario: S4 - Auto update is Off until a person changes it
+    Given the registry lists "demo" version "1.1.0"
+    When the board is powered on
+    Then the core "demo" version "1.0.0" starts
+    And no connection is made
 ```
+
+New steps beside those of T410 §2:
+
+| Step | What it does |
+|---|---|
+| `the core "<id>" starts by itself` | makes its line the default, with boot behaviour `Auto` |
+| `I switch Auto update of "<id>" to "<value>"` | the operation `cores.auto`, with its question answered where it has one |
+| `the network is "<state>"` | `up`, `no address`, `no time`, `no name`, `no TLS`, `404`, `silent` or `slow` |
+| `the board is powered on` | a new start on the same medium, no key held; the counters below begin at 0 |
+| `the core "<id>" version "<v>" starts` | which file the start hands over |
+| `the start line says "<text>"` | row 2 of the start's text |
+| `nothing is downloaded`, `no connection is made` | the counters since the power-on; the question to the registry is a connection and no download |
+| `the files of "<id>" and the boot menu are unchanged` | compared with the state before the power-on |
 
 | # | Solves | Scenario | Test | Where |
 |---|---|---|---|---|

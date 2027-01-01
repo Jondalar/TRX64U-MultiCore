@@ -27,14 +27,45 @@ Open (one line, as in the TODO table): PROPOSED (01-01, #550); architect PASS; 1
 ## §2 Scenarios
 
 ```gherkin
-Scenario: back to the version before
-  Given the core "demo" 1.0.0 is installed and the registry lists 1.1.0
-  When  I update "demo" in F5 and then choose the version before
-  Then  "demo" 1.0.0 starts, and F5 names 1.1.0 as the version before and as skipped
-  And   U does not install 1.1.0
-  When  the registry lists 1.2.0 and I press U
-  Then  "demo" 1.2.0 is installed, and 1.0.0 is the version before
+Feature: F5 keeps the version before an update (T410)
+
+  Scenario: S2 - back to the version before, and the next newer one
+    Given the core "demo" version "1.0.0" is installed
+    And the registry lists "demo" version "1.1.0"
+    When I press F5
+    And the registries are read
+    And I move to "demo"
+    And I press RETURN
+    Then the core "demo" version "1.1.0" is the installed one
+    And the version before of "demo" is "1.0.0"
+    # B goes back to the version before; RETURN answers its question
+    When I press B
+    And I press RETURN
+    Then the core "demo" version "1.0.0" is the installed one
+    And the version before of "demo" is "1.1.0"
+    And the skipped version of "demo" is "1.1.0"
+    # U is F5's "Update all": with nothing to update it asks nothing
+    When I press U
+    Then no dialog is open
+    And the core "demo" version "1.0.0" is the installed one
+    Given the registry lists "demo" version "1.2.0"
+    When I press R
+    And the registries are read
+    And I press U
+    And I press RETURN
+    Then the core "demo" version "1.2.0" is the installed one
+    And the version before of "demo" is "1.0.0"
 ```
+
+The scenarios of T410, T405 and T411 have the form `tests/ui/runner.py` reads. `I press`, `I move to`, `no dialog is open` and `the menu is shown` are steps of `tests/ui/steps.py`. The runner drives the core app only; until it can drive the host (T247), the same steps are functions of the unit tests in `tests/hostapp`. New steps, each written once and used by all three specs:
+
+| Step | What it does |
+|---|---|
+| `the core "<id>" version "<v>" is installed` | a clean medium with this made-up core from the registry, and its boot menu line |
+| `the registry lists "<id>" version "<v>"` | writes the made-up index |
+| `the registries are read` | waits until F5 has compared its list with the registry |
+| `the core "<id>" version "<v>" is the installed one` | waits until F5 is idle, then reads the `.cor` on the medium |
+| `the version before of "<id>" is "<v>"`, `the skipped version of "<id>" is "<v>"` | read from the list `cores` |
 
 | # | Solves | Scenario | Test | Where |
 |---|---|---|---|---|
