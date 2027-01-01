@@ -48,3 +48,5 @@ The reporter's log: C= down at the first sample, decision at 1,810 ms, `MultiCor
 | S6 | unit; both rows read from the emulator's text screen | picture: the emulator draws the box of the countdown without letters |
 
 The joined tree (f9150f682): all scenarios of `emu_t358.sh` pass in the emulator. Not checked: the line in `startlog.txt` of a real start, the look of the two rows on a screen.
+
+**Board test, 2027-01-01 (host c50c1185, XC7A50T): not done.** Alex keeps no MultiCore folder on a stick; S4 on a real board is for the reporter of #578.

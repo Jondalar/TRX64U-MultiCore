@@ -69,6 +69,9 @@ What exists: `publish.yml` of the registry builds the index and the README on ev
 - **D12 The 21 existing cores.** One pass writes `notes/<id>.toml` from the wiki's works table, manual chapter 12 and the README of each core. `roms` is written only where one of these says it; otherwise the core stays "not stated" until its author says it. Nothing is guessed from a missing row.
 - **D13 The website reads the notes from a checkout of the registry** (a second `actions/checkout` in `pages.yml`, before the ROM lists) and writes the statement into `roms.txt`, `.csv` and `.json`. Reason: it holds no ROM text of its own. In the `.csv` a core without rows has `none`, `note` (the sentence in the column `rom`) or `unknown` in the column `need`.
 - **D14 The trigger.** In `refresh-downloads` the empty-token branch becomes `::error::` and `exit 1`. The index cannot be blocked by it: the job has `needs: publish`, so the index is out before it starts. The sentence about it in `CONTRIBUTING.md` changes with it.
+- **D15 Notes of a maintainer's own core merge by themselves** (Alex, 2027-01-01, translated: "I don't want to have to approve the notes every time"; replaces the waiting of D4). A pull request with only `notes/<id>.toml` merges when the check is green and the
+  entry on the default branch names the author as `maintainer` (and `core-ids.toml` names nobody else). No signature and no key: notes change no file a board loads. Somebody else's core, a removed file, a host entry or any other file beside it still waits.
+  Built in trx64-mc/registry #222 (`tools/mergepolicy.py`, `mergepr.py`; 263 registry tests pass); works once it is merged.
 
 ## §4 Out
 
