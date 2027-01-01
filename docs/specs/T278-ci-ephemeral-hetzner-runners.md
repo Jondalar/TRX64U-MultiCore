@@ -307,3 +307,9 @@ here is a flash or persistence operation (T174 D5.4).
 | S11 | `ci/test_publish_bits.py`: a published release stays as it is; an API error of one entry leaves the others published. |
 | S12 | `ci/test_order.py` (a fork's pull request: nothing built), the hook cases of the dry run, the label rule's and rule 8's self-test in `tools/check_workflows.py`, the refs of the environment in `ci/test_order.py` (D14). Open: a real fork run. |
 | S13 | Dry run: no Hetzner token, no App token, no root password in any log; the registration token only in its file and its mask line. Open: the real logs. |
+
+## Found in use, open (2027-01-01)
+
+- **A re-run does not take over the server of its own earlier attempt.** `cmd_keep` (`ci/ephemeral/vivado_server.py`) counts a server as its own when the run number is the same, `closer.close` compares the whole lease with the attempt and refuses ("now held by <run>-1").
+  The server then stays until somebody deletes it or the run ends, and the sweep leaves it alone because the run is live. Seen in trx64-mc/c264, run 53180337300: 199 minutes, EUR 0.55; the run shows "cancelled" although its build jobs passed.
+  Repair: a server with the same run and an older attempt is adopted (lease set to this attempt), as one of a finished run is; a unit for it. The core repositories hold copies of the file.

@@ -1,6 +1,6 @@
 # T416 — We tell the screen to show every pixel, and the manual says what to do when it still cuts the edges
 
-**Status:** BUILDING (2027-01-01). Alex, 2027-01-01, on the open list of 0.4.1 with this item in it, translated: "Go? Build."
+**Status:** ON HOLD (2027-01-01): only the line in the manual (D3) is in 0.4.1. The change of the HDMI packet (D1, D2) is built on the local branch `t416-scan-info` and stays out: the reporter had changed the monitor, with values set by hand for the old one. Alex, 2027-01-01, on the open list of 0.4.1 with this item in it, translated: "Go? Build."
 **Repo:** TRX64U-MultiCore (host gateware, its bench, the manual); trx64-mc/sdk-foundation (the shared host block); each core's own copy with its next bitstream. No application change.
 **Number:** T416.
 **Origin:** #561, seen by mrr19121970 in #511 on 2026-12-29 (XC7A100T, 0.4.0-rc1): top line, key line, left and right side of the host menu are cut off.
@@ -97,7 +97,8 @@ No negative controls: no flash, no persistence.
 
 1. D1 goes into the host's 0.4.1 bitstream without waiting for the reporter: the coordinator's reading of Alex's go (2027-01-01).
 2. Open, for Alex: if a screen still cuts the edges and has no setting of its own, 1 = `1280 x 720` is the answer and nothing more is built; 2 = a `Menu size` row in F8, as a spec of its own. Until he says otherwise: 1.
-3. Open, for Alex: the question to the reporter in #511.
+3. Settled (2027-01-01): Alex asked the reporter directly. The monitor had been changed and the values were set by hand, so `Picture` still held the value for the old one. No question is posted.
+4. Settled (2027-01-01): D1 and D2 stay out of 0.4.1, the coordinator's decision, told to Alex, who said, translated: "OK. Then build on." They come back when somebody has such a screen with `Picture` on `Auto`.
 
 ## Proposal for the question to the reporter (not posted)
 
