@@ -61,7 +61,7 @@ Built and benched; what is left is a step on the board (Alex, 2026-10-28, transl
 | T112 | 3 | ✅ | One folder per core (.cor, .cfg, roms/); ROM search starts beside the core | Done 12-07: shipped in 0.3.0-rc3 and in use (spec sweep) | [T112](docs/todo/T112.md) |
 | T125 | 3 | 📅 | BBC Micro core | Spec PROPOSED 2026-11-05: BeebFpga/MiSTer core, non-commercial licence; 10 questions open | [T125](docs/todo/T125.md) |
 | T165 | 3 | 📅 | Acorn Archimedes core | On the core list (Alex, 2026-10-31); source and licence not chosen, spec not written | [T165](docs/todo/T165.md) |
-| T375 | 3 | ⏸ | MultiCore with large cores on the old Ultimate 64 (Cyclone V) | 01-01: own tests of HDMI, DDR2, USB and network chip work; open: sound, host yes/no (Alex) | [T375](docs/specs/T375-u64-cyclone.md) |
+| T375 | 3 | ⏸ | MultiCore with large cores on the old Ultimate 64 (Cyclone V) | 01-01: own tests of HDMI, DDR2, USB, network, sound chip work; open: PLD, host yes/no (Alex) | [T375](docs/specs/T375-u64-cyclone.md) |
 | T173 | 3 | 📅 | Game Boy / Game Boy Color core | Not in MultiCore (Alex 12-13: never in the core list); lives in trx64-mc/gameboy | [T173](docs/todo/T173.md) |
 | T183 | 3 | 📅 | Game Boy Advance core (large core, if it fits the XC7A50T) | Not in MultiCore (Alex 12-13: never in the core list); lives in trx64-mc/gameboy | [T183](docs/todo/T183.md) |
 | T184 | 3 | ✅ | WiFi in the host menu and the core apps: FTP over WiFi as over Ethernet (#45) | Done 11-15 (Alex: in builds for weeks) | [T184](docs/todo/T184.md) |

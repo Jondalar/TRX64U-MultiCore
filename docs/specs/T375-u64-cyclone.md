@@ -215,4 +215,6 @@ normal firmware runs, about 250 samples a second; the board ran on undisturbed. 
 - **USB and network chips answer our own test designs (2027-01-01):** USB chip (Microchip USB331x) identified, 500 register values written and read without an error; Ethernet chip (KSZ8081) identified, its loopback
   works and 12 of 12 frames from the cable were read. No USB device was driven yet and no frame was sent out on the cable. So picture, memory, USB, network and the start from the flash are proven one by one, each
   with a small design of its own, not together.
-- **Next:** sound and the remaining lines; then decide whether a first host for this board is built (Alex).
+- **Sound chip (2027-01-01):** an SGTL5000, all its lines found: it is identified, gives its clocks as master and sends input data back. No tone was played yet. A second control bus has two more chips (USB hub and clock
+  chip, concluded from their addresses). One line switches the board off; the tools refuse it now.
+- **Next:** the bus to the PLD (keyboard, joysticks) and the remaining lines; then decide whether a first host for this board is built (Alex).
