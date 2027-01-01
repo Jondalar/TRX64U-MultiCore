@@ -23,7 +23,7 @@ A **T number** (T405) is the number of a spec. A **board step** is a check by ha
 - One spec is one outcome that a user gets and that can be released alone. T374 (makers' firmware in F5) and T379 (patches on it) are two.
 - Split when a part is useful without the rest, when the work comes in stages, or when a part waits for something the others do not need. Do not split what
   only works together.
-- A rule that several specs need stands in one of them; the others name it ("T410 D3"). Each says in its head which comes before and after it, and
+- A rule that several specs need stands in one of them; the others name it ("T412 D3"). Each says in its head which comes before and after it, and
   **Depends on** names them.
 - Length is a sign, not a limit. In the specs from T330 on, the part before §5 has a median of 60 lines, and three quarters have at most 87 (counted
   2027-01-01). A text well over that holds a second outcome, or detail that belongs to the build. Look for which, and say so if it has to stay long.
@@ -93,9 +93,9 @@ First go through §1 to §6 again, point by point, with the finished text beside
 - 2026-12-31 (T405): two points of the issue, a choice per core and patches, were first answered too thinly. The list in §2 exists for that.
 - 2026-12-31 (T405): the first draft of this skill made that spec's own habits a rule for all (scenarios that `runner.py` parses). Before a habit becomes a
   rule, count how many specs keep it.
-- 2027-01-01 (T405): one spec of 278 lines held three outcomes. Nothing here asked about length or a split; the answer on #576 asked for a small set. Now T410, T405, T411.
-- 2027-01-01 (T410): a scenario said "U does not install 1.1.0", and nobody outside F5 knows U. "Free text" had been read as "no rules".
-- 2027-01-01 (T405, T410, T411): this skill was read before the draft and not gone through after it. Places in the code without a line, points not marked
+- 2027-01-01 (T405): one spec of 278 lines held three outcomes. Nothing here asked about length or a split; the answer on #576 asked for a small set. Now T412, T405, T413.
+- 2027-01-01 (T412): a scenario said "U does not install 1.1.0", and nobody outside F5 knows U. "Free text" had been read as "no rules".
+- 2027-01-01 (T405, T412, T413): this skill was read before the draft and not gone through after it. Places in the code without a line, points not marked
   "proposed" and a dropped scenario were found only when the user asked. The walk from every client (§5) was skipped as well: the review found that the
-  pair of T411 could be updated at power-on but not in F5.
+  pair of T413 could be updated at power-on but not in F5.
 - New learnings go here in the change that taught them.
