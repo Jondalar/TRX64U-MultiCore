@@ -59,6 +59,7 @@ Nothing of this spec yet. PoC of the fork session for the Ultimate 64 (2027-01-0
 ## 6. Open
 
 - How `core.toml` writes the override: a list of replaced files per board, or a folder per board whose files win by name.
-- Where the board type is read from, and where the one table of boards lives (D5): architect.
+- Where the board type is read from, and where the one table of boards lives (D5): architect. The proof of concept (reported by the fork session, 2027-01-01, not reviewed or merged) has an answer to start from: one byte in the ITU, offset 0x2A,
+  0 = C64 Ultimate / Elite II (also a bitstream without the register), 1 = Ultimate 64, and one table in the SDK, `host-app/software/system/board_info.h` (sdk-foundation, branch `feat/board-from-bitstream`). Details: T375, last section.
 - Where in the `.cor` the list lies, and what an older host or app does with it.
 - Whether the registry needs a field of its own or reads the list from the `.cor`.
