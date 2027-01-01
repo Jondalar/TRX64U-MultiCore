@@ -376,6 +376,7 @@ int main(int argc, char **argv)
     CHECK(hostapps_key(KEY_F10));
     CHECK(pump(closed));
     CHECK(hostapps_screen() && !hostapps_apphost()->session());   // started from the page Apps: back on it
+    CHECK_STR(hostapps_screen()->status(), "scr closed.");        // the page says it: it covers the host's note line
     hostapps_close_page();
     CHECK(!hostapps_screen());
     // a function key leaves the page for the host's area; F6 itself only leaves it
