@@ -321,7 +321,7 @@ The host is in the flash and starts the C264 and the original 3.16 from its boot
 | Size and timing of the C264 | 15,048 ALM (81 %), 285 of 308 M10K (93 %); all clocks met, the USB rules included |
 | Not checked | analogue sound, joystick directions, serial port with a real drive, every key, WiFi, other board revisions |
 | Not connected | SD card in the C264, cassette, cartridge port, SID sockets |
-| 50T and 100T | not built yet with the shared changes |
+| 50T and 100T | both build with the shared changes, see below |
 
 What the board needed and the C64U does not:
 
@@ -342,3 +342,9 @@ Code: SDK branch `feat/board-from-bitstream`, C264 branch `poc/u64-cyclone`; hos
 
 Every core has to be tested again on this board (Alex asked, 2027-01-01: "Do we have to test every core again from scratch? I think so", translated). Proposal (Claude, not decided): the machine's source is the same, so per core a fixed list of programs that work on the
 C64 Ultimate; what fails only here is a fault of this board's parts. First suspects: memories written differently for Quartus (the drive's among them), clocks put together on four PLLs, the slower DDR2, the 60 MHz processor, the rewritten parts of the SID.
+
+### Where the Ultimate 64 is built (Alex, 2027-01-01, translated)
+
+"Then we build locally on the builder for now." So no GitHub pipeline for Quartus yet; the pin list stays private.
+
+The C264 of branch `poc/u64-cyclone` (b3783ba) was also built for the C64 Ultimate: both meet their timing (worst setup slack 50T 0.034 ns, 100T 0.199 ns), the emulator test passed (run 53180337300 in `trx64-mc/c264`, SDK 0.11.0 without the changes of `feat/board-from-bitstream`). Not run on a board.
