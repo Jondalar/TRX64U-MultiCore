@@ -249,3 +249,8 @@ original firmware 3.16 or the C264.
   three words at flash address 0x290000: where to, how long, where to start. With length 0 it jumps straight to the app that is already in the DDR2, so 12 bytes in the flash are enough; read in the source, not tried.
   His settings (0x7E8000) and his flash drive (from 0x400000) stay where his firmware looks for them; the slot has to come out of the space of the app and the drive.
 - To be tried first: his bitstream from another address than 0; his drive with a smaller size. His bitstream is not ours to publish: the host would take it from the user's own `update.u64`.
+
+### Source and pipeline, features per target (Alex, 2027-01-01, translated)
+"Everything together in MultiCore and the cores would be best, so the code together and simply a third target." "I expect that we can offer the same core for the U64 with a subset of the gateware, as it will happen with the 50T and the
+100T for other cores in the medium term. We need a generic solution for that." Not decided: the form. Proposal (Claude): the blocks in the core's `gateware.toml` are already capabilities, and libraries and menu rows depend on them. New
+would be only that each target names the blocks it leaves out, once; the build takes its switches from there, and the `.cor` of a target carries the list that is true for it.
