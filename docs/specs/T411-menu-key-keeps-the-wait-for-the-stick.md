@@ -36,4 +36,15 @@ The reporter's log: C= down at the first sample, decision at 1,810 ms, `MultiCor
 
 ## 5. Built
 
-Nothing yet.
+2027-01-01: branch `t411-menu-key`, commit 9b634c676 (not pushed; joined with the 0.4.1 tree and carried into the foundation next). RISC-V build green. Units: `test_directboot`, `test_startfile`, `test_setloc`, 0 failed.
+
+| Scenario | Evidence | Open |
+|---|---|---|
+| S1 | unit: held, stick at 4,600 ms, menu by C= | board |
+| S2 | unit, fire | - |
+| S3 | unit; emulator G2: ended at 3,955 ms by the second press | board |
+| S4 | unit; emulator G: 15,155 ms, then the notice | board |
+| S5, S7 | unit | - |
+| S6 | unit; both rows read from the emulator's text screen | picture: the emulator draws the box of the countdown without letters |
+
+Not checked: the line in `startlog.txt` of a real start, the other scenarios of `emu_t358.sh`, a UX look at the two rows.
