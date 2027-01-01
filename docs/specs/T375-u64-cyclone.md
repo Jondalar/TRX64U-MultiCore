@@ -245,5 +245,7 @@ Asked by Alex (translated): "Does the UI run 1:1 on the U64 (in 576p)? How much 
 "Basically like 0.4.0 today. The host is in the flash. I can start 3.16, start C264." No second slot and no wear levelling (T400). So: power-on starts our host from address 0, one slot takes the chosen bitstream, either the
 original firmware 3.16 or the C264.
 
-- His app (0x290000), his settings (0x7E8000) and his flash drive (from 0x400000) have to stay where his firmware looks for them; the slot has to come out of the space of the drive.
+- The original as a core works as every other one (Alex, translated: "his app has to be loaded together with the .cor"): the host puts the app into the DDR2 and the bitstream into the slot. His boot code (`u64_boot.c`) reads
+  three words at flash address 0x290000: where to, how long, where to start. With length 0 it jumps straight to the app that is already in the DDR2, so 12 bytes in the flash are enough; read in the source, not tried.
+  His settings (0x7E8000) and his flash drive (from 0x400000) stay where his firmware looks for them; the slot has to come out of the space of the app and the drive.
 - To be tried first: his bitstream from another address than 0; his drive with a smaller size. His bitstream is not ours to publish: the host would take it from the user's own `update.u64`.
