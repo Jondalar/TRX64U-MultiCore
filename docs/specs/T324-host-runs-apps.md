@@ -257,4 +257,7 @@ Changed by it, decided while building:
 - A file job started by an application keeps the application's screen in host and core (before, the progress page replaced it). RUN/STOP cancels it there as ESC did.
 - After closing, the page Apps is shown again with `<name> closed.`
 
-Open: the board; whether the host's page Apps gets the rail at the left as in a core (Alex); the browser page's close button; the reply `the board cannot ask now` to an operation over HTTP although the question is on screen (seen in step 6, cause not looked for).
+Open: the board; the browser page's close button; the reply `the board cannot ask now` to an operation over HTTP although the question is on screen (seen in step 6, cause not looked for).
+
+**D17 (Alex, 2027-01-01, asked with both pictures whether the host's page Apps gets the rail):** "Ja klar. Die Navigation bleibt immer gleich. Nur Apps können den Screen komplett anders darstellen." Rule for host and cores: every page of the menu has the same navigation
+(the rail at the left, top bar, foot). Only an application that is running may use the whole screen. The host's page Apps is changed to it before the board test.
