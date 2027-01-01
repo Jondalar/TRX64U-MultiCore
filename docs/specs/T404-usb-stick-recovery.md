@@ -53,6 +53,8 @@ Read in the code of 0.4.0:
 - D9 (Alex, 2026-12-31: "Können wir den Treiber re-initialisieren ? damit der Stick dann wieder da ist ?") Second stage: when D4's tries at 2, 4 and 8 s did not bring the stick back, the port it is on is reset and the stick is enumerated anew. Read in `usb_hub.cc`: after a port
   reset the hub only takes a device away that is still in `children[]`, it installs one only into an empty place, and `reset_port` does not set `reset_busy`. So the hub first gives the old device up as at a disconnect (`queueDeinstall`, `children[j] = NULL`), then resets the
   port with the same state as at a connection (`port_in_reset`, `reset_busy`, `reset_timeout`), not while another port is in reset. It is done in the hub's `poll`, after the child's `poll` has returned, never from inside the driver that is taken away, as if it had been pulled and put in again. Then again at each later try of D4. Only the port of that stick; a stick that sits on no hub keeps to D4.
+- D10 (Alex, 2027-01-01, asked "1 = yes, always into the MultiCore folder, 2 = no, where the auto core lies": "Ja bitte !") F5 always installs into the MultiCore folder, also when the auto core lies on a stick. An update of an installed core goes to where
+  that core lies. The refusal of D5 is about the medium that is the target: the MultiCore folder's. Without a named folder (root layout) today's rule stays. Built with T407, which changes the same code.
 - D8 No setting, no new screen, no change of the gateware: the bitstreams of 0.4.0 stay.
 
 ## 4. Out
@@ -73,3 +75,9 @@ Read in the code of 0.4.0:
 ## 6. Decided
 
 F5 when the stick of the auto entry does not answer, asked with two choices (1 the question for a medium stays with a line above it, 2 F5 changes nothing and says to check the stick or restart). Alex, 2026-12-31: "Auf jeden Fall 2!"
+
+**Board test with a real stick, 2027-01-01 (Alex, 50T, test host 578ff9b7): all six steps PASS.** Update; copy a core to the stick and start it from there; pull the stick and put it back without a restart; pull it during a copy (`Cannot write the target`
+at once, the copy ends); F5 with the auto core on the pulled stick (`USB1 does not answer ...`, nothing changed); F7 names the folder. Still not proven: a stick that fails by itself (S1-S3).
+
+**Found in that test, to be decided by Alex:** the MultiCore folder is on the card, the auto core on the stick. F5 installs to the medium of the auto core (`RegClient::home()`), so D5 refuses although the folder on the card is there. Alex expected the
+installation to stay in the MultiCore folder. Proposal: F5 installs into the MultiCore folder and refuses only when its medium is away.

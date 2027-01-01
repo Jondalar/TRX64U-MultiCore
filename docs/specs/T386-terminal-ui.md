@@ -226,6 +226,25 @@ Only on the mock: change of machine, older core, WiFi password. Not run: a real 
 For Alex to see: a question never takes a single letter at once, RETURN confirms (a `y` in a line being typed would have confirmed a delete); a core cannot check an upload yet, so the client looks into the folder and asks before it overwrites; the host names no
 choices for its settings, so `Tab` cannot complete those values.
 
+**W4, the board's application, is built (2027-01-01), not reviewed, no emulator, no board.** `apps/terminal/` in sdk-foundation, branch `t386-terminal`: 59,304 bytes, RISC-V build and its unit green. S6: twenty lines through both clients give the same results
+and error sentences (against the mock board). Not proven: S11, S12, S14, S16, and S15 in part. It needs more memory than estimated: about 165 KB of heap in the native test, not measured on the board.
+
+Different from the text above:
+- The base's popup asks a question and takes the answer (T324 D10 2); the log says what was asked and what was answered. 3.6 is not built as text in the terminal.
+- No question of its own for `*` and `?`; the log says how many files match.
+- One colour for all entries of a listing. Characters outside ASCII are shown as `?`.
+- Requests run on the application's own task, not in a job: a running job makes the host refuse to start a core.
+- RUN/STOP cancels the running job, also one started elsewhere.
+- `ws_max` of a core stays 3: this terminal opens no connection.
+
+**Review and repair of W4 (2027-01-01).** The review said no-go; all findings are repaired, units and RISC-V build green, 60,624 bytes. What changed for the person:
+- In a core, operations that ask and file jobs work while the terminal is open (they were refused, for the page too).
+- A command never shows the result of an older job; if the board's state cannot be read before, nothing is sent and the log says so.
+- RUN/STOP ends a command over several files, with the number of files not started.
+- A password is hidden in error sentences, for unknown settings and before the connection is there.
+- A list that was cut says so, and `*` or `?` over it does nothing.
+The command code changed, so the client on the computer has to take it again (`tools/sync_term.sh`). Open: emulator, board.
+
 **W4 taken into MultiCore (2027-01-01).** `terminal.u2a` is built, packaged and released beside `unzip.u2a` (package, release files, install text); the manual has section 5.12. The walk is `tests/hostapp/emu_t386.py`.
 
 ## §6 Questions for Alex
@@ -248,3 +267,6 @@ No question is open.
 **Alex, 2026-12-31, on the text screen of the sample application on the board (translated):** "The test program was ok, but far too wide. At 1080p it should not fill the whole screen but have pillars left and right ... The monitor in trx64g was
 like that." So the text screen (`layout = "terminal"`) is a pane in the middle with empty borders left and right at 1080p. It is a part of the SDK's screen and is changed before the cores are built with the new SDK.
 Built on 2026-12-31 (SDK 0.11.0): 80 columns of 8 pixels, centred, at 720p and 1080p; at 480p and 576p the text fills the width. Open: pictures, the board.
+
+**The application on the board in the emulator (2027-01-01).** Host and core pass at 1080p and 480p: `/help`, `!ls`, `!cd`, `!copy`, a setting, the delete question (no, yes, typed-ahead RETURN ignored), a masked password, history, a 48 MB copy cancelled with RUN/STOP,
+`/exit`. The four panels stand in one row, long values end in `...`. Open: the board, and the memory it takes there.
