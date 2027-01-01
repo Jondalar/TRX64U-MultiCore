@@ -209,4 +209,7 @@ normal firmware runs, about 250 samples a second; the board ran on undisturbed. 
 - **DDR2 lines:** address and command lines are solved from the running firmware without a bitstream of our own: 14 of 14 test addresses fit exactly one bit per line. The data strobe, the mask and the clock pair are
   concluded; which of five constant lines is clock enable, termination or an unused address line is open. The pins are in the private pin map.
 - **Picture tests need nobody at the screen:** the capture device takes the board's HDMI picture (720x576, 50 Hz).
-- **Next:** a memory test and a test picture as bitstreams of our own; then decide whether a first host for this board is built (Alex).
+- **Own bitstreams run (2027-01-01):** a test picture (720x576, 50 Hz) over HDMI, seen with the capture device with correct colours; and a DDR2 controller of our own at 125 MHz. The board has **128 MB**, not 32:
+  all of it written and read twice, 0 wrong of 33,554,432 words (control with another seed: all wrong). The constant lines are settled by it: clock enable, third bank line, highest address line. Board clock 50 MHz.
+  Only the DVI part of HDMI is shown, no sound yet.
+- **Next:** USB and network lines; then decide whether a first host for this board is built (Alex).
