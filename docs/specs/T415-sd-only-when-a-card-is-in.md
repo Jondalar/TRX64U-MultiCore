@@ -1,6 +1,6 @@
 # T415 — "SD" stands on the screen only when a card is in
 
-Status: PROPOSED (2027-01-01, asked by Alex). Release: open. Architect: not asked yet.
+Status: PROPOSED (2027-01-01, asked by Alex). Release 0.4.1 (Alex, 2027-01-01, translated: "Yes, but then properly."): every place at once, host, cores, web page, terminal and manual. Architect: asked.
 
 ## 1. Problem
 
