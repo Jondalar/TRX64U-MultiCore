@@ -297,6 +297,11 @@ static void operations(void)
     CHECK(hostui_test_cfg_n() == 2);
     CHECK(OP("menu.remove", entry(1)).status == 202);
     loop(true);
+    kb_push(KEY_RETURN);                                     // typed ahead: a RETURN in the question's first second answers nothing
+    loop();
+    CHECK(hostui_test_cfg_n() == 2 && hostui_test_job_active());
+    g_bench_ticks += 1000;
+    loop(true);
     kb_push(KEY_RETURN);
     loop();
     CHECK(hostui_test_cfg_n() == 1 && !hostui_test_job_active() && !in(GETR("/v1/state/question.open"), "Remove"));
@@ -1890,7 +1895,7 @@ namespace app324 {
 struct TreeFs : FakeFs {
     void sync()
     {
-        for (const char *dir : { "/SD/MultiCore/cores/apps", "/SD/d16" }) {
+        for (const char *dir : { "/SD/MultiCore/cores/apps", "/SD/cores/apps", "/SD/d16" }) {
             const std::string low = lower(dir) + "/";
             for (auto it = files.begin(); it != files.end();) {
                 if (it->first.compare(0, low.size(), low) == 0) { names.erase(it->first); it = files.erase(it); } else ++it;
@@ -1950,8 +1955,23 @@ static void apps_d16(const std::string &dir)
         CHECK(r.status != 200 && in(r, why));
     };
 
-    // no MultiCore folder: refused
+    // no MultiCore folder and no cores folder on any medium: refused
+    rmtree("/SD/MultiCore/cores");
+    rmtree("/SD/cores");
     refused("page.u2a", "Not added: there is no MultiCore folder.");
+    // no pointer, but a cores folder (the root layout): its apps folder takes it
+    sh("mkdir -p '%s/SD/cores'");
+    fs.mkdir("/SD/cores");
+    {
+        const Resp r = add("/SD/d16/page.u2a");
+        CHECK(r.status == 200 || r.status == 202);
+    }
+    passes(100);
+    CHECK(text_of("/SD/cores/apps/page.u2a") == v1);
+    rmtree("/SD/cores");
+    fs.remove("/SD/cores/apps/page.u2a");
+    fs.remove("/SD/cores/apps");
+    fs.remove("/SD/cores");
     setloc_set_pointer(SETM_SD, true, 0x1234, "/MultiCore");
     snprintf(setloc_global().root, sizeof(setloc_global().root), "/SD");
     setloc_set_state(SETS_THERE);

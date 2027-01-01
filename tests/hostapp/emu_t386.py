@@ -49,7 +49,7 @@ def token(flash):
     sh(FAT + ["put", flash, "trx/ui.token", k])
 
 
-def host_flash(tag):
+def host_flash(tag, pointer=True):
     b = os.path.join(W, "flash-%s.bin" % tag)
     shutil.copy(os.path.join(KIT, "flash.bin"), b)
     ver = subprocess.check_output([os.path.join(ROOT, "ci", "version.sh"), "hostapp"]).decode().strip()
@@ -62,7 +62,8 @@ def host_flash(tag):
     ptr = b"multicore=usb\nsettings=flash\nserial=%s\n" % E4.U0_SER.encode()
     p = os.path.join(W, "settings.ptr")
     put(p, ptr + b"check=%08X\n" % zlib.crc32(ptr))
-    sh(FAT + ["put", b, "trx/settings.ptr", p])
+    if pointer:
+        sh(FAT + ["put", b, "trx/settings.ptr", p])
     token(b)
     return b
 
@@ -125,8 +126,10 @@ class Walk:
         self.keys("f1", "f3", wait=1500)
         self.keys(*["left"] * up, wait=500)              # LEFT is a folder up; <- leaves the File Browser
         for i, name in enumerate(path):
-            if not self.seek(name):
-                self.check("the File Browser at %s" % name, False, "focus=%r" % self.focus())
+            if not self.seek(name):                          # no RETURN on a row that is not the one: it would start it
+                s = self.e.snap()
+                self.pic("98-lost")
+                raise RuntimeError("the File Browser at %s: focus=%r screen=%r path=%r" % (name, self.focus(), s.get("screen"), s.get("path")))
             if i < len(path) - 1:
                 self.keys("return", wait=1500)
 
@@ -142,12 +145,9 @@ class Walk:
     def loads(self):
         return self.e.text().count(LOADED)
 
-    def closed(self):
-        """app.close with nothing open says so; with the terminal open it would close it (the row is then red)."""
-        r = self.e.opr("app.close")                          # a refusal's sentence is in "why"
-        msg = r.get("why") or r.get("msg", "")
-        self.e.ctl("wait 1500", 60)
-        return msg == "No application is open.", msg
+    def closes(self):
+        """How often the console says the terminal was closed."""
+        return self.e.text().count("terminal closed.")
 
     def question(self):
         s = self.e.snap()
@@ -200,9 +200,10 @@ def host_walk(scr):
         w.type("!copy notes.txt copy.txt", wait=5000)
         w.pic("11-copy")
         w.check("3 !copy", "copy.txt" in w.files("/Usb0/files"), "files=%r" % w.files("/Usb0/files"))
-        w.type("!delete copy.txt", wait=3000)
+        w.type("!delete copy.txt", wait=60)
+        w.keys("return", wait=4000)                         # N1: typed ahead, and once more into the question's first second
         w.pic("12-delete-question")
-        w.check("3 !delete asks", "copy.txt" in w.files("/Usb0/files"), "question=%r" % w.question())
+        w.check("3 !delete asks; a typed-ahead RETURN does not answer", "copy.txt" in w.files("/Usb0/files"), "question=%r" % w.question())
         w.keys("larrow", wait=3000)
         w.pic("13-delete-no")
         w.check("3 no keeps the file", "copy.txt" in w.files("/Usb0/files"), "question=%r" % w.question())
@@ -223,25 +224,27 @@ def host_walk(scr):
         w.keys("runstop", wait=1200)
         w.pic("20-runstop-empties")
         w.type("!copy big.bin big2.bin", wait=700)
+        w.pic("21a-job-running", 300)
         w.keys("runstop", wait=1000)
         w.pic("21-runstop-job", 6000)
         w.e.ctl("wait 20000", 120)
         w.pic("22-runstop-job-after")
         w.check("3 RUN/STOP cancels the copy", "big2.bin" not in w.files("/Usb0/files"), "files=%r" % w.files("/Usb0/files"))
         # 4: leaving and starting again
+        n0 = w.closes()
         w.type("/exit", wait=4000)
         w.pic("23-exit")
-        ok, msg = w.closed()
-        w.check("4 /exit closes it, the host's menu is there", ok and w.tab() is not None, msg)
+        w.check("4 /exit closes it, the page Apps is there again", w.closes() > n0 and bool(w.tab() and w.tab().get("active")), "tab=%r" % w.tab())
         for n, (name, way) in enumerate((("cbm-larrow", ("cbm+larrow",)), ("f10", ("f10",)), ("larrow", ("larrow",))), 1):
             was = w.loads()
             open_terminal(w, "24-again-%s" % name)
             started = w.loads() == was + 1
+            n0 = w.closes()
             w.keys(*way, wait=3000)
             w.e.ctl("wait 2000", 60)
             w.pic("25-closed-%s" % name)
-            ok, msg = w.closed()
-            w.check("4 start again, closed with %s" % name, started and ok, "started=%s %s" % (started, msg))
+            said = w.closes() - n0
+            w.check("4 start again, closed with %s" % name, started and said > 0 and bool(w.tab() and w.tab().get("active")), "started=%s said=%d tab=%r" % (started, said, w.tab()))
         # 5: the file goes, F6 goes
         w.browse("USB0", "cores", "apps", "terminal.u2a")
         w.keys("del", wait=2000)
@@ -281,6 +284,28 @@ def host_walk(scr):
         b.e.kill()
 
 
+def noptr_walk(scr):
+    """A1: no settings pointer, a cores folder on the stick: `A` copies there; `A` again asks before it replaces."""
+    tag = "t386n-" + scr
+    b = E4.Board("t386n", scr, host_flash(tag, pointer=False), ["--usb", host_stick(tag), "--usb-keyboard"])
+    w = Walk(b.scr, b.e)
+    try:
+        w.browse("USB0", "files", "terminal.u2a")
+        w.keys("a", wait=6000)
+        w.pic("40-noptr-added")
+        w.check("7 A without a settings pointer", "terminal.u2a" in w.files("/Usb0/cores/apps") and w.tab() is not None, "apps=%r" % w.files("/Usb0/cores/apps"))
+        w.keys("a", wait=4000)
+        w.pic("41-replace-question")
+        w.check("7 A again asks", bool(w.question()), "question=%r" % w.question())
+        w.keys("larrow", wait=3000)
+        w.pic("42-replace-no")
+    except Exception as x:
+        w.check("walk", False, repr(x))
+        w.pic("99-stopped")
+    finally:
+        b.e.kill()
+
+
 def core_walk(scr):
     """The terminal in the menu of a core built from the SDK package of this tree; its route is the core's own, without an F6."""
     flash = os.path.join(W, "flash-core-%s.bin" % scr)
@@ -291,6 +316,7 @@ def core_walk(scr):
     shutil.copy(os.path.join(CORE, "example.cor"), os.path.join(stick, "cores", "example.cor"))
     shutil.copy(os.path.join(IMG, "terminal.u2a"), os.path.join(stick, "cores", "apps", "terminal.u2a"))
     put(os.path.join(stick, "files", "notes.txt"))
+    put(os.path.join(stick, "files", "big.bin"), bytes(48 << 20))
     repo, sdk = os.path.join(CORE, "repo"), [os.path.join(CORE, "sdk", d) for d in os.listdir(os.path.join(CORE, "sdk"))][0]
     tool = [sys.executable, "-I", os.path.join(repo, "tools", "ue2emu_core.py")]
     env = dict(os.environ, SDK_TOOLS=os.path.join(sdk, "tools"))
@@ -337,16 +363,23 @@ def core_walk(scr):
         w.type("!copy notes.txt copy.txt", wait=6000)
         w.pic("06-copy")
         w.check("core: !copy", "copy.txt" in w.files("/USB0/files"), "files=%r" % w.files("/USB0/files"))
-        w.type("!delete copy.txt", wait=3000)
+        w.type("!delete copy.txt", wait=60)
+        w.keys("return", wait=4000)
         w.pic("07-delete-question")
-        w.check("core: !delete asks", "copy.txt" in w.files("/USB0/files"), "question=%r" % w.question())
+        w.check("core: !delete asks; a typed-ahead RETURN does not answer", "copy.txt" in w.files("/USB0/files"), "question=%r" % w.question())
         w.keys("return", wait=5000)
         w.pic("08-delete-answered")
         w.check("core: the answer deletes it", "copy.txt" not in w.files("/USB0/files"), "files=%r question=%r" % (w.files("/USB0/files"), w.question()))
+        w.type("!copy big.bin big2.bin", wait=700)
+        w.pic("08a-job-running", 300)
+        w.keys("runstop", wait=1000)
+        w.e.ctl("wait 15000", 120)
+        w.pic("08b-job-cancelled")
+        w.check("core: RUN/STOP cancels the copy", "big2.bin" not in w.files("/USB0/files"), "files=%r" % w.files("/USB0/files"))
+        n0 = w.closes()
         w.type("/exit", wait=4000)
         w.pic("09-exit")
-        ok, msg = w.closed()
-        w.check("core: /exit closes it", ok, msg)
+        w.check("core: /exit closes it", w.closes() > n0, "")
     except Exception as x:
         w.check("walk", False, repr(x))
         w.pic("99-stopped")
@@ -356,6 +389,7 @@ def core_walk(scr):
 
 for s in SCREENS:
     host_walk(s)
+    noptr_walk(s)
     if CORE:
         core_walk(s)
 bad = [r for r in E4.REP if r.startswith("FAIL")]

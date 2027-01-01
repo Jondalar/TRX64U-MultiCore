@@ -217,7 +217,7 @@ another medium copies the file as above, then deletes the original.
 | `Cancelled. The source is untouched; no half copy is left.` | You pressed **<-** while the host wrote |
 | `No room for <name>: <free> free, <needed> needed. Nothing was written.` | The target medium is too small |
 
-5.6.5a When a file of the name is at the target, the job stops on the question `<name> is there already. Write over it?`. For one file: **RETURN** writes over it (the new file is written and checked first),
+5.6.5a In a question of a job or of an application, a **RETURN** of the board counts from one second after the question has opened, and not as a repeat of the last one; a key typed that is no answer starts the second again. So a key typed ahead or held answers nothing. An answer from the web page is taken at once. When a file of the name is at the target, the job stops on the question `<name> is there already. Write over it?`. For one file: **RETURN** writes over it (the new file is written and checked first),
 **<-** leaves it. For a list or a folder: **RETURN** yes, **N** no (this file is left out and the job goes on), **A** all (no more questions), **<-** stops the job. While a job runs, one page shows `File <k> of <n>`,
 the name and a bar. **<-** or **RUN/STOP** stops the file that runs and leaves out the rest.
 
@@ -341,9 +341,11 @@ what is left: `Nothing was written. The medium is as it was.`, `The medium is bl
 
 5.11.2 An application that does not ask to be listed starts as before: from a file of its own kind, or with **RETURN** on its `.u2a` in the File Browser.
 
+5.11.2a Closing an application shows `<name> closed.`; one that was started from the page `Apps` returns to that page.
+
 5.11.3 The screens of an application have the picture and the keys until you close it. **<-** goes back a level, **RUN/STOP**, **C= and <-** together, **F10** or **Scroll Lock** close it. On a text screen of an application **RUN/STOP** and **<-** go to the application; close it with **C= and <-**, **F10** or **Scroll Lock**. On a USB keyboard C= is the Windows or Command key and **<-** the key left of **1**. The board's Menu button closes no application.
 
-5.11.4 **A** on a `.u2a` copies it into `cores/apps` of the MultiCore folder. The copy gets the name of the application that is written inside the file, plus `.u2a`, whatever the file is called. A file of the same application that is there (under whatever name) is replaced after the question `<name> <old version> is there already. Replace it with <new version>?`. The closing line says how the application starts: `Start it with F6.`, `It starts with its files, not from F6.`, `It runs in cores only.` or `It does not run under the MultiCore host.`; when an earlier folder holds an application of the same name, it names the file that is used. Refused with one line: a library, a file that is no valid application, a name that is not 1 to 15 of a-z, 0-9 and _, `registry` and `netdrives` (the host's own), an application that needs a newer base, a ninth application (a replacement is always allowed), and no MultiCore folder. The web page has the same as `Add to apps` in Files.
+5.11.4 **A** on a `.u2a` copies it into `cores/apps` of the MultiCore folder. The copy gets the name of the application that is written inside the file, plus `.u2a`, whatever the file is called. A file of the same application that is there (under whatever name) is replaced after the question `<name> <old version> is there already. Replace it with <new version>?`. The closing line says how the application starts: `Start it with F6.`, `It starts with its files, not from F6.`, `It runs in cores only.` or `It does not run under the MultiCore host.`; when an earlier folder holds an application of the same name, it names the file that is used. Refused with one line: a library, a file that is no valid application, a name that is not 1 to 15 of a-z, 0-9 and _, `registry` and `netdrives` (the host's own), an application that needs a newer base, a ninth application (a replacement is always allowed), and no MultiCore folder (without a named MultiCore folder the copy goes to `apps` of the cores folder that the host reads, on the card or a stick; refused only when no medium has a cores folder). In the File Browser the panel of a `.u2a` says `Application. RETURN starts it, A adds it to the apps.` or `A library, not an application.` The web page has the same as `Add to apps` in Files.
 
 
 ## 5.12 Terminal
@@ -365,7 +367,7 @@ what is left: `Nothing was written. The medium is as it was.`, `The medium is bl
 
 A name with blanks is written in quotes. `*` and `?` stand for parts of a file name.
 
-5.12.3 A question (delete, overwrite) comes as the board's own page over the terminal; answer it there, and the log says what was asked and what was answered. A password is shown as `****` while it is typed, and a line with a password is not kept in the history.
+5.12.3 A question (delete, overwrite) comes as the board's own page over the terminal (in a core, as a card over it); answer it there, and the log says `Asked:` and `Answer:`. While a copy, a move or a delete runs, the terminal stays and its panel `JOB` shows it; **RUN/STOP** cancels it. After `/help` the log stands at its first line. `!cd` takes the names as the folder spells them. A password is shown as `****` while it is typed, and a line with a password is not kept in the history.
 
 5.12.4 Keys.
 

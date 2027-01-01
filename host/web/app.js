@@ -422,7 +422,7 @@ function stateView() {
 // ---- F6: the applications that ask to be shown (T324 D16) -------------------------------------------------------------------------
 function appsView() {
   const rows = S.apps.map(a => `<div class="row pad"><span>${esc(a.name)} <small>${esc(a.version)}</small></span><div class="tools">${btn('appopen', 'Open', a.name, 'start')}</div></div>`).join('')
-  return `<div class="panel">${rows || '<section>No application here.</section>'}</div><p>${btn('appclose', 'Close the application', '', 'start')}</p>`
+  return `<div class="panel">${rows || '<section>No application here.</section>'}</div>${appsArea()?.open ? `<p>${btn('appclose', 'Close the application', '', 'start')}</p>` : ''}`
 }
 
 let shownState = '', shownMain = '', shownNav = ''
