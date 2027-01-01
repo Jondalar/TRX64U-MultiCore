@@ -58,6 +58,21 @@ const char *rc_result_str(int r)
     return "?";
 }
 
+// T407: what a pass over the rows asks of the board, counted and timed for the log
+namespace {
+enum { T_STAT, T_DIRS, T_COR, T_SOURCE, T_BITS, T_N };
+struct RcTimes {
+    uint32_t n[T_N], ms[T_N];
+} g_times;
+struct Timed {
+    RcEnv &e;
+    int k;
+    uint32_t t0;
+    Timed(RcEnv &env, int what) : e(env), k(what), t0(env.ms()) { }
+    ~Timed() { g_times.n[k]++; g_times.ms[k] += e.ms() - t0; }
+};
+}  // namespace
+
 // ---- the home medium (D6, S16) ----------------------------------------------------------------------------------------------------------------------
 
 // "/SD/cores/x.cor" -> "SD"
@@ -1262,10 +1277,12 @@ bool RegClient::index_kept()
     }
     FoFs &fs = env_.fs();
     uint32_t n = 0;
+    const uint32_t t0 = env_.ms();
     uint8_t *b = read_all(fs, kf, RC_KEEP_MAX, &n);
     if (!b) {
         return false;
     }
+    const uint32_t t_read = env_.ms();
     const char *why = 0;
     char t[RC_URL_MAX];
     const char *part = part_of(env_.fpga_type());
@@ -1361,7 +1378,11 @@ bool RegClient::index_kept()
         return false;
     }
     read_utc_ = utc;
+    const uint32_t t_parsed = env_.ms();
     refresh();
+    char l[120];
+    snprintf(l, sizeof(l), "registry: time: kept index: read %u ms, parse %u ms, rows %u ms", (unsigned)(t_read - t0), (unsigned)(t_parsed - t_read), (unsigned)(env_.ms() - t_parsed));
+    env_.log(l);
     return true;
 }
 
@@ -1478,6 +1499,7 @@ RcResult RegClient::index_take()
         }
     }
     if (r == RCR_OK) {
+        const uint32_t t0 = env_.ms();
         nent_ = 0;
         nskip_ = 0;
         int good = 0;
@@ -1498,6 +1520,7 @@ RcResult RegClient::index_take()
                 good++;
             }
         }
+        const uint32_t t_parsed = env_.ms();
         if (good) {
             read_utc_ = rd->utc;
             keep_save(rd);
@@ -1505,9 +1528,14 @@ RcResult RegClient::index_take()
             read_utc_ = 0;
             nent_ = 0;
         }
+        const uint32_t t_kept = env_.ms();
         read_free(rd);
         clean_cut();
+        const uint32_t t_cut = env_.ms();
         refresh();
+        snprintf(l, sizeof(l), "registry: time: index taken: parse %u ms, keep %u ms, cut downloads %u ms, rows %u ms", (unsigned)(t_parsed - t0), (unsigned)(t_kept - t_parsed),
+                 (unsigned)(t_cut - t_kept), (unsigned)(env_.ms() - t_cut));
+        env_.log(l);
         sessions_out();
         return good ? RCR_OK : RCR_NO_INDEX;
     }
@@ -1679,10 +1707,15 @@ void RegClient::txu_dir(const char *medium, char *dir, int cap)
 void RegClient::cores_dir(const char *medium, const char *id, char *dir, int cap)
 {
     char d[2][RC_CDIR_MAX];
-    const int n = env_.cores_dirs(medium, d);
+    int n;
+    {
+        Timed t(env_, T_DIRS);
+        n = env_.cores_dirs(medium, d);
+    }
     for (int i = 0; i < n; i++) {
         char p[FO_PATH_MAX];
         snprintf(p, sizeof(p), "%s/%s.cor", d[i], id);
+        Timed t(env_, T_STAT);
         if (is_file(env_.fs(), p)) {
             copy(dir, cap, d[i]);
             return;
@@ -1697,11 +1730,16 @@ int RegClient::find_cor(const char *id, char *medium)
     int nm = env_.media(media, RC_MEDIA);
     for (int m = 0; m < nm; m++) {
         char d[2][RC_CDIR_MAX];
-        const int nd = env_.cores_dirs(media[m], d);
+        int nd;
+        {
+            Timed t(env_, T_DIRS);
+            nd = env_.cores_dirs(media[m], d);
+        }
         bool there = false;
         for (int i = 0; i < nd && !there; i++) {
             char p[FO_PATH_MAX];
             snprintf(p, sizeof(p), "%s/%s.cor", d[i], id);
+            Timed t(env_, T_STAT);
             there = is_file(env_.fs(), p);
         }
         if (there) {
@@ -1814,6 +1852,8 @@ static void bind_row(RcRow &r, const RcEntry &e, int owner, const RcSource &s)
 void RegClient::refresh()
 {
     link_stop();                                                        // T347 D9: a comparison in flight ends with anything that changes rows or files
+    const uint32_t t0 = env_.ms();
+    memset(&g_times, 0, sizeof(g_times));
     nrows_ = 0;
     const char *hostv = env_.host_version();
     for (int i = 0; i < nent_; i++) {
@@ -1846,17 +1886,23 @@ void RegClient::refresh()
             snprintf(rec, sizeof(rec), "%s/%s/%s.source", cdir, e.id, e.id);
             r.flags |= RCF_INSTALLED;
             int hooks = 0;
-            if (!env_.cor_info(cor, r.installed, sizeof(r.installed), &hooks)) {
-                r.installed[0] = 0;
+            {
+                Timed t(env_, T_COR);
+                if (!env_.cor_info(cor, r.installed, sizeof(r.installed), &hooks)) {
+                    r.installed[0] = 0;
+                }
             }
             int idx[BOOT_MAX];
             if (fo_boot_refs(env_.boot(), cor, idx, BOOT_MAX) > 0) {
                 r.flags |= RCF_IN_MENU;
             }
             char url[RC_URL_MAX] = "", rname[48] = "";
-            if (read_text(env_.fs(), rec, text, sizeof(text)) > 0) {
-                rec_get(text, "url", url, sizeof(url));
-                rec_get(text, "name", rname, sizeof(rname));
+            {
+                Timed t(env_, T_SOURCE);
+                if (read_text(env_.fs(), rec, text, sizeof(text)) > 0) {
+                    rec_get(text, "url", url, sizeof(url));
+                    rec_get(text, "name", rname, sizeof(rname));
+                }
             }
             int owner = -1;
             for (int s = 0; s < nsrc_ && url[0]; s++) {
@@ -1927,6 +1973,11 @@ void RegClient::refresh()
         }
         rows_[b + 1] = t;
     }
+    char l[200];
+    snprintf(l, sizeof(l), "registry: time: %d rows %u ms (number/ms): stat %u/%u, cores folders %u/%u, .cor %u/%u, source %u/%u, firmware in menu %u/%u", nrows_, (unsigned)(env_.ms() - t0),
+             (unsigned)g_times.n[T_STAT], (unsigned)g_times.ms[T_STAT], (unsigned)g_times.n[T_DIRS], (unsigned)g_times.ms[T_DIRS], (unsigned)g_times.n[T_COR], (unsigned)g_times.ms[T_COR],
+             (unsigned)g_times.n[T_SOURCE], (unsigned)g_times.ms[T_SOURCE], (unsigned)g_times.n[T_BITS], (unsigned)g_times.ms[T_BITS]);
+    env_.log(l);
 }
 
 // ---- T347 D9, T512 D3: the link of a core that came another way ---------------------------------------------------------------------------------------
@@ -2561,7 +2612,12 @@ static bool dir_ready(FoFs &fs, const char *dir)
 void RegClient::patch_row(RcRow &r, const RcEntry &e)
 {
     char dir[RC_CDIR_MAX], p[FO_PATH_MAX], bits[65];
-    if (env_.bits_in_menu(e.bits)) {
+    bool in_menu;
+    {
+        Timed t(env_, T_BITS);
+        in_menu = env_.bits_in_menu(e.bits);
+    }
+    if (in_menu) {
         r.fit = RCP_FITS;
     } else {
         r.fit = RCP_NOFW;
