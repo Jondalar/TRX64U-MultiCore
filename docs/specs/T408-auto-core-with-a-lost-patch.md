@@ -33,4 +33,9 @@ Nothing changes for a start by hand, and no patch setting is removed by the host
 
 ## 5. Result
 
-Not built yet.
+Built 2027-01-01 in the joined 0.4.1 tree (foundation 1d8400b6, 5a4fa637). The review of the joined tree found two faults in it, repaired the same day (foundation f8e6c521):
+
+- The patch was looked for once, before the key window. A card that came up after that made a good patch look lost, and the core started without it. It is looked for again just before the decision.
+- On a board without an SD card the host waited for one and took the long way through the menu at every start. The card now has the 2 s it has elsewhere.
+
+Units pass. Open: the emulator runs (S1, S4 to S6, late card), the board, and the answer of the reporter whether the patch was the cause.

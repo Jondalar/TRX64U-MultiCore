@@ -261,3 +261,6 @@ Open: the board; the browser page's close button; the reply `the board cannot as
 
 **D17 (Alex, 2027-01-01, asked with both pictures whether the host's page Apps gets the rail):** "Ja klar. Die Navigation bleibt immer gleich. Nur Apps können den Screen komplett anders darstellen." Rule for host and cores: every page of the menu has the same navigation
 (the rail at the left, top bar, foot). Only an application that is running may use the whole screen. The host's page Apps is changed to it before the board test.
+
+Built 2027-01-01 (foundation f23dc95b). It brought a tenth screen area while the table of their names had nine places: the tenth name was written over the first row of the boot menu, and the host halted or ran with damaged memory. Found in the
+emulator before any release (0.4.0 has eight and eight), shown with gdb and with AddressSanitizer, repaired in 2e1a5e36: the names are constants now and a missing one stops the build. Three of three starts pass since. Open: the walk with pictures, the board.
