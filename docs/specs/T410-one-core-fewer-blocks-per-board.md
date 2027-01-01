@@ -25,6 +25,7 @@ Today `parts` in `core.toml` names the boards, but every board gets the same blo
   `[target.u64]` with `without = ["<block>", ...]`.
 - D4 (Alex to the fork session, 2027-01-01, translated: "I meant something else ... U64 | Shared | Artix7. That has to be possible. So not only exclusion but override too"; and: "What matters is that both still build, so all variants") Leaving
   out is not enough: a board can also put its own version of a file or a block in the place of the shared one. Shared sources stay as they are, every board has its own part beside them, and every variant has to keep building.
+- D5 (Alex, 2027-01-01, on how the app learns what a board does differently, translated: "Derive it from the board type.") The app knows which board it runs on and takes clock rate, picture modes, chips, buttons and the like from that. No extra description per core.
 - D2 (the same answer) One app for all boards. The list goes into each `.cor` as data, and the app hides the rows.
 - D3 (Alex, 2027-01-01, translated) "And yes, that will be 0.5.0. But until then he has to be able to build a PoC and tests on a branch." The fork session builds them on branches of its own; nothing of it goes to `integration` before this
   spec is complete and the architect has read it. The main session owns this spec and the plan.
@@ -58,6 +59,6 @@ Nothing of this spec yet. PoC of the fork session for the Ultimate 64 (2027-01-0
 ## 6. Open
 
 - How `core.toml` writes the override: a list of replaced files per board, or a folder per board whose files win by name.
-- How the app learns what a board does differently: clock rate, picture modes, sound and clock chip, buttons, EDID. Read from the bitstream, from the `.cor`, or both: architect.
+- Where the board type is read from, and where the one table of boards lives (D5): architect.
 - Where in the `.cor` the list lies, and what an older host or app does with it.
 - Whether the registry needs a field of its own or reads the list from the `.cor`.
