@@ -42,7 +42,7 @@ open(t + "/fw.txt", "w").write("%d %d %d" % (i.header_offset + 30 + z[i.header_o
 PY
 cp "$ROOT/tests/hostapp/regindex-t50.json" "$T/"
 # regapp.cc (the app's entry and its table) is linked as it is; its libc (regapp_libc.cc, the board's) is the test's stub
-SRCS=("$A/regclient.cc" "$A/regapp.cc" "$HB/fileops.cc" "$HB/bootcfg.cc" "$HB/cor.cc")
+SRCS=("$A/regclient.cc" "$A/regapp.cc" "$HB/fileops.cc" "$HB/bootcfg.cc" "$HB/cor.cc" "$H/coretable.cc")
 MZ="$ROOT/apps/miniz/src"          # T374: the inflater of a maker's zip
 build() {   # out, regclient.cc
     local list=("$2" "${SRCS[@]:1}")

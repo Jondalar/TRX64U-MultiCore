@@ -8,8 +8,8 @@ const markName = { '': 'New', installed: 'Installed', update: 'Update', test: 'T
 const regState = r => r.flags & 8 && !r.mark ? '—' : markName[r.mark] ?? r.mark                // the id is installed from another registry: this row is neither new nor installed
 const regLabel = r => r.act === 'update' ? 'Update' : r.installed ? 'Reinstall' : 'Install'
 const regKept = r => r.needs && r.flags & 64 && !r.act
-const regShort = r => r.src < 0 ? '' : r.flags & 8 ? 'Other registry' : r.mark === 'not newer' ? 'Not newer' : regKept(r) && (r.flags & 32 || r.mark === 'no source') ? 'New one does not fit' : 'Up to date'
-const regWhy = r => r.src < 0 ? 'No registry lists this core. Add its registry on the board (F8, Registries).' : r.flags & 8 ? 'Installed from another registry; this one does not replace it.' :
+const regShort = r => r.flags & 128 || r.src < 0 ? '' : r.flags & 8 ? 'Other registry' : r.mark === 'not newer' ? 'Not newer' : regKept(r) && (r.flags & 32 || r.mark === 'no source') ? 'New one does not fit' : 'Up to date'
+const regWhy = r => r.flags & 128 ? 'The file is being read: its version and mark follow.' : r.src < 0 ? 'No registry lists this core. Add its registry on the board (F8, Registries).' : r.flags & 8 ? 'Installed from another registry; this one does not replace it.' :
   r.mark === 'not newer' ? 'Not newer than the host that runs. Download only puts it on the medium.' : regKept(r) ? 'The installed version fits and stays.' : 'The registry has nothing newer.'
 
 // ---- the registry rows ------------------------------------------------------------------------------------------------
@@ -49,12 +49,13 @@ export function regView(h) {
     return `<section class="panel"><h2>Nothing can be downloaded yet.</h2><div>${c(g.network, 'Network')}${c(g.clock, 'Clock')}${c(g.tls, 'TLS')}${c(g.random, 'Random generator')}</div><p>${esc(g.why || '')}</p><p>${btn('regread', 'Check again', '', 'start')}</p></section>`
   }
   if (R.state === 'noindex') return `<section class="panel"><h2>No registry answered.</h2><p>${esc(R.why || 'Check the network.')}</p><p>${btn('regread', 'Read again', '', 'start')}</p></section>`
-  if (R.state !== 'list') return '<section class="panel"><h2>Loading…</h2></section>'
+  const again = R.state === 'reading' && R.rows?.length > 0      // the kept list stays while the board reads
+  if (R.state !== 'list' && !again) return '<section class="panel"><h2>Loading…</h2></section>'
   const q = S.search.toLowerCase(), f = S.regFilter || ''
   const list = R.rows.filter(r => (!q || r.name.toLowerCase().includes(q)) && (!f || (f === 'new' ? !r.installed && r.mark !== 'no source' : f === 'update' ? r.mark === 'update' : !!r.installed)))
   if (!R.rows.some(r => r.id === S.regSel)) S.regSel = list[0]?.id || ''       // the board's row stays the selected one, also when the filter hides it
   const n = R.rows.find(r => r.id === S.regSel)
-  const busy = R.busy || (net_jobs(h).length > 0)
+  const busy = R.busy || again || (net_jobs(h).length > 0)
   const rows = list.map(r => `<tr data-reg="${esc(r.id)}" tabindex="0" class="${r.id === S.regSel ? 'selected' : ''}"><td><div class="machine noicon"><span class="nm">${esc(r.name)}</span>${r.kind === 'host' ? '<span class="tag">Host</span>' : r.kind === 'patch' ? '<span class="tag">Patch</span>' : ''}</div></td>
  <td class="meta optional">${esc(r.version || '—')}</td><td class="optional">${esc(r.installed || '—')}</td><td><span class="${r.mark === 'installed' ? 'ready' : ['update', 'needs fw', 'no fit'].includes(r.mark) ? 'warn' : ''}">${esc(regState(r))}</span></td>
  <td class="regact">${r.act ? btn('reginstall', regLabel(r), r.id, 'start', busy) : r.mark === 'not newer' ? btn('regdown', 'Download only', r.id, 'start', busy) : `<small>${regShort(r)}</small>`}</td></tr>`).join('')
@@ -63,9 +64,10 @@ export function regView(h) {
  ${row('Registry', esc(n.site || R.sources?.[n.src]?.name || n.origin || '—'))}${row('In the registry', esc(n.version || '—'))}${row('Installed', esc(n.installed ? n.installed + (n.medium ? ' on ' + n.medium : '') : '—'))}
  ${row('State', esc(regState(n)))}${n.size ? row('Package', h.size(n.size)) : ''}${why}
  ${n.act ? btn('reginstall', regLabel(n), n.id, 'primary', busy) : `<p class="meta">${regWhy(n)}</p>`}
- <div class="tools">${(n.act && n.kind === 'core') || n.mark === 'not newer' ? btn('regdown', 'Download only', n.id, '', busy) : ''}${n.flags & 1 && !(n.flags & 8) && n.kind !== 'host' ? btn('regremove', 'Remove', n.id, 'warn', busy) : ''}</div></section></aside>` : ''
+ <div class="tools">${(n.act && n.kind === 'core') || n.mark === 'not newer' ? btn('regdown', 'Download only', n.id, '', busy) : ''}${n.flags & 1 && !(n.flags & 136) && n.kind !== 'host' ? btn('regremove', 'Remove', n.id, 'warn', busy) : ''}</div></section></aside>` : ''
   const bad = R.sources?.filter(s => !s.ok) || []
-  return `${bad.map(s => `<section class="panel"><span class="warn">${esc(s.name)} was not read: ${esc(s.why)}</span></section>`).join('')}${R.note && R.note !== h.net.snap?.dl?.note ? `<p class="meta note">${esc(R.note)}</p>` : ''}
+  const doing = R.cores ? `<p class="meta">Reading core ${esc(R.cores.k)} of ${esc(R.cores.n)} <progress value="${parseInt(R.cores.k) - 1}" max="${parseInt(R.cores.n)}"></progress></p>` : again ? '<p class="meta">Reading the registries <progress></progress></p>' : ''
+  return `${doing}${bad.map(s => `<section class="panel"><span class="warn">${esc(s.name)} was not read: ${esc(s.why)}</span></section>`).join('')}${R.note && R.note !== h.net.snap?.dl?.note ? `<p class="meta note">${esc(R.note)}</p>` : ''}
  <div class="layout"><div class="panel"><table><thead><tr><th>Core</th><th class="optional">Registry</th><th class="optional">Installed</th><th>State</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>
  ${!list.length ? '<section>No matching cores.</section>' : ''}</div>${aside}</div>
  <p class="meta">Registries read ${esc(when(R.time) || 'never')} ${btn('regread', 'Read again', '', 'plain', busy)} ${R.updates ? btn('regall', 'Update all (' + R.updates + ')', '', 'start', busy) : ''}</p>`

@@ -593,7 +593,7 @@ The note reads `<name> added. T tests it.`, or `Not saved: <reason>` (`This name
 
 ## 8.20 MultiCore folder
 
-8.20.1 The MultiCore folder holds everything: `cores` (the cores with their ROMs, saves and configs, and in `cores/apps` the programs they load), `trx` (the settings of the host), `patches`, `report` and `txu` (host updates). The flash drive keeps only `settings.ptr`, which says where the folder is, the recovery copy of the host, the copy for the fast start, and for now `netdrives.u2a` for older cores. An installation from before 0.4.0 stays as it is until you move it here. It can lie on the SD card or on a USB stick, in the root or in any folder.
+8.20.1 The MultiCore folder holds everything: `cores` (the cores with their ROMs, saves and configs, and in `cores/apps` the programs they load), `trx` (the settings of the host), `caches` (what the host keeps to open faster, 6.9; it may be deleted, and a move does not copy it), `patches`, `report` and `txu` (host updates). The flash drive keeps only `settings.ptr`, which says where the folder is, the recovery copy of the host, the copy for the fast start, and for now `netdrives.u2a` for older cores. An installation from before 0.4.0 stays as it is until you move it here. It can lie on the SD card or on a USB stick, in the root or in any folder.
 
 ![The page MultiCore folder with its choices](img/host-multicore-folder.png)
 

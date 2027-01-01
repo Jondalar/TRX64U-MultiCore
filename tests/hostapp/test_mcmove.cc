@@ -251,6 +251,23 @@ int main()
     cuts("S7 settings to the card", "", false, MCW_TO_FOLDER, 0, "/SD/cores", "/SD/trx");
     cuts("S7 settings to the flash", "/MultiCore", true, MCW_TO_FLASH, 0, "/SD/MultiCore/cores", "/Flash/trx");
 
+    where = "T407 caches";
+    {
+        static McPlan pl;
+        const char *to[2] = { "/USB0/MultiCore", "/SD/A/B" };                // copied to another drive; renamed on the same one
+        for (int i = 0; i < 2; i++) {
+            world("/MultiCore", true);
+            file("/SD/MultiCore/caches/cores.tbl", "TABLE");
+            file("/SD/MultiCore/caches/registry.idx", "INDEX");
+            start();
+            CHECK(go(MCW_ALL, to[i], &pl));
+            mc_delete_old(env(), &pl);
+            start();
+            whole("caches");
+            CHECK(!F.count(string(to[i]) + "/caches/cores.tbl") && !F.count(string(to[i]) + "/caches/registry.idx"));   // not copied: made again
+            CHECK(!F.count("/SD/MultiCore/caches/cores.tbl") && !F.count("/SD/MultiCore/caches") && !F.count("/SD/MultiCore"));
+        }
+    }
     where = "T383 D10 steps";
     {
         static McPlan pl;

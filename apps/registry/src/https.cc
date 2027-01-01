@@ -682,6 +682,8 @@ struct Req {
     char next[HTTPS_URL_MAX];            // the URL a redirect leads to (here, not on the caller's stack)
     int64_t from;                        // D13: every request asks "Range: bytes=<from>-" (0: no range)
     int64_t *start;                      // D13: where the body of the 2xx answer begins in the file (https_get_from), or null
+    const char *mark;                    // T407 E9: every request asks "If-None-Match: <mark>" (null: none)
+    char etag[128];                      // the ETag of the answer
 };
 
 // One TLS connection. T331 P1: it outlives the request (the pool below) while the server keeps it open.
@@ -953,11 +955,15 @@ static int exchange(Conn *c, const Url &u, https_sink sink, void *ctx, char *why
     }
     static const char tail[] = "\r\nUser-Agent: TRX64-host\r\nAccept: */*\r\nConnection: keep-alive\r\n\r\n";
     const char *slash = u.path_len && u.path[0] == '/' ? "" : "/";
-    char range[48] = "";                                          // D13: "\r\nRange: bytes=<from>-" on every request of the chain
+    char range[192] = "";                                         // D13: "\r\nRange: bytes=<from>-" on every request of the chain; T407: the mark too
     if (c->rq->from > 0) {
         char f[24];
         dec(f, c->rq->from);
         snprintf(range, sizeof(range), "\r\nRange: bytes=%s-", f);
+    }
+    if (c->rq->mark && c->rq->mark[0]) {
+        const size_t k = strlen(range);
+        snprintf(range + k, sizeof(range) - k, "\r\nIf-None-Match: %s", c->rq->mark);
     }
     size_t need = 4 + strlen(slash) + u.path_len + 17 + strlen(u.host) + strlen(port) + strlen(range) + sizeof(tail) - 1;   // "GET " ... " HTTP/1.1\r\nHost: " ...
     if (need >= sizeof(c->rq->line)) {
@@ -1002,6 +1008,7 @@ static int exchange(Conn *c, const Url &u, https_sink sink, void *ctx, char *why
         const bool http11 = !strncmp(c->rq->line, "HTTP/1.1", 8);
         bool closes = false;                                      // T331 P1: "Connection: close"
         c->rq->loc[0] = 0;
+        c->rq->etag[0] = 0;
         for (;;) {
             if (!read_line(c, &cut)) {
                 say(why, whylen, c->err == MBEDTLS_ERR_SSL_TIMEOUT ? "%s did not send its answer in time" : "The answer of %s ended in its header", u.host);
@@ -1028,6 +1035,10 @@ static int exchange(Conn *c, const Url &u, https_sink sink, void *ctx, char *why
                 badlen = badlen || !ok;
             } else if (!cut && header_is(c->rq->line, "Transfer-Encoding", &v)) {
                 chunked = strstr(v, "chunked") != 0;
+            } else if (!cut && header_is(c->rq->line, "ETag", &v)) {
+                if (strlen(v) < sizeof(c->rq->etag)) {
+                    snprintf(c->rq->etag, sizeof(c->rq->etag), "%s", v);
+                }
             } else if (!cut && header_is(c->rq->line, "Content-Range", &v)) {
                 first = range_first(v);
             } else if (header_is(c->rq->line, "Connection", &v)) {
@@ -1346,7 +1357,7 @@ static int fetch_one(Req *rq, https_sink sink, void *ctx, char *why, int whylen)
     return again ? fetch_try(rq, sink, ctx, why, whylen, false, false, &again, &stale) : st;
 }
 
-static int get_locked(const char *url, int64_t from, int64_t *start, https_sink sink, void *ctx, char *why, int whylen)
+static int get_locked(const char *url, int64_t from, int64_t *start, const char *mark, char *etag, int ecap, https_sink sink, void *ctx, char *why, int whylen)
 {
     const HttpsPort *p = https_port();
     if (!client_init()) {
@@ -1371,6 +1382,7 @@ static int get_locked(const char *url, int64_t from, int64_t *start, https_sink 
     }
     c->from = from;
     c->start = start;
+    c->mark = mark;
     snprintf(c->url, sizeof(c->url), "%s", url);
     int status = -1;
     for (int hop = 0;; hop++) {
@@ -1395,6 +1407,9 @@ static int get_locked(const char *url, int64_t from, int64_t *start, https_sink 
         logf_("https: %s redirects (%s) to %s", u.host, code, nu.host);
         memcpy(c->url, c->next, sizeof(c->url));
     }
+    if (etag && status >= 200 && status <= 299 && (int)strlen(c->etag) < ecap) {
+        snprintf(etag, ecap, "%s", c->etag);
+    }
     free(c);
     return status;
 }
@@ -1404,7 +1419,19 @@ int https_get(const char *url, https_sink sink, void *ctx, char *why, int whylen
     return https_get_from(url, 0, 0, sink, ctx, why, whylen);
 }
 
+static int get_all(const char *url, int64_t from, int64_t *start, const char *mark, char *etag, int ecap, https_sink sink, void *ctx, char *why, int whylen);
 int https_get_from(const char *url, int64_t from, int64_t *start, https_sink sink, void *ctx, char *why, int whylen)
+{
+    return get_all(url, from, start, 0, 0, 0, sink, ctx, why, whylen);
+}
+int https_get_marked(const char *url, const char *mark, char *etag, int ecap, https_sink sink, void *ctx, char *why, int whylen)
+{
+    if (etag && ecap > 0) {
+        etag[0] = 0;
+    }
+    return get_all(url, 0, 0, mark, etag, ecap, sink, ctx, why, whylen);
+}
+static int get_all(const char *url, int64_t from, int64_t *start, const char *mark, char *etag, int ecap, https_sink sink, void *ctx, char *why, int whylen)
 {
     if (start) {
         *start = -1;
@@ -1422,7 +1449,7 @@ int https_get_from(const char *url, int64_t from, int64_t *start, https_sink sin
         return -1;
     }
     g_stopped = false;
-    int r = get_locked(url, from < 0 ? 0 : from, start, sink, ctx, why, whylen);
+    int r = get_locked(url, from < 0 ? 0 : from, start, mark, etag, ecap, sink, ctx, why, whylen);
     p->unlock();
     return r;
 }

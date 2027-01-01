@@ -116,6 +116,19 @@ int main(int argc, char **argv)
     CHECK(https_handshakes() <= h0 + 1, "the second range request made no handshake (the asset host's was new, github.com kept)");
     fprintf(stderr, "PASS K6: D13 range requests (from byte 5000 and 12000) through the redirect on kept connections: %d handshake(s)\n", https_handshakes() - h0);
 
+    // K7 (T407 E9): the mark of a 200 comes back; with it the server answers 304 with no body, and the connection stays good
+    {
+        char u[128], w[200] = "", tag[96] = "x";
+        snprintf(u, sizeof(u), "https://github.com:%d/marked", PA);
+        g_body.clear();
+        CHECK(https_get_marked(u, "", tag, sizeof(tag), sink, 0, w, sizeof(w)) == 200 && g_body == "MARKED" && !strcmp(tag, "\"m1\""), "200 with its mark");
+        h0 = https_handshakes();
+        g_body.clear();
+        CHECK(https_get_marked(u, tag, tag, 0, sink, 0, w, sizeof(w)) == 304 && g_body.empty(), "304 to the mark, no body");
+        CHECK(get("/index") == 200 && g_body == "INDEX" && https_handshakes() == h0, "the connection serves the next request");
+        fprintf(stderr, "PASS K7: the mark of a 200 was read; the request with it was answered 304 without a body on the kept connection\n");
+    }
+
     https_close_all();
     fprintf(stderr, fails ? "test_https_keepalive: %d FAILED\n" : "test_https_keepalive: all passed\n", fails);
     return fails ? 1 : 0;

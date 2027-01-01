@@ -321,7 +321,7 @@ async function cores() {
 let pollT
 function poll() {                                               // the registry reads and downloads on their own: look again while it works
   clearTimeout(pollT)
-  if (S.tab === 'F5' && (S.reg?.state === 'reading' || S.reg?.busy || (net.snap?.jobs || []).some(j => ['queued', 'running', 'asking'].includes(j.phase)))) pollT = setTimeout(refresh, 1500)
+  if (S.tab === 'F5' && (S.reg?.state === 'reading' || S.reg?.busy || S.reg?.cores || (net.snap?.jobs || []).some(j => ['queued', 'running', 'asking'].includes(j.phase)))) pollT = setTimeout(refresh, 1500)
 }
 const later = (() => { let t; return () => { t ??= setTimeout(() => { t = undefined; refresh() }, 400) } })()        // the first call counts: a stream of states (a bar that moves) does not put it off for ever
 

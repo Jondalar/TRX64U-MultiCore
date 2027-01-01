@@ -7,6 +7,7 @@
 #include "regrow.h"
 #include "regapp.h"
 #include "libapi.h"
+#include "coretable.h"
 #include "cor.h"
 #include "sha256.h"
 #include <stdio.h>
@@ -59,11 +60,20 @@ struct RamFs : FoFs {
     const char *busy;                                     // the flash drive's lock is held by another job: every open for writing is refused and busy_why says who (fix check B2-a)
     std::set<std::string> remove_refused;                 // a remove of one of these fails
     std::map<std::string, int> reads;                     // T347 S12: read() calls per file
+    std::map<std::string, uint32_t> mt;                   // a date a test sets; else one that follows the bytes
+    int stats = 0, opens = 0;                             // T407 S1, S2: directory entries asked, files opened
+    uint32_t mtime_of(const std::string &p)
+    {
+        if (mt.count(p)) return mt[p];
+        const std::string h = sha_of(files[p]);
+        return (uint32_t)strtoul(h.substr(0, 7).c_str(), 0, 16) + 1;
+    }
     RamFs() : room(-1), renames(0), write_fails(false), busy(0) { dirs.insert("/SD"); dirs.insert("/Usb0"); dirs.insert("/Flash"); }
     static std::string parent(const std::string &p) { return p.substr(0, p.rfind('/')); }
     bool stat(const char *path, FoStat *st)
     {
         std::string p = path;
+        stats++;
         if (files.count(p)) { st->dir = false; st->size = files[p].size(); return true; }
         if (dirs.count(p)) { st->dir = true; st->size = 0; return true; }
         return false;
@@ -71,7 +81,7 @@ struct RamFs : FoFs {
     int dir_entries(const char *) { return 0; }
     bool free_bytes(const char *, uint64_t *b) { if (room < 0) return false; *b = (uint64_t)room; return true; }
     bool same_volume(const char *, const char *) { return true; }
-    void *open_read(const char *path) { if (!files.count(path)) return 0; H *h = new H; h->path = path; h->pos = 0; return h; }
+    void *open_read(const char *path) { if (!files.count(path)) return 0; opens++; H *h = new H; h->path = path; h->pos = 0; return h; }
     const char *busy_why() { return busy; }
     void *open_write(const char *path)
     {
@@ -219,8 +229,33 @@ int https_get_from(const char *url, int64_t from, int64_t *start, https_sink sin
     return st;
 }
 int https_get(const char *url, https_sink sink, void *ctx, char *why, int whylen) { return https_get_from(url, 0, 0, sink, ctx, why, whylen); }
+// T407 E9: a server with marks: an URL in web_etag answers 304 to its own mark and names it with a 200
+static std::map<std::string, std::string> web_etag;
+static std::vector<std::string> web_marks;          // the mark each request carried
+static int bodies_sent;
+int https_get_marked(const char *url, const char *mark, char *etag, int ecap, https_sink sink, void *ctx, char *why, int whylen)
+{
+    web_marks.push_back(mark ? mark : "");
+    if (etag && ecap > 0) etag[0] = 0;
+    if (mark && mark[0] && web_etag.count(url) && web_etag[url] == mark) {
+        web_log.push_back(url);
+        web_from.push_back(0);
+        snprintf(why, whylen, "github.com answered HTTP 304");
+        return 304;
+    }
+    const int st = https_get_from(url, 0, 0, sink, ctx, why, whylen);
+    if (st == 200) {
+        bodies_sent++;
+        if (etag && web_etag.count(url)) snprintf(etag, ecap, "%s", web_etag[url].c_str());
+    }
+    return st;
+}
 static int g_close_all = 0;
 void https_close_all(void) { g_close_all++; }                          // T331 P1: the client's destructor ends the kept connections
+
+// ---- T407: the host's core table (coretable.cc, the board's) over the RAM disk ----------------------------------------------------------------
+CmFs *hostfs_cm(void) { return 0; }                                    // only host_table() asks for it; the test makes its own table
+void cm_cores_path(const char *medium, const char *pre, char *out, int cap) { snprintf(out, (size_t)cap, "/%s%s/cores", medium, pre); }
 
 // ---- the board, faked -----------------------------------------------------------------------------------------------------------------------
 
@@ -231,8 +266,81 @@ struct MemSrc : CorSource {
     bool read(uint32_t off, void *buf, uint32_t len) { if ((uint64_t)off + len > b.size()) return false; memcpy(buf, &b[off], len); return true; }
 };
 
+struct RamCm : CmFs {                                                   // what hostfs.cc's HostCm::core_read gives the table, counted per .cor
+    RamFs &ram;
+    std::map<std::string, std::string> &bits_of;
+    std::map<std::string, int> cors;
+    RamCm(RamFs &r, std::map<std::string, std::string> &b) : ram(r), bits_of(b) { }
+    int list(const char *, CmEntry *, int) { return -1; }
+    bool core_name(const char *, char *, int) { return false; }
+    bool core_read(const char *path, CmCoreRead *out)
+    {
+        cors[path]++;
+        out->size = out->mtime = 0;
+        out->named = out->roms = out->large = false;
+        out->shared = true;
+        out->name[0] = out->version[0] = out->bits[0] = 0;
+        if (!ram.files.count(path)) return false;
+        MemSrc s(ram.files[path]);
+        CorInfo ci;
+        const cor_result_t r = cor_probe(s, ci);
+        out->size = (uint32_t)ram.files[path].size();
+        out->mtime = ram.mtime_of(path);
+        if (r == COR_ERR_LARGE) {
+            out->large = true;
+            out->named = ci.name[0] != 0;
+            snprintf(out->name, sizeof(out->name), "%s", ci.name);
+            snprintf(out->version, sizeof(out->version), "%s", ci.version);
+            snprintf(out->bits, sizeof(out->bits), "%s", bits_of.count(path) ? bits_of[path].c_str() : ci.sha[COR_PART_FULL]);
+        }
+        return true;
+    }
+};
+
 struct TEnv : RcEnv {
-    RamFs ram;
+    RamFs ram, cache;                                                   // cache: the caches folder (the table's file)
+    std::map<std::string, std::string> bits_of;
+    RamCm cm{ram, bits_of};
+    CoreTable *tab = new CoreTable(cm);
+    int scans = 0;
+    std::set<std::string> scan_broken, scan_dead;                       // E6: a listing that breaks off, a folder that cannot be read
+    ~TEnv() { delete tab; }
+    void power_cycle() { delete tab; tab = new CoreTable(cm); cache.dirs.insert("/SD/MultiCore"); tab->load(cache, "/SD/MultiCore/caches/cores.tbl"); }
+    int cor_opens() { int n = 0; for (std::map<std::string, int>::iterator i = cm.cors.begin(); i != cm.cors.end(); ++i) n += i->second; return n; }
+    int scan(const char *dir, void (*put)(void *ctx, const RcFile &f), void *ctx)
+    {
+        scans++;
+        if (scan_dead.count(dir)) return -1;
+        std::string p = std::string(dir) + "/";
+        std::map<std::string, bool> names;                              // name -> folder
+        for (std::set<std::string>::iterator i = ram.dirs.begin(); i != ram.dirs.end(); ++i)
+            if (!i->compare(0, p.size(), p) && i->find('/', p.size()) == std::string::npos) names[i->substr(p.size())] = true;
+        for (std::map<std::string, Bytes>::iterator i = ram.files.begin(); i != ram.files.end(); ++i) {
+            if (i->first.compare(0, p.size(), p)) continue;
+            size_t sl = i->first.find('/', p.size());
+            if (sl == std::string::npos) names[i->first.substr(p.size())] = false;
+            else names[i->first.substr(p.size(), sl - p.size())] = true;
+        }
+        size_t k = 0;
+        const bool broken = scan_broken.count(dir) > 0;
+        for (std::map<std::string, bool>::iterator i = names.begin(); i != names.end(); ++i, ++k) {
+            if (broken && k >= names.size() / 2) break;
+            RcFile f;
+            memset(&f, 0, sizeof(f));
+            if (i->first.size() >= sizeof(f.name)) continue;
+            snprintf(f.name, sizeof(f.name), "%s", i->first.c_str());
+            f.dir = i->second;
+            if (!f.dir) { f.size = (uint32_t)ram.files[p + i->first].size(); f.mtime = ram.mtime_of(p + i->first); }
+            put(ctx, f);
+        }
+        return broken ? -2 : 0;
+    }
+    bool cor_row(const char *path, uint32_t size, uint32_t mtime, bool read, RcCor *out) { return tab->rc_row(path, size, mtime, read, out); }
+    void cor_note(const char *path, const char *source, const char *sha) { tab->rc_note(path, source, sha); }
+    void cor_seen(const char *dir, const RcFile *f, int n, bool whole) { tab->rc_seen(dir, f, n, whole); }
+    void cor_known(const char *dir, void (*put)(void *ctx, const RcFile &f), void *ctx) { tab->rc_known(dir, put, ctx); }
+    void cor_save() { cache.dirs.insert("/SD/MultiCore"); tab->save(cache, "/SD/MultiCore/caches/cores.tbl"); }
+    int patch_folders(char out[2][RC_CDIR_MAX]) { if (no_sd) return 0; snprintf(out[0], RC_CDIR_MAX, "/SD/patches"); return 1; }
     BootCfg cfg;
     std::vector<std::string> mediav;
     int type;
@@ -302,7 +410,7 @@ struct TEnv : RcEnv {
     bool src_bad = false;
     int sources_load(char *buf, int cap) { if (src_bad) return -2; if (srctext.empty()) return -1; snprintf(buf, cap, "%s", srctext.c_str()); return (int)srctext.size(); }
     bool sources_save(const char *text, int n) { if (!src_store_ok) return false; srctext.assign(text, n); return true; }
-    void touched(const char *p) { touched_paths.push_back(p); }
+    void touched(const char *p) { touched_paths.push_back(p); tab->touched(p); }
     void log(const char *l) { logs.push_back(l); }
     bool logged(const char *needle)
     {
@@ -339,14 +447,14 @@ struct TEnv : RcEnv {
         return n;
     }
     // T347 D9: the size and date of a file, and what the host keeps of a comparison that said "not the entry's"
-    std::map<std::string, uint32_t> mt;
+    std::map<std::string, uint32_t> &mt = ram.mt;
     std::set<std::string> seen;
     static std::string seen_key(const char *p, uint64_t sz, uint32_t m) { char b[40]; snprintf(b, sizeof(b), "|%u|%u", (unsigned)sz, (unsigned)m); return std::string(p) + b; }
     bool file_date(const char *p, uint64_t *sz, uint32_t *m)
     {
         FoStat st;
         if (!ram.stat(p, &st) || st.dir) return false;
-        *sz = st.size; *m = mt.count(p) ? mt[p] : 100;
+        *sz = st.size; *m = ram.mtime_of(p);
         return true;
     }
     bool link_seen(const char *p, uint64_t sz, uint32_t m) { return seen.count(seen_key(p, sz, m)) > 0; }
@@ -354,7 +462,6 @@ struct TEnv : RcEnv {
     // T379: a .txp of this test is the text "TXP <version> <bitstream> ..."; the boot menu's bitstreams and those of the .cor files are given
     bool no_sd = false;
     std::set<std::string> menu_bits;
-    std::map<std::string, std::string> bits_of;
     std::vector<std::string> patch_log;
     bool patches_dir(char *out, int cap, const char *) { if (no_sd) return false; snprintf(out, cap, "/SD/patches"); return true; }
     bool txp_info(const char *path, char *version, int vcap, char bits[65])
@@ -830,7 +937,7 @@ static void t379()
         e.ram.files[FW] = A1; e.bits_of[FW] = BA;
         rc.refresh();
         CHECK(row(rc).fit == RCP_NOMENU && row(rc).mark == RCM_NEEDFW);
-        e.bits_of[FW] = BB; e.menu_bits.insert(BB); e.ram.put(rec_path("SD", "fw-maker"), "url=x\nversion=1.3.0\n");
+        e.bits_of[FW] = BB; e.mt[FW] = 200; e.menu_bits.insert(BB); e.ram.put(rec_path("SD", "fw-maker"), "url=x\nversion=1.3.0\n");
         rc.refresh();
         CHECK(row(rc).fit == RCP_OTHER && row(rc).mark == RCM_NOFIT && !strcmp(row(rc).fwhave, "1.3.0") && shows(rc, "1.2.1s2p24", "install"));                    // not installed: the board takes it, fitting or not
         CHECK(rc.install(row_of(rc, "mod"), &o) == RCR_OK && row(rc).mark == RCM_NOFIT && rc.update_count() == 0 && shows(rc, "1.2.1s2p24", "") && rc.install(row_of(rc, "mod"), &o) == RCR_CURRENT);
@@ -859,6 +966,150 @@ static void t379()
         e.ram.files.erase(T); e.ram.files[T + ".old"] = P9; e.ram.files[T + ".part"] = P24; CHECK(rc.load() == RCR_OK && e.ram.files[T] == P24 && rest(e) == 0);
         PASS("T379 S6 PASS: a wrong checksum, no room, a cancel, no network, a file for another bitstream, no card and a power cut leave the installed patch and no rest\n");
     }
+}
+
+// ---- T407: F5 opens from the card. 50 entries, 41 installed cores; the counts are the proof: directory entries asked, .cor files opened, folders listed ------
+static void t407()
+{
+    const int N = 41, ALL = 50;
+    g_mark = fails;
+    reset_web();
+    web_etag.clear();
+    TEnv e;
+    e.ram.dirs.insert("/SD/cores");
+    std::vector<Ent> v;
+    char id[8], name[16];
+    for (int i = 0; i < ALL; i++) {
+        snprintf(id, sizeof(id), "c%02d", i);
+        snprintf(name, sizeof(name), "Core %02d", i);
+        v.push_back(Ent(id, name, "core", "stable", "0.1.0", A1));
+        serve_ent(v.back(), A1);
+        if (i < N) {
+            e.ram.put(cor_path("SD", id), A1);
+            e.ram.dirs.insert(std::string("/SD/cores/") + id);
+            e.ram.put(rec_path("SD", id), "url=https://github.com/trx64-mc/registry\nname=trx64-mc/registry\n");
+        }
+    }
+    serve(OFFICIAL_INDEX, index_json(v));
+    web_etag[OFFICIAL_INDEX] = "\"v1\"";
+    auto reads = [&]() { int n = 0; for (std::map<std::string, int>::iterator i = e.ram.reads.begin(); i != e.ram.reads.end(); ++i) n += i->first.find(".source") != std::string::npos ? i->second : 0; return n; };
+    auto installed = [&](RegClient &c) { int n = 0; for (int i = 0; i < c.count(); i++) n += (c.row(i).flags & RCF_INSTALLED) && c.row(i).mark == RCM_INSTALLED; return n; };
+    auto steps = [](RegClient &c) { int n = 0; while (c.pending() && n < 500) { c.link_step(); n++; } return n; };
+    {
+        RegClient rc(e);
+        CHECK(rc.load() == RCR_OK && rc.count() == ALL && installed(rc) == N && e.cor_opens() == N && rc.pending() == 0);
+    }
+    {   // S1: the second F5: nothing is opened, no directory entry per row
+        const int opens = e.cor_opens(), stats = e.ram.stats, src = reads(), scans = e.scans;
+        RegClient rc(e);
+        CHECK(rc.index_kept() && rc.count() == ALL && installed(rc) == N && rc.pending() == 0);
+        CHECK(e.cor_opens() == opens && reads() == src && e.ram.stats - stats <= 6 && e.scans - scans <= 6);
+    }
+    {   // S2, S7: after power-on, also with another host version: the table and the index from the card
+        e.power_cycle();
+        e.hostv = "0.3.5";
+        const int opens = e.cor_opens(), src = reads(), log = (int)web_log.size();
+        RegClient rc(e);
+        CHECK(rc.index_kept() && installed(rc) == N && rc.pending() == 0 && e.cor_opens() == opens && reads() == src && (int)web_log.size() == log);
+        // S5: the registry is as it was: 304, nothing taken in, nothing written; the time is the check's; no search per entry for cut downloads (S10)
+        const Bytes kept = e.ram.files[RC_KEEP_FILE];
+        const int bodies = bodies_sent, stats = e.ram.stats;
+        g_utc += 100;
+        HttpsGate g;
+        CHECK(rc.index_read(&g) == RCR_OK && rc.index_take() == RCR_OK);
+        CHECK(web_marks.back() == "\"v1\"" && bodies_sent == bodies && e.ram.files[RC_KEEP_FILE] == kept && rc.read_time() == g_utc && e.logged("no registry has changed"));
+        CHECK(e.ram.stats - stats <= 8 && e.cor_opens() == opens && installed(rc) == N);
+        web_etag.clear();                                                // a server without marks: the same bytes are the same registry
+        e.logs.clear();
+        CHECK(rc.index_read(&g) == RCR_OK && rc.index_take() == RCR_OK && e.logged("no registry has changed") && e.ram.files[RC_KEEP_FILE] == kept);
+        // S6: the registry changed: taken in, kept with its new mark
+        v[0] = Ent("c00", "Core 00", "core", "stable", "0.2.0", A2);
+        serve(OFFICIAL_INDEX, index_json(v));
+        web_etag[OFFICIAL_INDEX] = "\"v2\"";
+        CHECK(rc.index_read(&g) == RCR_OK && rc.index_take() == RCR_OK && rc.row(row_of(rc, "c00")).mark == RCM_UPDATE && rc.update_count() == 1 && e.ram.files[RC_KEEP_FILE] != kept);
+        CHECK(e.cor_opens() == opens);
+    }
+    {   // S3: outside F5 one .cor is replaced, one added, one deleted, one renamed: only those are read
+        e.ram.put(cor_path("SD", "c01"), A2);
+        e.ram.put(cor_path("SD", "c45"), A1);
+        e.ram.files.erase(cor_path("SD", "c02"));
+        e.ram.files[cor_path("SD", "c44")] = e.ram.files[cor_path("SD", "c03")];
+        e.ram.files.erase(cor_path("SD", "c03"));
+        const int opens = e.cor_opens(), stats = e.ram.stats;
+        RegClient rc(e);
+        CHECK(rc.index_kept() && rc.pending() == 3 && e.cor_opens() == opens);
+        CHECK(!(rc.row(row_of(rc, "c02")).flags & RCF_INSTALLED) && !(rc.row(row_of(rc, "c03")).flags & RCF_INSTALLED));
+        const RcRow &p = rc.row(row_of(rc, "c01"));
+        CHECK((p.flags & RCF_PENDING) && p.mark == RCM_NONE && !p.installed[0] && !rc_row_act(p, RCK_CORE)[0]);                  // E5
+        RcOutcome o;
+        CHECK(rc.install(row_of(rc, "c01"), &o) == RCR_READING && rc.remove(row_of(rc, "c45"), &o) == RCR_READING && e.ram.has(cor_path("SD", "c45")));
+        CHECK(steps(rc) == 3 && e.cor_opens() == opens + 3 && e.ram.stats - stats < 20);
+        CHECK(!strcmp(rc.row(row_of(rc, "c01")).installed, "0.2.0") && rc.row(row_of(rc, "c45")).mark == RCM_NOSOURCE && rc.row(row_of(rc, "c44")).mark == RCM_NOSOURCE);
+    }
+    {   // S4: install, update and remove are in the rows and the table at once, no folder is listed again; the next F5 reads nothing
+        RegClient rc(e);
+        CHECK(rc.index_kept() && rc.pending() == 0);
+        RcOutcome o;
+        const int scans = e.scans;
+        rc.set_home("SD");
+        CHECK(rc.install(row_of(rc, "c49"), &o) == RCR_OK && rc.row(row_of(rc, "c49")).mark == RCM_INSTALLED && e.scans == scans);
+        serve_ent(v[0], A2);
+        CHECK(rc.install(row_of(rc, "c00"), &o) == RCR_OK && rc.row(row_of(rc, "c00")).mark == RCM_INSTALLED && !strcmp(rc.row(row_of(rc, "c00")).installed, "0.2.0") && e.scans == scans);
+        CHECK(rc.remove(row_of(rc, "c10"), &o) == RCR_OK && !(rc.row(row_of(rc, "c10")).flags & RCF_INSTALLED) && e.scans == scans);
+        e.power_cycle();
+        const int opens = e.cor_opens();
+        RegClient next(e);
+        CHECK(next.index_kept() && next.pending() == 0 && e.cor_opens() == opens && next.row(row_of(next, "c00")).mark == RCM_INSTALLED && next.row(row_of(next, "c49")).mark == RCM_INSTALLED);
+    }
+    {   // E6: a listing that breaks off or fails never means "not installed"
+        RegClient whole(e);
+        CHECK(whole.index_kept());
+        const int n = installed(whole);
+        e.scan_broken.insert("/SD/cores");
+        RegClient rc(e);
+        CHECK(rc.index_kept() && installed(rc) == n && rc.pending() == 0);
+        e.scan_broken.clear();
+        e.scan_dead.insert("/SD/cores");
+        RegClient rd(e);
+        CHECK(rd.index_kept() && installed(rd) == n);
+        e.scan_dead.clear();
+        // S9: the medium is away: no row says installed; it is back: nothing is read anew
+        e.mediav.erase(e.mediav.begin());
+        const int opens = e.cor_opens();
+        RegClient away(e);
+        CHECK(away.index_kept() && installed(away) == 0 && away.pending() == 0);
+        e.mediav.insert(e.mediav.begin(), "SD");
+        RegClient back(e);
+        CHECK(back.index_kept() && installed(back) == n && back.pending() == 0 && e.cor_opens() == opens);
+        // S9: the table's file is damaged, of another format, missing, or cannot be written: it is made again or done without
+        const std::string T = "/SD/MultiCore/caches/cores.tbl";
+        CHECK(e.cache.has(T));
+        const Bytes good = e.cache.files[T];
+        for (int k = 0; k < 4; k++) {
+            e.cache.files[T] = good;
+            if (k == 0) e.cache.files[T][good.size() / 2] ^= 1;
+            if (k == 1) e.cache.files[T][8] ^= 1;                        // the format number
+            if (k == 2) e.cache.files.erase(T);
+            if (k == 3) { e.cache.files.erase(T); e.cache.write_fails = true; }
+            e.power_cycle();
+            RegClient rc2(e);
+            CHECK(rc2.index_kept() && rc2.pending() > 0 && installed(rc2) == 0);
+            steps(rc2);
+            CHECK(rc2.pending() == 0 && installed(rc2) == n);
+        }
+        e.cache.write_fails = false;
+    }
+    {   // S10: a cut replace is put right from the listing
+        e.ram.files[cor_path("SD", "c05") + ".old"] = e.ram.files[cor_path("SD", "c05")];
+        e.ram.files.erase(cor_path("SD", "c05"));
+        e.ram.put(cor_path("SD", "c06") + ".part", "half");
+        RegClient rc(e);
+        HttpsGate g;
+        CHECK(rc.index_kept() && rc.index_read(&g) == RCR_OK && rc.index_take() == RCR_OK);
+        CHECK(e.ram.has(cor_path("SD", "c05")) && !e.ram.has(cor_path("SD", "c05") + ".old") && !e.ram.has(cor_path("SD", "c06") + ".part") && (rc.row(row_of(rc, "c05")).flags & RCF_INSTALLED));
+    }
+    web_etag.clear();
+    PASS("T407 S1-S7, S9, S10 PASS: a second F5 and the first after power-on open no .cor; changes outside are read in steps; actions show at once; 304 writes nothing; a broken listing, a medium away and a bad table file\n");
 }
 
 int main(int argc, char **argv)
@@ -1865,8 +2116,8 @@ int main(int argc, char **argv)
         CHECK(e.ram.files[RC_KEEP_FILE] == kept2 && b.source(0).ok);
         b.set_watch(0);
         const bool back = fails == g_mark && behind;
-        // refused, each read anew: one byte changed (a version in the index: it would still parse), another app build (its stamp, the file signed again),
-        // another host version, another FPGA part, another list of registries
+        // refused, each read anew: one byte changed (a version in the index: it would still parse), the format before T407, another FPGA part, another list of
+        // registries; another host version takes it (T407 D5, S7)
         Bytes flip = kept2;
         std::string fs(flip.begin(), flip.end());
         size_t at = fs.find("\"0.3.0\"");
@@ -1876,15 +2127,13 @@ int main(int argc, char **argv)
         { RegClient c(e); CHECK(!c.index_kept() && c.count() == 0 && c.read_time() == 0); }
         CHECK(e.logged((std::string(RC_KEEP_FILE) + " is not taken (it does not decode)").c_str()));
         Bytes other = kept2;
-        other[8] ^= 0x01;                                                             // REGAPP_ABI, after the magic
+        other[7] = '1';                                                               // TRXRIDX1
         { sha256_t c; sha256_init(&c); sha256_update(&c, &other[0], (uint32_t)other.size() - 32); sha256_final(&c, &other[other.size() - 32]); }
         e.ram.files[RC_KEEP_FILE] = other;
         { RegClient c(e); CHECK(!c.index_kept() && c.count() == 0); }
-        CHECK(e.logged("(it is of another build)"));
         e.ram.files[RC_KEEP_FILE] = kept2;
         e.hostv = "0.3.5";
-        { RegClient c(e); CHECK(!c.index_kept()); }
-        CHECK(e.logged("(it is of another host)"));
+        { RegClient c(e); CHECK(c.index_kept() && c.count() == 2); }
         e.hostv = "0.3.4"; e.type = 3;
         { RegClient c(e); CHECK(!c.index_kept()); }
         CHECK(e.logged("(it is of another FPGA part)"));
@@ -2111,6 +2360,7 @@ int main(int argc, char **argv)
     t512();
     t374();
     t379();
+    t407();
 
     printf("test_regclient: %d checks, %d failed\n", checks, fails);
     return fails != 0;
