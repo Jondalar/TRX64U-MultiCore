@@ -47,12 +47,17 @@ Proposed, not decided (from the code, nothing built):
 Nothing of this spec yet. PoC of the fork session for the Ultimate 64 (2027-01-01, as reported, not checked here):
 
 - Private tools repository, branch `jtag/u64-sample`: da8132f, the original 3.16 started from a core slot with its app from the DDR2, one run on the board, works. dc864d3 plus a fix that is not committed: the whole C264 through Quartus
-  synthesis, estimate 15,946 of 18,480 ALM (86 %); no placement, no timing yet.
+  synthesis, estimate 15,946 of 18,480 ALM (86 %).
+- Same branch, e867c34 (folder `pinmap/u64/c264` = the column of the Ultimate 64): the C264 runs on the board with the unchanged app of its package, `READY.` captured at 576p50. Keyboard, menu, sound and drive not checked.
+  Details and measurements: [T375](T375-u64-cyclone.md), "C264 runs on the board".
+- What differs for the app and not only for the chip, so a list of missing blocks is not enough: the CPU clock is 60 MHz while the app has 100 MHz compiled in; only 576p50 and 480p60 exist, the app's 1080p default is refused and its
+  log still says 1080p; another sound chip and no clock chip, their set-up goes unanswered; one button, no hot plug and no EDID yet.
+- A few shared files are still patched by a script in the copy that is built (clock constants, things Quartus 18.1 cannot read). For the real thing they need parameters or a file of that board.
 - trx64-mc/c264, branch `poc/u64-cyclone`, local, no source change. The PoC replaces by name: a file of the Ultimate 64 with the same module name takes the place of the shared file in that board's file list.
 
 ## 6. Open
 
 - How `core.toml` writes the override: a list of replaced files per board, or a folder per board whose files win by name.
-- What the app and `gateware.toml` have to know when a replaced block behaves differently (registers, capabilities).
+- How the app learns what a board does differently: clock rate, picture modes, sound and clock chip, buttons, EDID. Read from the bitstream, from the `.cor`, or both: architect.
 - Where in the `.cor` the list lies, and what an older host or app does with it.
 - Whether the registry needs a field of its own or reads the list from the `.cor`.
