@@ -790,6 +790,43 @@ t_test_fatdirgrow() {
   "$T/test_usbbot"
 }
 cc_block test_fatdirgrow t_test_fatdirgrow
+# T404: the REAL usb_scsi.cc and usb_hub.cc against a stick and a hub made of code (usbfake/usbfake.h)
+usbrec_build() {   # out, extra flags
+  local U="$ROOT/host-app/software/io/usb" out="$1"; shift
+  c++ -std=gnu++11 -w "$@" -I"$ROOT/tests/hostapp/usbfake" -I"$U" -include "$ROOT/tests/hostapp/usbfake/usbfake.h" -o "$out" "$ROOT/tests/hostapp/test_usbrecover.cc" "$U/usb_scsi.cc" "$U/usb_hub.cc" 2>&1
+}
+t_test_usbrecover() {
+  usbrec_build "$T/test_usbrecover"
+  "$T/test_usbrecover" > "$T/usbrec.log" 2>&1 || { grep -a 'FAIL\|test_usbrecover' "$T/usbrec.log"; exit 1; }
+  grep -a '^test_usbrecover' "$T/usbrec.log"
+}
+cc_block test_usbrecover t_test_usbrecover
+# S2, persistence: without the repeat a write that fails once is refused
+t_usb_norepeat() { cc_no_controls && return 0
+  usbrec_build "$T/usb_norepeat" -DSCSI_TRIES=1
+  if "$T/usb_norepeat" s2 > "$T/usb_norepeat.log" 2>&1; then echo "CONTROL usb_norepeat: the test PASSED without the repeat" >&2; exit 1; fi
+  grep -aq '^FAIL' "$T/usb_norepeat.log" || { echo "CONTROL usb_norepeat: it failed without a red check" >&2; exit 1; }
+  echo "control usb_norepeat: fails as it must"
+}
+CC_KIND=control cc_block usb_norepeat t_usb_norepeat
+# D4: a file closed after its stick was dropped writes nothing (the REAL filesystem_fat.cc over the REAL FatFs, the address sanitizer where there is one)
+t_test_fatclose() {
+  local V="$ROOT/vendor/gideon/software" HS="$ROOT/host-app/software" D="$T/fcl" c san=""
+  [ -f "$FFS/ff.c" ] || { echo "SKIPPED test_fatclose: vendor/gideon/software is missing (tools/gideon_sources.sh)"; return 0; }
+  mkdir -p "$D"; : > "$D/FreeRTOS.h"; : > "$D/semphr.h"; : > "$D/filemanager.h"
+  printf '#define ENTER_SAFE_SECTION\n#define LEAVE_SAFE_SECTION\n' > "$D/itu.h"
+  sed -E -e "s/^(#define FF_FS_REENTRANT)[[:space:]]+1/\1 0/" "$V/chan_fat/full/ffconf.h" > "$D/ffconf.h"
+  local inc=(-I"$D" -I"$FFS" -I"$HS/filesystem" -I"$HS/components" -I"$HS/system" -I"$HS/infra" -I"$HS/filemanager")
+  for c in ff ffunicode ffsystem; do cc -w -O1 "${inc[@]}" -c -o "$D/$c.o" "$FFS/$c.c"; done
+  if echo 'int main(){return 0;}' | c++ -fsanitize=address -x c++ - -o "$T/asan_probe2" 2>/dev/null && "$T/asan_probe2"; then san=-fsanitize=address; fi
+  local gc="-Wl,--gc-sections"; [ "$(uname)" = Darwin ] && gc="-Wl,-dead_strip"
+  c++ -std=gnu++11 -w -g $san -ffunction-sections -fdata-sections $gc "${inc[@]}" -o "$T/test_fatclose" "$ROOT/tests/hostapp/test_fatclose.cc" \
+    "$HS/filesystem/filesystem_fat.cc" "$HS/filesystem/file_system.cc" "$HS/filesystem/directory.cc" "$HS/filemanager/path.cc" "$HS/components/pattern.cc" "$HS/components/mystring.cc" \
+    "$D/ff.o" "$D/ffunicode.o" "$D/ffsystem.o" 2>&1
+  "$T/test_fatclose" > "$T/fatclose.log" 2>&1 || { grep -a 'FAIL\|test_fatclose\|ERROR' "$T/fatclose.log"; exit 1; }
+  grep -a '^test_fatclose' "$T/fatclose.log"
+}
+cc_block test_fatclose t_test_fatclose
 # T115 D7 S10: the logo of a .cfw row (built in by design name, a sidecar of exactly 2048 bytes replaces it); the header must be the logo files
 kg_check python3 "$ROOT/tools/gen_cfw_icons.py" --check
 ICONT="$ROOT/tests/hostapp/test_cfwicon.cc"
@@ -964,6 +1001,13 @@ t_test_coretable() {
   "$T/test_coretable" "$T/cmrec/c128.bin" "$T/cmrec/pet.bin" "$T/cmrec/roms4.bin" | grep -v '^\[host\] core table:'
 }
 cc_block test_coretable t_test_coretable
+# T407, T404 D10: the board's RcEnv (regclient_board.cc) and the core table over a disk in RAM
+t_test_boardenv() {
+  c++ -std=gnu++11 -Wall -Wno-unused-function -I"$ROOT/tests/hostapp/boardstub" -I"$H" -I"$HB" -I"$ROOT/coreapp/src" -I"$ROOT/app/video" -I"$ROOT/uicore" -I"$ROOT/host-app/software/io/c64" -o "$T/test_boardenv" \
+    "$ROOT/tests/hostapp/test_boardenv.cc" "$H/regclient_board.cc" "$H/coretable.cc" "$HB/bootcfg.cc" "$T/sha256.o" 2>&1
+  "$T/test_boardenv" | grep -v '^\[host\] core table:'
+}
+cc_block test_boardenv t_test_boardenv
 # T299 S4: the player's pure parts (coreapp/src/tour.cc), shared with the core app: the same test as tests/coreapp/run.sh runs
 t_test_tour() {
   c++ -std=gnu++11 -Wall -I"$HB" -o "$T/test_tour" "$ROOT/tests/coreapp/test_tour.cc" "$HB/tour.cc" 2>&1

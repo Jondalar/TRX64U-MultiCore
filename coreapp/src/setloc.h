@@ -27,7 +27,8 @@
 
 enum SetMedium { SETM_FLASH = 0, SETM_SD = 1, SETM_USB = 2 };
 enum SetState { SETS_UNKNOWN = 0, SETS_THERE = 1, SETS_MISSING = 2, SETS_AMBIGUOUS = 3 };   // ambiguous: two media answer to the pointer's serial (D13): treated like missing, never written
-enum SetClass { SETC_MOVE = 0, SETC_STAY = 1, SETC_SECRET = 2, SETC_GUARD = 3 };   // SECRET: hidden from every caller but the host's own code; GUARD: read by everybody, changed only by the host's own code (setloc_secrets.h)
+enum SetClass { SETC_MOVE = 0, SETC_STAY = 1, SETC_SECRET = 2, SETC_GUARD = 3, SETC_CACHE = 4 };   // SECRET: hidden from every caller but the host's own code; GUARD: read by everybody, changed only by the host's own code (setloc_secrets.h);
+// CACHE (T407): made again when it is gone: <MultiCore folder>/caches whatever the settings' choice, its flash folder while no medium is named; a move does not copy it
 
 #include "setloc_paths.h"
 #define SETLOC_PATH_MAX    160
@@ -46,7 +47,8 @@ enum SetClass { SETC_MOVE = 0, SETC_STAY = 1, SETC_SECRET = 2, SETC_GUARD = 3 };
     X(MENU_SNAP,      "menu.snap",       SETLOC_FLASH,     MOVE)   \
     X(NETDRIVES_CFG,  "netdrives.cfg",   SETLOC_FLASH_TRX, MOVE)   \
     X(REG_SOURCES,    "registries.txt",  SETLOC_FLASH_TRX, MOVE)   \
-    X(REG_INDEX,      "registry.idx",    SETLOC_FLASH_TRX, MOVE)   \
+    X(REG_INDEX,      "registry.idx",    SETLOC_FLASH_TRX, CACHE)  \
+    X(CORE_TABLE,     "cores.tbl",       SETLOC_FLASH_TRX, CACHE)  \
     X(TXP_CFG,        "txp.cfg",         SETLOC_FLASH_TRX, MOVE)   \
     X(SEESAW_STATE,   "seesaw.state",    SETLOC_FLASH_TRX, MOVE)   \
     X(WIZ_FLOW,       "wizardFlow.toml", SETLOC_FLASH_TRX, MOVE)   \
@@ -88,11 +90,11 @@ static inline const SetFileRow *setloc_row(SetFile f)
 // `root` is the drive the serial was found on ("/SD", "/USB1"), empty while it is not found; `folder` the layout of the medium ("" root layout, "/MultiCore"); `folder_set`: the pointer named it (else it may have been read from the medium, setloc_resolve_layout).
 // `pick`/`pick_mib`: which of two media with the same serial the person chose (D13): the drive's name and its size in MiB, both must match ("" = none chosen). `namb` media answered to the serial at the last
 // look (up to two are kept for the question): their drive names and sizes.
-struct SetLocState { SetMedium mc; bool settings_in_mc; uint32_t serial; SetState state; char root[SETLOC_VOL_MAX + 1]; char folder[SETLOC_FOLDER_MAX]; bool folder_set; char pick[SETLOC_VOL_MAX]; uint32_t pick_mib; int namb; char amb_name[2][SETLOC_VOL_MAX]; uint32_t amb_mib[2]; bool picked; bool ptr_bad; };
+struct SetLocState { SetMedium mc; bool settings_in_mc; uint32_t serial; SetState state; char root[SETLOC_VOL_MAX + 1]; char folder[SETLOC_FOLDER_MAX]; bool folder_set; char pick[SETLOC_VOL_MAX]; uint32_t pick_mib; int namb; char amb_name[2][SETLOC_VOL_MAX]; uint32_t amb_mib[2]; bool picked; bool ptr_bad; bool was_there; };   // was_there: found at least once since the start
 // NOT `static inline`: a static function has a copy of its local in every translation unit, and the host.cfg reader, the start and the notice would each see a pointer of their own (found in ue2emu, T358 B step 2).
 inline SetLocState &setloc_global()
 {
-    static SetLocState s = { SETM_FLASH, false, 0, SETS_UNKNOWN, "", "", false, "", 0, 0, { "", "" }, { 0, 0 }, false, false };
+    static SetLocState s = { SETM_FLASH, false, 0, SETS_UNKNOWN, "", "", false, "", 0, 0, { "", "" }, { 0, 0 }, false, false, false };
     return s;
 }
 // The medium the settings files lie on now: the MultiCore folder's when the choice says so and a medium is named, else the flash.
@@ -109,6 +111,7 @@ static inline void setloc_set_pointer(SetMedium mc, bool settings_in_mc, uint32_
         s.pick_mib = pick_mib;
         s.namb = 0;
         s.picked = false;
+        s.was_there = false;
         s.mc = mc;
         s.settings_in_mc = settings_in_mc;
         s.serial = serial;
@@ -305,7 +308,16 @@ static inline bool setloc_resolve_on(SetFile f, SetMedium m, char *dir, int dn, 
         return false;
     }
     int a, b;
-    if (r->cls != SETC_STAY && m != SETM_FLASH) {
+    if (r->cls == SETC_CACHE) {                                          // T407: the MultiCore folder's medium, not the settings'
+        const SetMedium c = setloc_global().mc;
+        if (c == SETM_FLASH) {
+            a = snprintf(dir, (size_t)dn, "%s", r->flash_dir);
+        } else if (setloc_global().state != SETS_THERE) {
+            a = snprintf(dir, (size_t)dn, "%s", SETLOC_NOWHERE);
+        } else {
+            a = snprintf(dir, (size_t)dn, "%s%s/%s", setloc_root(c), setloc_global().folder, SETLOC_CACHES);
+        }
+    } else if (r->cls != SETC_STAY && m != SETM_FLASH) {
         if (m == setloc_global().mc && setloc_global().state != SETS_THERE) {
             a = snprintf(dir, (size_t)dn, "%s", SETLOC_NOWHERE);         // T358 review F2: the medium is not there: the path is no path (no file system has a name like this), whoever forgets to ask the state
         } else {
@@ -326,7 +338,7 @@ struct SetPath {
     explicit SetPath(SetFile f)
     {
         dir[0] = path[0] = 0;
-        if (setloc_medium() != SETM_FLASH) {
+        if (setloc_medium() != SETM_FLASH || (setloc_row(f) && setloc_row(f)->cls == SETC_CACHE && setloc_global().mc != SETM_FLASH)) {
             setloc_medium_ok();                                          // F2: the card that was there may be another one now: the answer is looked up again (a kept list: cheap) before the path is made
         }
         if (!setloc_resolve_on(f, setloc_medium(), dir, (int)sizeof(dir), path, (int)sizeof(path))) {
@@ -424,6 +436,9 @@ static inline SetState setloc_probe(SetIo &io, bool settled)
 static inline bool setloc_file_ready(SetFile f)
 {
     const SetFileRow *r = setloc_row(f);
+    if (r && r->cls == SETC_CACHE) {
+        return setloc_global().mc == SETM_FLASH || setloc_medium_ok();
+    }
     return r && (r->cls == SETC_STAY || setloc_medium() == SETM_FLASH || setloc_medium_ok());
 }
 
@@ -575,6 +590,7 @@ static inline SetState setloc_find_medium(SetIo &io, bool settled)
         if (io.exists(s.root)) {                         // the drive answers: its volume is mounted (a medium in the drive is not yet a volume)
             setloc_resolve_layout(io);
             s.state = SETS_THERE;
+            s.was_there = true;
         } else {
             s.root[0] = 0;
             s.state = settled ? SETS_MISSING : SETS_UNKNOWN;
@@ -621,8 +637,8 @@ static inline SetState setloc_start_wait(SetIo &io, int limit_ms = -1)
     return st == SETS_UNKNOWN ? setloc_find_medium(io, true) : st;
 }
 // D13, S9: the wait of the host at power-on, which must not look like a dead board: the first look for the medium costs nothing; only when it is not there yet the caller's `begin` puts a picture and a
-// line up (the host: the video mode and one line in the text layer), `tick(ms left)` is called at every step (it draws the countdown and returns true when the person asked for the menu: a key),
-// `end` takes the line down. A key or the limit end the wait the same way: the medium is missing now (the menu comes with the notice; nothing starts, nothing is written). Never taken for a card: it is
+// line up (the host: the video mode and one line in the text layer), `tick(ms left)` is called at every step (it draws the countdown and returns true to end the wait now; the host: a press of
+// C= or fire, T411), `end` takes the line down. A key or the limit end the wait the same way: the medium is missing now (the menu comes with the notice; nothing starts, nothing is written). Never taken for a card: it is
 // there at power-on (SD: the plain wait of setloc_start_wait, SETLOC_WAIT_SD_MS at most, no picture).
 struct SetWaitUi {
     virtual ~SetWaitUi() { }
@@ -997,6 +1013,19 @@ static inline bool setloc_home(char *out, int n)
         return false;
     }
     return snprintf(out, (size_t)n, "%s%s", s.root, s.folder) < n;
+}
+
+// T404 D6: where menu.cfg is, as the boot menu's editor says it.
+static inline void setloc_menu_where(char *out, int n)
+{
+    char home[SETLOC_PATH_MAX];
+    if (setloc_medium() == SETM_FLASH) {
+        snprintf(out, (size_t)n, "Menu: on the flash disk");
+    } else if (setloc_medium_ok() && setloc_home(home, (int)sizeof(home))) {
+        snprintf(out, (size_t)n, "Menu: in the MultiCore folder %s", home);
+    } else {
+        snprintf(out, (size_t)n, "Menu: in the MultiCore folder, %s missing", setloc_medium() == SETM_SD ? "SD card" : "USB stick");
+    }
 }
 // "<MultiCore folder>/<sub>" (patches, report, txu, cores/apps/...) in one of four buffers that live until the fifth call; without a known folder the SD card's root, as before T383.
 static inline const char *setloc_own_sub(const char *sub)

@@ -1,12 +1,15 @@
 #include "hostapps.h"
-#include "appspage.h"
 #include "appops.h"
 #include "hostops.h"
+#include "host_core_flow_fileops.h"
+#include "setloc.h"
+#include "setloc_corefs.h"
 #include "host_core_rows.h"
 #include "ops_glue.h"
 #include "keyboard.h"
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 #include <strings.h>
 
 namespace {
@@ -38,12 +41,19 @@ struct Rig {
     LogTo log;
     char file[FS_PATH_MAX];              // what the application that is open was opened with
     bool was_busy;
+    uint32_t page_gen;                   // the index's scan the host has drawn the page Apps from
+    // what was picked on the page Apps says there that it closed
+    bool from_page, page_screens;        // page_screens: its screens have been up
+    char page_keep[U2A3_NAME_MAX];       // the application in the page's cursor
+    char page_ran[U2A3_NAME_MAX];       // the application whose screens were up
     // the question which action
     Act act[ACTS_MAX];
     int nact, sel;
     char act_path[FS_PATH_MAX];
-    explicit Rig(const HostAppsEnv &e) : env(e), ld(0), lock(e.os), app(0), was_busy(false), nact(0), sel(0)
+    explicit Rig(const HostAppsEnv &e) : env(e), ld(0), lock(e.os), app(0), was_busy(false), page_gen(0), from_page(false), page_screens(false), nact(0), sel(0)
     {
+        page_keep[0] = 0;
+        page_ran[0] = 0;
         file[0] = act_path[0] = 0;
         log.fn = e.log;
     }
@@ -53,6 +63,232 @@ Rig *g;
 CoreDesc g_none;                         // the host's descriptor: no settings, tasks or media; menu_first keeps the group io null for applications (D3)
 
 void rescan() { g->app->rescan_if_changed(&g->log); }
+
+bool ends_in(const char *path, const char *ext)
+{
+    const size_t n = strlen(path), e = strlen(ext);
+    return n > e && !strcasecmp(path + n - e, ext);
+}
+
+// ---- D16: app.add --------------------------------------------------------------------------------------------------------------------
+bool field_name(const char *f)                    // the packer's rule: 1 to 15 of [a-z0-9_] and a NUL inside the field
+{
+    int n = 0;
+    while (n < U2A3_NAME_MAX && f[n]) {
+        const char c = f[n++];
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_')) {
+            return false;
+        }
+    }
+    return n > 0 && n < U2A3_NAME_MAX;
+}
+
+bool head_of(const char *path, U2a3Header *h)
+{
+    CoreFile *f = g->env.fs->open(path, false);
+    if (!f) {
+        return false;
+    }
+    const bool ok = f->read(0, h, sizeof(*h)) && h->magic == U2A3_MAGIC && h->header_size == U2A3_HEADER_SIZE && h->format_version == U2A3_FORMAT_VERSION;
+    g->env.fs->close(f);
+    return ok;
+}
+
+// The file of the application `name` in the folder `dir` (the first of the listing, as the scan counts it).
+bool file_of_app(const char *dir, const char *name, char *file, int n, uint32_t *ver)
+{
+    FsEntry *e = (FsEntry *)malloc(sizeof(FsEntry) * LIB_LIST_MAX);
+    if (!e) {
+        return false;
+    }
+    bool hit = false;
+    const int ne = g->env.fs->list(dir, e, LIB_LIST_MAX);
+    for (int i = 0; i < ne && !hit; i++) {
+        char p[APP_PATH_MAX];
+        U2a3Header h;
+        if (e[i].dir || !ends_in(e[i].name, LIB_EXT) || snprintf(p, sizeof(p), "%s/%s", dir, e[i].name) >= (int)sizeof(p) || !head_of(p, &h) || h.kind != U2A3_KIND_APP) {
+            continue;
+        }
+        h.name[U2A3_NAME_MAX - 1] = 0;
+        if (!strcasecmp(h.name, name)) {
+            hit = snprintf(file, (size_t)n, "%s", e[i].name) < n;
+            *ver = h.version;
+        }
+    }
+    free(e);
+    return hit;
+}
+
+// Where app.add copies to: the apps folder of the MultiCore folder (the pointer), else the one beside the cores folder the host reads (the card, then the sticks, either
+// layout: the folders the page Apps lists, appindex.cc). False: there is no cores folder on any medium.
+bool apps_dir(char *out, int n)
+{
+    if (setloc_app_dir(0, out, n)) {
+        return true;
+    }
+    SetIoCoreFs io(g->env.fs);
+    char roots[SETLOC_VOLS_MAX][SETLOC_ROOT_MAX];
+    const int nr = setloc_roots(roots, SETLOC_VOLS_MAX, true);
+    for (int r = 0; r < nr; r++) {
+        char dirs[2][SETLOC_PATH_MAX];
+        const int nd = setloc_cores_dirs(io, roots[r], dirs);
+        for (int d = 0; d < nd; d++) {
+            if (io.exists(dirs[d])) {
+                return snprintf(out, (size_t)n, "%s/%s", dirs[d], APP_SHARED_FOLDER) < n;
+            }
+        }
+    }
+    return false;
+}
+
+int file_kind(const char *path)
+{
+    U2a3Header h;
+    return g && head_of(path, &h) ? (int)h.kind : -1;
+}
+
+bool add_plan(const char *path, HcAppPlan *p, char *why, int n)
+{
+    memset(p, 0, sizeof(*p));
+    rescan();
+    U2a3Header h;
+    const char *invalid = "Not added: this is not a valid application file.";
+    if (!head_of(path, &h) || (h.kind != U2A3_KIND_APP && h.kind != U2A3_KIND_LIB)) {
+        snprintf(why, n, "%s", invalid);
+        return false;
+    }
+    if (h.kind == U2A3_KIND_LIB) {
+        snprintf(why, n, "Not added: this is a library, not an application.");
+        return false;
+    }
+    if (!field_name(h.name)) {
+        snprintf(why, n, "Not added: the name in the file is not 1 to 15 of a-z, 0-9 and _.");
+        return false;
+    }
+    if (!strcmp(h.name, "registry") || !strcmp(h.name, "netdrives")) {
+        snprintf(why, n, "Not added: %s is a part of the host.", h.name);
+        return false;
+    }
+    AppEntry *e = (AppEntry *)malloc(sizeof(AppEntry));
+    if (!e || !AppIndex::read_file(g->env.fs, path, *e, &g->log)) {
+        free(e);
+        snprintf(why, n, "%s", invalid);                 // the menu record
+        return false;
+    }
+    const uint32_t need = e->base_need;
+    const bool abi = e->abi_ok;
+    AppIndex::drop_entry(*e);
+    free(e);
+    const uint32_t have = U2A3_VERSION(U2A_ABI_MAJOR, U2A_BASE_MINOR);
+    if (need > have) {
+        snprintf(why, n, "Not added: %s needs base %u.%u, this host has %u.%u.", h.name, (unsigned)(need >> 16), (unsigned)(need & 0xFFFF), (unsigned)(have >> 16),
+                 (unsigned)(have & 0xFFFF));
+        return false;
+    }
+    if (!abi) {
+        snprintf(why, n, "Not added: %s was built for another base.", h.name);
+        return false;
+    }
+    if (!apps_dir(p->dir, sizeof(p->dir))) {
+        snprintf(why, n, "Not added: there is no MultiCore folder.");
+        return false;
+    }
+    memcpy(p->name, h.name, sizeof(p->name));
+    p->ver = h.version;
+    if (file_of_app(p->dir, h.name, p->as, sizeof(p->as), &p->old_ver)) {
+        return true;                                      // the same application: its file is the one replaced
+    }
+    snprintf(p->as, sizeof(p->as), "%s" LIB_EXT, h.name);
+    char dst[APP_PATH_MAX];
+    uint64_t size = 0;
+    bool dir = false;
+    if (snprintf(dst, sizeof(dst), "%s/%s", p->dir, p->as) < (int)sizeof(dst) && g->env.fs->stat(dst, &size, &dir)) {
+        snprintf(why, n, "Not added: %s in the apps folder is another file.", p->as);     // applications with different names never overwrite each other
+        return false;
+    }
+    bool there = false;
+    for (int i = 0; i < g->idx.count(); i++) {
+        there |= !strcasecmp(g->idx.at(i)->name, p->name);
+    }
+    if (!there && g->idx.count() >= APPS_MAX) {
+        snprintf(why, n, "Not added: %d applications are there already.", APPS_MAX);
+        return false;
+    }
+    return true;
+}
+
+void add_done(const HcAppPlan &p, const char *dst, char *note, int n)
+{
+    g->idx.forget();                                      // a file of the same size is not noticed otherwise
+    rescan();
+    char ver[16];
+    snprintf(ver, sizeof(ver), "%u.%u", (unsigned)(p.ver >> 16), (unsigned)(p.ver & 0xFFFF));
+    const AppEntry *first = g->idx.find(p.name);
+    AppEntry *e = (AppEntry *)malloc(sizeof(AppEntry));
+    if (!e || !AppIndex::read_file(g->env.fs, dst, *e, &g->log)) {
+        snprintf(note, n, "%s %s is in the apps folder.", p.name, ver);
+    } else {
+        if (first && strcasecmp(first->path, dst)) {
+            snprintf(note, n, "%s %s is copied. The file used is %s.", p.name, ver, first->path);
+        } else if (e->standalone_only) {
+            snprintf(note, n, "%s %s is in the apps folder. It does not run under the MultiCore host.", p.name, ver);
+        } else if (!g->idx.offered(*e) || !AppIndex::available(*e, g->ld)) {
+            snprintf(note, n, "%s %s is in the apps folder. It runs in cores only.", p.name, ver);
+        } else if (g->idx.on_page(*e)) {
+            snprintf(note, n, "%s %s is in the apps folder. Start it with F6.", p.name, ver);
+        } else {
+            snprintf(note, n, "%s %s is in the apps folder. It starts with its files, not from F6.", p.name, ver);
+        }
+        AppIndex::drop_entry(*e);
+    }
+    free(e);
+}
+const HcAppAdd g_add = { add_plan, add_done, file_kind };
+
+// ---- D17: the rows of the page Apps (hc_apps_list) --------------------------------------------------------------------------------------
+const AppEntry *page_entry(int i)
+{
+    for (int k = 0; g && k < g->idx.count(); k++) {
+        const AppEntry *e = g->idx.at(k);
+        if (g->idx.on_page(*e) && !i--) {
+            return e;
+        }
+    }
+    return 0;
+}
+
+int page_count() { return g ? g->idx.page_count() : 0; }
+
+bool page_row(int i, char *name, int nn, char *ver, int vn)
+{
+    const AppEntry *e = i >= 0 ? page_entry(i) : 0;
+    if (!e) {
+        return false;
+    }
+    snprintf(name, nn, "%s", e->name);
+    snprintf(ver, vn, "%u.%u", (unsigned)(e->version >> 16), (unsigned)(e->version & 0xFFFF));
+    return true;
+}
+
+int page_sel()
+{
+    for (int i = 0; const AppEntry *e = page_entry(i); i++) {
+        if (!strcmp(e->name, g->page_keep)) {
+            return i;
+        }
+    }
+    return 0;                                                    // its application went: the first
+}
+
+void page_select(int i)
+{
+    if (const AppEntry *e = i >= 0 ? page_entry(i) : 0) {
+        snprintf(g->page_keep, sizeof(g->page_keep), "%s", e->name);
+    }
+}
+
+void page_open();
+const HcAppsList g_list = { page_count, page_row, page_sel, page_select, page_open };
 
 int open_hook(CoreCtx *c, const char *app, const char *action, const char *file, char *msg, int msglen)
 {
@@ -72,10 +308,18 @@ void open_and_tell(const char *app, const char *action, const char *file)
     }
 }
 
-bool ends_in(const char *path, const char *ext)
+void page_open()
 {
-    const size_t n = strlen(path), e = strlen(ext);
-    return n > e && !strcasecmp(path + n - e, ext);
+    const AppEntry *e = page_entry(page_sel());
+    if (!e) {
+        return;
+    }
+    char name[U2A3_NAME_MAX];
+    snprintf(name, sizeof(name), "%s", e->name);                 // the open reads the folders again
+    snprintf(g->page_keep, sizeof(g->page_keep), "%s", name);
+    g->from_page = true;
+    g->page_screens = false;
+    open_and_tell(name, "", "");
 }
 
 const char *file_of(const char *path)
@@ -325,7 +569,12 @@ void hostapps_init(const HostAppsEnv &env)
     g->idx.set_cart_port(false);
     core_lists_cart_port = false;
     hc_file_labels = labels_of;
+    hc_apps_state = hostapps_state;
+    hc_apps_rev = hostapps_rev;
+    hc_app_add = &g_add;
+    hc_apps_list = &g_list;
     rescan();
+    g->page_gen = g->idx.generation();
 }
 
 void hostapps_reset(void)
@@ -334,10 +583,13 @@ void hostapps_reset(void)
         return;
     }
     hc_file_labels = 0;
+    hc_apps_state = 0;
+    hc_apps_rev = 0;
+    hc_app_add = 0;
+    hc_apps_list = 0;
     CoreCtx *c = hostops_ctx();
     c->app_open = 0;
     c->app_close = 0;
-    apps_page_close();
     delete g->app;
     g->idx.clear();
     delete g->ld;
@@ -355,26 +607,30 @@ bool hostapps_service(bool may_open)
         return false;
     }
     const bool was_pending = g->app->busy();
-    if (g->app->pending() || g->app->dialog_open()) {            // D15: what was picked on the page Apps is opening: the page steps aside
-        apps_page_close();
-    }
     bool changed = g->app->service(may_open);
+    if (g->app->session()) {
+        g->page_screens = true;
+        snprintf(g->page_ran, sizeof(g->page_ran), "%s", g->app->open_name());
+    }
     if (g->app->open_name()[0]) {
         g->was_busy = true;
     } else if (!g->app->busy() && (g->was_busy || (was_pending && may_open))) {
+        g->from_page &= g->page_screens;                         // one that never had screens leaves its own sentence on the page
         g->was_busy = false;
         g->env.ended(g->file);
+    }
+    if (g->from_page && g->page_screens && !g->app->session() && !g->app->pending()) {      // its screens are gone (a resident one stays loaded)
+        g->from_page = false;
+        rescan();
+        char t[U2A3_NAME_MAX + 16];
+        snprintf(t, sizeof(t), "%s closed.", g->page_ran);       // the page says it, however it was closed
+        g->env.note(t, false);
+        changed = true;
     }
     return changed;
 }
 
-MenuCtl *hostapps_screen(void)
-{
-    if (!g) {
-        return 0;
-    }
-    return g->app->session() ? g->app->session() : apps_page();
-}
+MenuCtl *hostapps_screen(void) { return g ? g->app->session() : 0; }
 
 void hostapps_open_page(void)
 {
@@ -383,16 +639,31 @@ void hostapps_open_page(void)
     }
     rescan();                                                    // a file that was just copied is listed
     g->nact = 0;
-    apps_page_open(hostops_ctx(), g->idx, &g_mh);
+    g->page_gen = g->idx.generation();
 }
 
-void hostapps_close_page(void) { apps_page_close(); }
+uint32_t hostapps_rev(void) { return g ? g->idx.generation() : 0; }
 
-void hostapps_rescan(void)
+int hostapps_state(void)
 {
-    if (g) {
-        rescan();
+    if (!g) {
+        return 0;
     }
+    return g->app->session() ? 3 : g->idx.page_count() > 0 ? 1 : 0;
+}
+
+bool hostapps_rescan(void)
+{
+    if (!g) {
+        return false;
+    }
+    rescan();
+    // D16: the page follows the folder, whoever had it read again (here, app.open, app.add, RETURN on a file)
+    if (g->page_gen == g->idx.generation()) {
+        return false;
+    }
+    g->page_gen = g->idx.generation();
+    return true;
 }
 
 bool hostapps_browse(const char *path)
@@ -474,20 +745,14 @@ bool hostapps_key(int k)
             return false;                                        // a client's intent for the host: it does not wait for an application that is open (S7)
         }
         if (s->key(k) == MenuCtl::R_CLOSE) {
-            char why[160];
+            char why[160], name[U2A3_NAME_MAX];
+            snprintf(name, sizeof(name), "%s", g->app->open_name());
             if (!g->app->close_session(why, sizeof(why))) {
                 s->say(why, true);
+            } else {
+                snprintf(why, sizeof(why), "%s closed.", name);
+                g->env.note(why, false);
             }
-        }
-        return true;
-    }
-    if (MenuCtl *p = apps_page()) {
-        if ((k >= KEY_F1 && k <= KEY_F8) || k >= HC_ACT_KEY(0)) {  // the host's areas are one key away; F6 is the page itself
-            apps_page_close();
-            return k == KEY_F6;
-        }
-        if (p->key(k) == MenuCtl::R_CLOSE || k == KEY_F10) {
-            apps_page_close();
         }
         return true;
     }
@@ -525,7 +790,7 @@ bool hostapps_leave(char *why, int n)
         return true;
     }
     g->nact = 0;
-    apps_page_close();
+    g->from_page = false;
     if (g->app->working()) {
         snprintf(why, n, "%s is still working: the core is not started.", g->app->open_name());
         return false;

@@ -71,6 +71,25 @@ for name, menu in (("tapp", None), ("scr", screen)):
     blob = u2a_pack.pack(elf, "app", name, u2a_pack.parse_version("0.1"), needs=[u2a_pack.parse_need("base>=4.0")], menu=descrec.compile_desc(descrec.toml_loads(menu)) if menu else b"",
                          register_sym="lib_register", main_sym="lib_register")[0]
     open(os.path.join(out, name + ".u2a"), "wb").write(blob)
+# T324 D16: the files app.add looks at
+def lay(file, name=None, ver="0.1", kind="app", need="base>=4.0", ask=False):
+    blob = u2a_pack.pack(elf, kind, name or file, u2a_pack.parse_version(ver), needs=[u2a_pack.parse_need(need)], menu=descrec.compile_desc(descrec.toml_loads(screen)) if kind == "app" else b"",
+                         manifest=b'{"apps_page":true}\0' if ask else b"", register_sym="lib_register", main_sym="lib_register")[0]
+    open(os.path.join(out, file + ".u2a"), "wb").write(blob)
+lay("page", ask=True)
+lay("page2", "page", "0.2", ask=True)
+lay("plain")
+lay("cores", need="nothere>=1.0", ask=True)
+lay("libx", kind="lib")
+lay("newb", need="base>=99.0", ask=True)
+lay("reg", "registry")
+lay("badname")
+for i in list(range(5)) + [8]:
+    lay("a%d" % i)
+p = os.path.join(out, "badname.u2a")
+b = open(p, "rb").read()
+assert b.count(b"badname\0") == 1
+open(p, "wb").write(b.replace(b"badname\0", b"Bad-nam\0"))
 PY
   "$B/test_hostops" "$B/hostops" "$B/tree"
   python3 -I -c 'import json,sys; n=[json.loads(l) for l in open(sys.argv[1], encoding="utf-8")]; print("test_hostops: %d answers are JSON" % len(n))' "$B/hostops/bodies.txt"

@@ -115,6 +115,8 @@ cp "$trxapps/hostapp.app" "$trxapps/hostapp.elf" "$trxapps/coreapp.bin" "$trxapp
 [ -s "$trxapps/recovery_slot.app" ] && cp "$trxapps/recovery_slot.app" "$out/" || mark_red package recovery "stage trxapps made no recovery_slot.app"
 # T180 D9: Unzip, the one application every core reads from <root>/cores/apps/; the release bundle takes it from here (tools/release_mc.sh)
 [ -s "$trxapps/unzip.u2a" ] && cp "$trxapps/unzip.u2a" "$out/" || mark_red package unzip "stage trxapps made no unzip.u2a"
+# T386 W4: the terminal (F6), beside Unzip and for the same folder
+[ -s "$trxapps/terminal.u2a" ] && cp "$trxapps/terminal.u2a" "$out/" || mark_red package terminal "stage trxapps made no terminal.u2a"
 # T239.4.2 D9: the registry app, which the host loads from /Flash/trx/registry.u2a: the .txu below carries it as its member, the bundle beside the installer
 # (ci/prerelease.sh --registry), never among the apps of <root>/cores/apps
 [ -s "$trxapps/registry.u2a" ] && cp "$trxapps/registry.u2a" "$out/" || mark_red package registry "stage trxapps made no registry.u2a"

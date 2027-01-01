@@ -59,7 +59,9 @@ struct Card : FoFs, CmFs {
     bool free_bytes(const char *, uint64_t *) { return false; }
     bool same_volume(const char *, const char *) { return true; }
     void *open_read(const char *path) { if (!files.count(path)) return 0; return new H{ path, 0 }; }
-    void *open_write(const char *) { return 0; }
+    bool locked = false;                                // a medium that takes no file
+    bool large = false;                                 // T407: the .cor files are cores this host reads (only those are kept in the table's file)
+    void *open_write(const char *path) { if (locked) return 0; files[path].clear(); return new H{ path, 0 }; }
     int read(void *hh, void *buf, uint32_t n)
     {
         H *h = (H *)hh;
@@ -69,7 +71,7 @@ struct Card : FoFs, CmFs {
         h->pos += k;
         return (int)k;
     }
-    bool write(void *, const void *, uint32_t) { return false; }
+    bool write(void *hh, const void *buf, uint32_t n) { Bytes &b = files[((H *)hh)->path]; b.insert(b.end(), (const uint8_t *)buf, (const uint8_t *)buf + n); return true; }
     bool close(void *hh) { delete (H *)hh; return true; }
     bool remove(const char *) { return false; }
     bool rename(const char *, const char *) { return false; }
@@ -133,6 +135,7 @@ struct Card : FoFs, CmFs {
         snprintf(out->name, sizeof(out->name), "%s", out->named ? names[p].c_str() : "");
         if (f == FAIL_RECORD) return false;             // the probe's name for this ask; the shared settings are asked of the .cor
         out->shared = true;
+        out->large = large;
         if (records.count(p)) cm_read_record(records[p].data(), (uint32_t)records[p].size(), out);
         return f != FAIL_DATE;
     }
@@ -511,8 +514,9 @@ int main(int argc, char **argv)
         CHECK(cm_scan(st, c, &rep) && st.reading() == 1 && c.reads["/SD/cores/new.cor"] == 1 && c.total_reads() == 8 && t.entries() == 6);
         c.gone("/SD/cores/trx.cor");                                      // a removed .cor: its entry goes, nothing is opened
         CHECK(cm_scan(st, c, &rep) && st.reading() == 0 && c.total_reads() == 8 && t.entries() == 5 && !t.core_known(cors[2]));
-        c.dirs.erase("/USB0"); c.dirs.erase("/USB0/cores"); c.gone(cors[4]);   // the stick is taken out: its entries go at the next listing of the media
-        CHECK(cm_scan(st, c, &rep) && t.entries() == 4 && !t.core_known(cors[4]) && c.total_reads() == 8);
+        c.dirs.erase("/USB0"); c.dirs.erase("/USB0/cores"); c.gone(cors[4]);   // the stick is taken out: not listed, its entry waits for it (T407 E7)
+        CHECK(cm_scan(st, c, &rep) && t.entries() == 5 && c.total_reads() == 8);
+        for (int i = 0; i < rep.ncores; i++) CHECK(strcmp(rep.core[i].medium, "USB0"));
         CHECK(c.reads[cors[0]] == 1);                                     // c128 on SD: read once in all of it
         printf("T319 S3: changed size, changed date, new, removed, stick out: reads %d in all (5 + 3), c128 read %d time(s), entries %d\n", c.total_reads(), c.reads[cors[0]],
                t.entries());
@@ -610,12 +614,58 @@ int main(int argc, char **argv)
             c.cor(p, "Many", &pet);
             CHECK(t.core_roms(p, &a) && a.n > 0);
         }
-        const int kept = t.entries();
-        CHECK(kept > 4 && kept < 44 && c.total_reads() == r0 + 40);
+        int kept = 0;                                                     // an entry without room for its ROM rows is kept without them (T407)
+        for (int i = 0; i < 40; i++) {
+            char m[CM_PATH];
+            snprintf(m, sizeof(m), "/SD/cores/m%02d.cor", i);
+            kept += t.core_known(m);
+        }
+        CHECK(kept > 0 && kept < 40 && t.entries() == 44 && c.total_reads() == r0 + 40);
         char p[CM_PATH];
         snprintf(p, sizeof(p), "/SD/cores/m%02d.cor", 39);                // the last one did not fit: answered, read again at the next ask
-        CHECK(!t.core_known(p) && t.core_roms(p, &a) && a.n > 0 && c.reads[p] == 2);
-        printf("T319 pool: a drop keeps the others' rows; %d of 44 entries kept in CT_POOL %d bytes, the rest answered and read at every ask\n", kept, CT_POOL);
+        const int direct = c.direct;
+        CHECK(!t.core_known(p) && t.core_roms(p, &a) && a.n > 0 && c.reads[p] == 1 && c.direct == direct + 1);
+        printf("T319 pool: a drop keeps the others' rows; the rows of %d of 40 cores in CT_POOL %d bytes, the rest are read at every ask of their rows\n", kept, CT_POOL);
+    }
+
+    {   // T407 S7, S9: the table is a file: written, read again without one read of a .cor; damaged, of another format, missing or not writable: done without
+        Card c;
+        card_setup(c, c128, pet, roms4);
+        g_card = &c;
+        c.large = true;
+        Card d;
+        const std::string T = "/SD/MultiCore/caches/cores.tbl";
+        d.dirs.insert("/SD"); d.dirs.insert("/SD/MultiCore"); d.dirs.insert("/SD/MultiCore/caches");
+        {
+            CoreTable t(c);
+            RcCor r;
+            for (int i = 0; i < 5; i++) t.rc_row(cors[i], 10 + i, 100 + i, true, &r);
+            t.save(d, T.c_str());
+        }
+        const Bytes good = d.files[T];
+        CHECK(!good.empty());
+        {
+            CoreTable t(c);
+            t.load(d, T.c_str());
+            CHECK(t.entries() > 0);
+        }
+        for (int k = 0; k < 3; k++) {
+            d.files[T] = good;
+            if (k == 0) d.files[T][good.size() / 2] ^= 1;
+            if (k == 1) d.files[T][8] ^= 1;                              // the format number
+            if (k == 2) d.files.erase(T);
+            CoreTable t(c);
+            t.load(d, T.c_str());
+            CHECK(t.entries() == 0);
+        }
+        CoreTable t(c);
+        RcCor r;
+        t.rc_row(cors[0], 10, 100, true, &r);
+        d.files.erase(T);
+        d.locked = true;
+        t.save(d, T.c_str());
+        CHECK(!d.files.count(T) && t.entries() == 1);
+        printf("T407 S9 PASS: the core table's file: read back; a changed byte, another format or no file gives an empty table; a medium that takes no file is done without\n");
     }
 
     {   // the host's table (host_cores) is one, over hostfs_cm(); the newest table is the one the hook reaches

@@ -81,3 +81,5 @@ at once, the copy ends); F5 with the auto core on the pulled stick (`USB1 does n
 
 **Found in that test, to be decided by Alex:** the MultiCore folder is on the card, the auto core on the stick. F5 installs to the medium of the auto core (`RegClient::home()`), so D5 refuses although the folder on the card is there. Alex expected the
 installation to stay in the MultiCore folder. Proposal: F5 installs into the MultiCore folder and refuses only when its medium is away.
+
+**Board test of D10, 2027-01-01 (Alex, host c50c1185, XC7A50T): PASS.** F5 installs into the MultiCore folder on the card; a stick pulled and put back is there again without a restart, and F5 shows the right installed cores. S1-S3 (a stick that fails by itself) stay unproven.

@@ -38,4 +38,6 @@ Built 2027-01-01 in the joined 0.4.1 tree (foundation 1d8400b6, 5a4fa637). The r
 - The patch was looked for once, before the key window. A card that came up after that made a good patch look lost, and the core started without it. It is looked for again just before the decision.
 - On a board without an SD card the host waited for one and took the long way through the menu at every start. The card now has the 2 s it has elsewhere.
 
-Units pass. Open: the emulator runs (S1, S4 to S6, late card), the board, and the answer of the reporter whether the patch was the cause.
+Units pass. S1, S4, S5 and S6 pass in the emulator (`tests/hostapp/emu_t271_auto.sh`, f9150f682, 480p). The late card is not proven anywhere: the emulator cannot mount an SD card after the start. Open: the board, and the answer of the reporter whether the patch was the cause.
+
+**Board test, 2027-01-01 (Alex, host c50c1185, XC7A50T): PASS.** An auto config whose patch file was deleted: the core starts directly, without the menu. Not proven: a card that mounts late.

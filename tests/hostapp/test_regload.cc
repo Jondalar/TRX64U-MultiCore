@@ -273,17 +273,16 @@ int main(int argc, char **argv)
         CHECK(rc_home_medium(cfg, m, sizeof(m)) && !strcmp(m, "USB0"));
         CHECK(rc->home(m, sizeof(m)) == RCR_OK && !strcmp(m, "SD"));
         rl.close();
-        CHECK(g_calls_close == 1 && !rl.live() && h.live.empty());
+        CHECK(g_calls_close == 1 && !rl.live() && rl.loaded() && rl.held() > good.size());   // T407 E12: the client goes, the application stays
         CHECK(rc_result_str(RCR_OK) && strcmp(rc_result_str(RCR_OK), "from the app"));   // nothing is loaded: the host's own words
         CHECK(rc->load() == RCR_NO_INDEX && g_calls_load == 1);                         // a stale client calls nothing
         printf("open PASS: client of the app, load/update_count/result_str/home and D10's index_kept/index_read/index_take through its table, close gives back every block\n");
         // and again: a close and an open
-        MemSource src2(good);
-        RegClient *rc2 = rl.open(&src2, env, why, sizeof(why));
+        RegClient *rc2 = rl.open(0, env, why, sizeof(why));        // no file: it is there
         CHECK(rc2 != 0 && rc2->load() == RCR_OK && g_calls_load == 2);
         rl.close();
-        CHECK(h.live.empty());
-        printf("reopen PASS: a second open after the close loads the app again\n");
+        CHECK(rl.loaded());
+        printf("reopen PASS: a second open after the close reads no file\n");
     }
     DONE("test_regload");
 }

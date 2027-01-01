@@ -36,7 +36,7 @@ The reporter's log: C= down at the first sample, decision at 1,810 ms, `MultiCor
 
 ## 5. Built
 
-2027-01-01: branch `t411-menu-key`, commit 9b634c676 (not pushed; joined with the 0.4.1 tree and carried into the foundation next). RISC-V build green. Units: `test_directboot`, `test_startfile`, `test_setloc`, 0 failed.
+2027-01-01: branch `t411-menu-key`, commit 9b634c676 (joined with the 0.4.1 tree, foundation f8e6c521). RISC-V build green. Units: `test_directboot`, `test_startfile`, `test_setloc`, 0 failed.
 
 | Scenario | Evidence | Open |
 |---|---|---|
@@ -47,4 +47,6 @@ The reporter's log: C= down at the first sample, decision at 1,810 ms, `MultiCor
 | S5, S7 | unit | - |
 | S6 | unit; both rows read from the emulator's text screen | picture: the emulator draws the box of the countdown without letters |
 
-Not checked: the line in `startlog.txt` of a real start, the other scenarios of `emu_t358.sh`, a UX look at the two rows.
+The joined tree (f9150f682): all scenarios of `emu_t358.sh` pass in the emulator. Not checked: the line in `startlog.txt` of a real start, the look of the two rows on a screen.
+
+**Board test, 2027-01-01 (host c50c1185, XC7A50T): not done.** Alex keeps no MultiCore folder on a stick; S4 on a real board is for the reporter of #578.

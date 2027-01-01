@@ -128,7 +128,7 @@ Leave the medium in its place. If it is gone when the work starts, or another on
 
 *Figure 2-2. The summary. Installing possibly ends the warranty of your device.*
 
-2.4.5 The installer makes the folder you chose (`/MultiCore` as a rule) on the medium, with `cores` and `trx` in it. If a folder `/cores` is already in the root of the medium and no `/MultiCore`, the installation stays in the root.
+2.4.5 The installer makes the folder you chose (`/MultiCore` as a rule) on the medium, with `cores` and `trx` in it (the host adds `caches` when it first keeps something there, 6.9). If a folder `/cores` is already in the root of the medium and no `/MultiCore`, the installation stays in the root.
 
 2.4.6 It writes into the cores folder (`<medium>/MultiCore/cores/`), before it writes the flash:
 

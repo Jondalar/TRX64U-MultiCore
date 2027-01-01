@@ -120,3 +120,5 @@ without a change, and the patch folders.
 
 **Second review (2027-01-01, the repair only):** three medium and two low faults, all repaired (`remove()` read all waiting cores; a registry added while a client was in use was not read by the next F5; F8 worked on the parked client's list; the answer to "which medium"
 outlived F5; the record of a core beyond 128 rows). `test_regclient` green with two new checks. These last lines have not been on a board.
+
+**Board test, 2027-01-01 (Alex, host c50c1185, XC7A50T): PASS.** The update installs; F5 opens fast, again after a power cycle; nothing stands still.

@@ -5,6 +5,8 @@
 #define TESTS_HOSTAPP_HOST_RIG_H
 
 #include "host_core.h"
+#include <set>
+#include <string>
 #include <string>
 #include "lvgl.h"
 #include "hostfs.h"
@@ -276,6 +278,32 @@ int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_cor, i
     free(nl);
     if (total) *total = all;
     return n;
+}
+int hostfs_visit(const char *path, void (*put)(void *ctx, const RcFile &f), void *ctx)    // hostfs.cc's (T407): every entry, no limit
+{
+    char d[600];
+    fpath(d, sizeof(d), path);
+    struct dirent **nl;
+    const int c = scandir(d, &nl, 0, alphasort);
+    if (c < 0) return -1;
+    for (int i = 0; i < c; i++) {
+        const char *nm = nl[i]->d_name;
+        char full[700];
+        snprintf(full, sizeof(full), "%s/%s", d, nm);
+        struct stat st;
+        RcFile f;
+        memset(&f, 0, sizeof(f));
+        if (nm[0] != '.' && strlen(nm) < sizeof(f.name) && !stat(full, &st)) {
+            strncpy(f.name, nm, sizeof(f.name) - 1);
+            f.dir = S_ISDIR(st.st_mode);
+            f.size = f.dir ? 0 : (uint32_t)st.st_size;
+            f.mtime = f.dir ? 0 : (uint32_t)st.st_mtime ? (uint32_t)st.st_mtime : 1;
+            put(ctx, f);
+        }
+        free(nl[i]);
+    }
+    free(nl);
+    return 0;
 }
 int hostfs_list_files(const char *path, HostDirEntry *out, int max, const char *suffix)   // hostfs.cc's: the files only, by the end of their names
 {
@@ -1207,11 +1235,45 @@ int https_get_from(const char *url, int64_t from, int64_t *start, https_sink sin
     return at ? 206 : 200;
 }
 int https_get(const char *url, https_sink sink, void *ctx, char *why, int whylen) { return https_get_from(url, 0, 0, sink, ctx, why, whylen); }
+int https_get_marked(const char *url, const char *mark, char *etag, int ecap, https_sink sink, void *ctx, char *why, int whylen)   // T407 E9: the bench's server names no mark
+{
+    (void)mark;
+    if (etag && ecap > 0) etag[0] = 0;
+    return https_get_from(url, 0, 0, sink, ctx, why, whylen);
+}
 void https_close_all(void) {}                                           // T331 P1: the client's destructor ends the kept connections
 // The board's RcEnv (regclient_board.cc BoardEnv) over the bench's tree: the media of its root, the boot menu of the core, the .cor checks of cor.cc.
 // g_rig_src_save_fail: the list of sources cannot be stored; g_rig_boot_remove_fail: the boot menu refuses to drop a line.
 int g_rig_src_save_fail, g_rig_boot_remove_fail;
+bool g_rig_rc_pend;                                 // T407: a row without a read file waits (as the board's core table answers); off: every ask reads
+std::set<std::string> g_rig_rc_seen;
+int g_rig_rc_reads;
 struct RigRcEnv : RcEnv {
+    bool cor_row(const char *path, uint32_t size, uint32_t mtime, bool read, RcCor *out)
+    {
+        char k[700];
+        snprintf(k, sizeof(k), "%s%s|%u|%u", g_root, path, (unsigned)size, (unsigned)mtime);
+        if (g_rig_rc_pend && !read && !g_rig_rc_seen.count(k)) {
+            return false;
+        }
+        if (g_rig_rc_pend && read) {
+            g_rig_rc_reads++;
+        }
+        g_rig_rc_seen.insert(k);
+        return RcEnv::cor_row(path, size, mtime, read, out);
+    }
+    bool file_date(const char *path, uint64_t *size, uint32_t *mtime)
+    {
+        char p[700];
+        struct stat st;
+        snprintf(p, sizeof(p), "%s%s", g_root, path);
+        if (stat(p, &st) || S_ISDIR(st.st_mode)) {
+            return false;
+        }
+        *size = (uint64_t)st.st_size;
+        *mtime = (uint32_t)st.st_mtime;
+        return true;
+    }
     FoFs &fs() { return *hostfs_fo(); }
     int fpga_type() { return 2; }
     int media(char out[][RC_MEDIUM_MAX], int max)
@@ -1243,6 +1305,12 @@ struct RigRcEnv : RcEnv {
             return 1;
         }
         return 0;
+    }
+    int scan(const char *dir, void (*put)(void *ctx, const RcFile &f), void *ctx)    // T407: as BoardEnv, over the tree
+    {
+        const int r = hostfs_visit(dir, put, ctx);
+        FoStat st;
+        return r == -1 && !hostfs_fo()->stat(dir, &st) ? 0 : r;
     }
     int boot_remove(int index) { return g_rig_boot_remove_fail ? 1 : hc_entry_remove(index) == HCR_OK ? 0 : 1; }
     bool cor_info(const char *path, char *version, int vcap, int *hooks)

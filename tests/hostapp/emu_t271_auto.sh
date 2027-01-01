@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # T271 S4 as T290 D8 reads it: a patch set as the "auto" config of a firmware starts with the firmware whenever the entry is started by Auto and by RETURN on its row;
 # RIGHT on the row, "No config" (the list's first row), starts the firmware plain. Nothing starts from the menu by itself.
-# The real host application in ue2emu, four runs on one flash image and one SD card image (no vendor bytes: tests/hostapp/mktxptest.py):
+# The real host application in ue2emu, runs on a flash image and one SD card image (no vendor bytes: tests/hostapp/mktxptest.py):
 #   run 1: the stick holds one vendor-style firmware and one patch for it; A adds the firmware, P registers the patch, F1 > RIGHT opens its Config menu, the patch row is
 #          picked and A sets it as the auto entry.
 #   run 2: a new boot (the host reads boot.cfg again; no boot= line reads Auto); nothing is pressed: Auto starts the default entry and the log must say that the start went with the patch.
 #   run 3: a new boot with C= held (the menu comes); RETURN on the firmware's row: the log must say that the start went with the patch too.
 #   run 4: a new boot with C= held; RIGHT on the firmware's row, the first row of the list ("No config"), RETURN: the log must say that no patch was used.
+#
+#   runs 5 to 8 are T408 (#585): a lost patch, a due ESP32 question, C= while the menu comes up.
 #
 #   tests/hostapp/emu_t271_auto.sh <images dir with hostapp_emu.elf> <out dir> <SD image (scripts/make-sd-image.sh of u64-emulator, 64 MB)>
 # EMU_SCREEN=480p60 | 720p60 | 1080p60 sets the monitor; the pictures are <out>/t271a-<screen>-*.png.
@@ -23,17 +25,26 @@ w="$out/work-$scr"; rm -rf "$w"; mkdir -p "$w/cors" "$w/profiles" "$w/stick/core
 python3 -I "$HERE/mktxptest.py" "$w/gen" || exit 1
 cp "$w/gen/fw121.ue2" "$w/stick/cores/a_fw121.ue2"; cp "$w/gen/good.txp" "$w/stick/cores/b_prkl_p19.txp"
 P="$out/t271a-$scr"
+# the image with its version stamped, and a flash whose host.cfg says the setup wizard has run for that version: the keys below start on the boot menu
+mkdir -p "$w/img"; cp "$img/hostapp_emu.elf" "$w/img/"
+for fld in "TRXVSTAMP hostapp" "TRXHSTAMP host" "TRXBSTAMP bundle"; do
+    python3 -I "$ROOT/tools/stamp_version.py" stamp "$w/img/hostapp_emu.elf" --marker "${fld% *}" --version "$("$ROOT/ci/version.sh" "${fld#* }")" >/dev/null || exit 1
+done
+newflash() {
+    cp "$kit/flash.bin" "$out/flash-$scr.bin"
+    python3 -I "$ROOT/tests/updater/fatwrite.py" section "$out/flash-$scr.bin" trx/host.cfg Setup Wizard=none "Version=$("$ROOT/ci/version.sh" hostapp)" >/dev/null || exit 1
+}
 FAIL=0
 emu() {   # emu NAME CTL
     local name=$1 ctl=$2
-    ( cd "$w" && nice -n 15 timeout 900 "$UE2EMU" run --board c64u --caps 24E40226 --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
+    ( cd "$w" && nice -n 15 timeout 900 "$UE2EMU" run --board c64u --caps 24E40226 --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$w/img/hostapp_emu.elf" \
         --roms "$kit/roms" --flash "$out/flash-$scr.bin" --usb-dir "$w/stick" --usb-dir-work "$w/usbwork-$name" --headless --speed max --screen "$scr" --sd "$out/sd-$scr.img" \
         --script "$ctl" --max-seconds 800 > "$out/t271a-$scr-$name.log" 2>&1 )
     local rc=$?
     # a start of the fake firmware ends in the emulator's halt "IPROG ... holds the bitstream of no large .cor" (exit 1): that is the jump, the end of the run
     [ $rc -eq 0 ] || { [ $rc -eq 1 ] && grep -q "^Error: halted: IPROG" "$out/t271a-$scr-$name.log"; } || { echo "FAIL T271 S4 $name: the emulator exited $rc (see $out/t271a-$scr-$name.log)"; FAIL=1; }
 }
-cp "$kit/flash.bin" "$out/flash-$scr.bin"; cp "$sd0" "$out/sd-$scr.img"
+newflash; cp "$sd0" "$out/sd-$scr.img"
 # the browser opens on the boot menu; F3, USB0 (second row of the roots), cores
 nav() { printf 'wait 15000\nkey space\nwait 800\nkey f3\nwait 1500\nkey down\nwait 500\nkey down\nwait 500\nkey return\nwait 2500\nkey down\nwait 500\nkey return\nwait 3000\n'; }
 # run 1: row 1 = the firmware, row 2 = the patch
@@ -56,5 +67,25 @@ n2=$(grep -c "start with the patch" "$out/t271a-$scr-run2.log"); n3=$(grep -c "s
 if [ "$n2" -ge 1 ]; then echo "PASS T271 S4: Auto starts the firmware with its auto config"; else echo "FAIL T271 S4: Auto did not start with the patch (see $out/t271a-$scr-run2.log)"; FAIL=1; fi
 if [ "$n3" -ge 1 ]; then echo "PASS T271 S4: RETURN starts the firmware with its auto config"; else echo "FAIL T271 S4: RETURN did not start with the patch (see $out/t271a-$scr-run3.log)"; FAIL=1; fi
 if [ "$n4" -eq 0 ] && grep -q "\[host\] legacy: " "$out/t271a-$scr-run4.log"; then echo "PASS T271 S4: RIGHT, No config starts the firmware plain"; else echo "FAIL T271 S4: No config started with the patch or not at all (see $out/t271a-$scr-run4.log)"; FAIL=1; fi
+# T408 (#585). run 5 (S1): the patch is gone for good (the flash as the runs left it, the SD card as it was before the patch was registered): a direct start, plain, and the log says so.
+cp "$sd0" "$out/sd-$scr.img"
+printf 'wait 30000\npng %s-5a-lost.png\nquit\n' "$P" > "$w/f5.ctl"
+emu run5 "$w/f5.ctl"
+# run 6: a second card and flash, a patch whose ESP32 question is due (esp130.txp) as the auto config, registered as in run 1
+cp "$w/gen/esp130.txp" "$w/stick/cores/b_prkl_p19.txp"
+newflash; cp "$sd0" "$out/sd-$scr.img"
+emu run6 "$w/f1.ctl"
+cp "$out/flash-$scr.bin" "$w/flash-ask.bin"; cp "$out/sd-$scr.img" "$w/sd-ask.img"
+# run 7 (S4): nobody presses a key: the menu comes up and asks
+printf 'wait 30000\npng %s-7a-ask.png\nquit\n' "$P" > "$w/f7.ctl"
+emu run7 "$w/f7.ctl"
+# run 8 (S5): C= pressed after the decision, while the menu comes up: nothing starts, the note says so (S6, C= from power-on: runs 3 and 4)
+cp "$w/flash-ask.bin" "$out/flash-$scr.bin"; cp "$w/sd-ask.img" "$out/sd-$scr.img"
+printf 'expect-console "ESP32 question due" 60000\nhold cbm\nwait 6000\nrelease cbm\nwait 15000\npng %s-8a-kept.png\nquit\n' "$P" > "$w/f8.ctl"
+emu run8 "$w/f8.ctl"
+has() { grep -q "$2" "$out/t271a-$scr-$1.log"; }
+if has run5 "is not there or does not fit: started without it" && has run5 "\[host\] legacy: " && ! has run5 "start with the patch"; then echo "PASS T408 S1: a lost patch: the direct start, plain"; else echo "FAIL T408 S1 (see $out/t271a-$scr-run5.log)"; FAIL=1; fi
+if has run7 "ESP32 question due" && ! has run7 "automatic start cancelled\|direct boot: not started"; then echo "PASS T408 S4: a due question: the menu asks (picture 7a)"; else echo "FAIL T408 S4 (see $out/t271a-$scr-run7.log)"; FAIL=1; fi
+if has run8 "direct boot: not started, Menu: C= was held" && ! has run8 "start with the patch"; then echo "PASS T408 S5: C= while the menu comes up keeps the menu"; else echo "FAIL T408 S5 (see $out/t271a-$scr-run8.log)"; FAIL=1; fi
 rm -rf "$w" "$out/flash-$scr.bin" "$out/sd-$scr.img"
 exit $FAIL

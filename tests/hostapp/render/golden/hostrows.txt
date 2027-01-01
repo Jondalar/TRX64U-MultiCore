@@ -110,3 +110,4 @@ page settings/cores|Cores and ROMs|UP/DOWN scroll    I import ROMs    <- back
 page colors|Colour test|
   text|Colour test (RGB565 from LVGL). r g b k solid, v h stripes, p buffers, x/X 1/2 buffers, <- returns.
   pattern|-
+page apps|Apps|UP/DOWN select    RETURN open    <- back

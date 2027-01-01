@@ -26,8 +26,12 @@ static bool name_ends(const char *name, const char *end)
     return n >= e && !strcasecmp(name + n - e, end);
 }
 // *cut: the folder could not be read to its end and what is put is what was read before (nothing read at all: -1). A caller that decides something by an entry that is missing has to ask for it.
+static uint32_t (*g_list_ms)(void);
+void hostfs_set_clock(uint32_t (*ms)(void)) { g_list_ms = ms; }
+
 static int list_infos(const char *path, int max, bool only_bundles, int *total, ListPut put, void *ctx, const char *files_end = 0, bool *cut = 0)
 {
+    const uint32_t t0 = g_list_ms ? g_list_ms() : 0;
     Path p;
     p.cd(path);
     IndexedList<FileInfo *> infos(16, NULL);
@@ -60,6 +64,13 @@ static int list_infos(const char *path, int max, bool only_bundles, int *total, 
             put(ctx, n, f, dir);
             n++;
         }
+    }
+    const size_t pl = strlen(path);
+    // the listing of a cores folder (setloc.h names the layouts) is timed
+    const char *rest = pl > 1 ? path + 1 + setloc_volume_len(path + 1) : "";
+    const int at = setloc_cores_prefix(rest);
+    if (g_list_ms && at >= 0 && !rest[at + 6]) {
+        printf("[host] listing %s: %d entries, %u ms\n", path, infos.get_elements(), (unsigned)(g_list_ms() - t0));
     }
     for (int i = 0; i < infos.get_elements(); i++) {
         delete infos[i];
@@ -166,6 +177,36 @@ int hostfs_list(const char *path, HostDirEntry *out, int max, bool only_bundles)
 int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_bundles, int *total, bool *cut)
 {
     return list_infos(path, max, only_bundles, total, put_host, out, 0, cut);
+}
+
+namespace {
+struct Visit {
+    void (*put)(void *ctx, const RcFile &f);
+    void *ctx;
+};
+void put_visit(void *c, int, FileInfo *f, bool dir)
+{
+    Visit &v = *(Visit *)c;
+    RcFile e;
+    memset(&e, 0, sizeof(e));
+    if (strlen(f->lfname) >= sizeof(e.name)) {
+        return;                                              // a name that does not fit is no core's and no core folder's
+    }
+    snprintf(e.name, sizeof(e.name), "%s", f->lfname);
+    e.dir = dir;
+    e.size = f->size;
+    const uint32_t m = ((uint32_t)f->date << 16) | f->time;  // as hostfs_stat
+    e.mtime = dir ? 0 : (m ? m : 1);
+    v.put(v.ctx, e);
+}
+}  // namespace
+
+int hostfs_visit(const char *path, void (*put)(void *ctx, const RcFile &f), void *ctx)
+{
+    Visit v = { put, ctx };
+    bool cut = false;
+    const int n = list_infos(path, 0x7fffffff, false, NULL, put_visit, &v, 0, &cut);
+    return n < 0 ? -1 : cut ? -2 : 0;
 }
 
 int hostfs_list_files(const char *path, HostDirEntry *out, int max, const char *suffix)
@@ -659,6 +700,8 @@ public:
             return false;
         }
         const bool dated = hostfs_stat(cor_path, &out->size, &out->mtime);
+        out->large = false;
+        out->version[0] = out->bits[0] = 0;
         CorInfo ci;
         cor_result_t r = cor_probe(src, ci);                 // as core_name and record
         if (r == COR_ERR_IO) {
@@ -670,6 +713,11 @@ public:
         }
         snprintf(out->name, sizeof(out->name), "%s", ci.name);
         out->named = ci.name[0] != 0;
+        if (r == COR_ERR_LARGE) {                            // T407: F5 asks these of every installed core
+            out->large = true;
+            snprintf(out->version, sizeof(out->version), "%s", ci.version);
+            snprintf(out->bits, sizeof(out->bits), "%s", ci.sha[COR_PART_FULL]);
+        }
         if (ci.size[COR_PART_DESC] == 0 || ci.size[COR_PART_DESC] > DESCREC_MAX_SIZE) {
             out->shared = true;                              // no record 6 (or one the host does not read): no ROM rows, no shared setting
             return dated;

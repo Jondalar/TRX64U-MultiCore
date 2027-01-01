@@ -1553,7 +1553,9 @@ static void scenarios_t139(const char *out)
     CHECK(!hostui_test_pick() && kbn == 0 && same_as("/Usb0/t139/dst/src.bin", 200000, 1) && has("note='Not done. Nothing was changed.'"));
     hostui_test_browse_keep("/Usb0/t139");
     hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);
+    g_key_gap_ms = 1100;                                                 // the RETURN comes after the question's first second
     hostui_test_key('c'); hostui_test_key(KEY_UP); hostui_test_key(KEY_RIGHT); kb_push(KEY_RETURN); hostui_test_key(KEY_RETURN);
+    g_key_gap_ms = 0;
     CHECK(!hostui_test_pick() && kbn == 0 && same_as("/Usb0/t139/dst/src.bin", 150000, 2));
     // no room: refused before a byte is written, the note says how much there is and how much is needed
     unlink((std::string(g_root) + "/Usb0/t139/dst/src.bin").c_str());
@@ -2549,15 +2551,16 @@ static void lazy_scenario(const char *out)
     g_rows.clear();
     hostui_test_video(VID_SYS_PAL50, VID_HDMI_1080P);
     hostui_test_lazy_build(lazy);
+    g_bench_ticks = 200;                                                       // a running clock, as on the board: an area built after the first frame leaves its mark (at 0 there is no first frame yet)
     hostui_test_startup(0);
     int mask = hostui_test_built();
     printf("T229 LAZY %s: first frame, areas built mask 0x%02x\n", var, mask);
-    CHECK(lazy ? mask == 0 : mask == 0x1ff);                                  // the first frame needs the F1 parts only
+    CHECK(lazy ? mask == 0 : mask == 0x3ff);                                  // the first frame needs the F1 parts only
     lazy_shot(out, var, "1080", "first");
     if (slices) {
         int n = hostui_test_build_steps();
         printf("T229 LAZY slices: %d main-loop passes (each within the pass budget) to build the rest, mask 0x%02x\n", n, hostui_test_built());
-        CHECK(hostui_test_built() == 0x1ff && n > 8);
+        CHECK(hostui_test_built() == 0x3ff && n > 8);
         hostui_test_view(0);
     }
     struct { const char *n; int sys, hdmi; } res[] = { { "480", VID_SYS_NTSC60, VID_HDMI_480_576 }, { "720", VID_SYS_PAL50, VID_HDMI_720P }, { "1080", VID_SYS_PAL50, VID_HDMI_1080P } };
@@ -2572,7 +2575,7 @@ static void lazy_scenario(const char *out)
         hostui_test_confirm_panel(true); lazy_shot(out, var, r.n, "confirm"); hostui_test_confirm_panel(false);
         printf("T229 LAZY %s %s: frames written, mask 0x%02x\n", var, r.n, hostui_test_built());
     }
-    CHECK((hostui_test_built() & 0xff) == 0xff);                               // the box of the picture question is built when it is asked
+    CHECK((hostui_test_built() & 0x1df) == 0x1df);                            // all but the box of the picture question (built when asked) and the page Apps (bit 5), which this walk does not show
 }
 
 // ---- T229: a start with the row cache of the run above (S2-S6, S8). T229_CASE: cache, none, magic, format, key, crc, trunc, touch, missing, swap, remove, add, line, cfgadd, cfgdel
@@ -4578,8 +4581,15 @@ static void modes_pages(const char *out)
             hostui_test_ui_task(false);
             g_rig_chunk = 0;
             MCHECK(bar_n == 40);                                                           // <- pushed before chunk 40: the bar's next look at the keys stops it
-            hostui_test_dl_defer(true); hostui_test_key('r');                              // T239.4.2 D10: the overlay of the read over the list, at every mode
+            hostui_test_dl_defer(true); hostui_test_key('r');                              // T407 D3: a read behind the list: the list stays, the line above it says so, no box
+            {
+                const std::string dr = rows_of("download");
+                MCHECK(dr.find("reading the registries ...") != std::string::npos && dr.find("  row|") != std::string::npos && dr.find("  bar|") == std::string::npos);
+            }
             page("download-read");
+            hostui_test_dl_run();
+            dl_forget(); hostui_test_key(KEY_F1); hostui_test_key(KEY_F5);                  // T239.4.2 D10: nothing kept: the box of the first read, at every mode
+            page("download-read-first");
             MCHECK(dl_box_ok(what, want.w, want.h));
             {   // T356 S3: the read of the registries is a page without a bar; S4: a download has its bar by bytes only while it receives
                 MCHECK(hostui_test_fm_bar() == -1);                                           // the page that is on the screen: no bar
@@ -5606,6 +5616,7 @@ static void scenarios_ui2(const char *out)
         ui2("T328", "S22", note && nosrc && ti_row, "vecfan removed: ZX Spectrum stays installed and in the menu, its row (the official's) is marked no source; TI-99/4A's file stays and is a row");
         ui2("T328", "D19", ti_row && ti_help && ti_line && ti_none && ti_q && ti_del, "TI-99/4A, whose registry was removed: a row with its .cor's name and version and vecfan/registry, marked no source; RETURN says no registry lists it, D and U fetch nothing; DEL asks and removes the .cor and its record");
         // review C4: without the registry app tab 4 has no source rows; its note says why, and the rows come back with the app
+        hostui_test_init(DLCFG);                                   // T407 E12: once loaded the application stays, so it can be missing only from a start on
         g_rig_reg_fail = 1;
         hostui_test_key(KEY_F8);
         hostui_test_key('3');
@@ -5685,26 +5696,26 @@ static void scenarios_ui2(const char *out)
         hostui_test_dl_defer(true);
         hostui_test_key(KEY_F5);
         const std::string d0 = dl_page();
-        const bool at_once = !kept0.empty() && d0.find(", read 2026/12/18 13:20\n") != std::string::npos && d0.find("  row|") != std::string::npos
-                             && d0.find("  bar|Reading the registries|Checking the network and the clock|") != std::string::npos && d0.find("<- cancels") != std::string::npos
+        const bool at_once = !kept0.empty() && d0.find("  row|") != std::string::npos
+                             && d0.find(", reading the registries ...\n") != std::string::npos && d0.find("  bar|") == std::string::npos && d0.find("<- cancels") != std::string::npos
                              && g_rig_get_calls == g0 && hc_dl_reading();
         snprintf(p, sizeof(p), "%s/ui2_f5_reading.png", out); png(p, 2);
-        const bool box1080 = dl_box_ok("ui2 D10 overlay", hostui_test_canvas_w(), hostui_test_canvas_h()) && view_bounds("ui2 D10 overlay", hostui_test_canvas_w(), hostui_test_canvas_h()) == 0;
+        const bool box1080 = view_bounds("ui2 D10 overlay", hostui_test_canvas_w(), hostui_test_canvas_h()) == 0;
         hostui_test_key(KEY_F1);                                   // the F keys wait for the read: F5 stays
         hostui_test_key(KEY_F8);
-        const bool stays = hc_dl_reading() && dl_page().find("  bar|Reading the registries|") != std::string::npos;
+        const bool stays = hc_dl_reading() && dl_page().find(", reading the registries ...\n") != std::string::npos;
         // review 2 M1: the service's way in waits too: a REST set, an arm and an open are answered busy, nothing is queued, F5 stays with the same read
         const UicReply sv1 = api_try("{\"do\":\"op\",\"item\":\"set.regadd\"}");
         const UicReply sv2 = api_try("{\"do\":\"op\",\"item\":\"entry.remove\",\"target\":\"#0\"}");
         const UicReply sv3 = api_try("{\"do\":\"open\",\"target\":\"settings\"}");
         hostui_test_api_pass();
         const bool svc_busy = sv1.r == UR_BUSY && sv2.r == UR_BUSY && sv3.r == UR_BUSY && !open_question() && hostapi_pop_key() < 0
-                              && hc_dl_reading() && dl_page().find("  bar|Reading the registries|") != std::string::npos;
+                              && hc_dl_reading() && dl_page().find(", reading the registries ...\n") != std::string::npos;
         if (!svc_busy) printf("ui2 D10 service: %s %s %s\n%s\n", uic_r_name(sv1.r), uic_r_name(sv2.r), uic_r_name(sv3.r), dl_page().c_str());
         hostui_test_dl_run();
         const std::string d1 = dl_page();
         const bool read1 = !hc_dl_reading() && d1.find(", read 2026/12/18 14:20\n") != std::string::npos && d1.find("  bar|") == std::string::npos && g_rig_get_calls == g0 + 1
-                           && slurp_tree("/Flash/trx/registry.idx") != kept0;
+                           && slurp_tree("/Flash/trx/registry.idx") == kept0;           // T407 E9: the registry has not changed, so the kept file is not written again
         if (!(at_once && stays && read1)) printf("ui2 D10 start:\n%s\n--- after the read:\n%s\n", d0.c_str(), d1.c_str());
         // the next F5 of this start: the kept list, nothing read
         hostui_test_dl_defer(false);
@@ -5726,7 +5737,7 @@ static void scenarios_ui2(const char *out)
         snprintf(p, sizeof(p), "%s/ui2_f5_reading_stop.png", out); png(p, 2);
         hostui_test_dl_run();
         hostui_test_dl_defer(false);
-        const bool back = ds.find("  bar|Reading the registries|Stopping ...|") != std::string::npos && dl_has(", read 2026/12/18 14:21\n")
+        const bool back = ds.find("  row|") != std::string::npos && ds.find("  bar|") == std::string::npos && dl_has(", read 2026/12/18 14:21\n")
                           && dl_has("  note|Not read anew: cancelled. R reads again.|muted") && slurp_tree("/Flash/trx/registry.idx") == kept1 && dl_has("  row|")
                           && g_rig_get_calls == g0 + 3;                                  // the read had begun its connection when <- came
         if (!back) printf("ui2 D10 <-:\n%s\n--- after:\n%s\n", ds.c_str(), dl_page().c_str());
@@ -5743,9 +5754,10 @@ static void scenarios_ui2(const char *out)
         hostui_test_key(KEY_F5);
         const std::string de = dl_page();
         snprintf(p, sizeof(p), "%s/ui2_f5_reading_first.png", out); png(p, 2);
+        const bool box_first = dl_box_ok("ui2 D10 first read", hostui_test_canvas_w(), hostui_test_canvas_h());
         hostui_test_dl_run();
         hostui_test_dl_defer(false);
-        const bool first = de.find("  sub|Reading the registries ...") != std::string::npos && de.find("  row|") == std::string::npos
+        const bool first = box_first && de.find("  sub|Reading the registries ...") != std::string::npos && de.find("  row|") == std::string::npos
                            && de.find("  bar|Reading the registries|") != std::string::npos && dl_has(", read 2026/12/18 14:22\n") && dl_has("  row|");
         {
             std::string bad = slurp_tree("/Flash/trx/registry.idx");
@@ -5759,13 +5771,12 @@ static void scenarios_ui2(const char *out)
         hostui_test_key(KEY_F5);
         const bool refused = g_rig_get_calls == g2 + 1 && dl_has(", read 2026/12/18 14:23\n");
         if (!(second && r_foot && r_read && nonet && first && refused)) printf("ui2 D10: second %d foot %d R %d nonet %d first %d refused %d\n%s\n", second, r_foot, r_read, nonet, first, refused, dl_page().c_str());
-        ui2("T239.4.2", "D10", at_once && box1080, "after a start F5 shows the kept list at once with the time it was read (2026/12/18 13:20) and the overlay in the middle over it "
-            "(Reading the registries, the step, <- cancels in the foot), nothing fetched yet; the overlay inside the view, its parts apart (R1, R2)");
-        ui2("T239.4.2", "D10", stays && read1, "the read runs behind it on its task: F1 and F8 wait, F5 stays; when it ends the new list shows its time (14:20) and is kept");
+        ui2("T407", "D3", at_once && box1080, "after a start F5 shows the kept list at once, the line above it says that the registries are being read (no box over the list, <- cancels in the foot), nothing fetched yet; nothing cut (R1, R2)");
+        ui2("T239.4.2", "D10", stays && read1, "the read runs behind it on its task: F1 and F8 wait, F5 stays; when it ends the list shows its time (14:20); the registry has not changed, so the kept file stays as it is");
         ui2("T239.4.2", "D10", svc_busy, "the service waits for the read too (review 2 M1): a REST set.regadd, an arm (entry.remove) and an open of the settings are answered busy while F5 reads, nothing is queued, F5 stays with its read");
         ui2("T239.4.2", "D10", second && r_foot && r_read, "the next F5 of the start reads nothing; R (named in the foot) reads anew (14:21)");
-        ui2("T239.4.2", "D10", back && nonet, "<- while it reads: Stopping ..., then the list and the kept file as they were, \"Not read anew: cancelled\"; no network: the list stays, the note says why");
-        ui2("T239.4.2", "D10", first && refused, "a board with no kept list reads first (Reading the registries ... under the overlay); a kept file with a changed byte is refused and read anew");
+        ui2("T239.4.2", "D10", back && nonet, "<- while it reads: the list and the kept file as they were, \"Not read anew: cancelled\"; no network: the list stays, the note says why");
+        ui2("T239.4.2", "D10", first && refused, "a board with no kept list reads first (Reading the registries ... under the overlay, inside the view, its parts apart); a kept file with a changed byte is refused and read anew");
         g_rig_utc = 1797600000;
     }
 
@@ -6254,9 +6265,9 @@ static void review_rel035(const char *out)
         hostui_test_key(KEY_F1);
         static const char *const anc[5] = { "nav:nav.menu", "nav:nav.browse", "nav:nav.download", "nav:nav.edit", "nav:nav.settings" };
         bool rail = true;
-        for (int v = 0; v < 5; v++) rail = rail && hostui_test_anchor_nav(anc[v]) == v + (v > 2);     // F6 Apps (T324 D15) is the rail's item 3
+        for (int v = 0; v < 5; v++) rail = rail && hostui_test_anchor_nav(anc[v]) == v;               // no application asks for the page Apps: the rail has no F6 (T324 D16)
         const int ed = hostui_test_anchor_nav("nav:nav.edit");
-        rail = rail && ed >= 0 && !strcmp(hc_nav_key(ed - 1), "F7") && !strcmp(hostui_test_nav_name(ed - 1), "Edit menu") && hostui_test_anchor_nav("nav:nav.net") == HCV_SET + 1;
+        rail = rail && ed >= 0 && !strcmp(hc_nav_key(ed), "F7") && !strcmp(hostui_test_nav_name(ed), "Edit menu") && hostui_test_anchor_nav("nav:nav.net") == HCV_SET;
         t328("D1", rail, "a tour's rail anchors mark their own item: nav:nav.edit marks F7 Edit menu (it marked F5 Download), nav:nav.download F5, nav:nav.net F8 System");
     }
     const char *const one = "default=0\ncore=/SD/cores/trx64.cor|C64||0\n";

@@ -51,6 +51,7 @@
 #include "coremaint.h"
 #include "coretable.h"
 #include "lineedit.h"
+#include "contrib.h"
 #include "sha256.h"
 #include "coreboot.h"
 #include "hostfs.h"
@@ -198,10 +199,11 @@ static int nav_w_compact(void)
     return w;
 }
 
-enum View { V_MENU = HCV_MENU, V_BROWSE = HCV_BROWSE, V_DOWNLOAD = HCV_DOWNLOAD, V_EDIT = HCV_EDIT, V_SET = HCV_SET, V_COLORS = HCV_COLORS };
-#define NAV_N 6          // the entries of the navigation: the views but V_COLORS, and the page Apps (T324 D15) between F5 and F7
+enum View { V_MENU = HCV_MENU, V_BROWSE = HCV_BROWSE, V_DOWNLOAD = HCV_DOWNLOAD, V_EDIT = HCV_EDIT, V_SET = HCV_SET, V_COLORS = HCV_COLORS, V_APPS = HCV_APPS };
+#define NAV_N 6          // the entries of the navigation: the views but V_COLORS; the page Apps (V_APPS, T324 D15, D17) between F5 and F7
 #define NAV_APPS_AT 3
-static int rail_of_view(int v) { return v >= NAV_APPS_AT ? v + 1 : v; }
+static bool rail_apps;   // D16: the rail shows the page Apps (apps_rail_sync)
+static int rail_of_view(int v) { return v == V_APPS ? (rail_apps ? NAV_APPS_AT : 0) : rail_apps && v >= NAV_APPS_AT ? v + 1 : v; }
 
 #define ICON_W 32
 #define ICON_TILE_W 48          // the text tile shown while a row has no picture
@@ -685,12 +687,22 @@ static struct {
     const char *rows_why;
     bool reported;
     int tries;
-    char area_name[9][32];           // the mark names of the areas built after the first frame
     uint32_t t_loop, t_key1;         // the first main-loop pass (keys are read from here), the first key handled
 } g_mt;
 static uint32_t mt_now(void) { return startlog_ms(); }
+static bool direct_ask_pending;          // T271 D20: the core to start is a patch whose ESP32 question is due: the menu comes up and the loop starts it at once, so the question is asked
+// T408 D2: C= and fire are taken while the menu comes up for that automatic start (menukeys latches them). The UI task only: it is the one that scans the keyboard.
+static void direct_ask_keys(void)
+{
+#ifndef HOSTUI_RENDER_TEST
+    if (direct_ask_pending) {
+        menukeys_sample();
+    }
+#endif
+}
 static void mt_mark(const char *name)
 {
+    direct_ask_keys();
     if (g_mt.nmark < MT_MARKS) {
         g_mt.mark_n[g_mt.nmark] = name;
         g_mt.mark_t[g_mt.nmark++] = mt_now();
@@ -996,9 +1008,12 @@ static void setloc_ui_poll(void)
         return;
     }
     last = now_ms();
+    const bool was_there = setloc_global().was_there;        // T404 D6: a medium that was read at the start and dropped out asks for no restart
     if (fm_setloc_poll()) {
         if (setloc_global().settings_in_mc) {
-            set_note(setloc_late_notice(), HCT_WARN);
+            if (!was_there) {
+                set_note(setloc_late_notice(), HCT_WARN);
+            }
         } else if (setloc_said) {                                // only the MultiCore folder is on it: nothing to restart for, and nothing to say when nobody was told that it is missing
             set_note(setloc_late_notice(), HCT_OK);
         }
@@ -1174,7 +1189,7 @@ static lv_obj_t *sub1(lv_obj_t *p, const char *text, const char *compact_text = 
 
 typedef TrxLogoRow Row;                    // the boot menu's and the editor's entry row: the SDK's logo row (app/view/trxlogorow.h)
 
-static lv_obj_t *vwin[6];                       // one container per view, VIEW order
+static lv_obj_t *vwin[HCV_N];                   // one container per view, VIEW order
 static lv_obj_t *chips_box, *foot_label;       // the frame's parts (app/view trx_shell, host variant): kept for the life of the frame
 static char chips_sig[64];
 static Row mrow[MROWS_MAX], erow[MROWS_MAX];
@@ -1339,11 +1354,12 @@ static const TrxRoute &host_route(void)
 {
     static TrxArea areas[NAV_N];
     static TrxRoute route = { areas, NAV_N, false };
-    for (int i = 0; i < NAV_N; i++) {
-        if (i == NAV_APPS_AT) {
-            areas[i] = { hc_apps_key(), "Apps", 0, 0 };
+    route.nareas = rail_apps ? NAV_N : NAV_N - 1;
+    for (int i = 0; i < route.nareas; i++) {
+        if (rail_apps && i == NAV_APPS_AT) {
+            areas[i] = { hc_apps_key(), APPS_PAGE_TITLE, 0, 0 };
         } else {
-            const int v = i > NAV_APPS_AT ? i - 1 : i;
+            const int v = rail_apps && i > NAV_APPS_AT ? i - 1 : i;
             areas[i] = { hc_nav_key(v), nav_title(v), 0, 0 };
         }
     }
@@ -1356,7 +1372,12 @@ static HcChip s_chips[TRX_HOST_CHIPS_MAX];
 static int s_nchips;
 static void chips_read(void) { s_nchips = hc_chips(s_chips, TRX_HOST_CHIPS_MAX); }
 
-static lv_obj_t *apps_scr;                             // T324 D7: the screen of an application or of the page Apps while it is up
+static lv_obj_t *apps_scr;                             // T324 D7: the screen of an application while it is up
+// T324 D10: a copy, move or delete while an application's text screen is up (defined with apps_screen_sync): the screen stays
+static bool apps_over_job(void);
+static void apps_job_draws(void);
+static bool sj_active(void);
+static int menu_getch(void);
 static lv_obj_t *host_frame(void)
 {
     if (apps_scr) {
@@ -1430,7 +1451,7 @@ static lv_obj_t *view_box(int v)
 // overlay panels (rename, wifi, start); its builder is written as STEPS: each BSTEP block runs in one call, the builder runs through again for the next
 // one (the values outside the blocks are computed again, they only read). A step is a few objects (about 7 ms each on the board), so the main loop can
 // build between two key checks, as much as the pass budget leaves (95 ms less the recent render time, build_pass); a key that opens an area not built yet builds the rest of it at once (EN).
-enum { A_BROWSE, A_DOWNLOAD, A_EDIT, A_SET, A_COLORS, A_RENAME, A_WIFI, A_START, A_ASK, A_N };      // A_ASK: the picture question's box alone (T391 D1)
+enum { A_BROWSE, A_DOWNLOAD, A_EDIT, A_SET, A_COLORS, A_APPS, A_RENAME, A_WIFI, A_START, A_ASK, A_N };      // A_ASK: the picture question's box alone (T391 D1)
 #ifdef HOSTUI_RENDER_TEST
 static bool lazy_build = false;                 // the benches build everything at the start, as before (the lazy bench turns it on)
 #else
@@ -1532,7 +1553,7 @@ static void build_edit(void)
     lv_obj_t *p = bview(V_EDIT);
     BSTEP {
         trx_page_title(p, CX0, COMPACT ? 8 : 14, page_title("edit"));
-        sub1(p, "Order, auto entry and names (on the flash disk). Boot behaviour: F8.", "Order, auto entry and names. Boot behaviour: F8.");
+        sub1(p, "Order, auto entry and names. Boot behaviour: F8.", "Order, auto entry and names. Boot behaviour: F8.");
         e_pos = trx_page_pos(p, CX0 + CW - 200, COMPACT ? 14 : 22, 200);
         // T209 D19 (Alex 2026-11-13): two lines, the auto core with its auto config and the file of the menu; the boot behaviour is an F8 setting
         lv_obj_t *ed_lines[2];
@@ -1558,7 +1579,7 @@ static void update_edit(void)
     vcol_w = ver_col_w();
     hc_edit_texts(nv.efirst, &t);
     trx_lbl_set_mid(e_def, t.autol);
-    trx_lbl_set(e_menu, t.menu);
+    trx_lbl_set_mid(e_menu, t.menu);
     trx_lbl_set(e_pos, t.pos);
     for (int i = 0; i < EROWS; i++) {
         fill_logo_row(erow[i], nv.efirst + i, false);
@@ -1875,7 +1896,7 @@ static void build_net_data(lv_obj_t *p)
 // the help under them (the question or the note in its place), the bar of a download over the list (D22), the box of the four checks (D20). T239.4.2 D10:
 // the bar's box sits in the middle of the page and names the step (the app, a connection, an index, the bytes); the read of the indexes shows it too.
 #define DL_COLS 3
-static lv_obj_t *dl_sub, *dl_pos, *dl_empty, *dl_gate, *dl_gate_v[4], *dl_why;
+static lv_obj_t *dl_sub, *dl_pos, *dl_empty, *dl_gate, *dl_gate_v[4], *dl_why, *dl_prog;   // dl_prog: T407, the bar of "core k of n"
 static TrxCells dl_head;
 static TrxFlowPage fm;                // the SDK's flow page (trx_flow_*): fm.root is the scrim, fm.box the page
 static TrxBoxRow dl_row[HC_DL_ROWS];
@@ -1884,6 +1905,50 @@ static TrxHelp dl_help;
 static int dl_y0, dl_pitch, dl_sh, dl_hgap, dl_nrows;
 static int dl_col_x(int k) { return k == 1 ? CW * (COMPACT ? 45 : 46) / 100 : CW * (COMPACT ? 58 : 62) / 100; }     // 480p: the registry's name has the room the badge leaves (the help names it whole)
 static int dl_badge_w(void) { return COMPACT ? 80 : 92; }
+
+// T324 D17: the page Apps, a host page like the others: a row per application (hc_apps_list), name left, version right, and the note line.
+static TrxBoxRow a_row[APPS_MAX];
+static lv_obj_t *a_note;
+static void build_apps(void)
+{
+    lv_obj_t *p = bview(V_APPS);
+    const int y0 = COMPACT ? 66 : 76, pitch = COMPACT ? 29 : 34, sh = COMPACT ? 26 : 30, vw = 100;
+    const int lh = lv_font_get_line_height(F_TEXT), ty = sh - 2 < lh ? (sh - 2 - lh) / 2 : (sh - lh) / 2;
+    BSTEP {
+        trx_page_title(p, CX0, COMPACT ? 8 : 14, page_title("apps"));
+        sub1(p, "Applications of the folder cores/apps.", "Applications of the folder cores/apps.");
+    }
+    for (int i0 = 0; i0 < APPS_MAX; i0 += 4) {
+        BSTEP {
+            for (int i = i0; i < APPS_MAX && i < i0 + 4; i++) {
+                trx_brow(p, CX0, y0 + i * pitch, CW, sh, ty, CW - vw - 40, CW - vw - 14, vw, "", true, &a_row[i]);
+                lv_obj_set_user_data(a_row[i].val, 0);                   // the label keeps its width: the versions end at one edge
+                lv_obj_set_style_text_align(a_row[i].val, LV_TEXT_ALIGN_RIGHT, 0);
+                trx_lbl_hide(a_row[i].box, true);
+            }
+        }
+    }
+    BSTEP {
+        a_note = trx_page_line(p, CX0, CH - 26, CW);
+    }
+}
+
+static void update_apps(void)
+{
+    EN(A_APPS);
+    const int n = hc_apps_list ? hc_apps_list->count() : 0, sel = n ? hc_apps_list->sel() : -1;
+    for (int i = 0; i < APPS_MAX; i++) {
+        char name[32], ver[16];
+        const bool on = i < n && hc_apps_list->row(i, name, sizeof(name), ver, sizeof(ver));
+        trx_lbl_hide(a_row[i].box, !on);
+        if (on) {
+            trx_lbl_set(a_row[i].name, name);
+            trx_lbl_set(a_row[i].val, ver);
+            trx_brow_select(&a_row[i], i == sel);
+        }
+    }
+    trx_question_line(a_note, nv.note, note_color());
+}
 
 static void build_download(void)
 {
@@ -1901,6 +1966,13 @@ static void build_download(void)
         dl_pos = trx_page_pos(p, CX0 + CW - 160, COMPACT ? 18 : 24, 160);
         trx_line1(dl_pos);
         dl_sub = trx_page_line(p, CX0, COMPACT ? 38 : 46, CW);
+        dl_prog = lv_bar_create(p);
+        lv_obj_set_pos(dl_prog, CX0, COMPACT ? 57 : 68);
+        lv_obj_set_size(dl_prog, CW, 3);
+        lv_obj_set_style_bg_color(dl_prog, lv_color_hex(C_LINE), LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(dl_prog, LV_OPA_COVER, LV_PART_MAIN);
+        lv_obj_set_style_bg_color(dl_prog, lv_color_hex(C_HOST), LV_PART_INDICATOR);
+        trx_lbl_hide(dl_prog, true);
         const int cols[DL_COLS] = { 14, dl_col_x(1), dl_col_x(2) };
         trx_cells_build(&dl_head, p, CX0, COMPACT ? 62 : 74, CW, cols, DL_COLS, F_SMALL, C_MUTED);
         trx_cells_set(&dl_head, 0, "Name");
@@ -1960,6 +2032,11 @@ static void update_download(void)
     trx_lbl_set(dl_sub, v.sub);
     trx_lbl_col(dl_sub, C_MUTED);
     trx_lbl_set(dl_pos, v.pos);
+    trx_lbl_hide(dl_prog, !v.prog_n);
+    if (v.prog_n) {
+        lv_bar_set_range(dl_prog, 0, v.prog_n);
+        lv_bar_set_value(dl_prog, v.prog_k - 1, LV_ANIM_OFF);
+    }
     const bool gate = v.state == HDL_GATE, nolist = v.state != HDL_LIST;
     trx_lbl_hide(dl_gate, !gate);
     for (int i = 0; gate && i < 4; i++) {
@@ -2126,10 +2203,10 @@ static void nd_tick(void)
 // T347 D9: F5's idle work, as the lazy reader's: one slice per pass, none while a key is near
 static void dl_link_pass(int nkeys, uint32_t now, uint32_t last_key)
 {
-    if (nkeys || now - last_key < LAZY_QUIET_MS || nv.view != V_DOWNLOAD) {
+    if (nkeys || now - last_key < LAZY_QUIET_MS || (nv.view != V_DOWNLOAD && !hc_dl_web_open_now())) {   // T407: the page's rows are read too
         return;
     }
-    if (hc_dl_link() && have_ui) {
+    if (hc_dl_link() && have_ui && nv.view == V_DOWNLOAD) {
         update_download();
     }
 }
@@ -3314,6 +3391,7 @@ static void refresh_current(void)
     case V_DOWNLOAD: update_download(); break;
     case V_SET: update_settings(); break;
     case V_COLORS: update_colors(); break;
+    case V_APPS: update_apps(); break;
     }
 }
 
@@ -3331,9 +3409,10 @@ static void show_view(View v)
     case V_DOWNLOAD: EN(A_DOWNLOAD); break;
     case V_SET: EN(A_SET); break;
     case V_COLORS: EN(A_COLORS); break;
+    case V_APPS: EN(A_APPS); break;
     default: break;
     }
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < HCV_N; i++) {
         trx_lbl_hide(vwin[i], i != (int)v);
     }
     update_nav();
@@ -3537,7 +3616,7 @@ static lv_obj_t *co_page(void)
     if (nv.view == V_SET && nv.cm_mode != CMM_OFF) {
         return cm_root;
     }
-    return nv.view >= 0 && nv.view < 6 ? vwin[nv.view] : 0;
+    return nv.view >= 0 && nv.view < HCV_N ? vwin[nv.view] : 0;
 }
 
 // The first title-font label of a page: its title (no per-page handle needed)
@@ -3890,6 +3969,8 @@ static void areas_forget(void)
     trx_browse_forget(bw);
     memset(&ctest, 0, sizeof(ctest));
     memset(s_row, 0, sizeof(s_row));
+    memset(a_row, 0, sizeof(a_row));
+    a_note = 0;
     cm_root = wm_root = pm_root = 0;
     memset(&pm, 0, sizeof(pm));
     memset(wm_row, 0, sizeof(wm_row));
@@ -3903,7 +3984,7 @@ static void areas_forget(void)
     memset(&s_tabs, 0, sizeof(s_tabs));
     memset(s_key, 0, sizeof(s_key));
     s_div = n_box1 = n_box2 = 0;
-    dl_sub = dl_pos = dl_empty = dl_gate = dl_why = 0;   // T328 UI-2: F5
+    dl_sub = dl_pos = dl_empty = dl_gate = dl_why = dl_prog = 0;   // T328 UI-2: F5
     memset(dl_gate_v, 0, sizeof(dl_gate_v));
     memset(&dl_head, 0, sizeof(dl_head));
     memset(dl_row, 0, sizeof(dl_row));
@@ -3941,6 +4022,7 @@ static bool area_step(int a)
     case A_DOWNLOAD: build_download(); break;
     case A_SET: build_settings(); break;
     case A_COLORS: build_colors(); break;
+    case A_APPS: build_apps(); break;
     case A_RENAME: build_rename(); break;
     case A_WIFI: build_wifi_panels(); break;
     case A_START: build_start(); break;
@@ -3965,11 +4047,12 @@ static bool area_step(int a)
             }
         }
     }
-    static const char *const names[A_N] = { "browser", "download", "editor", "settings", "colours", "rename", "wifi panels", "start panels", "question" };
     if (g_mt.t_frame) {
-        char *nm = g_mt.area_name[a];
-        snprintf(nm, sizeof(g_mt.area_name[a]), "area built: %s", names[a]);
-        mt_mark(nm);
+        // a mark keeps the pointer: literals, one per area
+        static const char *const marks[] = { "area built: browser", "area built: download", "area built: editor", "area built: settings", "area built: colours", "area built: apps",
+                                             "area built: rename", "area built: wifi panels", "area built: start panels", "area built: question" };
+        static_assert(sizeof(marks) / sizeof(marks[0]) == A_N, "a mark for every area");
+        mt_mark(marks[a]);
     }
     return true;
 }
@@ -4294,6 +4377,12 @@ static void core_record_flush(void) { slog_flush(); }
 // T383 D9: the settings and what became of the last power cycle, after the decision's own lines
 static void slog_facts(void)
 {
+    const StickWait &sw = directboot_stick_wait();          // T411 D5: only a start that waited for the settings stick has the line
+    if (sw.end != STICK_NONE) {
+        char w[120];
+        stickwait_log(sw, w, sizeof(w));
+        startrec_event("%s", w);
+    }
     startrec_event("last start by power cycle: %s", legacy_fast_text());
     wifi_net_status(&c_wifi);
     static char t[1024];
@@ -4436,6 +4525,13 @@ static void fm_draw(const FmPage &pg, bool force = true)
     fm_last = pg;
     fm_pages++;
     fm_tell(pg);
+    if (apps_over_job()) {                                // the application's text screen shows the job: this page is not drawn
+        apps_job_draws();
+        return;
+    }
+    if (apps_scr && sj_active()) {
+        apps_job_draws();                                 // the job asks now: the host's screen is back before it draws
+    }
     if (have_ui) {
         EN(A_START);
     }
@@ -4736,7 +4832,22 @@ static void fe_draw(void *, const HcPage &p, bool force)
     fm_draw(pg, force);
     fm_src = 0;
 }
-static int fe_getch_nowait(void *) { return host_getch_nowait(); }
+// While an application's text screen stays over a file job, its keys go to it; RUN/STOP and ESC are the job's, as on the job's own page.
+static int fe_getch_nowait(void *)
+{
+    if (!apps_over_job()) {
+        return host_getch_nowait();
+    }
+    for (int n = 0; n < 24; n++) {
+        const int k = menu_getch();
+        if (k <= 0 || k == KEY_BREAK || k == KEY_ESCAPE) {
+            return k > 0 ? k : -1;
+        }
+        hostapps_key(k);
+        apps_dirty = true;
+    }
+    return -1;
+}
 static int fe_getch(void *) { return host_getch(); }
 static void fe_idle(void *) { fm_service(); }
 static void fe_sleep(void *, int ms) { vTaskDelay(pdMS_TO_TICKS(ms)); }
@@ -5400,6 +5511,7 @@ static void fill_snapshot(WebSnapshot *wp, bool report)       // report: the bug
         w.startable[i] = startable(i);
         w.size[i] = cfg.e[i].size;
         snprintf(w.hash[i], sizeof(w.hash[i]), "%s", cfg.e[i].hash);
+        snprintf(w.defcfg[i], sizeof(w.defcfg[i]), "%s", cfg.e[i].defcfg);
     }
 }
 
@@ -5711,7 +5823,6 @@ static bool try_load_cfg(void)
 static bool direct_video_done;          // the picture was put up by the direct phase: the menu's start-up must not do it again
 static bool wiz_first;                   // T294 D6, D20: the first start of a new installation whose mark landed (directboot_setup_due): the wizard opens over the menu's first frame, once
 static int wiz_occ;                      // T299 P1: its occasion (tour.h TO_NEW, TO_UPDATE), read before the mark
-static bool direct_ask_pending;          // T271 D20: the core to start is a patch whose ESP32 question is due: the menu comes up and the loop starts it at once, so the question is asked
 static int direct_target = -1;           // T290 D8: the entry a power-on starts (hc_boot_target) and the config it starts with
 static char direct_cfg[CONFIG_NAME_MAX + 1];
 #ifndef HOSTUI_RENDER_TEST             // the render bench has no hardware to decide with: it always shows the menu
@@ -5896,6 +6007,7 @@ static void direct_phase(void)
     in.key_cbm = menukeys_cbm();
     in.key_fire = menukeys_fire();
     in.dstate = DD_OK;
+    bool patch_unused = false;                          // T408 D1
     // T294 D6, D20, review S1: the first start shows the menu with the setup wizard. The mark is written here, before the decision, and the first start is taken
     // only when it landed: a host.cfg that reads but cannot be written would otherwise replace the auto core with the wizard at every power-on
     wiz_occ = hs_wizard_occasion();                     // T299 S2: new or update, read before the mark makes it none
@@ -5926,16 +6038,32 @@ static void direct_phase(void)
         bool removable = strncasecmp(cfg.e[direct_target].path, "/Flash", 6) != 0;
         DbEnv env = { direct_env_now, direct_env_sleep, direct_env_look, direct_env_root, direct_env_key, direct_env_waiting, &text };
         in.dstate = directboot_look(env, removable, direct_medium_wait(), DB_GRACE_MS);
-        if (in.dstate == DD_OK && !in.key_cbm && !in.key_fire && in.target >= 0 && in.target < in.n && hc_txp_defcfg(hc_boot_wanted_config())) {
-            // T271 D20: a patch starts from here when no question is due. When the patch cannot be found yet (the card is not mounted), the start would go plain
-            // without a word: the menu comes up instead and starts the core a moment later
-            in.ask = !hc_txp_defcfg(direct_cfg) || hc_config_asks(direct_cfg);
+        if (in.dstate == DD_OK && !in.key_cbm && !in.key_fire && in.target >= 0 && in.target < in.n) {
+            // T271 D20, T408 D1: a patch starts from here when no question is due. When the media of the patches do not answer yet, the menu comes up and starts the
+            // core a moment later; a patch that is gone or does not fit is left out
+            if (hc_txp_defcfg(hc_boot_wanted_config()) && !hc_txp_defcfg(direct_cfg)) {
+                hc_txp_forget();                                 // looked for before the key window: its medium may have come up since, and the registry is read once
+                hc_boot_target(direct_cfg, sizeof(direct_cfg));
+            }
+            DbPatch p = { hc_txp_defcfg(hc_boot_wanted_config()), hc_txp_defcfg(direct_cfg), false, true };
+            if (p.wanted) {
+                p.asks = p.resolved && hc_config_asks(direct_cfg);
+                p.answers = p.resolved || hc_txp_media_there(startlog_ms() >= SETLOC_WAIT_SD_MS);
+                in.ask = directboot_patch_asks(p);
+                if (directboot_patch_unused(p)) {
+                    STARTLOG("direct boot: the patch %s is not there or does not fit: started without it", hc_txp_defcfg_file(hc_boot_wanted_config()));
+                    patch_unused = true;                   // into the start log behind startrec_decide, which begins the record
+                }
+            }
         }
         in.key_cbm = menukeys_cbm();
         in.key_fire = menukeys_fire();
     }
     DbReason why = directboot_decide(in);
     startrec_decide(in, why);
+    if (patch_unused) {
+        startrec_event("auto config: patch %s not used (not there, or made for another core)", hc_txp_defcfg_file(hc_boot_wanted_config()));
+    }
     slog_facts();
     slog_flush();                                                // on the SD card before the core is loaded
     STARTLOG("direct boot: decision %s (cfg %d, boot %s, marker %d, C= %d, fire %d, %u key samples)", why == DB_START ? "START" : directboot_text(why, in.boot),
@@ -6097,6 +6225,7 @@ static void splash_hold(void)
 {
     while (!splash_key && (uint32_t)(now_ms() - splash_t0) < SPLASH_MS) {
         snap_poll_keys();
+        direct_ask_keys();
         vTaskDelay(pdMS_TO_TICKS(10));
     }
     splash_shown = false;
@@ -6533,12 +6662,13 @@ static void apps_text_screen(bool on)                  // T324 D8: CTRL alone is
         matrix_kb->set_report_ctrl(on);
     }
 }
-// T324 D7: an application's screens and the page Apps are drawn by the base (ui.cc) on an LVGL screen of their own; the host's screen stays behind it and is
+// T324 D7: an application's screens are drawn by the base (ui.cc) on an LVGL screen of their own; the host's screen stays behind it and is
 // built again when that goes, because the shell and the overlay container are one for both.
 static void apps_screen_sync(void)
 {
-    // T324 D10: a question of the host's is asked at the board, and a job of the host's draws there: both on the host's own screen
-    MenuCtl *m = have_ui && ui_built && !sj_active() && !hostapi_asking() ? hostapps_screen() : 0;
+    // T324 D10: a question of the host's is asked at the board, and a job of the host's draws there: both on the host's own screen. A file job is the exception while a
+    // text screen is up: that stays and shows the job itself (the terminal's JOB panel), until the job asks something
+    MenuCtl *m = have_ui && ui_built && (apps_over_job() || (!sj_active() && !hostapi_asking())) ? hostapps_screen() : 0;
     if (m) {
         if (!apps_scr) {
             apps_scr = lv_obj_create(NULL);
@@ -6562,8 +6692,46 @@ static void apps_screen_sync(void)
         lv_obj_delete(apps_scr);
         apps_scr = 0;
         ui_attach(scr, 0);
+        rail_apps = hc_apps_state && hc_apps_state();
         host_rebuild(true);
     }
+}
+static bool apps_over_job(void)
+{
+    MenuCtl *m = sj.job && sj.kind == SJ_FILES && (sj.job->state == HCJ_PROBING || sj.job->state == HCJ_RUNNING) ? hostapps_screen() : 0;
+    return m && m->text_screen();
+}
+// The job wants to draw: the application's screen is kept up to date instead, or (it asks) gives the picture back.
+static void apps_job_draws(void)
+{
+    static bool in;                                       // a page drawn from in here is not a second one
+    static uint32_t last;
+    const uint32_t t = now_ms();
+    const bool over = apps_over_job();
+    if (in || (over && t - last < 50)) {
+        return;
+    }
+    in = true;
+    last = t;
+    if (over) {
+        apps_dirty |= hostapps_service(false);
+    }
+    apps_screen_sync();
+    if (apps_scr) {
+        trx_lv_handler();
+    }
+    in = false;
+}
+// T324 D16: the row F6 comes and goes with the applications. Nothing is redrawn during a job, a text field or a question: it waits for a plain view.
+static void apps_rail_sync(void)
+{
+    const bool shown = hc_apps_state && hc_apps_state();
+    if (shown == rail_apps || !have_ui || !ui_built || apps_scr || apps_up || sj_active() || fmt_active || hostapi_asking() || hv_state()->pending || page_over_keys() || !hc_ui_plain()) {
+        return;
+    }
+    rail_apps = shown;
+    host_rebuild(true);
+    hc_ui_changed();
 }
 static bool apps_leave(void)
 {
@@ -6621,6 +6789,12 @@ static void apps_pass(void)
         apps_page_drop();
         return;
     }
+    // D16, D17: the last application went while the page Apps is up: back to the view it was opened over
+    if (hc_nav().view == HCV_APPS && hc_apps_state && !hc_apps_state() && !hostapi_asking() && !hv_state()->pending && !page_over_keys()) {
+        hc_ui_apps_back();
+        need_full = true;
+    }
+    apps_rail_sync();
     static HcPage pg, shown;
     static bool flow;
     const DlgView &v = hostapps_apphost()->dialog_view();
@@ -6854,7 +7028,9 @@ void hostui_run(void)
         uint32_t t = now_ms();
         if (t - last >= 3000 && t - last_key_ms >= 1500) {   // not while the user is typing
             last = t;
-            hostapps_rescan();
+            if (hostapps_rescan() && hc_nav().view == HCV_APPS) {
+                need_full = true;
+            }
             // an entry whose medium has not shown up yet is looked at again
             bool redraw = false;
             {
@@ -6901,9 +7077,22 @@ void hostui_run(void)
             move_ask_pass(nk, t);                                     // T358 D19
         }
         save_held_pass(t);                                        // #528
+        direct_ask_keys();
         if (direct_ask_pending && !apps_scr && have_ui && nv.view == V_MENU) {
             direct_ask_pending = false;                           // T271 D20: the question is due; the menu is up, the core starts as RETURN on its row would: Y starts, N stays here
-            start_boot_target("direct boot (ESP32 question)");
+            DbReason held = DB_START;
+#ifndef HOSTUI_RENDER_TEST
+            held = directboot_menu_start(menukeys_cbm(), menukeys_fire());   // T408 D2: C= or fire seen since power-on keeps the menu
+#endif
+            if (held == DB_START) {
+                start_boot_target("direct boot (ESP32 question)");
+            } else {
+                STARTLOG("direct boot: not started, %s", directboot_text(held));
+                startrec_event("automatic start cancelled: %s", directboot_text(held));
+                slog_flush();
+                set_note(directboot_text(held), HCT_WARN);
+                need_full = true;
+            }
         }
         {
             int or_ = hc_order_tick();                  // T347 D5: a moved order is written once the keys have rested
@@ -7397,7 +7586,7 @@ void hostui_test_loop_pass(void)
     lv_refr_now(NULL);
     tp_on = false;
 }
-bool hostui_test_apps_screen(void) { return apps_scr != 0; }     // an application's screens (or the page Apps) have the picture
+bool hostui_test_apps_screen(void) { return apps_scr != 0; }     // an application's screens have the picture
 bool hostui_test_apps_page(void) { return apps_up; }             // an application's question, bar or choice is drawn on the host's screen
 void hostui_test_board_key(int k)
 {

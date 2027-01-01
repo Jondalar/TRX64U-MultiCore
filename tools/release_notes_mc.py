@@ -389,7 +389,8 @@ def render(a, cors, bit_len, alen, dest):
     reg = os.path.exists(os.path.join(a.cor_dir, "registry.u2a"))   # T239.4.2 D9: the host's own app, for the flash drive
     ndl = os.path.exists(os.path.join(a.cor_dir, "netdrives.u2a"))  # T352 D1: the library of the network drives, the same way
     for f in u2as:
-        w("| `%s` | an application for every core: **Unzip here** on a `.zip` in the F3 browser (section 4) |" % f)
+        what = {"unzip.u2a": ": **Unzip here** on a `.zip` in the F3 browser", "terminal.u2a": " and the boot menu: the terminal, on **F6**"}.get(f, "")
+        w("| `%s` | an application for every core%s (section 4) |" % (f, what))
     if reg:
         w("| `registry.u2a` | the host's registry client (F5 Download): the installer writes it to `apps` in the cores folder; the `.txu` carries it too |")
     if ndl:
@@ -477,7 +478,10 @@ def render(a, cors, bit_len, alen, dest):
     w("    vc20.cor  amiga.cor  ...")
     if u2as:
         w("    apps/                    applications every core reads (T180 D9), never a core's folder:")
-        w("        unzip.u2a            Unzip here / Unzip to folder / Extract one file, on a .zip in the F3 browser")
+        if "unzip.u2a" in u2as:
+            w("        unzip.u2a            Unzip here / Unzip to folder / Extract one file, on a .zip in the F3 browser")
+        if "terminal.u2a" in u2as:
+            w("        terminal.u2a         the terminal: commands for files, settings and the machine, on F6")
     w("    <name>/                  one folder per core, made by the core at its first start; never part of a release:")
     w("        <name>.cfg           its settings")
     w("        roms/                its ROM files (section 5)")
@@ -496,10 +500,13 @@ def render(a, cors, bit_len, alen, dest):
     w("  A file it finds missing is copied once, verified, from the old places (`roms/<folder>/` on `/flash`, `/usb0` ... `/usb3`,")
     w("  `/sd`, and a `roms/` folder beside the `.cor` for a file the core names). `/flash/roms` is only read, never written.")
     w("  A release copied over an older one leaves the folders as they are. F8, \"Cores and ROMs\", shows what is missing and what is double.")
-    if u2as:
+    if "unzip.u2a" in u2as:
         w("- **Unzip (all cores):** the installer (section 3) writes `unzip.u2a` to `/MultiCore/cores/apps/unzip.u2a`; after the update in 3a, or by hand, copy it there yourself; every core finds it there, no copy per core folder. A `unzip.u2a`")
         w("  in a core's own `/cores/<name>/apps/` wins over that one. Then ENTER on a `.zip` in the File Browser (F3) offers **Unzip here**, **Unzip to folder**")
         w("  and **Extract one file**.")
+    if "terminal.u2a" in u2as:   # T386 W4
+        w("- **Terminal:** `terminal.u2a` lies in the same `apps` folder (copy it there yourself after the update in 3a). In the boot menu **F6** lists it, RETURN starts it,")
+        w("  `/help` shows the commands and `/exit` leaves. A core shows it when it was built with this release's SDK; an older core refuses the file and is otherwise unchanged.")
     w("- **Media** (disks, games, images) can lie anywhere; you browse to them from the core's menu.")
     w("- **Settings:** the cores on the common application (Amiga, Amiga 1200, NES, ZX Spectrum, Amstrad CPC, ZX Spectrum Next, VIC-20, Commodore 264) keep")
     w("  them in `<name>.cfg` in the core's folder, `/cores/<name>/<name>.cfg`.")

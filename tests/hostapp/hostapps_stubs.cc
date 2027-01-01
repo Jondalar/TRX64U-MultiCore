@@ -1,6 +1,8 @@
 // What the two host-application tests (test_hostapps.cc, test_hostzip.cc) answer for the parts of the host they do not link.
 #include <stdio.h>
 #include <string.h>
+#include "host_core_flow_fileops.h"
+#include "host_core_rows.h"
 #include "hostapps.h"
 #include "hostops.h"
 #include "keyboard.h"
@@ -21,6 +23,10 @@ void hp_ok(HcPage *pg, const char *label) { pg->nchoice = 0; hp_choice(pg, "ok",
 void hp_yesno(HcPage *pg, const char *yes, int yes_key, const char *no) { pg->nchoice = 0; hp_choice(pg, "yes", yes, yes_key); hp_choice(pg, "no", no, KEY_ESCAPE); }
 extern void (*hc_file_labels)(const char *, char *, int);
 void (*hc_file_labels)(const char *, char *, int);
+int (*hc_apps_state)(void);                          // T324 D16: host_core_rows.cc's and host_core_flow_fileops.cc's
+uint32_t (*hc_apps_rev)(void);
+const HcAppAdd *hc_app_add;
+const HcAppsList *hc_apps_list;                       // T324 D17
 static CoreCtx g_host_ctx;
 CoreCtx *hostops_ctx(void) { return &g_host_ctx; }
 // T324 D7: the host draws an application's screens with the base's ui.cc (hostui.cc); a test has a screen and draws nothing.

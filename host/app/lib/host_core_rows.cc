@@ -24,6 +24,7 @@
 #include "txu.h"
 #include "host_core_flow.h"
 #include "cor.h"
+#include "libfmt.h"
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -74,6 +75,9 @@ CorSource *open_src(const char *path)
 
 HcStatus &hc_status(void) { return g_st; }
 void (*hc_file_labels)(const char *path, char *out, int n);
+int (*hc_apps_state)(void);
+uint32_t (*hc_apps_rev)(void);
+const HcAppsList *hc_apps_list;
 
 // T324 D11: the labels of the applications' actions for the file in the cursor.
 static bool app_labels(char *out, int n)
@@ -89,6 +93,25 @@ static bool has_app_actions(void)
 {
     char labels[120];
     return app_labels(labels, sizeof(labels));
+}
+// The kind of the application file in the cursor (U2A3_KIND_*), 0: none. Its header is read once per file and listing.
+static int u2a_kind(const HcNav &v)
+{
+    static char last[FS_PATH_MAX];
+    static uint32_t gen;
+    static int kind;
+    const char *name = v.bl[v.bsel].name;
+    if (!hc_app_add || !hc_app_add->kind || !hc_u2a_name(name)) {
+        return 0;
+    }
+    char path[FS_PATH_MAX];
+    join(path, sizeof(path), v.bpath, name);
+    if (v.gen != gen || strcmp(path, last)) {
+        gen = v.gen;
+        snprintf(last, sizeof(last), "%s", path);
+        kind = hc_app_add->kind(path);
+    }
+    return kind > 0 ? kind : 0;
 }
 void hc_rows_init(const HcRowsPlatform *p)
 {
@@ -317,7 +340,7 @@ void hc_edit_texts(int first, HcEditTexts *t)
     } else {
         snprintf(t->autol, sizeof(t->autol), "Auto: (none)");
     }
-    snprintf(t->menu, sizeof(t->menu), "Menu: on the flash disk");
+    setloc_menu_where(t->menu, (int)sizeof(t->menu));
     hc_pos_text(t->pos, sizeof(t->pos), first, cfg.n, hc_nav_edit_rows());
 }
 
@@ -333,6 +356,12 @@ bool hc_browse_sel_file(char *path, int n)
 }
 
 // T111 Q1: the File Browser lists every file; only the types the boot menu takes (.cor, .cfw, a large .cor) can be added or started.
+bool hc_u2a_name(const char *name)
+{
+    const size_t n = strlen(name);
+    return n > 4 && !strcasecmp(name + n - 4, ".u2a");
+}
+
 bool hc_browse_sel_bundle(char *path, int n)
 {
     return hc_browse_sel_file(path, n) && discover_is_bundle(hc_nav().bl[hc_nav().bsel].name);
@@ -483,6 +512,9 @@ static const char *browse_foot_base(void)
     }
     if (v.bsel >= 0 && v.bsel < v.bn && !v.bl[v.bsel].dir && hc_txp_name(v.bl[v.bsel].name)) {
         return hc_foot(HCF_BR_TXP);                                                        // T271 D12: P registers a .txp
+    }
+    if (hc_app_add && v.bsel >= 0 && v.bsel < v.bn && !v.bl[v.bsel].dir && hc_u2a_name(v.bl[v.bsel].name)) {
+        return hc_foot(HCF_BR_U2A);                                                        // T324 D16: A adds it to the apps
     }
     return v.bsel >= 0 && v.bsel < v.bn ? (txu_is_name(v.bl[v.bsel].name) ? hc_foot(HCF_BR_TXU) : (has_app_actions() ? hc_foot(HCF_BR_APP) : hc_foot(HCF_BR_FILE))) : hc_foot(HCF_BR_PLAIN);
 }
@@ -895,6 +927,8 @@ void hc_browse_panel(HcPanel *p)
                 } else {
                     snprintf(t, sizeof(t), "%s", sz);
                 }
+            } else if (const int kind = u2a_kind(v)) {                   // T324 D16: an application file says what it is and what the keys do
+                snprintf(t, sizeof(t), "%s\n%s", sz, kind == U2A3_KIND_APP ? "Application. RETURN starts it, A adds it to the apps." : "A library, not an application.");
             } else if (hc_txp_name(v.bl[v.bsel].name)) {                 // T271 D12
                 snprintf(t, sizeof(t), "%s\nApp patch. P registers it: every core it fits then offers it in its Config menu.", sz);
             } else if (app_labels(labels, sizeof(labels))) {                // T324 D11
@@ -1862,6 +1896,19 @@ int dump_colors(char *out, int cap)
     return o.n;
 }
 
+int dump_apps(char *out, int cap)
+{
+    Out o = { out, cap, 0 };
+    o.add("page apps|%s|%s\n", hc_page_title("apps"), hc_foot(HCF_APPS));
+    for (int i = 0; hc_apps_list && i < hc_apps_list->count(); i++) {
+        char name[64], ver[24];
+        if (hc_apps_list->row(i, name, sizeof(name), ver, sizeof(ver))) {
+            o.add("  row|%s|%s|%s\n", name, ver, i == hc_apps_list->sel() ? "SEL" : "");
+        }
+    }
+    return o.n;
+}
+
 }  // namespace
 
 const HcPageDef HC_PAGES[] = {
@@ -1875,6 +1922,7 @@ const HcPageDef HC_PAGES[] = {
     { "settings/eth", dump_eth },
     { "settings/cores", dump_cores },
     { "colors", dump_colors },
+    { "apps", dump_apps },
 };
 const int HC_NPAGES = (int)(sizeof(HC_PAGES) / sizeof(HC_PAGES[0]));
 

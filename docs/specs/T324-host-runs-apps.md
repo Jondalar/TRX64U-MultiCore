@@ -219,6 +219,23 @@ The message "lib_register failed (1)" of the UX review was no fault of the host:
    This replaces point 6. It holds for a text screen and for a normal screen, in the host and in a core; F10 and Scroll Lock close too, on a USB keyboard it is Windows or Command with the key left of 1. While a question of the
    application is open the menu button puts the question away and leaves the application open. A client on the network sends the key name `close`. Proof: `tests/coreapp/test_apptext.cc`; open: the board.
 
+**D16 as built (2027-01-01).** The rule is `AppIndex::on_page` (`coreapp/src/appindex.h`); the page, the rail, key F6, the snapshot's `areas` and the list `apps` use it. `app.add(path)` is an operation and a job of the File Browser's kind.
+Decided while building:
+
+1. A `<name>.u2a` in the apps folder that holds something else is not overwritten: `Not added: <name>.u2a in the apps folder is another file.`
+2. An application whose `abi` range does not hold this base's major is refused like a newer base: `Not added: <name> was built for another base.`
+3. The row F6 changes only on a view as it stands (no job, question, page over it, wizard, or the WiFi and Ethernet pages); it changes when that view is back.
+4. The web page keeps its tab F6 on itself: the board has no screen for it. While the board shows its page Apps, the web page does too.
+5. A resident application that is loaded keeps running its old image after its file is replaced, until the next start of the host.
+6. Proof: S17 and S18 `tests/hostapp/test_hostops.cc` (`apps_d16`), S19 `tests/coreapp/test_appsf6.cc`. Open: the emulator walk of S17, the menusim picture of S19, the web page in a browser, the board.
+
+**Review of D16, repaired (2027-01-01).** The page Apps is rebuilt after any scan of the folders (a counter in the index), also one made by `app.open`, `app.add` or RETURN on a file, and the cursor stays on its
+application. A core with a route of its own (`[[area]]`) gets the default area F6 when an application asks for the page. The rail waits while the picture question, the find overlay or a page is up. The snapshot's
+area `apps` carries `rev`; the web page reads the list again when it changes and after a job.
+
+Known limit: a power cut between the removal of the old file and the rename of the new one in `app.add` leaves `<name>.u2a.part` in the apps folder.
+7. Walk with the terminal (`tests/hostapp/emu_t386.py`, ue2emu, 1080p60 and 480p60, second pass; verdicts read from the pictures and the file lists): no F6 without an application; `A` in F3 copies and F6 appears; the terminal from F6 with `!ls`, `/help`, a setting read and written, `!copy`, `!delete` with its question (yes and no), a wrong command, a masked password, history, RUN/STOP; `/exit`, C= `<-`, F10 and `<-` close it; in the SDK example core F6, `!copy`, `!delete` and `/exit`. **Not walked:** the application's file deleted in F3 (F6 goes) and one application going while the page is open: the script did not leave the folder (`<-` for LEFT), corrected afterwards and not run. S17 stays on its unit proof. Seen and open: `A` refuses with "there is no MultiCore folder" on an installation without a pointer, although `cores/apps` on the medium is read for F6.
+
 ## §6 Question for Alex
 
 **Decided (Alex, 2026-12-30, translated): "No, the application should not be startable from F8. I want you to build it so that we have Apps under F6. Whatever we call it. The placeholder can be Apps for now. And then we have to look again. Later it should be able to
@@ -263,4 +280,6 @@ Open: the board; the browser page's close button; the reply `the board cannot as
 (the rail at the left, top bar, foot). Only an application that is running may use the whole screen. The host's page Apps is changed to it before the board test.
 
 Built 2027-01-01 (foundation f23dc95b). It brought a tenth screen area while the table of their names had nine places: the tenth name was written over the first row of the boot menu, and the host halted or ran with damaged memory. Found in the
-emulator before any release (0.4.0 has eight and eight), shown with gdb and with AddressSanitizer, repaired in 2e1a5e36: the names are constants now and a missing one stops the build. Three of three starts pass since. Open: the walk with pictures, the board.
+emulator before any release (0.4.0 has eight and eight), shown with gdb and with AddressSanitizer, repaired in 2e1a5e36: the names are constants now and a missing one stops the build. Three of three starts pass since. The walk `tests/hostapp/emu_t386.py` passes at 1080p and 480p (58 rows, f9150f682; rail, top bar and foot as on the other pages). Open: the board.
+
+**Board test, 2027-01-01 (Alex, host c50c1185, XC7A50T): PASS.** `terminal.u2a` added with `A` in F3, F6 Apps appears with it, and the navigation stays the same on every page.

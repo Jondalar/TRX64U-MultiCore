@@ -50,6 +50,20 @@ enum DbReason {
 // Order of the rules: a failed fast start -> no boot.cfg (a held key still wins over it, issue #69) -> a return marker -> a held key -> boot=menu -> the first start (T294) -> no entry to start -> the entry's file. The first that applies wins.
 DbReason directboot_decide(const DirectIn &in);
 
+// T408 D1, D2: an auto config that is a patch. The menu comes up and asks (DB_ASK) only for a question that is due, or when the media that hold patches do not answer yet;
+// a patch that is gone or does not fit while they answer is left out and the core starts directly.
+struct DbPatch {
+    bool wanted;          // the auto config names a patch
+    bool resolved;        // it is there and fits the entry
+    bool asks;            // its ESP32 question is due (read only when resolved)
+    bool answers;         // the folder for patches and the SD card (the old /SD/patches) are there
+};
+bool directboot_patch_asks(const DbPatch &p);
+bool directboot_patch_unused(const DbPatch &p);      // the start goes without it: said in the start log
+
+// T408 D2: just before the menu starts the core by itself: DB_START, or the key that keeps the menu
+DbReason directboot_menu_start(bool key_cbm, bool key_fire);
+
 // One line for the menu's note and the console; "" for DB_START. boot (BOOT_AUTO, BOOT_LAST) words the notes of the file rules for the behaviour in force.
 const char *directboot_text(DbReason r, int boot = BOOT_AUTO);
 
@@ -66,6 +80,29 @@ bool directboot_needs_file(const DirectIn &in);
 // then) landed. A mark that did not land takes no first start: the boot behaviour decides, else the wizard would replace the auto core at every power-on.
 // direct_phase and the render rig's start (hostui_test_init) take it from here; tests/hostapp/test_directboot.cc runs it over fakes.
 bool directboot_setup_due(bool (*due)(void), bool (*mark)(void));
+
+// T411 (#578): the wait for a settings stick at power-on (setloc_start_wait_ui), and C= or fire on port 1 during it: "the menu instead of the auto core", remembered by the
+// menukeys latch and read by directboot_decide after the wait. With the settings on the stick (keeps) a held key does not end the wait: only a new press does, after the key was
+// seen up for two looks in a row. With the settings in the flash the key costs nothing: the first press ends the wait.
+enum StickEnd { STICK_NONE = 0, STICK_FOUND, STICK_KEY, STICK_LIMIT };     // STICK_NONE: there was no wait
+
+struct StickWait {
+    bool keeps;           // the settings lie on the stick
+    bool noted;           // C= or fire was seen: the menu comes
+    bool armed;           // up for two looks after the first press: the next press ends the wait
+    bool was_down;        // the level of the look before (pressed says a new press)
+    uint8_t up;           // looks in a row with the key up since noted
+    uint32_t ms;          // how long the wait was (the caller's clock)
+    StickEnd end;
+};
+
+StickWait &directboot_stick_wait(void);                                  // the one record of this start: StickWaitUi (hostapp.cc) fills it, hostui.cc writes it into the start log
+// begin: the look before the first step (it only notes). True: a press (for the console).
+bool stickwait_begin(StickWait &w, bool keeps, bool latched, bool down);
+// One look per step of the wait. pressed (may be null): a new press began with this look. True: end the wait now.
+bool stickwait_tick(StickWait &w, bool latched, bool down, bool *pressed);
+void stickwait_text(const StickWait &w, uint32_t s, char *out, int n);   // the two rows of the countdown ('\n' between them), at most 40 columns each
+void stickwait_log(const StickWait &w, char *out, int n);                // the start log's line
 
 // Issue #14: the default's file on a removable medium (USB, SD) is looked at until it is there. A medium that is not mounted yet, or whose
 // root was listed only a moment ago, is not "missing": the wait ends when the file shows up, a key is held, the medium has been listed for

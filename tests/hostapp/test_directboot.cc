@@ -3,6 +3,7 @@
 #include "handover.h"
 #include "bootcfg.h"
 #include "ovtext.h"
+#include "setloc.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -52,8 +53,242 @@ static DbDefault usb_case(uint32_t mount_at, bool file, uint32_t limit, uint32_t
     return fm_run(m, true, limit, grace);
 }
 
+// T411 (#578): the wait for the settings stick with C= or fire on the key timeline. The real setloc_start_wait_ui runs over a fake medium; the UI below does with
+// stickwait_* and a latch over the keys what StickWaitUi (hostapp.cc) does over menukeys, then directboot_decide gets the latch as hostui.cc gives it.
+struct KeySpan { uint32_t from, to; };              // down in [from, to)
+struct StickRig : SetIo, SetWaitUi {
+    uint32_t t = 0;
+    uint32_t mount_at = 0xFFFFFFFFu, twin_at = 0xFFFFFFFFu;
+    bool keeps = true;
+    KeySpan span[3] = {};
+    bool latch_cbm = false, latch_fire = false, fire = false, down = false;
+    int begins = 0, presses = 0;
+    bool by_key = false;
+    uint32_t stop_t = 0;
+    char first_rows[96] = "", last_rows[96] = "";
+
+    int read(const char *, char *, int) override { return -1; }
+    int read_at(const char *, uint32_t, void *, int) override { return -1; }
+    bool write(const char *, const char *, const void *, int) override { return false; }
+    bool exists(const char *) override { return true; }
+    bool remove(const char *) override { return false; }
+    int volumes(SetVolume *v, int max) override
+    {
+        int n = 0;
+        const uint32_t at[2] = { mount_at, twin_at };
+        for (int i = 0; i < 2 && n < max; i++) {
+            if (t >= at[i]) {
+                memset(&v[n], 0, sizeof(v[n]));
+                snprintf(v[n].name, sizeof(v[n].name), "USB%d", i);
+                v[n].serial = 0xCAFE;
+                v[n].mib = 100;
+                n++;
+            }
+        }
+        return n;
+    }
+    void wait_ms(uint32_t ms) override { t += ms; }
+
+    void sample()
+    {
+        down = false;
+        for (const KeySpan &k : span) {
+            down = down || (t >= k.from && t < k.to);
+        }
+        latch_cbm = latch_cbm || (down && !fire);
+        latch_fire = latch_fire || (down && fire);
+    }
+    void rows(uint32_t left_ms)
+    {
+        stickwait_text(directboot_stick_wait(), (left_ms + 999) / 1000, last_rows, sizeof(last_rows));
+        const char *nl = strchr(last_rows, '\n');
+        CHECK(nl && nl - last_rows <= 40 && strlen(nl + 1) <= 40);
+    }
+    void begin(uint32_t limit_ms) override
+    {
+        begins++;
+        sample();
+        presses += stickwait_begin(directboot_stick_wait(), keeps, latch_cbm || latch_fire, down);
+        rows(limit_ms);
+        strcpy(first_rows, last_rows);
+    }
+    bool tick(uint32_t left_ms) override
+    {
+        sample();
+        bool press;
+        const bool stop = stickwait_tick(directboot_stick_wait(), latch_cbm || latch_fire, down, &press);
+        presses += press;
+        rows(left_ms);
+        if (stop && !by_key) {
+            by_key = true;
+            stop_t = t;
+        }
+        return stop;
+    }
+
+    SetState run(SetMedium mc = SETM_USB)
+    {
+        setloc_set_pointer(SETM_FLASH, false, 0);                     // forget the run before
+        setloc_set_pointer(mc, keeps, 0xCAFE);
+        directboot_stick_wait() = StickWait();
+        sample();                                                     // the look of ultimate_main, before the wait
+        return setloc_start_wait_ui(*this, this);
+    }
+    DbReason decide(SetState st)
+    {
+        sample();
+        DirectIn in = base();
+        in.cfg_loaded = !keeps || st == SETS_THERE;                   // settings on a stick that is not there: no boot.cfg
+        in.key_cbm = latch_cbm;
+        in.key_fire = latch_fire;
+        return directboot_decide(in);
+    }
+};
+
+#define HELD 0xFFFFFFFFu
+static void t411()
+{
+    const char *before = "C= or fire: menu, no auto start", *after = "Menu comes next. C= again: do not wait";
+    {   // S1: C= held from power-on, the stick comes after 4.6 s: the wait goes on, then the menu; the core does not start
+        StickRig r;
+        r.mount_at = 4600;
+        r.span[0] = { 0, HELD };
+        SetState st = r.run();
+        CHECK(st == SETS_THERE && !r.by_key && r.t >= 4600 && strstr(r.last_rows, after) && r.decide(st) == DB_KEY_CBM);
+        printf("T411 S1: C= held, stick at 4600 ms: waited %u ms, %s\n", r.t, directboot_text(DB_KEY_CBM));
+    }
+    {   // S2: the same with fire on port 1
+        StickRig r;
+        r.mount_at = 4600;
+        r.fire = true;
+        r.span[0] = { 0, HELD };
+        SetState st = r.run();
+        CHECK(st == SETS_THERE && !r.by_key && r.t >= 4600 && r.decide(st) == DB_KEY_FIRE);
+        printf("T411 S2: fire held, stick at 4600 ms: waited %u ms, %s\n", r.t, directboot_text(DB_KEY_FIRE));
+    }
+    {   // S3: held, let go, pressed again: the menu at once, the stick not there yet
+        StickRig r;
+        r.span[0] = { 0, 2000 };
+        r.span[1] = { 2500, 3000 };
+        SetState st = r.run();
+        CHECK(st == SETS_MISSING && r.by_key && r.stop_t == 2500 && r.presses == 2 && r.decide(st) == DB_KEY_CBM);
+        printf("T411 S3: held, released, pressed again at 2500 ms: the wait ended at %u ms, medium missing\n", r.stop_t);
+    }
+    {   // D3: one sample up is no release
+        StickRig r;
+        r.span[0] = { 0, 2000 };
+        r.span[1] = { 2100, HELD };
+        SetState st = r.run();
+        CHECK(st == SETS_MISSING && !r.by_key && r.t == SETLOC_WAIT_AUTO_MS);
+        StickRig q;
+        q.span[0] = { 0, 2000 };
+        q.span[1] = { 2200, HELD };
+        st = q.run();
+        CHECK(q.by_key && q.stop_t == 2200);
+        printf("T411 D3: 100 ms up keeps waiting, 200 ms up then down ends at %u ms\n", q.stop_t);
+    }
+    {   // S4: no stick, the key held all the time: 15 s
+        StickRig r;
+        r.span[0] = { 0, HELD };
+        SetState st = r.run();
+        CHECK(st == SETS_MISSING && !r.by_key && r.t == SETLOC_WAIT_AUTO_MS && r.decide(st) == DB_KEY_CBM);
+        printf("T411 S4: no stick, C= held: menu after %u ms\n", r.t);
+    }
+    {   // S5: no key: the core starts once the stick is there
+        StickRig r;
+        r.mount_at = 4600;
+        SetState st = r.run();
+        CHECK(st == SETS_THERE && !directboot_stick_wait().noted && strstr(r.last_rows, before) && r.decide(st) == DB_START);
+        printf("T411 S5: no key, stick at 4600 ms: START\n");
+    }
+    {   // S6: pressed once during the wait: noted, the rows change, the wait goes on; a second press ends it
+        StickRig r;
+        r.mount_at = 6000;
+        r.span[0] = { 1000, 1300 };
+        SetState st = r.run();
+        CHECK(strstr(r.first_rows, before) && strstr(r.last_rows, after) && st == SETS_THERE && !r.by_key && r.decide(st) == DB_KEY_CBM);
+        StickRig q;
+        q.span[0] = { 1000, 1300 };
+        q.span[1] = { 3000, 3500 };
+        st = q.run();
+        CHECK(st == SETS_MISSING && q.by_key && q.stop_t == 3000 && q.presses == 2 && q.decide(st) == DB_KEY_CBM);
+        StickRig p;                                                    // pressed and let go before the wait: only the latch has it
+        p.span[0] = { 0, HELD };
+        setloc_set_pointer(SETM_FLASH, false, 0);
+        setloc_set_pointer(SETM_USB, true, 0xCAFE);
+        p.sample();
+        p.span[0] = { 1000, 1500 };
+        st = setloc_start_wait_ui(p, &p);
+        CHECK(strstr(p.first_rows, after) && p.by_key && p.stop_t == 1000);
+        printf("T411 S6: one press noted and the wait went on; the second ended it at %u ms\n", q.stop_t);
+    }
+    {   // S7: settings on the card: no such wait. Settings in the flash, the MultiCore folder on the stick: the first press ends it, today's row
+        StickRig c;
+        c.span[0] = { 0, HELD };
+        c.run(SETM_SD);
+        CHECK(c.begins == 0 && c.t == SETLOC_WAIT_SD_MS);
+        StickRig r;
+        r.keeps = false;
+        r.span[0] = { 1000, HELD };
+        SetState st = r.run();
+        CHECK(st == SETS_MISSING && r.by_key && r.stop_t == 1000 && strstr(r.first_rows, "C= or fire: go to the menu") && r.decide(st) == DB_KEY_CBM);
+        StickRig h;
+        h.keeps = false;
+        h.span[0] = { 0, HELD };
+        h.run();
+        CHECK(h.by_key && h.stop_t == 0);
+        printf("T411 S7: card: no countdown; settings in the flash: the first press ends the wait at %u ms\n", r.stop_t);
+    }
+    {   // the grace for a second stick with the same serial number: a held key does not cut it, a new press does
+        StickRig r;
+        r.mount_at = 4600;
+        r.twin_at = 5000;
+        r.span[0] = { 0, HELD };
+        SetState st = r.run();
+        CHECK(st == SETS_AMBIGUOUS && !r.by_key);
+        StickRig q;
+        q.mount_at = 4600;
+        q.twin_at = 5000;
+        q.span[0] = { 0, 2000 };
+        q.span[1] = { 4700, HELD };
+        st = q.run();
+        CHECK(st == SETS_THERE && q.by_key && q.stop_t == 4700);
+        printf("T411: twin grace: held key goes on (ambiguous found), new press ends it\n");
+    }
+    {   // D5: the start log's line
+        StickWait w = StickWait();
+        w.ms = 4630;
+        w.noted = true;
+        w.end = STICK_FOUND;
+        char l[120];
+        stickwait_log(w, l, sizeof(l));
+        CHECK(!strcmp(l, "wait for the settings stick: 4630 ms, menu key noted, ended by stick"));
+        w.noted = false;
+        w.end = STICK_LIMIT;
+        stickwait_log(w, l, sizeof(l));
+        CHECK(!strcmp(l, "wait for the settings stick: 4630 ms, menu key not seen, ended by limit"));
+        w.end = STICK_KEY;
+        stickwait_log(w, l, sizeof(l));
+        CHECK(strstr(l, "ended by key"));
+    }
+}
+
 int main()
 {
+    {   // T408 S1..S5: an auto config that is a patch. { wanted, resolved, asks, answers }
+        const DbPatch gone = { true, false, false, true }, away = { true, false, false, false }, due = { true, true, true, true }, quiet = { true, true, false, true }, none = { false, false, false, true };
+        CHECK(!directboot_patch_asks(gone) && directboot_patch_unused(gone));       // S1, S2: gone or made for another core: a direct start, plain, said in the log
+        CHECK(directboot_patch_asks(away) && !directboot_patch_unused(away));       // S3: its medium does not answer yet: the menu
+        CHECK(directboot_patch_asks(due) && !directboot_patch_unused(due));         // S4: the question is due: the menu asks
+        CHECK(!directboot_patch_asks(quiet) && !directboot_patch_asks(none) && !directboot_patch_unused(none));
+        DirectIn in = base();
+        in.ask = directboot_patch_asks(gone);
+        CHECK(directboot_decide(in) == DB_START);
+        in.ask = directboot_patch_asks(due);
+        CHECK(directboot_decide(in) == DB_ASK);
+        // S5: a key seen while the menu came up keeps the menu
+        CHECK(directboot_menu_start(false, false) == DB_START && directboot_menu_start(true, false) == DB_KEY_CBM && directboot_menu_start(false, true) == DB_KEY_FIRE);
+    }
     const uint32_t OLD_WAIT = 4000, NEW_WAIT = 30000;
     // #14 S1: the stick mounts 3 s after the start, the default is on it -> starts
     CHECK(usb_case(3000, true, NEW_WAIT, DB_GRACE_MS) == DD_OK);
@@ -275,6 +510,8 @@ int main()
         in.boot = BOOT_MENU;
         CHECK(directboot_decide(in) == DB_OFF);
     }
+
+    t411();
 
     if (fails) {
         printf("%d failed\n", fails);

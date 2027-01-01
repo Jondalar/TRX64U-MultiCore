@@ -12,6 +12,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIRS = ["host/app", "host-app/software/io/sd_card", "coreapp", "apps"]
+OWN = ("apps/terminal",)      # links its own vsnprintf (src/tlibc.c: "*" for width and precision, l), not the board's
 EXT = (".cc", ".c", ".h")
 LIT = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
 BAD = re.compile(r'%(?:[-+ #0]*)(?:[0-9]*|\*)(?:\.(?:[0-9]*|\*))?(?:\*|(?:hh|h|ll|l|z|j|t|L)[diuoxXfeEgGscp])')
@@ -52,6 +53,8 @@ def tree():
     bad = []
     for d in DIRS:
         for dp, _, fs in os.walk(os.path.join(ROOT, d)):
+            if os.path.relpath(dp, ROOT).startswith(OWN):
+                continue
             for f in fs:
                 if f.endswith(EXT):
                     p = os.path.join(dp, f)

@@ -9,7 +9,7 @@ sys.path.insert(0, HERE)
 import release_files as R  # noqa: E402
 
 V = "1.2.3"
-U2A = ("registry.u2a", "netdrives.u2a", "unzip.u2a")
+U2A = ("registry.u2a", "netdrives.u2a", "unzip.u2a", "terminal.u2a")
 
 
 class ReleaseFilesTest(unittest.TestCase):

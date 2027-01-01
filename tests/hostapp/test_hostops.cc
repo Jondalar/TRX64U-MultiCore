@@ -193,14 +193,14 @@ static void lists(void)
     Resp o = GETR("/v1/ops");
     CHECK(o.status == 200);
     const OpRegistry *r = ops_of(hostops_ctx());
-    CHECK(r->nops() == 64 && r->nstates() == 17);
+    CHECK(r->nops() == 65 && r->nstates() == 17);
     for (int i = 0; i < r->nops(); i++) {                                     // S1: every operation is described
         const Resp one = GETR(std::string("/v1/ops/") + r->op_at(i)->name);
         CHECK(one.status == 200 && in(o, r->op_at(i)->name) && in(one, "\"title\":\"") && in(one, "\"help\":\"") && (in(one, "\"word\":\"/") || in(one, "\"word\":\"!")));
     }
     CHECK(GETR("/v1/ops/no.such").status == 404 && OP("no.such").status == 404);
     o = GETR("/v1/info");
-    CHECK(o.status == 200 && in(o, "\"api\":2") && in(o, "\"app\":\"host\"") && in(o, "\"ops\":64"));
+    CHECK(o.status == 200 && in(o, "\"api\":2") && in(o, "\"app\":\"host\"") && in(o, "\"ops\":65"));
 
     o = GETR("/v1/state");
     CHECK(o.status == 200 && in(o, "host.version") && in(o, "\"menu.entries\"") && in(o, "question.open"));
@@ -213,7 +213,7 @@ static void lists(void)
     CHECK(in(o, "\"panels\""));
     {
         const auto p = GETR("/v1/list/panels");
-        CHECK(p.status == 200 && in(p, "\"title\":\"BOARD\"") && in(p, "\"title\":\"MEDIA\"") && in(p, "\"title\":\"NETWORK\"") && in(p, "\"title\":\"FLASH DRIVE\""));
+        CHECK(p.status == 200 && in(p, "\"title\":\"BOARD\"") && in(p, "\"title\":\"MEDIA\"") && in(p, "\"title\":\"NETWORK\"") && !in(p, "FLASH DRIVE"));
         CHECK(in(p, "{\"label\":\"Host\",\"value\":\""));
     }
 
@@ -296,6 +296,10 @@ static void operations(void)
     loop();
     CHECK(hostui_test_cfg_n() == 2);
     CHECK(OP("menu.remove", entry(1)).status == 202);
+    kb_push(KEY_RETURN);                                     // typed ahead: a RETURN in the question's first second answers nothing
+    loop(true);
+    CHECK(hostui_test_cfg_n() == 2 && hostui_test_job_active());
+    g_bench_ticks += 1000;
     loop(true);
     kb_push(KEY_RETURN);
     loop();
@@ -419,8 +423,9 @@ static void update(void)
     const int w = hostui_test_up_writes();
     loop(true);
     CHECK(hostui_test_job_active());
-    for (int i = 0; i < 5 && hostui_test_job_active(); i++) { kb_push(KEY_ESCAPE); loop(true); }
+    for (int i = 0; i < 5 && hostui_test_job_active(); i++) { kb_push(KEY_BREAK); loop(true); }
     CHECK(!hostui_test_job_active() && fl->writes == 0 && hostui_test_up_writes() == w);
+    CHECK(in(GETR("/v1/ui/state"), "\"phase\":\"cancelled\""));          // RUN/STOP at the board: the job is cancelled, not failed
     hostui_test_flash = 0;
     snprintf(g_root, sizeof(g_root), "%s", main_root);
 }
@@ -536,6 +541,7 @@ static void questions(void)            // S3
     OP("files.copy", into);                                                             // the board's RETURN: yes; an answer that comes later is too late
     passes(20);
     const std::string q3 = qid();
+    g_bench_ticks += 1000;                                                              // not in the question's first second
     kb_push(KEY_RETURN);
     passes(50);
     CHECK(!hostui_test_job_active() && text_of("/Usb0/w2/to/a.bin") == a && q3 != q);
@@ -651,6 +657,12 @@ static void asking(void)               // S4
     CHECK(OP("files.delete", "{\"path\":\"/Usb0/w2\"}").status == 202 && in(GETR("/v1/ui/state"), "Delete w2 and the "));      // T393 D9: a folder with its content, after its question
     answer("no");
     passes(50);
+    {   // an intent that opened its question: r=asked with its q and no refusal beside it
+        const Resp asked = INTENT("{\"do\":\"op\",\"item\":\"files.delete\",\"args\":{\"path\":\"/Usb0/w2\"}}");
+        CHECK(field(asked, "r") == "asked" && !field(asked, "q").empty() && field(asked, "why").empty());
+        answer("no");
+        passes(50);
+    }
 
     // format: the medium's name as a text, a wrong one asks again, then the last question
     const int f0 = g_fmt_calls;
@@ -1027,7 +1039,7 @@ static void at_core(const char *id)
 static void say_yes(void)              // the flow's questions, by the first choice
 {
     for (int i = 0; i < 6; i++) { passes(200); if (qid().empty()) break; ANSWER("choice", "yes"); }
-    for (int i = 0; i < 6 && hostui_test_job_active(); i++) { kb_push(KEY_RETURN); passes(200); }
+    for (int i = 0; i < 6 && hostui_test_job_active(); i++) { g_bench_ticks += 400; kb_push(KEY_RETURN); passes(200); }
 }
 static std::string val_of(const char *name)      // a setting's value as settings.set takes it
 {
@@ -1884,6 +1896,249 @@ static void apps(const std::string &dir)
     g_gw_model = false;
 }
 
+// T324 D16 (S17, S18): F6 is there only with an application that asks for it; app.add by key A and from a client. The applications are packed by render/run.sh; the card of the
+// applications is the tree itself (TreeFs reads the two folders again at every look), the File Browser's copy writes there.
+namespace app324 {
+struct TreeFs : FakeFs {
+    void sync()
+    {
+        for (const char *dir : { "/SD/MultiCore/cores/apps", "/SD/cores/apps", "/SD/d16" }) {
+            const std::string low = lower(dir) + "/";
+            for (auto it = files.begin(); it != files.end();) {
+                if (it->first.compare(0, low.size(), low) == 0) { names.erase(it->first); it = files.erase(it); } else ++it;
+            }
+            if (DIR *d = opendir((std::string(g_root) + dir).c_str())) {
+                while (struct dirent *e = readdir(d)) {
+                    if (e->d_name[0] != '.') {
+                        const std::string path = std::string(dir) + "/" + e->d_name;
+                        put(path, slurp(std::string(g_root) + path));
+                    }
+                }
+                closedir(d);
+            }
+        }
+    }
+    int list(const char *dir, FsEntry *out, int max) override { sync(); return FakeFs::list(dir, out, max); }
+    CoreFile *open(const char *path, bool write) override { sync(); return FakeFs::open(path, write); }
+    bool stat(const char *path, uint64_t *size, bool *dir) override { sync(); return FakeFs::stat(path, size, dir); }
+};
+}  // namespace app324
+
+static void apps_d16(const std::string &dir)
+{
+    using namespace app324;
+    printf("-- T324 D16: F6 and app.add\n");
+    fresh();
+    if (hc_wiz_is_open()) {
+        answer("no");
+        hostui_test_api_pass();
+        g_bench_ticks += 1000;
+    }
+    static TreeFs fs;
+    static Lib lib;
+    static HostOs &os = *new HostOs;
+    static Clock io;
+    static SvcNet net;
+    HostAppsEnv env;
+    memset(&env, 0, sizeof(env));
+    env.fs = &fs; env.lh = &lib; env.os = &os; env.io = &io; env.net = &net;
+    const std::string APPS = "/SD/MultiCore/cores/apps";
+    rmtree("/SD/MultiCore/cores/apps");
+    rmtree("/SD/d16");
+    sh("mkdir -p '%s/SD/d16' '%s/SD/MultiCore'");
+    auto lay = [&](const char *from, const std::string &to) { sh("cp '" + dir + "/" + from + "' '%s" + to + "'"); };
+    const char *const SRC[] = { "page", "page2", "plain", "cores", "libx", "newb", "reg", "badname", "a8" };
+    for (const char *n : SRC) lay((std::string(n) + ".u2a").c_str(), std::string("/SD/d16/") + n + ".u2a");
+    put("/SD/d16/junk.u2a", 300, 1);
+    const std::string v1 = text_of("/SD/d16/page.u2a"), v2 = text_of("/SD/d16/page2.u2a");
+    CHECK(v1.size() && v2.size() && v1 != v2);
+    hostui_test_apps(env);
+    hostui_test_view(0);
+    auto state = [] { return GETR("/v1/ui/state"); };
+    auto look = [] { hostapps_rescan(); for (int i = 0; i < 5; i++) hostui_test_loop_pass(); };
+    auto add = [](const std::string &p) { return OP("app.add", "{\"path\":\"" + p + "\"}"); };
+    auto refused = [&](const std::string &p, const char *why) {
+        const Resp r = add("/SD/d16/" + p);
+        CHECK(r.status != 200 && in(r, why));
+    };
+
+    // no MultiCore folder and no cores folder on any medium: refused
+    rmtree("/SD/MultiCore/cores");
+    rmtree("/SD/cores");
+    refused("page.u2a", "Not added: there is no MultiCore folder.");
+    // no pointer, but a cores folder (the root layout): its apps folder takes it
+    sh("mkdir -p '%s/SD/cores'");
+    fs.mkdir("/SD/cores");
+    sh("[ -e '%s/sd' ] || ln -s SD '%s/sd'");                        // without a list of volumes the media are spelt in small letters; the board's file system does not tell them apart, Linux does
+    {
+        const Resp r = add("/SD/d16/page.u2a");
+        CHECK(r.status == 200 || r.status == 202);
+    }
+    passes(100);
+    CHECK(text_of("/SD/cores/apps/page.u2a") == v1);
+    sh("[ ! -L '%s/sd' ] || rm '%s/sd'");
+    rmtree("/SD/cores");
+    fs.remove("/SD/cores/apps/page.u2a");
+    fs.remove("/SD/cores/apps");
+    fs.remove("/SD/cores");
+    setloc_set_pointer(SETM_SD, true, 0x1234, "/MultiCore");
+    snprintf(setloc_global().root, sizeof(setloc_global().root), "/SD");
+    setloc_set_state(SETS_THERE);
+    look();
+
+    // S17: nothing asks: no row, no key, no area
+    CHECK(!in(state(), "\"id\":\"apps\""));
+    CHECK(!trx_host_nav_item(5));
+    KEY(KEY_F6);
+    CHECK(!hostui_test_apps_screen() && hc_nav().view == HCV_MENU);
+
+    // S18: by key A in the File Browser
+    at_file("/SD/d16", "page.u2a");
+    KEY('a');
+    passes(100);
+    CHECK(note_is("page 0.1 is in the apps folder. Start it with F6."));
+    CHECK(text_of((APPS + "/page.u2a").c_str()) == v1);
+
+    // S17: the row, the key and the area are there
+    look();
+    CHECK(trx_host_nav_item(5) != 0);
+    CHECK(in(state(), "{\"id\":\"apps\",\"title\":\"Apps\",\"key\":\"f6\",\"active\":false,\"open\":false,\"rev\":"));
+    KEY(KEY_F6);
+    // D17: a host page like the others: the rail stays, the state has its screen, its rows and its legend
+    CHECK(hc_nav().view == HCV_APPS && !hostui_test_apps_screen() && trx_host_nav_item(5) != 0);
+    CHECK(in(state(), "\"screen\":\"apps\"") && in(state(), "\"title\":\"Apps\""));
+    CHECK(in(state(), "\"key\":\"f6\",\"active\":true"));
+    CHECK(in(state(), "\"id\":\"app:page\"") && in(state(), "\"ver\":\"0.1\""));
+    CHECK(in(state(), "UP/DOWN select    RETURN open    <- back"));
+    KEY(KEY_F1);
+    CHECK(hc_nav().view == HCV_MENU);
+    KEY(KEY_F6);
+    KEY(KEY_ESCAPE);                                                          // the C64's left arrow
+    CHECK(hc_nav().view == HCV_MENU);
+    KEY(KEY_F6);
+    // the last application goes while the page is up: the page closes, and the row with it
+    rmtree("/SD/MultiCore/cores/apps");
+    sh("mkdir -p '%s/SD/MultiCore/cores/apps'");
+    look();
+    CHECK(pump([] { return hc_nav().view == HCV_MENU; }));
+    look();
+    CHECK(!trx_host_nav_item(5) && !in(state(), "\"id\":\"apps\""));
+
+    // S18: a newer one over an older one, with the question; no is no
+    lay("page.u2a", APPS + "/page.u2a");
+    look();
+    CHECK(add("/SD/d16/page2.u2a").status == 200);
+    passes(20);
+    CHECK(in(state(), "page 0.1 is there already. Replace it with 0.2?"));
+    answer("no");
+    passes(100);
+    CHECK(note_is("Not done. Nothing was changed.") && text_of((APPS + "/page.u2a").c_str()) == v1);
+    CHECK(add("/SD/d16/page2.u2a").status == 200);
+    passes(20);
+    answer("yes");
+    passes(100);
+    CHECK(note_is("page 0.2 is in the apps folder. Start it with F6.") && text_of((APPS + "/page.u2a").c_str()) == v2);
+    CHECK(!there((APPS + "/page2.u2a").c_str()));
+    // the old copy under another file name is the one replaced
+    sh("mv '%s/SD/MultiCore/cores/apps/page.u2a' '%s/SD/MultiCore/cores/apps/oldname.u2a'");
+    look();
+    CHECK(add("/SD/d16/page.u2a").status == 200);
+    passes(20);
+    answer("yes");
+    passes(100);
+    CHECK(text_of((APPS + "/oldname.u2a").c_str()) == v1 && !there((APPS + "/page.u2a").c_str()));
+    // the file itself again
+    CHECK(add(APPS + "/oldname.u2a").status == 200);
+    passes(100);
+    CHECK(note_is("page is in the apps folder already."));
+    // not on the page: copied, and the note says so
+    CHECK(add("/SD/d16/plain.u2a").status == 200);
+    passes(100);
+    CHECK(note_is("plain 0.1 is in the apps folder. It starts with its files, not from F6."));
+    CHECK(add("/SD/d16/cores.u2a").status == 200);
+    passes(100);
+    CHECK(note_is("cores 0.1 is in the apps folder. It runs in cores only."));
+
+    // S18: each refusal, nothing written
+    refused("libx.u2a", "Not added: this is a library, not an application.");
+    refused("junk.u2a", "Not added: this is not a valid application file.");
+    refused("badname.u2a", "Not added: the name in the file is not 1 to 15 of a-z, 0-9 and _.");
+    refused("reg.u2a", "Not added: registry is a part of the host.");
+    refused("newb.u2a", "Not added: newb needs base 99.0, this host has 4.");
+    CHECK(!there((APPS + "/libx.u2a").c_str()) && !there((APPS + "/junk.u2a").c_str()) && !there((APPS + "/newb.u2a").c_str()));
+    put((APPS + "/a8.u2a").c_str(), 300, 1);
+    look();
+    refused("a8.u2a", "Not added: a8.u2a in the apps folder is another file.");
+    sh("rm '%s/SD/MultiCore/cores/apps/a8.u2a'");
+    for (int i = 0; i < 5; i++) lay(("a" + std::to_string(i) + ".u2a").c_str(), APPS + "/a" + std::to_string(i) + ".u2a");
+    look();                                                                   // page, plain, cores and a0 .. a4: eight
+    refused("a8.u2a", "Not added: 8 applications are there already.");
+    CHECK(add("/SD/d16/page2.u2a").status == 200);                            // a replacement is always allowed
+    passes(20);
+    answer("yes");
+    passes(100);
+    CHECK(text_of((APPS + "/oldname.u2a").c_str()) == v2);
+
+    hostapps_reset();
+    os.join_all();
+    setloc_set_pointer(SETM_FLASH, false, 0, "");
+    rmtree("/SD/MultiCore");
+    rmtree("/SD/d16");
+}
+
+extern bool g_rig_rc_pend;
+extern std::set<std::string> g_rig_rc_seen;
+extern int g_rig_rc_reads;
+// T407 S6, S8: the screen while files are read in steps, the keys, leaving F5, the page's state, the cursor
+static void t407_steps(void)
+{
+    char main_root[sizeof(g_root)];
+    snprintf(main_root, sizeof(main_root), "%s", g_root);
+    printf("-- T407 S6, S8: F5 while the cores are read\n");
+    dl_tree();
+    snprintf(g_root, sizeof(g_root), "%.390s_dl", main_root);
+    put("/SD/cores/vc20.cor", 300, 1);
+    fresh(DLCFG);
+    f5_read();
+    KEY(KEY_F1);
+    g_rig_rc_pend = true;
+    g_rig_rc_seen.clear();
+    g_rig_rc_reads = 0;
+    static HcDlView v;
+    hostui_test_key(KEY_F5);                          // no pass of the main loop yet: nothing is read
+    hc_dl_view(&v);
+    CHECK(v.state == HDL_LIST && v.prog_n == 0);                                     // before half a second: no bar
+    g_bench_ticks += 200;
+    hc_dl_view(&v);
+    const int total = v.prog_n;
+    CHECK(total > 0 && v.prog_k == 1 && strstr(v.sub, "reading core 1 of "));
+    CHECK(in(GETR("/v1/list/cores"), "\"cores\":{\"k\":"));
+    const int sel = v.sel;
+    hostui_test_key(KEY_DOWN);
+    hc_dl_view(&v);
+    CHECK(v.sel == sel + 1);                                                         // the keys work
+    KEY(KEY_UP);
+    KEY(KEY_F1);                                                                     // leaving F5 stops the steps
+    const int reads = g_rig_rc_reads;
+    passes(300);
+    CHECK(!hc_dl_link() && g_rig_rc_reads == reads);
+    g_rig_rc_seen.clear();
+    at_core("amiga1200@0");
+    hc_dl_view(&v);
+    const std::string on = v.row[v.sel - v.first].name;
+    CHECK(v.prog_n == 0 || v.prog_k >= 1);
+    for (int i = 0; i < 200 && hc_dl_link(); i++) { }   // what the main loop's dl_link_pass calls while no key is near
+    hc_dl_view(&v);
+    CHECK(g_rig_rc_reads > reads && v.prog_n == 0 && !strstr(v.sub, "reading core"));
+    CHECK(on == v.row[v.sel - v.first].name);                                        // S6: the cursor stays on its entry
+    CHECK(!in(GETR("/v1/list/cores"), "\"cores\":{\"k\":"));
+    KEY(KEY_F1);
+    g_rig_rc_pend = false;
+    snprintf(g_root, sizeof(g_root), "%s", main_root);
+    dl_tree();                                        // the later parts find the tree as it was made
+    fresh();
+}
+
 int main(int argc, char **argv)
 {
     test_use_part_50t();
@@ -1900,6 +2155,7 @@ int main(int argc, char **argv)
     lists();
     operations();
     update();
+    t407_steps();
     slow();
     hostui_test_api_loop(true);         // from here a request waits for the main loop's own passes
     questions();
@@ -1915,6 +2171,7 @@ int main(int argc, char **argv)
     netdrives();
     effects();
     apps(std::string(argv[1]) + "/apps");            // last: the applications' files take the place of the host's file system
+    apps_d16(std::string(argv[1]) + "/apps");
     fclose(g_bodies);
     printf("test_hostops: %d checks, %d failed\n", checks, fails);
     return fails != 0;

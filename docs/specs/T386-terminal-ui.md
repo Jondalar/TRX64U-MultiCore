@@ -245,6 +245,8 @@ Different from the text above:
 - A list that was cut says so, and `*` or `?` over it does nothing.
 The command code changed, so the client on the computer has to take it again (`tools/sync_term.sh`). Open: emulator, board.
 
+**W4 taken into MultiCore (2027-01-01).** `terminal.u2a` is built, packaged and released beside `unzip.u2a` (package, release files, install text); the manual has section 5.12. The walk is `tests/hostapp/emu_t386.py`.
+
 ## §6 Questions for Alex
 
 Decided by Alex, 2026-12-30 (translated): "Yes. I want both. So a cli tool for the Mac (that may become a separate repo please! Gladly in Rust) and the app on the board with TUI / shell looks." So the terminal is on both;
@@ -268,3 +270,5 @@ Built on 2026-12-31 (SDK 0.11.0): 80 columns of 8 pixels, centred, at 720p and 1
 
 **The application on the board in the emulator (2027-01-01).** Host and core pass at 1080p and 480p: `/help`, `!ls`, `!cd`, `!copy`, a setting, the delete question (no, yes, typed-ahead RETURN ignored), a masked password, history, a 48 MB copy cancelled with RUN/STOP,
 `/exit`. The four panels stand in one row, long values end in `...`. Open: the board, and the memory it takes there.
+
+**Board test, 2027-01-01 (Alex, host c50c1185, XC7A50T): PASS.** Started from F6, `/help` and `!ls`, left with C= and left arrow, back on the page Apps. Not measured: the memory it takes on the board.
