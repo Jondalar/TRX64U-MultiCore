@@ -1,0 +1,64 @@
+# T407 — F5 opens from what is kept on the card: the list of the installed cores with their SHA-256, and the registry
+
+**Status:** PROPOSED (2027-01-01).
+**Repo:** this repository (`apps/registry`, `tests/hostapp`, manual); the host's side in `host/app/lib` comes from trx64-mc/sdk-foundation.
+**Number:** T407.
+**Origin:** Alex, 2027-01-01, after a measurement on the board (translated): "You are to work with caches! Core list with the SHAs -> cache, persisted! So that such a thing and building the picture and changing views does not take long. Cache the
+registry beside it too, persisted, it has a SHA file, hasn't it? When that changes, load anew, else the cache counts." Before that: "Reading the registry takes much longer now ... the progress bar should perhaps come back there?"
+**Depends on:** T239.4.2 D10 (the kept index), T319 (the core table), T363 (a core recognised by its SHA-256), T404 D5 (where F5 installs).
+**Milestone:** M3; release 0.4.1.
+**Architecture:** open.
+
+---
+
+## §1 The problem
+
+**Who:** everyone who opens F5.
+
+Measured on the board (50T, 578ff9b7, 2027-01-01; 51 entries in the index, 41 `.cor` in the cores folder, a network drive connected, no stick):
+
+| Step | Time | The menu |
+|---|---|---|
+| index over the network | 4.5 s | runs on |
+| after it: `index_take` (`[host] long pass 27790 ms`) | 28 s | stands still, answers no key and no network |
+| F5 again, no network at all | 11.7 s to 12.5 s (four times) | stands still |
+
+Why, read from `apps/registry/src/regclient.cc`:
+- **P1** `refresh()` asks for every entry on every medium again: `find_cor`, `cores_dir` and `is_file` are a `stat` each, every `stat` searches the folder from its start, also for files that are not there, also on a network drive. Then it opens the `.cor`
+  (`cor_info`) and its `.source`. Nothing of it is remembered. It grows with the registry times the folder.
+- **P2** `clean_cut()` does the same search for `.old`, `.part` and the firmware's rests of each entry, after every read.
+- **P3** Both run on the menu's task, without a bar.
+- **P4** The kept index exists (`registry.idx`), but it is thrown away when the host's version or the boundary stamp changes, so the first F5 after an update starts from nothing. An unchanged index is loaded and taken in again at the first F5 of every start.
+- **P5** The application `registry.u2a` is loaded anew at each F5. Its share of the 12 s is not measured.
+
+## §2 Scenarios
+
+| # | Solves | Scenario | Test | Where |
+|---|---|---|---|---|
+| S1 | P1, P5 | F5 a second time: the list is there within 1 s with 50 entries and 41 cores | count of file calls in the unit; time on the board | apptests; board |
+| S2 | P1 | First F5 after power-on, nothing changed: the list is there within 2 s, from the card, before the network answers | the same | apptests; board |
+| S3 | P1 | A `.cor` was added, replaced, deleted or renamed outside F5 (F3, FTP, computer): the row is right after the check; only that file is read | unit | apptests |
+| S4 | P1 | Install, update and remove in F5: table and list are right at once, without reading the folder again | unit | apptests |
+| S5 | P4 | The registry has not changed: the server says 304, nothing is taken in again, the time of the check is shown | unit with a made-up server; once on the board | apptests; board |
+| S6 | P4 | The registry has changed: loaded and taken in, the cursor stays on its row | unit | apptests |
+| S7 | P4 | After a host update the kept index and the table still count | unit | apptests |
+| S8 | P3 | While anything takes longer than half a second there is a bar with "core k of n"; keys and network are answered; leaving F5 stops it | unit; emulator picture | apptests; emulator |
+| S9 | P1 | The table's file is damaged, of another format or missing, the card is write protected, the stick or network drive is away: it is made again or done without, no wrong mark | unit | apptests |
+| S10 | P2 | A download that was cut is still cleaned up, without a search per entry | unit | apptests |
+
+## §3 Decision (proposed)
+
+- **D1 One table of the installed cores,** in the settings folder beside `registry.idx`. Per `.cor`: path, size, date, version, SHA-256 (when known), what F5 and the patches need of it (bitstream hash, source record). A row counts while name, size and date in
+  the folder are the same. The SHA-256 is known from the download, or from the comparison of T363, which then runs once per file and not once per start.
+- **D2 The folder is read, not searched.** One listing per cores folder gives names, sizes and dates; every question (`find_cor`, `cores_dir`, `.old`, `.part`, `.source` there or not) is answered from it. A file is opened only when its row does not count.
+- **D3 The list first, the check after.** F5 shows index and table at once. The listing is compared behind it, off the menu's task or in short steps, with a bar when it takes longer than half a second.
+- **D4 The registry by its mark.** The server's `ETag` is kept with each index and sent along (`If-None-Match`). 304: the kept index counts. Tried on 2027-01-01 against the released index: 304, 0 bytes, through the redirect. So no registry needs a new file, others'
+  registries included. There is no SHA file today.
+- **D5 The index's text does not depend on the host,** so neither the host's version nor the boundary stamp throws it away; its own format number does. The FPGA part and the address stay in the key.
+- **D6** The application stays loaded or not: to be decided when its share is measured (P5).
+
+## §4 Out
+
+Nothing decided. The time the menu itself takes after a start (`menutime.txt`) is not part of this.
+
+## §5 Decisions taken while building
