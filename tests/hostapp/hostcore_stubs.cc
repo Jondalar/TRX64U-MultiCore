@@ -208,3 +208,4 @@ unsigned web_menu_rev(void) { return 0; }                       // webui.cc is n
 // romimport.cc's: the folder of dropped ROM files (test_romimport.cc has the real ones)
 bool hc_roms_drop_root(const char *path) { return !strcmp(path, "/SD"); }
 bool hc_roms_drop_ours(FoFs &, const char *) { return true; }
+__attribute__((weak)) void ri_short(const char *path, char *out, int cap, int) { snprintf(out, cap, "%s", path); }      // the ROM folder in the head of Cores and ROMs

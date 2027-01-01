@@ -996,7 +996,7 @@ cc_block test_wizard t_test_wizard
 t_test_coretable() {
   c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -I"$ROOT/app/video" -I"$LE" -I"$KBD" -I"$HS/filesystem" -o "$T/test_coretable" \
     "$ROOT/tests/hostapp/test_coretable.cc" "$H/coretable.cc" "$H/wizard.cc" "$H/coremaint.cc" "$HB/corefolder.cc" "$HB/cfgfile.cc" "$HB/tour.cc" "$H/hostdecl.cc" \
-    "$H/host_core_wiz.cc" "$H/host_core_cm.cc" "$H/host_core.cc" "$H/host_core_nav.cc" "$H/romimport.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" "$H/host_core_txp.cc" "$H/txp.cc" \
+    "$H/host_core_wiz.cc" "$H/host_core_cm.cc" "$H/host_core.cc" "$H/host_core_nav.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" "$H/host_core_txp.cc" "$H/txp.cc" \
     "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "${CMX[@]}" 2>&1
   "$T/test_coretable" "$T/cmrec/c128.bin" "$T/cmrec/pet.bin" "$T/cmrec/roms4.bin" | grep -v '^\[host\] core table:'
 }

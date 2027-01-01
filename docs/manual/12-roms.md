@@ -36,6 +36,13 @@ its name is one the core knows and its size is right. A ROM whose name is alread
 12.2.4 A core that misses a required file stays held. After about 10 seconds the screen says which file is missing and the one folder it belongs
 in, for example `char.bin is missing in /SD/cores/vc20/roms/`. Put the file there. The core looks again by itself.
 
+12.2.4a **The ROM folder.** With a ROM folder set (F8, `Cores and ROMs`, **R**; 8.7), the host looks there before it starts a core that cannot start with what its folder holds: a ROM it needs, or a
+complete set, is missing. The start panel reads `Looking for ROMs in <folder>` (at power-on the text screen says it). What it finds there or in a subfolder, by the rules of the import, is copied into the core's
+`roms/` folder (optional ROMs found on the way, too), and the core starts. **<-** or **RUN/STOP** stops the start (at power-on: **C=** or fire). What is not there is named for 2 seconds
+(`Not found in <folder>:` or `<folder> is not there:`) and in the start log, then the core starts and shows its own message (12.2.4). A copy that fails (a full card) stops the start with the reason. Without a ROM folder, or
+when nothing the core needs is missing, the folder is not read. Not seen by this search: files a core looks for by its own code (machine packs of the MSX, the DSP firmware of the Super Nintendo, the card
+image of the ZX Spectrum Next, `romsets.xml` of the Neo Geo, a Game Boy boot ROM of your own), and on the Commodore PET a ROM that only the chosen model needs. Zipped ROMs are not read.
+
 12.2.5 **Update.** Use F5 Download, or copy the `.cor` files of the download page over the old ones. The folders (settings, ROMs, saves) are not part of a release and
 stay as they are.
 

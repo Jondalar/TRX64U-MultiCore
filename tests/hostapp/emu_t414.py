@@ -114,8 +114,11 @@ class Walk:
         """F1, RETURN on the core; pictures while it starts."""
         self.keys("f1", wait=1500)
         self.e.key("return", 0)
-        for i in range(frames):
-            self.pic("%s-%02d" % (steps, i), every)
+        try:
+            for i in range(frames):
+                self.pic("%s-%02d" % (steps, i), every)
+        except OSError:                                     # the emulator ends at the hand-over to the core: it holds no bitstream for it
+            pass
 
     def end(self):
         self.e.stop()
@@ -143,7 +146,7 @@ def run(scr):
         w.cores_page()
         w.pick("partial")
         w.start("05-not-found", frames=16, every=400)
-        ok = w.e.waitlog("[host] roms: not found in /Usb0/partial", 90)
+        ok = w.e.waitlog("[host] roms: not found in /USB0/partial: basic.bin, char.bin", 90) and w.e.waitlog("[host] legacy handover", 90)
         row("%s S6 a ROM is not there: named, the start goes on" % scr, ok and "[host] roms: kernal.bin copied from" in w.e.text(), "")
     finally:
         w.end()
@@ -155,6 +158,7 @@ def run(scr):
         w.pic("07-cores-folder-long-name")
         w.start("08-copy")
         ok = w.e.waitlog("[host] roms: char.bin copied from", 90)
+        ok = ok and w.e.waitlog("[host] legacy handover", 90)
         row("%s S2 S9 an installed core of 0.11.0 gets its ROMs and starts" % scr, ok and "[host] roms: basic.bin copied from" in w.e.text(), "")
     finally:
         w.end()
