@@ -9,8 +9,8 @@ APP_RES = transient
 APP_NEEDS = base>=4.0 reghost>=1.0
 include tls.mk
 APP_CSRCS = $(addprefix src/,$(TLS_CSRCS)) src/trx_crypto.c src/trx_ecc.c sha256.c miniz_tinfl.c
-APP_CCSRCS = src/regapp.cc src/regapp_libc.cc src/regclient.cc src/https.cc fileops.cc
+APP_CCSRCS = src/regapp.cc src/regapp_libc.cc src/regclient.cc src/https.cc fileops.cc corerepair.cc
 APP_INC = -Isrc -I../../host/app/lib -I../../coreapp/src -I../../vendor/mbedtls/include -I../miniz/src
 vpath %.c ../../coreapp/src ../miniz/src
-vpath %.cc ../../coreapp/src
+vpath %.cc ../../coreapp/src ../../host/app/lib
 include ../../app/lib/app.mk

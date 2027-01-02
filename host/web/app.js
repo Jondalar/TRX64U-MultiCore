@@ -591,7 +591,7 @@ async function action(a, n, el) {
     case 'addmenu': return act('menu.add', { path: n })
     case 'checkall': return act('menu.check_all', {})
     case 'regread': return act('cores.read', {})
-    case 'reginstall': case 'regdown': case 'regremove': case 'regall': return P.regAct(H, a, n)
+    case 'reginstall': case 'regdown': case 'regremove': case 'regprevious': case 'regall': return P.regAct(H, a, n)
     case 'report': case 'powercycle': case 'poweroff': case 'setgo': case 'setval': case 'hostupdate': case 'systab': case 'bop': case 'regrm': case 'joinap': return P.sysAct(H, a, n)
   }
 }

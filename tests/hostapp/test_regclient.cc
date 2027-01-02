@@ -2,8 +2,9 @@
 // sources, host updates. It runs on a RAM disk, with a fake https_get / https_gate (the transfer is the TLS agent's, host/app/lib/https.h) and the real
 // bootcfg.cc, fileops.cc, cor.cc and sha256.c. The fixtures are made by run_regclient.sh with tools/cor_pack.py (real .cor files); the index is the
 // registry's own output (tests/hostapp/regindex-t50.json, tools/indexgen.py).
-//   test_regclient FIXDIR     (FIXDIR holds a1.cor a2.cor hooks.cor host.bin and regindex-t50.json)
+//   test_regclient FIXDIR     (FIXDIR holds a1.cor a2.cor a4.cor hooks.cor host.bin and regindex-t50.json)
 #include "regclient.h"
+#include "corerepair.h"
 #include "regrow.h"
 #include "regapp.h"
 #include "libapi.h"
@@ -49,6 +50,8 @@ static std::string sha_of(const Bytes &b)
 
 // ---- a RAM disk -----------------------------------------------------------------------------------------------------------------------------
 
+struct PowerCut { };                                      // T412 S6: thrown where the power goes; the files stay as they are
+
 struct RamFs : FoFs {
     struct H { std::string path; size_t pos; };
     std::map<std::string, Bytes> files;
@@ -57,6 +60,7 @@ struct RamFs : FoFs {
     int renames;
     std::set<std::string> rename_refused;                 // a rename to one of these fails (review A4)
     bool write_fails;                                     // every write fails
+    bool write_fails_once;                                // the next one does
     const char *busy;                                     // the flash drive's lock is held by another job: every open for writing is refused and busy_why says who (fix check B2-a)
     std::set<std::string> remove_refused;                 // a remove of one of these fails
     std::map<std::string, int> reads;                     // T347 S12: read() calls per file
@@ -68,13 +72,14 @@ struct RamFs : FoFs {
         const std::string h = sha_of(files[p]);
         return (uint32_t)strtoul(h.substr(0, 7).c_str(), 0, 16) + 1;
     }
-    RamFs() : room(-1), renames(0), write_fails(false), busy(0) { dirs.insert("/SD"); dirs.insert("/Usb0"); dirs.insert("/Flash"); }
+    int cut_rename = 0;                                   // T412 S6: the power goes after that many more renames (0: never)
+    RamFs() : room(-1), renames(0), write_fails(false), write_fails_once(false), busy(0) { dirs.insert("/SD"); dirs.insert("/Usb0"); dirs.insert("/Flash"); }
     static std::string parent(const std::string &p) { return p.substr(0, p.rfind('/')); }
     bool stat(const char *path, FoStat *st)
     {
         std::string p = path;
         stats++;
-        if (files.count(p)) { st->dir = false; st->size = files[p].size(); return true; }
+        if (files.count(p)) { st->dir = false; st->size = files[p].size(); st->mtime = mtime_of(p); return true; }
         if (dirs.count(p)) { st->dir = true; st->size = 0; return true; }
         return false;
     }
@@ -101,6 +106,7 @@ struct RamFs : FoFs {
     bool write(void *hh, const void *buf, uint32_t n)
     {
         if (write_fails) return false;
+        if (write_fails_once) { write_fails_once = false; return false; }
         H *h = (H *)hh; Bytes &b = files[h->path];
         b.insert(b.end(), (const uint8_t *)buf, (const uint8_t *)buf + n);
         return true;
@@ -110,7 +116,11 @@ struct RamFs : FoFs {
     bool rename(const char *from, const char *to)
     {
         if (!files.count(from) || files.count(to) || rename_refused.count(to)) return false;     // FatFs f_rename: the target must not exist
-        files[to] = files[from]; files.erase(from); renames++; return true;
+        files[to] = files[from]; files.erase(from); renames++;
+        mt.erase(to);
+        if (mt.count(from)) { mt[to] = mt[from]; mt.erase(from); }        // a rename keeps the date, as on FAT
+        if (cut_rename && !--cut_rename) throw PowerCut();
+        return true;
     }
     bool make_dir(const char *path) { if (files.count(path)) return false; if (!dirs.count(parent(path))) return false; dirs.insert(path); return true; }
     void put(const std::string &p, const Bytes &b) { files[p] = b; }
@@ -337,6 +347,7 @@ struct TEnv : RcEnv {
     }
     bool cor_row(const char *path, uint32_t size, uint32_t mtime, bool read, RcCor *out) { return tab->rc_row(path, size, mtime, read, out); }
     void cor_note(const char *path, const char *source, const char *sha) { tab->rc_note(path, source, sha); }
+    void cor_before(const char *path, const RcCor &c) { tab->rc_before(path, c); }
     void cor_seen(const char *dir, const RcFile *f, int n, bool whole) { tab->rc_seen(dir, f, n, whole); }
     void cor_known(const char *dir, void (*put)(void *ctx, const RcFile &f), void *ctx) { tab->rc_known(dir, put, ctx); }
     int fm = 0, saves = 0, txp_opens = 0;                                            // T404 D10; T407 F11, F12
@@ -354,6 +365,7 @@ struct TEnv : RcEnv {
     std::vector<std::string> logs;
     std::vector<std::string> touched_paths;
     int menu_add_fails;
+    bool menu_cut = false;             // T412 S6: the power goes before the line is saved
     std::string keep_at, sess_at;      // T358 review F1: where the host's settings block says the two files lie; both empty: the flash drive's own places (RcEnv's defaults)
     bool settings_gone;                // the settings medium is not there: null
     const char *keep_file() { return settings_gone ? 0 : keep_at.empty() ? RcEnv::keep_file() : keep_at.c_str(); }
@@ -375,13 +387,18 @@ struct TEnv : RcEnv {
     const BootCfg &boot() { return cfg; }
     int boot_add(const char *path, char *why, int whylen)
     {
-        if (menu_add_fails) { snprintf(why, whylen, "the check refused it"); return 1; }
+        if (menu_cut) throw PowerCut();
+        if (menu_add_fails == 1) { snprintf(why, whylen, "the check refused it"); return 1; }
         const char *b = strrchr(path, '/');
         FoStat st;
-        ram.stat(path, &st);
+        std::string real = path;                                     // FAT: the case of a name does not count
+        for (std::map<std::string, Bytes>::iterator i = ram.files.begin(); i != ram.files.end(); ++i) if (!strcasecmp(i->first.c_str(), path)) real = i->first;
+        ram.stat(real.c_str(), &st);
         char hash[65];
-        snprintf(hash, sizeof(hash), "%s", sha_of(ram.files[path]).c_str());
-        return bootcfg_add(&cfg, b ? b + 1 : path, path, hash, (unsigned)st.size, 7, 9) ? 0 : 1;
+        snprintf(hash, sizeof(hash), "%s", sha_of(ram.files[real]).c_str());
+        const bool added = bootcfg_add(&cfg, b ? b + 1 : path, path, hash, (unsigned)st.size, st.mtime ? st.mtime : 1, 9);
+        if (menu_add_fails == 2) { snprintf(why, whylen, "the boot menu could not be written"); return 1; }     // as hc_entry_add: the line in memory has changed
+        return added ? 0 : 1;
     }
     int boot_remove(int i) { bootcfg_remove(&cfg, i); return 0; }
     // T374: the host's converter, faked: it takes only the right file, reports three passes and writes `fw_cor` as the .cor
@@ -495,7 +512,7 @@ struct TEnv : RcEnv {
 // ---- fixtures -------------------------------------------------------------------------------------------------------------------------------
 
 static std::string fix;
-static Bytes A1, A2, HK, HOSTBIN;                 // a core 0.1.0, the same core 0.2.0, a core with hook records, the bytes of a host update
+static Bytes A1, A2, A4, HK, HOSTBIN;             // a core 0.1.0, the same core 0.2.0 and 0.4.0, a core with hook records (0.3.0), the bytes of a host update
 static const char *OFFICIAL = "https://github.com/trx64-mc/registry";
 static const char *OTHER = "https://github.com/someone/registry";
 static const char *OFFICIAL_INDEX = "https://github.com/trx64-mc/registry/releases/download/index/index-t50.json";
@@ -1116,6 +1133,7 @@ static void t407()
     {   // S10: a cut replace is put right from the listing
         e.ram.files[cor_path("SD", "c05") + ".old"] = e.ram.files[cor_path("SD", "c05")];
         e.ram.files.erase(cor_path("SD", "c05"));
+        e.ram.put(cor_path("SD", "c05") + ".part", "half");           // T412 D4: without it the .cor was deleted by hand
         e.ram.put(cor_path("SD", "c06") + ".part", "half");
         RegClient rc(e);
         HttpsGate g;
@@ -1283,12 +1301,471 @@ static void t407_review()
          "new files go into the MultiCore folder\n");
 }
 
+// ======== T412: the version before, the way back, the skip, the one repair rule ========
+
+static std::string upd_path(const char *m, const char *id) { return std::string("/") + m + "/cores/" + id + "/" + id + ".update"; }
+static std::string text_of(TEnv &e, const std::string &p) { return e.ram.has(p) ? std::string(e.ram.files[p].begin(), e.ram.files[p].end()) : std::string("(none)"); }
+
+static const std::string TC = "/SD/cores/one.cor";
+
+static void t412_list(const char *version, const Bytes &file)       // the registry lists this version of the core
+{
+    std::vector<Ent> v;
+    v.push_back(Ent("one", "One", "core", "stable", version, file));
+    reset_web();
+    web_etag.clear();                                               // another index: no 304 for it
+    serve(OFFICIAL_INDEX, index_json(v));
+    serve_ent(v[0], file);
+}
+
+static void t412_install(TEnv &e)                                   // 0.1.0 from the registry, its boot menu line with a name and a default config of the person's
+{
+    core_folder(e, "SD", "one");
+    bootcfg_add(&e.cfg, "before", "/SD/cores/other.cor", "00", 1, 1, 1);
+    t412_list("0.1.0", A1);
+    RegClient rc(e);
+    RcOutcome o;
+    rc.set_home("SD");
+    CHECK(rc.load() == RCR_OK && rc.install(row_of(rc, "one"), &o) == RCR_OK && e.ram.files[TC] == A1);
+    bootcfg_add(&e.cfg, "after", "/SD/cores/third.cor", "00", 1, 1, 1);
+    snprintf(e.cfg.e[1].name, sizeof(e.cfg.e[1].name), "My core");
+    CHECK(bootcfg_set_defcfg(&e.cfg, 1, "fast"));
+}
+
+static bool t412_line_kept(TEnv &e) { return e.cfg.n == 3 && !strcmp(e.cfg.e[1].name, "My core") && TC == e.cfg.e[1].path && !strcmp(e.cfg.e[1].defcfg, "fast"); }
+
+// What the host's look at the core that starts asks (hostui.cc direct_default_state): the file is there and has the size and date of its line
+static bool t412_starts(TEnv &e)
+{
+    FoStat st;
+    return e.ram.stat(TC.c_str(), &st) && e.cfg.e[1].size == st.size && e.cfg.e[1].mtime == (st.mtime ? st.mtime : 1) && e.cfg.e[1].hash == sha_of(e.ram.files[TC]);
+}
+
+static bool t412_power_on(TEnv &e)                                  // hostui.cc direct_phase: the repair only when the core would not start
+{
+    if (!t412_starts(e)) {
+        CoreFiles f;
+        core_repair(e, TC.c_str(), &f);
+    }
+    return t412_starts(e) && t412_line_kept(e);
+}
+
+static void t412_s1()
+{
+    g_mark = fails;
+    TEnv e;
+    t412_install(e);
+    RcOutcome o;
+    RcAllOutcome all;
+    const char *ver[] = { "0.2.0", "0.3.0", "0.4.0" };
+    const Bytes *file[] = { &A2, &HK, &A4 }, *was[] = { &A1, &A2, &HK };
+    for (int i = 0; i < 3; i++) {
+        t412_list(ver[i], *file[i]);
+        RegClient rc(e);
+        CHECK(rc.load() == RCR_OK && rc.update_count() == 1);
+        if (i == 1) {
+            CHECK(rc.update_all(&all) == RCR_OK && all.updated == 1);
+        } else {
+            CHECK(rc.install(row_of(rc, "one"), &o) == RCR_OK && o.replaced);
+        }
+        CHECK(e.ram.files[TC] == *file[i] && e.ram.files[TC + ".old"] == *was[i]);
+        CHECK(e.ram.count_suffix(".cor") == 1 && e.ram.count_suffix(".cor.old") == 1 && e.ram.count_suffix(".part") == 0);
+        CHECK(rc.load() == RCR_OK && e.ram.files[TC + ".old"] == *was[i]);                    // F5 opened again: the version before stays
+        CHECK(folder_intact(e, "SD", "one") && t412_starts(e) && t412_line_kept(e) && !e.ram.has(upd_path("SD", "one")));
+    }
+    // an update that fails leaves both versions
+    t412_list("0.5.0", A1);
+    corrupt_url = 1; corrupt_only = "one.bin";
+    RegClient rc(e);
+    CHECK(rc.load() == RCR_OK && rc.install(row_of(rc, "one"), &o) == RCR_HASH && e.ram.files[TC] == A4 && e.ram.files[TC + ".old"] == HK && e.ram.count_suffix(".part") == 0);
+    PASS("T412 S1 PASS: three updates by RETURN and U leave one .cor, the version before as .cor.old and no .part; folder and menu line stay; a failed update leaves both\n");
+}
+
+static void t412_s2_s3()
+{
+    g_mark = fails;
+    TEnv e;
+    t412_install(e);
+    RcOutcome o;
+    RcAllOutcome all;
+    const std::string U = upd_path("SD", "one");
+    t412_list("0.2.0", A2);
+    RegClient rc(e);
+    CHECK(rc.load() == RCR_OK && rc.install(row_of(rc, "one"), &o) == RCR_OK);
+    CHECK(rc.previous(row_of(rc, "one"), &o) == RCR_OK && TC == o.path);
+    CHECK(e.ram.files[TC] == A1 && e.ram.files[TC + ".old"] == A2 && e.ram.count_suffix(".part") == 0 && text_of(e, U) == "skip=0.2.0\n");
+    CHECK(t412_starts(e) && t412_line_kept(e) && folder_intact(e, "SD", "one"));
+    const RcRow &r = rc.row(row_of(rc, "one"));
+    CHECK(r.mark == RCM_SKIPPED && !strcmp(r.installed, "0.1.0") && !strcmp(rc_row_act(r, RCK_CORE), "update"));
+    CHECK(rc.update_count() == 0 && rc.update_all(&all) == RCR_OK && all.updated == 0 && e.ram.files[TC] == A1);      // U leaves it out
+    CHECK(rc.previous(row_of(rc, "one"), &o) == RCR_OK && e.ram.files[TC] == A2 && e.ram.files[TC + ".old"] == A1);      // S3: a second time: the newer one again, the skip ends
+    CHECK(!e.ram.has(U) && rc.row(row_of(rc, "one")).mark == RCM_INSTALLED && t412_starts(e));
+    CHECK(rc.previous(row_of(rc, "one"), &o) == RCR_OK && rc.row(row_of(rc, "one")).mark == RCM_SKIPPED);
+    CHECK(rc.install(row_of(rc, "one"), &o) == RCR_OK && e.ram.files[TC] == A2 && e.ram.files[TC + ".old"] == A1 && !e.ram.has(U));       // S3: RETURN takes it and ends the skip
+    CHECK(rc.row(row_of(rc, "one")).mark == RCM_INSTALLED && t412_starts(e) && t412_line_kept(e));
+    // S2: the next newer version comes with U
+    CHECK(rc.previous(row_of(rc, "one"), &o) == RCR_OK && text_of(e, U) == "skip=0.2.0\n");
+    t412_list("0.4.0", A4);
+    CHECK(rc.load() == RCR_OK && rc.row(row_of(rc, "one")).mark == RCM_UPDATE && rc.update_all(&all) == RCR_OK && all.updated == 1);
+    CHECK(e.ram.files[TC] == A4 && e.ram.files[TC + ".old"] == A1 && !e.ram.has(U) && t412_starts(e) && t412_line_kept(e));
+    // newer than the installed, older than the skipped: not an update either
+    CHECK(rc.previous(row_of(rc, "one"), &o) == RCR_OK && text_of(e, U) == "skip=0.4.0\n");
+    t412_list("0.2.0", A2);
+    CHECK(rc.load() == RCR_OK && rc.row(row_of(rc, "one")).mark == RCM_SKIPPED && rc.update_count() == 0);
+    PASS("T412 S2, S3 PASS: back to the version before, U leaves the skipped one out and takes the next newer; RETURN or a second way back ends the skip\n");
+}
+
+static void t412_record()                                           // D2
+{
+    g_mark = fails;
+    TEnv e;
+    t412_install(e);
+    RcOutcome o;
+    const std::string U = upd_path("SD", "one");
+    t412_list("0.2.0", A2);
+    RegClient rc(e);
+    e.ram.put(U, "auto=on\nnote=mine");                            // keys of others, the last line without its end
+    CHECK(rc.load() == RCR_OK && rc.install(row_of(rc, "one"), &o) == RCR_OK && text_of(e, U) == "auto=on\nnote=mine");
+    CHECK(rc.previous(row_of(rc, "one"), &o) == RCR_OK && text_of(e, U) == "auto=on\nnote=mine\nskip=0.2.0\n");
+    CHECK(rc.previous(row_of(rc, "one"), &o) == RCR_OK && text_of(e, U) == "auto=on\nnote=mine\n");
+    CHECK(rc.previous(row_of(rc, "one"), &o) == RCR_OK && rc.row(row_of(rc, "one")).mark == RCM_SKIPPED);
+    const char *cut[] = { "", "sk", "skip=", "skip=\n" };
+    for (int i = 0; i < 4; i++) {
+        e.ram.put(U, cut[i]);
+        e.cache.files.clear();                                      // the table's row holds what the record said: read anew
+        e.power_cycle();
+        rc.refresh();
+        while (rc.pending()) rc.link_step();
+        CHECK(rc.row(row_of(rc, "one")).mark == RCM_UPDATE);        // nothing is skipped
+    }
+    PASS("T412 D2 PASS: keys of others stay in <id>.update; an empty or cut file skips nothing\n");
+}
+
+static void t412_s4()
+{
+    g_mark = fails;
+    TEnv e;
+    t412_install(e);
+    RcOutcome o;
+    const std::string U = upd_path("SD", "one");
+    t412_list("0.2.0", A2);
+    RegClient rc(e);
+    CHECK(rc.load() == RCR_OK);
+    auto same = [&](RcResult want, const Bytes &cor) {
+        const std::map<std::string, Bytes> was = e.ram.files;
+        const RcResult got = rc.previous(row_of(rc, "one"), &o);
+        CHECK(got == want && e.ram.files == was && e.ram.files[TC] == cor && t412_starts(e));
+    };
+    same(RCR_NO_BEFORE, A1);
+    CHECK(rc_result_str(RCR_NO_BEFORE)[0] != '?' && rc.previous(-1, &o) == RCR_BAD_ROW);
+    CHECK(rc.install(row_of(rc, "one"), &o) == RCR_OK);
+    e.ram.busy = "the drive is in use"; same(RCR_RECORD, A2); e.ram.busy = 0;                     // the skip cannot be written
+    CHECK(o.why[0] != 0);
+    e.ram.put(U, "note=mine\n"); e.ram.write_fails_once = true; same(RCR_RECORD, A2); e.ram.files.erase(U);   // the record opens and the write fails: its other lines are there again
+    e.ram.write_fails_once = true; same(RCR_RECORD, A2);                                          // ... and no empty record stays where none was
+    e.ram.put(U, std::string(600, 'x').c_str()); same(RCR_RECORD, A2); e.ram.files.erase(U);       // a record this host cannot read whole is not written over
+    e.ram.put(U, ("note=" + std::string(500, 'x') + "\n").c_str()); same(RCR_RECORD, A2); e.ram.files.erase(U);   // ... nor one that the skip would make too long to read
+    e.ram.put(TC + ".old", "no core"); same(RCR_NOT_COR, A2);
+    e.ram.put(TC + ".old", A1);
+    e.ram.rename_refused.insert(TC + ".part"); same(RCR_WRITE, A2); e.ram.rename_refused.clear();
+    CHECK(!e.ram.has(U));                                                                        // the skip is taken back with the files
+    for (int first = 0; first < 2; first++) {   // both renames of an update (0) or of B (1) fail: RETURN, B, U and DEL change nothing until F5 is opened again, which repairs
+        TEnv d;
+        t412_install(d);
+        t412_list("0.2.0", A2);
+        {
+            RegClient r2(d);
+            CHECK(r2.load() == RCR_OK && (!first || r2.install(row_of(r2, "one"), &o) == RCR_OK));
+            if (first) {                                             // another version to install after the way back
+                t412_list("0.4.0", A4);
+                CHECK(r2.load() == RCR_OK);
+            }
+            d.ram.rename_refused.insert(TC);
+            CHECK((first ? r2.previous(row_of(r2, "one"), &o) : r2.install(row_of(r2, "one"), &o)) == RCR_WRITE && !d.ram.has(TC));
+            d.ram.rename_refused.clear();
+            const std::map<std::string, Bytes> was = d.ram.files;
+            CHECK(was.count(TC + ".part") == 1 && was.count(TC + ".old") == 1);
+            if (!was.count(TC + ".part") || !was.count(TC + ".old")) continue;
+            RcAllOutcome all;
+            CHECK(r2.install(row_of(r2, "one"), &o) == RCR_WRITE && strstr(o.why, "when it opens"));
+            CHECK(r2.previous(row_of(r2, "one"), &o) == RCR_WRITE && strstr(o.why, "when it opens"));
+            CHECK(r2.remove(row_of(r2, "one"), &o) == RCR_WRITE && strstr(o.why, "when it opens"));
+            r2.update_all(&all);
+            CHECK(d.ram.files[TC + ".part"] == was.at(TC + ".part") && d.ram.files[TC + ".old"] == was.at(TC + ".old") && !d.ram.has(TC) && d.cfg.n == 3);
+        }
+        RegClient r3(d);
+        CHECK(r3.load() == RCR_OK && d.ram.files[TC] == A1 && t412_starts(d) && !strcmp(r3.row(row_of(r3, "one")).installed, "0.1.0"));
+    }
+    e.ram.put(TC + ".part", "the rest of a cut download");
+    CHECK(rc.previous(row_of(rc, "one"), &o) == RCR_OK && e.ram.files[TC] == A1 && e.ram.files[TC + ".old"] == A2 && e.ram.count_suffix(".part") == 0);
+    CHECK(rc.previous(row_of(rc, "one"), &o) == RCR_OK);
+    snprintf(e.cfg.e[1].path, sizeof(e.cfg.e[1].path), "/SD/cores/ONE.COR");                      // the line in another spelling follows, no second one is made
+    CHECK(rc.previous(row_of(rc, "one"), &o) == RCR_OK && e.cfg.n == 3 && !strcmp(e.cfg.e[1].name, "My core") && t412_starts(e) && !strcmp(e.cfg.e[1].path, "/SD/cores/ONE.COR"));
+    PASS("T412 S4 PASS: no version before, no place for the skip, a file that is no core, a refused rename: the reason, and no file changed\n");
+}
+
+// S6. `way`: the cut is in a way back, else in an update. `at`: after that many renames, 0: before the menu line is saved
+static void t412_cut(TEnv &e, bool way, int at)
+{
+    t412_install(e);
+    t412_list("0.2.0", A2);
+    bool cut = false;
+    try {
+        RegClient rc(e);
+        RcOutcome o;
+        CHECK(rc.load() == RCR_OK);
+        if (way) {
+            CHECK(rc.install(row_of(rc, "one"), &o) == RCR_OK);
+        }
+        e.ram.cut_rename = at;
+        e.menu_cut = at == 0;
+        if (way) {
+            rc.previous(row_of(rc, "one"), &o);
+        } else {
+            rc.install(row_of(rc, "one"), &o);
+        }
+    } catch (PowerCut &) {
+        cut = true;
+    }
+    CHECK(cut);
+    e.ram.cut_rename = 0;
+    e.menu_cut = false;
+}
+
+static void t412_s6()
+{
+    g_mark = fails;
+    for (int way = 0; way < 2; way++) {
+        for (int at = 0; at <= (way ? 3 : 2); at++) {
+            for (int by = 0; by < 3; by++) {                         // the next power-on is a direct start; F5 is opened first; the repair itself is cut once
+                TEnv e;
+                t412_cut(e, way, at);
+                CHECK(!t412_starts(e));  // every cut leaves something to repair
+                if (by == 1) {
+                    RegClient rc(e);
+                    CHECK(rc.load() == RCR_OK);
+                    CHECK(t412_starts(e) && t412_line_kept(e));
+                }
+                if (by == 2) {
+                    e.ram.cut_rename = 1;
+                    e.menu_cut = true;
+                    try { t412_power_on(e); } catch (PowerCut &) { }
+                    e.ram.cut_rename = 0;
+                    e.menu_cut = false;
+                }
+                CHECK(t412_power_on(e));
+                CHECK(e.ram.files[TC] == A1 || e.ram.files[TC] == A2);
+                RegClient rc(e);                                     // F5 afterwards: no rest, and the same core
+                const Bytes runs = e.ram.files[TC];
+                CHECK(rc.load() == RCR_OK && e.ram.files[TC] == runs && e.ram.count_suffix(".part") == 0 && t412_starts(e) && folder_intact(e, "SD", "one"));
+            }
+        }
+    }
+    {   // the line cannot be saved after a cut update: the .cor.old beside it tells whose line it is, and the next look repairs it
+        TEnv e;
+        t412_cut(e, false, 2);
+        e.menu_add_fails = 1;
+        RegClient rc(e);
+        CHECK(rc.load() == RCR_OK && !t412_starts(e));
+        e.menu_add_fails = 0;
+        CHECK(t412_power_on(e) && t412_line_kept(e));
+    }
+    {   // a file the person put there is not ours: the line stays as it is
+        TEnv e;
+        t412_install(e);
+        e.ram.put(TC, A4);
+        e.ram.put(TC + ".old", A2);
+        CoreFiles f;
+        core_repair(e, TC.c_str(), &f);
+        CHECK(!f.changed && f.cor && f.old && !t412_starts(e));
+    }
+    {   // a date of 0 is stored as 1
+        TEnv e;
+        t412_install(e);
+        e.ram.mt[TC] = 0; e.cfg.e[1].mtime = 1;
+        CHECK(e.ram.rename(TC.c_str(), (TC + ".old").c_str()));
+        e.ram.put(TC, A2);
+        CHECK(t412_power_on(e) && e.ram.files[TC] == A2);
+    }
+    {   // the line changed in memory and only its save failed: the core starts
+        TEnv e;
+        t412_cut(e, true, 2);
+        e.menu_add_fails = 2;
+        CoreFiles f;
+        core_repair(e, TC.c_str(), &f);
+        CHECK(!f.changed && t412_starts(e));
+    }
+    {   // the medium refuses the repair once: the two files wait for the next look
+        TEnv e;
+        t412_cut(e, false, 1);
+        e.ram.rename_refused.insert(TC);
+        RegClient rc(e);
+        CHECK(rc.load() == RCR_OK && !e.ram.has(TC) && e.ram.has(TC + ".old") && e.ram.has(TC + ".part"));
+        e.ram.rename_refused.clear();
+        CHECK(t412_power_on(e) && e.ram.files[TC] == A1);
+    }
+    {   // no network: F5 repairs from what lies on the medium, also a core no index lists
+        TEnv e;
+        t412_cut(e, true, 1);
+        gate_ok = false;
+        RegClient rc(e);
+        CHECK(rc.index_kept() && t412_starts(e));
+        gate_ok = true;
+        TEnv u;
+        t412_cut(u, true, 1);
+        reset_web();
+        serve(OFFICIAL_INDEX, index_json(std::vector<Ent>()));
+        RegClient r2(u);
+        CHECK(r2.load() == RCR_OK && t412_starts(u) && loose_row(r2, "one") >= 0);
+    }
+    {   // a medium with two cores folders: the cut core lies in the second
+        struct TwoEnv : TEnv {
+            int cores_dirs(const char *medium, char out[2][RC_CDIR_MAX]) { snprintf(out[0], RC_CDIR_MAX, "/%s/TRX64/cores", medium); snprintf(out[1], RC_CDIR_MAX, "/%s/cores", medium); return 2; }
+        };
+        TEnv c;
+        t412_cut(c, true, 1);
+        TwoEnv e;
+        e.ram = c.ram;
+        e.cfg = c.cfg;
+        e.ram.dirs.insert("/SD/TRX64"); e.ram.dirs.insert("/SD/TRX64/cores");
+        RegClient rc(e);
+        CHECK(rc.load() == RCR_OK && t412_starts(e) && e.ram.count_suffix(".part") == 0);
+    }
+    {   // no source record: the files are the person's own, the line waits for their check
+        TEnv e;
+        t412_install(e);
+        CHECK(e.ram.rename(TC.c_str(), (TC + ".old").c_str()));
+        e.ram.put(TC, A4);
+        e.ram.files.erase(rec_path("SD", "one"));
+        CHECK(!t412_power_on(e) && e.ram.files[TC] == A4);
+    }
+    PASS("T412 S6 PASS: the power goes after each rename of an update and of a way back, or before the line is saved: the next start runs one of the two versions, its line fits\n");
+}
+
+static void t412_s7()
+{
+    g_mark = fails;
+    RcOutcome o;
+    {   // deleted by hand beside its version before: it stays deleted, for the host and for F5
+        TEnv e;
+        t412_install(e);
+        t412_list("0.2.0", A2);
+        RegClient rc(e);
+        CHECK(rc.load() == RCR_OK && rc.install(row_of(rc, "one"), &o) == RCR_OK);
+        e.ram.remove(TC.c_str());
+        CHECK(!t412_power_on(e) && !e.ram.has(TC) && rc.load() == RCR_OK && !e.ram.has(TC) && !(rc.row(row_of(rc, "one")).flags & RCF_INSTALLED));
+    }
+    {   // DEL in F5
+        TEnv e;
+        t412_install(e);
+        t412_list("0.2.0", A2);
+        RegClient rc(e);
+        CHECK(rc.load() == RCR_OK && rc.install(row_of(rc, "one"), &o) == RCR_OK && rc.previous(row_of(rc, "one"), &o) == RCR_OK);
+        CHECK(e.ram.has(TC + ".old") && e.ram.has(upd_path("SD", "one")));
+        e.ram.remove_refused.insert(TC);                              // the .cor stays: so does all that belongs to it
+        CHECK(rc.remove(row_of(rc, "one"), &o) == RCR_WRITE && e.ram.has(TC) && e.ram.has(TC + ".old") && e.ram.has(upd_path("SD", "one")));
+        e.ram.remove_refused.clear();
+        rc.refresh();
+        while (rc.pending()) rc.link_step();
+        CHECK(rc.remove(row_of(rc, "one"), &o) == RCR_OK && !e.ram.has(TC) && !e.ram.has(TC + ".old") && !e.ram.has(upd_path("SD", "one")) && folder_intact(e, "SD", "one"));
+    }
+    for (int way = 0; way < 2; way++) {                               // the whole newer version is left as .part: a deleted core does not come back from it
+        TEnv e;
+        t412_cut(e, true, 2);
+        CHECK(t412_power_on(e) && e.ram.files[TC + ".part"] == A2);
+        RegClient rc(e);
+        if (way) {
+            CHECK(rc.index_kept());
+            while (rc.pending()) rc.link_step();
+            e.ram.put(TC + ".part", A2);
+            CHECK(rc.remove(row_of(rc, "one"), &o) == RCR_OK);
+        } else {
+            CHECK(e.ram.remove(TC.c_str()) && core_rests_remove(e.ram, TC.c_str()));
+        }
+        CHECK(rc.load() == RCR_OK && !e.ram.has(TC) && e.ram.count_suffix(".part") == 0 && e.ram.count_suffix(".old") == 0);
+    }
+    {   // the helper of both ways in F3: only a .cor has rests
+        TEnv e;
+        t412_install(e);
+        e.ram.put("/SD/cores/notes.txt.old", "mine");
+        CHECK(core_rests_remove(e.ram, "/SD/cores/notes.txt") && e.ram.has("/SD/cores/notes.txt.old"));
+        const std::string deep = "/SD/" + std::string(110, 'f') + "/" + std::string(39, 'i') + ".cor";   // the .cor fits, its record's path does not
+        char rec[FO_PATH_MAX];
+        e.ram.put(deep + ".old", A1); e.ram.put(deep + ".part", A1);
+        CHECK(!core_update_path(deep.c_str(), rec, sizeof(rec)) && core_has_before(e.ram, deep.c_str()));
+        CHECK(core_rests_remove(e.ram, deep.c_str()) && !e.ram.has(deep + ".old") && !e.ram.has(deep + ".part"));
+    }
+    PASS("T412 S7 PASS: a .cor deleted by hand stays deleted; DEL takes the version before and the record along, the core's folder stays\n");
+}
+
+static void t412_row()                                              // D5: the row's two versions come from the table; an opening reads neither file again
+{
+    g_mark = fails;
+    TEnv e;
+    t412_install(e);
+    RcOutcome o;
+    t412_list("0.2.0", A2);
+    {
+        RegClient rc(e);
+        CHECK(rc.load() == RCR_OK && !rc.row(row_of(rc, "one")).before[0] && rc.install(row_of(rc, "one"), &o) == RCR_OK);
+        CHECK(rc.pending() == 0 && !strcmp(rc.row(row_of(rc, "one")).before, "0.1.0") && !rc.row(row_of(rc, "one")).skipped[0]);
+        CHECK(rc.previous(row_of(rc, "one"), &o) == RCR_OK && !strcmp(rc.row(row_of(rc, "one")).installed, "0.1.0"));
+        CHECK(rc.pending() == 0 && !strcmp(rc.row(row_of(rc, "one")).before, "0.2.0") && !strcmp(rc.row(row_of(rc, "one")).skipped, "0.2.0"));
+    }
+    e.power_cycle();                                                // the next start: from the table on the card
+    {
+        e.ram.stats = e.ram.opens = 0;
+        e.ram.reads.clear();
+        e.cm.cors.clear();
+        RegClient rc(e);
+        CHECK(rc.index_kept() && rc.pending() == 0);
+        const RcRow &r = rc.row(row_of(rc, "one"));
+        CHECK(r.mark == RCM_SKIPPED && !strcmp(r.before, "0.2.0") && !strcmp(r.skipped, "0.2.0"));
+        CHECK(!e.ram.reads.count(TC) && !e.ram.reads.count(TC + ".old") && !e.ram.reads.count(upd_path("SD", "one")) && e.cm.cors.empty());
+        CHECK(e.ram.stats <= 3);                                    // the kept list and the list of registries; none for the core
+    }
+    e.ram.put(TC + ".old", A4);                                     // another .old, put there on a computer: read anew in a step
+    {
+        RegClient rc(e);
+        CHECK(rc.index_kept() && rc.pending() == 1 && rc.previous(row_of(rc, "one"), &o) == RCR_READING);
+        while (rc.pending()) rc.link_step();
+        CHECK(!strcmp(rc.row(row_of(rc, "one")).before, "0.4.0"));
+    }
+    e.ram.put(TC, "damaged by the medium");                         // the way back is there for this too
+    {
+        RegClient rc(e);
+        CHECK(rc.index_kept());
+        while (rc.pending()) rc.link_step();
+        CHECK(!strcmp(rc.row(row_of(rc, "one")).before, "0.4.0"));
+        CHECK(rc.previous(row_of(rc, "one"), &o) == RCR_OK && e.ram.files[TC] == A4 && t412_starts(e));
+    }
+    e.ram.files.erase(TC + ".old");
+    {
+        RegClient rc(e);
+        CHECK(rc.index_kept());
+        while (rc.pending()) rc.link_step();
+        CHECK(!rc.row(row_of(rc, "one")).before[0] && rc.previous(row_of(rc, "one"), &o) == RCR_NO_BEFORE);
+    }
+    PASS("T412 D5 PASS: the row names the version before and the skipped one from the table; no file is opened and no directory entry asked for them\n");
+}
+
+static void t412()
+{
+    t412_row();
+    t412_s1();
+    t412_s2_s3();
+    t412_record();
+    t412_s4();
+    t412_s6();
+    t412_s7();
+}
+
 int main(int argc, char **argv)
 {
     test_use_part_50t();                  // T53 F4: no part until a test names it
     if (argc < 2) { printf("usage: test_regclient FIXDIR\n"); return 2; }
     fix = argv[1];
-    A1 = slurp(fix + "/a1.cor"); A2 = slurp(fix + "/a2.cor"); HK = slurp(fix + "/hooks.cor"); HOSTBIN = slurp(fix + "/host.bin");
+    A1 = slurp(fix + "/a1.cor"); A2 = slurp(fix + "/a2.cor"); A4 = slurp(fix + "/a4.cor"); HK = slurp(fix + "/hooks.cor"); HOSTBIN = slurp(fix + "/host.bin");
     Bytes B1 = A1; B1[B1.size() / 3] ^= 0x55;                                       // a second core of its own bytes (the client does not read the id from the file)
     CHECK(A1.size() > 1000 && A2.size() > 1000 && A1 != A2 && HK.size() > 1000 && !HOSTBIN.empty());
 
@@ -1607,8 +2084,8 @@ int main(int argc, char **argv)
         RegClient rk(k);
         CHECK(rk.load() == RCR_OK && !k.ram.has(cor_path("SD", "one") + ".part") && !k.ram.has(cor_path("SD", "one") + ".old") && k.ram.files[cor_path("SD", "one")] == A1);
         k.ram.put(cor_path("SD", "one") + ".old", A2);
-        CHECK(rk.load() == RCR_OK && !k.ram.has(cor_path("SD", "one") + ".old") && k.ram.files[cor_path("SD", "one")] == A1);   // the .cor that is there wins
-        PASS("S17 PASS: a wrong SHA-256 leaves the old .cor and no .part; size, status, room, cut and cancel the same; a file that is no .cor is refused; stale .part / .old are cleaned\n");
+        CHECK(rk.load() == RCR_OK && k.ram.files[cor_path("SD", "one") + ".old"] == A2 && k.ram.files[cor_path("SD", "one")] == A1);   // the .cor that is there wins; T412 D1: the version before stays
+        PASS("S17 PASS: a wrong SHA-256 leaves the old .cor and no .part; size, status, room, cut and cancel the same; a file that is no .cor is refused; a stale .part is cleaned\n");
     }
 
     // ======== S19: an update keeps the core's folder and runs no hook ========
@@ -1626,10 +2103,10 @@ int main(int argc, char **argv)
         RcOutcome o;
         CHECK(rc.install(row_of(rc, "one"), &o) == RCR_OK && o.replaced && !o.added);
         CHECK(e.ram.files[cor_path("Usb0", "one")] == A2 && folder_intact(e, "Usb0", "one") && !e.ram.has(cor_path("SD", "one")));   // replaced where it lives, not on the home medium
-        CHECK(e.ram.count_suffix(".part") == 0 && e.ram.count_suffix(".old") == 0 && e.cfg.n == 1 && std::string(e.cfg.e[0].hash) == sha_of(A2) && oldhash != e.cfg.e[0].hash);   // the menu line follows the new file
+        CHECK(e.ram.count_suffix(".part") == 0 && e.ram.files[cor_path("Usb0", "one") + ".old"] == A1 && e.cfg.n == 1 && std::string(e.cfg.e[0].hash) == sha_of(A2) && oldhash != e.cfg.e[0].hash);   // the menu line follows the new file
         CHECK(rc.row(row_of(rc, "one")).mark == RCM_INSTALLED && !strcmp(rc.row(row_of(rc, "one")).installed, "0.2.0"));
         CHECK(!e.touched_paths.empty() && e.touched_paths.back() == cor_path("Usb0", "one"));
-        PASS("S19 PASS: the update replaces <id>.cor in place, <id>.cfg roms/ saves/ configs/ are as they were, the menu line follows, no .part or .old\n");
+        PASS("S19 PASS: the update replaces <id>.cor in place, <id>.cfg roms/ saves/ configs/ are as they were, the menu line follows, no .part, the version before as .cor.old (T412 D1)\n");
     }
 
     // ======== S22, S23, T328 D18: sources that publish the same id; a core without a source; a removed registry ========
@@ -1664,7 +2141,7 @@ int main(int argc, char **argv)
         CHECK(rf.row(fa).mark == RCM_NOSOURCE && rf.row(fb).mark == RCM_NOSOURCE && !strcmp(rf.entry_of(fa).version, "0.2.0") && !strcmp(rc_row_act(rf.row(fa), RCK_CORE), "bind"));
         CHECK(f.ram.files[cor_path("SD", "one")] == A1);                                                       // it keeps starting: nothing changed by listing
         CHECK(rf.install(fa, &o) == RCR_OK && o.bound && o.replaced && f.ram.files[cor_path("SD", "one")] == A2);   // I binds it (D4)
-        CHECK(folder_intact(f, "SD", "one") && f.ram.has(rec_path("SD", "one")) && f.ram.count_suffix(".part") == 0 && f.ram.count_suffix(".old") == 0);
+        CHECK(folder_intact(f, "SD", "one") && f.ram.has(rec_path("SD", "one")) && f.ram.count_suffix(".part") == 0 && f.ram.files[cor_path("SD", "one") + ".old"] == A1);
         std::string rt(f.ram.files[rec_path("SD", "one")].begin(), f.ram.files[rec_path("SD", "one")].end());
         CHECK(rt == std::string("url=") + OFFICIAL + "\nname=trx64-mc/registry\n");
         CHECK(rf.row(row_of(rf, "one", 0)).mark == RCM_INSTALLED && !rc_row_act(rf.row(row_of(rf, "one", 0)), RCK_CORE)[0] && !strcmp(rc_row_version(rf.row(row_of(rf, "one", 0)), "0.1.0"), "0.2.0"));   // a list that is behind
@@ -1896,7 +2373,7 @@ int main(int argc, char **argv)
         CHECK(!strcmp(o.fail[0].id, "bad") && o.fail[0].result == RCR_HASH);
         CHECK(nk == 2 && ks[0] == 1 && ks[1] == 2 && ns[0] == 2 && ns[1] == 2);    // "core k of n"
         CHECK(e.ram.files[cor_path("SD", "good")] == A2 && e.ram.files[cor_path("SD", "bad")] == A1 && e.ram.files[cor_path("SD", "same")] == A1);
-        CHECK(e.ram.count_suffix(".part") == 0 && e.ram.count_suffix(".old") == 0);
+        CHECK(e.ram.count_suffix(".part") == 0 && e.ram.count_suffix(".old") == 1 && e.ram.files[cor_path("SD", "good") + ".old"] == A1);
         CHECK(rc.row(row_of(rc, "good")).mark == RCM_INSTALLED && rc.row(row_of(rc, "bad")).mark == RCM_UPDATE && rc.update_count() == 1);   // refreshed at the end
         bool hostfetched = false;
         for (size_t i = 0; i < web_log.size(); i++) if (web_log[i] == v[3].url) hostfetched = true;
@@ -1928,7 +2405,7 @@ int main(int argc, char **argv)
         static uint32_t half; half = (uint32_t)A2.size() / 2; static uint32_t last; last = 0;
         rg.set_progress([](void *, uint32_t d, uint32_t) -> int { last = d; return d >= half; }, 0);
         CHECK(rg.install(row_of(rg, "good"), &oc) == RCR_DOWNLOAD && !strcmp(oc.why, "cancelled"));
-        CHECK(last >= half && last < A2.size() && f.ram.count_suffix(".part") == 0 && f.ram.count_suffix(".old") == 0 && f.ram.files[cor_path("SD", "good")] == A1);
+        CHECK(last >= half && last < A2.size() && f.ram.count_suffix(".part") == 0 && f.ram.files[cor_path("SD", "good") + ".old"] == A1 && f.ram.files[cor_path("SD", "good")] == A1);
         rg.set_progress(0, 0);
         PASS("S33 PASS: the callback sees the bytes rise to the entry's size; a cancel at the half leaves no .part and the old .cor\n");
     }
@@ -2534,6 +3011,7 @@ int main(int argc, char **argv)
     t379();
     t407();
     t407_review();
+    t412();
 
     printf("test_regclient: %d checks, %d failed\n", checks, fails);
     return fails != 0;

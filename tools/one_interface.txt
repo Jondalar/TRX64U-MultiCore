@@ -163,6 +163,7 @@ download.install cores.install
 download.install_key cores.install
 download.download cores.download
 download.remove cores.remove
+download.previous cores.previous
 download.update_all cores.update_all
 download.read cores.read
 registry.add registry.add

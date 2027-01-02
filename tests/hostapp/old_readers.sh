@@ -30,8 +30,9 @@ CC
   ( cd "$d"; H=host/app/lib; HB=coreapp/src; A=apps/registry/src; source tests/hostgen.sh
     cc -c -w -I$H -I$HB -o sha.o $HB/sha256.c; x=""
     if [ -f apps/miniz/src/miniz_tinfl.c ]; then cc -c -w -Iapps/miniz/src -o tinfl.o apps/miniz/src/miniz_tinfl.c; x=tinfl.o; fi
+    r=""; [ ! -f $H/corerepair.cc ] || r=$H/corerepair.cc     # T412: a tag from then on links it
     part='(void)'; ! grep -q test_use_part_50t tests/hostapp/test_regclient.cc || part=test_use_part_50t
-    c++ -std=gnu++11 -w "-DPART()=$part$([ "$part" = test_use_part_50t ] && echo '()' || echo 0)" -I. -I$H -I$HB -Iapps/miniz/src -o read read.cc $A/regclient.cc $A/regapp.cc $HB/fileops.cc $HB/bootcfg.cc $HB/cor.cc sha.o $x )
+    c++ -std=gnu++11 -w "-DPART()=$part$([ "$part" = test_use_part_50t ] && echo '()' || echo 0)" -I. -I$H -I$HB -Iapps/miniz/src -o read read.cc $A/regclient.cc $r $A/regapp.cc $HB/fileops.cc $HB/bootcfg.cc $HB/cor.cc sha.o $x )
   "$d/read" "$a" > "$d/a"; "$d/read" "$b" > "$d/b"
   if cmp -s "$d/a" "$d/b" && head -1 "$d/a" | grep -q '^load 0 .* skipped 0$'; then echo "PASS $t: $(head -1 "$d/a"), the same with the new rows"; else echo "FAIL $t"; diff "$d/a" "$d/b" || head -3 "$d/a"; bad=1; fi
 done

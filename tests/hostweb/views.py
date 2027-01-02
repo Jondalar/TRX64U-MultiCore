@@ -137,6 +137,10 @@ def views(pw, width):
         if k == "F5":
             f5 = ev("(() => {\n%s\n})()" % open(os.path.join(here, "check_f5.js")).read())
             check("F5: a button only where the board takes it, else the reason (%d)" % width, f5 == [], J(f5))
+            pw.click("A", "tr[data-reg='c-skipped@0']")                  # T412 S5
+            check("F5: a skipped row shows both versions and the button of the way back (%d)" % width, waitfor(lambda: ev(
+                "(() => { const t = document.querySelector('aside')?.textContent || ''; return t.includes('Version before') && t.includes('Left out by Update all') && "
+                "document.querySelector('aside [data-a=regprevious]')?.textContent === 'Change to 0.2.0' })()")))
 
     # ---- the search: the board's overlay ----
     pw.fill("A", "#search", "net")

@@ -60,8 +60,8 @@ headers = ["https.h", "https_port.h"]
 # has (the port of https_board.cc, the generator of trng.h, the formatting)
 [[library]]
 name = "install"
-sources = ["host_core_cm.cc", "regaccess_board.cc", "regclient_board.cc", "regfix.cc", "regload.cc", "regsetup_board.cc"]
-headers = ["host_core_cm.h", "rccor.h", "regabi.h", "regaccess.h", "regapp.h", "regclient.h", "regfix.h", "regload.h", "regrow.h", "regsetup.h"]
+sources = ["corerepair.cc", "host_core_cm.cc", "regaccess_board.cc", "regclient_board.cc", "regfix.cc", "regload.cc", "regsetup_board.cc"]
+headers = ["corerepair.h", "host_core_cm.h", "rccor.h", "regabi.h", "regaccess.h", "regapp.h", "regclient.h", "regfix.h", "regload.h", "regrow.h", "regsetup.h"]
 exports = [{ name = "reghost", major = 1, table = "reghost_table" }]
 
 [[library]]

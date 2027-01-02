@@ -193,14 +193,14 @@ static void lists(void)
     Resp o = GETR("/v1/ops");
     CHECK(o.status == 200);
     const OpRegistry *r = ops_of(hostops_ctx());
-    CHECK(r->nops() == 66 && r->nstates() == 18);
+    CHECK(r->nops() == 67 && r->nstates() == 18);
     for (int i = 0; i < r->nops(); i++) {                                     // S1: every operation is described
         const Resp one = GETR(std::string("/v1/ops/") + r->op_at(i)->name);
         CHECK(one.status == 200 && in(o, r->op_at(i)->name) && in(one, "\"title\":\"") && in(one, "\"help\":\"") && (in(one, "\"word\":\"/") || in(one, "\"word\":\"!")));
     }
     CHECK(GETR("/v1/ops/no.such").status == 404 && OP("no.such").status == 404);
     o = GETR("/v1/info");
-    CHECK(o.status == 200 && in(o, "\"api\":2") && in(o, "\"app\":\"host\"") && in(o, "\"ops\":66"));
+    CHECK(o.status == 200 && in(o, "\"api\":2") && in(o, "\"app\":\"host\"") && in(o, "\"ops\":67"));
 
     o = GETR("/v1/state");
     CHECK(o.status == 200 && in(o, "host.version") && in(o, "\"menu.entries\"") && in(o, "question.open"));
@@ -899,7 +899,7 @@ static void w3(void)
     fresh();
     for (const char *n : { "menu.rename", "menu.check", "menu.check_all", "config.default", "config.rename", "config.delete", "config.create", "config.get", "config.set", "config.take",
                            "settings.pick_medium", "files.info", "files.rename", "files.mkdir", "files.set_home", "files.start", "app.open", "app.close", "firmware.convert", "folder.use", "folder.move", "cores.download",
-                           "cores.remove", "cores.update_all", "cores.read", "registry.add", "registry.remove", "netdrive.add", "netdrive.set", "netdrive.remove", "netdrive.test", "roms.clean",
+                           "cores.remove", "cores.previous", "cores.update_all", "cores.read", "registry.add", "registry.remove", "netdrive.add", "netdrive.set", "netdrive.remove", "netdrive.test", "roms.clean",
                            "access.pin", "access.key_new", "roms.drop", "roms.folder", "esp.inspect", "setup.start", "picture.test", "wifi.scan", "wifi.last", "wifi.disconnect", "wifi.forget" }) {
         const OpDesc *d = svc_desc(n);
         CHECK(ops_of(hostops_ctx())->find_op(n) && d && d->title[0] && d->help[0] && d->word[0]);
@@ -1103,12 +1103,48 @@ static void by_key_and_call(void)
     dl_tree();
     snprintf(g_root, sizeof(g_root), "%.390s_dl", main_root);
     static const char *const C = "/SD/cores /Usb0/cores";
-    static void (*const none)(void) = [] { rmtree("/SD/cores/amiga1200.cor"); rmtree("/Usb0/cores/amiga1200.cor"); fresh(DLCFG); f5_read(); };
+    static void (*const none)(void) = [] { rmtree("/SD/cores/amiga1200.cor"); rmtree("/Usb0/cores/amiga1200.cor"); rmtree("/SD/cores/amiga1200.cor.old"); rmtree("/Usb0/cores/amiga1200.cor.old"); fresh(DLCFG); f5_read(); };
     static void (*const have)(void) = [] { none(); OP("cores.install", AMIGA); passes(300); };
     same("F5: download (D)", C, none, [] { at_core("amiga1200@0"); KEY('d'); passes(300); }, [] { CHECK(OP("cores.download", AMIGA).status == 200); passes(300); });
     same("F5: install (RETURN)", C, none, [] { at_core("amiga1200@0"); KEY(KEY_RETURN); passes(300); }, [] { CHECK(OP("cores.install", AMIGA).status == 200); passes(300); });
     same("F5: remove (DEL)", C, have, [] { at_core("amiga1200@0"); KEY(KEY_DELETE); KEY(KEY_RETURN); passes(300); },
          [] { CHECK(OP("cores.remove", AMIGA).status == 202); passes(5); ANSWER("choice", "yes"); });
+    // T412 S5: B and its question, and the call; the list names both versions, DEL's question the version before
+    static void (*const two)(void) = [] { have(); sh("f=$(ls '%s/SD/cores/amiga1200.cor' '%s/Usb0/cores/amiga1200.cor' 2>/dev/null | head -1); cp -a '%s/SD/cores/vc20.cor' \"$f.old\""); f5_read(); passes(300); };
+    same("F5: version before (B)", C, two, [] { at_core("amiga1200@0"); KEY('b'); KEY(KEY_RETURN); passes(300); },
+         [] { CHECK(OP("cores.previous", AMIGA).status == 202); passes(5); ANSWER("choice", "yes"); });
+    two();
+    {
+        const auto row = [] { const std::string l = items(GETR("/v1/list/cores")); const size_t p = l.find("{\"id\":\"amiga1200@0"); return l.substr(p, l.find('}', p) - p); };
+        const auto val = [](const std::string &r, const char *k) { const size_t p = r.find(std::string("\"") + k + "\":\"") + strlen(k) + 4; return r.substr(p, r.find('"', p) - p); };
+        const std::string was = row(), now = val(was, "installed"), before = val(was, "before");
+        printf("  before the change: %s\n", was.c_str());
+        CHECK(!before.empty() && before != now && val(was, "skipped").empty());
+        at_core("amiga1200@0");
+        KEY(KEY_DELETE);
+        CHECK(in(GETR("/v1/ui/state"), (" and its version before (" + before + ")").c_str()));
+        KEY(KEY_ESCAPE);
+        KEY('b');
+        CHECK(in(GETR("/v1/ui/state"), ("from " + now + " to " + before).c_str()));
+        KEY(KEY_ESCAPE);                                              // no: nothing has changed
+        CHECK(row() == was);
+        CHECK(OP("cores.previous", AMIGA).status == 202);
+        passes(5);
+        CHECK(ANSWER("choice", "yes"));
+        passes(300);
+        printf("  after it: %s\n", row().c_str());
+        CHECK(val(row(), "installed") == before && val(row(), "before") == now);
+        OP("cores.remove", AMIGA);
+        passes(5);
+        CHECK(ANSWER("choice", "yes"));
+        passes(300);
+        std::string t;
+        walk("/SD/cores", &t);
+        walk("/Usb0/cores", &t);
+        CHECK(t.find("amiga1200.cor") == std::string::npos);
+        have();
+        CHECK(OP("cores.previous", AMIGA).status != 202);             // S4: there is none
+    }
     sh("cp -a '%s/SD/cores' '%s_kept'");
     same("F5: update all (U)", C, [] { sh("rm -rf '%s/SD/cores'; cp -a '%s_kept' '%s/SD/cores'"); none(); }, [] { KEY(KEY_F5); KEY('u'); KEY(KEY_RETURN); passes(600); },
          [] { CHECK(OP("cores.update_all").status == 202); passes(5); ANSWER("choice", "yes"); passes(600); });

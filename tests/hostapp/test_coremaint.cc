@@ -180,6 +180,13 @@ static Ram *world()
     r->put("/SD/cores/gone/roms/y.rom", 2048, 19);
     r->put("/SD/cores/junk.txt", 77, 20);
     r->put("/SD/cores/old.cfg", 12, 21);
+    r->put("/SD/cores/nes.cor.old", 90, 30);                        // T412 S8: the version before of a core that is there
+    r->put("/SD/cores/cut.cfg", 20, 34);
+    r->put("/SD/cores/cut.cor.old", 90, 32);                        // T412: a cut update, which F5 or the next start repairs
+    r->put("/SD/cores/cut.cor.part", 90, 33);
+    r->put("/SD/cores/cut/cut.source", 20, 34);
+    r->put("/SD/cores/cut/roms/z.rom", 2048, 35);
+    r->put("/SD/cores/left.cor.old", 90, 31);                       // ... and of one that is not
     r->put("/SD/cores/fw121.ue2", 3000, 21);                        // T292 D4: firmware files of P stay
     r->put("/SD/cores/FW130.CFW", 3000, 21);
     r->put("/SD/cores/fw121.ue2.settings.bin", 98304, 28);          // T304 D4: the settings seesaw's files of a firmware file lie beside it
@@ -364,6 +371,10 @@ int main(int argc, char **argv)
     CHECK(orph_of(*rep, "/SD/cores/old.cfg") && orph_of(*rep, "/SD/cores/old.cfg")->deletable);
     CHECK(!orph_of(*rep, "/SD/cores/fw121.ue2") && !orph_of(*rep, "/SD/cores/FW130.CFW") && !core_of(*rep, "fw121.ue2"));   // T292 D4: a .ue2 or .cfw is no orphan and is never offered for deletion
     CHECK(!orph_of(*rep, "/SD/cores/fw121.ue2.settings.bin") && !orph_of(*rep, "/SD/cores/FW130.CFW.settings.tmp"));     // T304 D4: the settings of a firmware file belong to it
+    CHECK(!orph_of(*rep, "/SD/cores/cut.cor.old") && !orph_of(*rep, "/SD/cores/cut.cor.part") && !orph_of(*rep, "/SD/cores/cut") && !orph_of(*rep, "/SD/cores/cut/cut.source"));
+    CHECK(!cm_may_delete(*w, "/SD/cores/cut") && !cm_may_delete(*w, "/SD/cores/cut/roms/z.rom"));
+    CHECK(!orph_of(*rep, "/SD/cores/cut.cfg"));                       // T412: the settings of a core that comes back
+    CHECK(!orph_of(*rep, "/SD/cores/nes.cor.old") && orph_of(*rep, "/SD/cores/left.cor.old") && orph_of(*rep, "/SD/cores/left.cor.old")->deletable);     // T412 S8
     CHECK(!orph_of(*rep, "/SD/cores/c16.cfg"));                                         // the .cfg of a present core
     CHECK(!orph_of(*rep, "/SD/cores/apps") && !orph_of(*rep, "/SD/cores/apps/unzip.u2a") && !orph_of(*rep, "/SD/cores/apps/notes.txt"));   // #43
     CHECK(!orph_of(*rep, "/SD/cores/amiga") && !orph_of(*rep, "/SD/cores/amiga/amiga.cfg"));  // a folder with its own .cor
@@ -381,10 +392,10 @@ int main(int argc, char **argv)
     CHECK(orph_of(*rep, "/SD/cores/roms/sfix.sfix") && !orph_of(*rep, "/SD/cores/roms/sfix.sfix")->deletable);
     // the flash and a medium without cores/ are not looked at
     CHECK(!orph_of(*rep, "/Flash/cores/junk.txt") && !orph_of(*rep, "/Flash/roms/kernal.bin"));
-    // 7 files go (junk, old.cfg, ghost.cfg, ghost x.rom, gone.cfg, gone y.rom, the Commodore 264 copy) and 3 folders (gone, gone/roms, ghost/roms)
-    CHECK(rep->ndelete == 10);
+    // 8 files go (junk, old.cfg, left.cor.old, ghost.cfg, ghost x.rom, gone.cfg, gone y.rom, the Commodore 264 copy) and 3 folders (gone, gone/roms, ghost/roms)
+    CHECK(rep->ndelete == 11);
     CHECK(orph_of(*rep, "/SD/cores/ghost/roms") && orph_of(*rep, "/SD/cores/ghost/roms")->deletable);
-    CHECK(rep->delete_bytes == 77 + 12 + 20 + 4096 + 20 + 2048 + 16384);
+    CHECK(rep->delete_bytes == 77 + 12 + 90 + 20 + 4096 + 20 + 2048 + 16384);
 
     // ---- duplicates: the same ROM content in several places (size and SHA-256), not the same size with other bytes
     CHECK(rep->ndups == 1);
@@ -394,7 +405,7 @@ int main(int argc, char **argv)
     Ram before = *w;
     CmDelete dl;
     cm_delete(*w, *rep, &dl);
-    CHECK(dl.deleted == 10 && dl.failed == 0 && dl.refused == 0);
+    CHECK(dl.deleted == 11 && dl.failed == 0 && dl.refused == 0);
     CHECK(!w->has("/SD/cores/junk.txt") && !w->has("/SD/cores/old.cfg") && !w->has("/SD/cores/gone") && !w->has("/SD/cores/gone/gone.cfg"));
     CHECK(!w->has("/SD/cores/ghost/ghost.cfg") && !w->has("/SD/cores/ghost/roms/x.rom") && !w->has("/SD/roms/c16/kernal.bin"));
     CHECK(w->has("/SD/cores/ghost/saves/s.sav") && w->has("/SD/cores/ghost"));                  // the save stays, so does its folder
@@ -403,13 +414,13 @@ int main(int argc, char **argv)
                               "/SD/cores/neogeo/neogeo.cfg", "/SD/cores/neogeo/roms/000-lo.lo", "/SD/cores/neogeo/saves/a.sav",
                               "/SD/cores/c16.cfg", "/SD/cores/c16/roms/KERNAL.BIN", "/SD/cores/zx/roms/48.rom", "/Flash/cores/junk.txt",
                               "/Flash/roms/kernal.bin", "/USB1/stuff/file.bin", "/SD/cores/apps/unzip.u2a", "/SD/cores/apps/notes.txt",
-                              "/SD/cores/fw121.ue2.settings.bin", "/SD/cores/FW130.CFW.settings.tmp" }) {
+                              "/SD/cores/fw121.ue2.settings.bin", "/SD/cores/FW130.CFW.settings.tmp", "/SD/cores/nes.cor.old" }) {
         CHECK(w->has(keep));
     }
     // what is gone is exactly what was listed: every other file is as it was
     int lost = 0;
     for (auto &kv : before.files) if (!w->files.count(kv.first)) lost++;
-    CHECK(lost == 7);
+    CHECK(lost == 8);
 
     // ---- a tampered report cannot get a .cor or a present core's file removed (cm_may_delete looks at the card, not at the report)
     Ram *w2 = world();
@@ -427,6 +438,12 @@ int main(int argc, char **argv)
     CHECK(dl.deleted == 0 && dl.refused == 9);
     for (const char *t : tamper) CHECK(w2->has(t));
     CHECK(cm_may_delete(*w2, "/SD/cores/ghost/ghost.cfg") && cm_may_delete(*w2, "/SD/cores/junk.txt") && cm_may_delete(*w2, "/SD/roms/c16/basic.bin"));
+    for (const char *t : { "/SD/cores/now.cor", "/SD/cores/now.cor.old", "/SD/cores/now.cfg", "/SD/cores/back.cor.old", "/SD/cores/back.cor.part", "/SD/cores/back.cfg", "/SD/cores/back.icon",
+                           "/SD/cores/alone.cor.old", "/SD/cores/alone.cfg", "/SD/cores/own/cores/deep.cor.old", "/SD/cores/own/cores/deep.cor.part", "/SD/cores/own/cores/deep.cfg" }) w2->put(t, 90, 34);
+    CHECK(!cm_may_delete(*w2, "/SD/cores/now.cor.old") && !cm_may_delete(*w2, "/SD/cores/now.cfg"));          // T412: the .cor came after the scan
+    CHECK(!cm_may_delete(*w2, "/SD/cores/back.cor.old") && !cm_may_delete(*w2, "/SD/cores/back.cor.part") && !cm_may_delete(*w2, "/SD/cores/back.cfg") && !cm_may_delete(*w2, "/SD/cores/back.icon"));   // a cut update
+    CHECK(!cm_may_delete(*w2, "/SD/cores/own/cores/deep.cor.old") && !cm_may_delete(*w2, "/SD/cores/own/cores/deep.cfg"));   // ... with the MultiCore folder below a folder named cores
+    CHECK(cm_may_delete(*w2, "/SD/cores/alone.cor.old") && cm_may_delete(*w2, "/SD/cores/alone.cfg"));
     CHECK(!cm_may_delete(*w2, "/SD/cores/amiga/amiga.cfg"));                                  // the one-folder layout: the .cor is in the folder
 
     // ---- T239.3 P1-6: a record core states its ROM needs in record 6 of its .cor; the host reads them there, not from the table
