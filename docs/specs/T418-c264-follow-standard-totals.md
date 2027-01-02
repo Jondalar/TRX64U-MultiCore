@@ -46,4 +46,6 @@ Architect 2027-01-02: PASS with notes, taken in here.
 
 ## §5 As built
 
+- 2027-01-02, trx64-mc/c264 4646cdee, run 53282723157: green with the emulator, timing met on both parts. S1 to S4 pass in the simulation (six runs of `tb_c264_follow`, `tb_c264_same` for `Off` in 9 rows, `tb_c264_modereq`). The bench
+  failed on 576p before, with the old table too: its check of the vertical sync compared the very first pixel with a start value of the wrong level; repaired. Open: S6 (0x444454), S7 (Alex, board), S8 (next SDK).
 - trx64-mc/c264 `sdk-0.13`: `hdmi_modes_amiga.vh`, `hdmi_timing.v` (six words), the bench's clocks, README, `FROM`, `PROVENANCE.md`. Here: `tools/hdmi_modes.py`.

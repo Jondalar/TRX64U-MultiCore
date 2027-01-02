@@ -79,8 +79,8 @@ hand-over to the core, so the core's own run is not seen there):
 
 | # | Evidence |
 |---|---|
-| S1 | unit (`test_romimport`, `test_hostops`); emulator `S1 R sets the folder`. Board: not run |
-| S2 | unit (`test_romimport`, `test_hostcore`); emulator `S2 S9` (`basic.bin`, `char.bin` copied, hand-over). Board: not run |
+| S1 | unit (`test_romimport`, `test_hostops`); emulator `S1 R sets the folder`. Board 2027-01-02 (host 800da6b0): set with `R` by keys, kept |
+| S2 | unit (`test_romimport`, `test_hostcore`); emulator `S2 S9` (`basic.bin`, `char.bin` copied, hand-over). Board 2027-01-02: VC-20 without its BASIC ROM, found in a folder below the set one in 1.7 s, copied, the core runs; with all of `/SD/roms` as the folder about 17 s more (T419) |
 | S3 | unit; emulator `S3` (`3 of 3 there`, the set folder not walked) |
 | S4, S5, S7, S8, S10, S14 | unit (`test_romimport`) |
 | S6 | unit; emulator `S6` (missing ROMs named, the start goes on). Board: not run |
@@ -96,7 +96,7 @@ D11: unit (`test_corefolder`). The review's rules (old places, listed dumps, tar
 
 ## 6. Open
 
-- Board: S1, S2, S6, S11; what the look at the core's ROM folder adds to a normal start (the log line `[host] roms: ... looked in <ms>`; the emulator said 5 to 95 ms, which says nothing about the board); free memory at that point (the plan of a
+- Board: S6, S11 (S1, S2 and the clearing of the folder pass since 2027-01-02, over the board's interface; the picture was not looked at); what the look at the core's ROM folder adds to a normal start (the log line `[host] roms: ... looked in <ms>`; the emulator said 5 to 95 ms, which says nothing about the board); free memory at that point (the plan of a
   search takes about 145 KB).
 - Not run: a network drive (the one timeout of a dead one), and the direct start's two text rows (the emulator walk starts from the menu).
 - The host does not run the content check a core has for some ROMs: a file in an old place that has the name and the size but fails that check keeps the host from searching, and the core shows its message.
