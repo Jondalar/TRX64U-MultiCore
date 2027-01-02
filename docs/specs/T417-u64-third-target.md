@@ -1,6 +1,6 @@
 # T417 — The Ultimate 64 is a third target of MultiCore: host, cores, SDK, building blocks, tools, pipeline, registry and manual
 
-**Status:** PROPOSED, draft (2027-01-02). Written from the code of the proof of concept so that the main session can carry it on.
+**Status:** PROPOSED, concept finished, on hold (2027-01-02, D5). Nothing is built until Alex says so.
 **Repo:** sdk-foundation (application, blocks, tools, pipeline files), TRX64U-MultiCore (host, packer, installer, manual), the core repositories, registry, website.
 **Number:** T417 (table in `TODO.md`).
 **Origin:** Alex, 2027-01-02, translated: what has to be adapted in "host and core app -> SDK; gateware -> building blocks, SDK and CLI tool; CI/CD -> GitHub and runner, registry; documentation?"; "a draft would be good so that the MC session has everything to carry it on".
@@ -273,7 +273,7 @@ Each step ends with something that can be used or released by itself. The archit
 - Q1 Does this become a product for users, or stay a proof of concept for us? **Answered (Alex, 2027-01-02, translated): "It shall become (1) [a product for users], possibly in a 'light' variant, because we do not know yet how we do that with
   the cores."** So steps 3 and 4 of §4 are needed. What "light" contains is open and hangs on Q3 and on T410.
 - Q2 May the pin list be published? **Answered (Alex, 2027-01-02, translated): "Public."** [u64-pins.md](../u64-pins.md).
-- Q3 Which cores are offered on it first? Proposal: C264, VC-20, PET (§3.10).
+- Q3 Which cores are offered on it first? **Answered (Alex, 2027-01-02): C264, VC-20, PET** (§3.10).
 - Q4 Does the cartridge port belong to the first version?
 - Q5 PET: leave the SuperPET model out, or try one build with it first?
 - Q6 Is it enough that help texts say "card or stick" on this board, while every row, chip and wait for the card is gone?
@@ -298,3 +298,5 @@ Each step ends with something that can be used or released by itself. The archit
 - D2 (Alex, 2027-01-02, translated: "C128 and Amiga 1200 can go out for now") Neither core is ported to the Ultimate 64 for now. Their rows in §3.10 stay as the reason.
 - D3 (Alex, 2027-01-02, translated: "90 % or 97 % are not bad, as long as placement and timing work") A full chip is no reason to refuse a core. The measure is a build that places, routes and meets its timing.
 - D4 (Alex, 2027-01-02, "ok" to the explanation and the recommendation) The new flash map of §3.2 is the way, not a stronger packer. The application stays packed with LZ4 as today (2,533,936 bytes unpacked, 1,536,080 packed on 2027-01-02).
+- D5 (Alex, 2027-01-02, translated: "1, but it is not built now!!!! You are then finished with the concept and so on for the time being") First cores: C264, VC-20, PET. No building now; the concept is finished for the time being. Q4 to Q8 stay open until
+  the work is taken up.
