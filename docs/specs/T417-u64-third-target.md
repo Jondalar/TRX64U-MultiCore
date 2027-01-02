@@ -186,4 +186,6 @@ Needed, all from sdk-foundation (`platform/repo/...`, handed to every core repos
 
 ## §7 Decisions taken while building
 
-None yet.
+- D1 (Alex, 2027-01-02, translated: "The analogue picture stays!!!") The analogue picture is no candidate for a cut on the Ultimate 64. It has to be connected: the about 30 lines to the
+  video converter are not identified yet. The proof of concept's sizes do not contain it, because its outputs led nowhere and Quartus removed most of the block (208 ALM, no block memory left).
+  Calculated, not built: about 280 ALM and 14 M10K more in every core.
