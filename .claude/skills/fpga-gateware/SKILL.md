@@ -1,12 +1,14 @@
 ---
 name: fpga-gateware
-description: Working method for FPGA gateware in TRX64U-MultiCore (C64U / U64 Elite II, XC7A50T and XC7A100T, Vivado 2024.1, GitHub CI, bitstreams on a rented Hetzner server) - the flat host and the large cores (every core has its own full bitstream, no partition), VHDL/Verilog changes, routing and timing failures, LUT and block-RAM budget, simulation benches, CI runs, releases and board tests over JTAG. Use before changing anything under host/ or cores/, before pushing a run-triggering commit, when a Vivado run or a bench fails, and before handing a build to Alex for the board.
+description: Working method for FPGA gateware in TRX64U-MultiCore and the trx64-mc core repositories - C64U / U64 Elite II (XC7A50T, XC7A100T, Vivado 2024.1) and the older Ultimate 64 (Cyclone V, Quartus, in u64-cyclone.md). The flat host and the large cores, VHDL/Verilog changes, routing and timing failures, LUT and block-RAM budget, HDMI timing, simulation benches, CI runs and board tests over JTAG. Use before changing anything under host/ or cores/, before pushing a run-triggering commit, when a Vivado or Quartus run or a bench fails, and before handing a build to Alex for the board.
 ---
 
 # FPGA gateware in TRX64U-MultiCore: how we work
 
 Started with the T79 DFX work (2026-10-11/12), carried on through T94-T121 and T284 (2026-12-19: no DFX any more). The machine is the
 evidence: the code, the Vivado reports, the bench output and the board. Comments and prose are third choice.
+
+**Work on the older Ultimate 64 (Cyclone V): read [u64-cyclone.md](u64-cyclone.md) too.** This file is the only copy of the skill (the old one under the user's home is gone, 2027-01-02).
 
 ## 0. The tree and its rules (T94)
 
@@ -25,8 +27,9 @@ evidence: the code, the Vivado reports, the bench output and the board. Comments
 - **Most cores live in repositories of their own** (`trx64-mc/<core>`, since 2026-12-19). There: `cores/<id>/core.toml` (`parts`, `features`,
   `defs`, `rtl`), the host files in `cores/<id>/host/`, the build in `tools/build_core.{sh,tcl}`; tools and pipeline come from
   `trx64mc-cli`, shared blocks from `sdk-foundation`. Paths with `mono/` below mean this repository's cores.
-- **No job goes to the private builder** (Alex, 2026-12-27): bitstreams on Hetzner, development builds and tests on GitHub.
-  Where a section below says "on the builder", read it so.
+- **Where bitstreams are built:** core repositories on a rented Hetzner server (Alex, 2027-01-02, translated: "The cores build at Hetzner!"). This repository (host, diag) follows its variable `VIVADO_HOST`: the private builder until
+  its Hetzner secrets are in, then Hetzner too. Look before a run (`gh variable list`). After cancelling a run check that the rented server is gone.
+- This tree holds two cores, `diag` and `ddt_mandel` (`pipeline = false`, not built), and the source tree `cores/c64u`.
 
 ## 1. Read, compare, plan. Runs only verify
 
@@ -42,19 +45,28 @@ Never iterate by trying directives or flags at random ("lotto"), never "poke" on
 fails, read the report first, name the cause, then change one thing. Alex expects the cause from the code, not a
 series of experiments.
 
+**Limit of this rule (Alex, 2026-10-18, after a timing closure that took two attempts and a day):** reading applies to interfaces and behaviour. For timing and LUT density do not pre-measure with long trial syntheses: make the change, start the
+build, run the benches beside it, read the failure afterwards. Exception: restructured arithmetic is compared old against new first (section 3), that is fast.
+
+### 1a. The whole design first, not slice by slice (Alex, 2026-12-18)
+
+**We do not build gateware in small increments** (small part, exhaustive bench, review, next part). One Vivado turn costs 15-50 min, and what decides a core (fit, timing, congestion, clock domains, the seams) shows only in the whole design.
+The MSX core took two days that way: well-tested pieces and no picture.
+
+1. Write the whole gateware of the target first, wired to the top, with the real clocks. Push it to Vivado early, also when it is known to be too big or not yet right: the reports drive the work.
+2. Simulate the whole machine (Verilator) beside it. Unit benches only where a block cannot be checked in the whole, or for a proven-risky part.
+3. Per Vivado turn fix every cause the reports name, in one push.
+4. Reviews look at the integrated design once per turn. A plan names the first full build as its first milestone, not its last.
+
 ## 2. Budget and density
 
 - The budget of a build is the device (XC7A50T) minus what the design already uses: read the LUT, RAMB36 and DSP lines of the
   last green run's utilisation report for the host or the core before planning. The host is one flat build, so its density is
   the whole device's. Routing results depend on the build above about 80 % LUT; no run is "safe" by margin alone.
 - Routing failures were always density, never the number of crossing signals.
-- History (DFX time, 2026-12-01..04, kept as the measurement): **above about 80 % LUT a region routes by luck.** `pb_l1` (host)
-  at 14,174 of 17,400 LUT (81.5 %) routed in 6 min; the same design plus a 10-line change did not route (overlapping nodes
-  12,923 -> 8,818 -> 5,777 -> 9,048 over four passes, WNS -1.84 ns), while the placer reported no congested window above level 5.
-  Room came from the floorplan then, never from directive lotto. Watch `Number of Nodes with overlaps`: a pass that climbs back
-  to thousands after falling to hundreds is not converging; cancel instead of waiting for the limit (`ci/lib.sh vivado_limited`).
-- History: the reference core `c64ref` had to stay as large as the real DFX cores, and cutting crossing pins loose made every DFX core
-  miss timing by 1.4-1.6 ns (2026-11-26). Both are gone with the partition (T284).
+- **Above about 80 % LUT a design routes by luck:** the same region at 81.5 % routed in 6 min, and not at all after a 10-line change, while the placer reported no congested window above level 5. Room comes from cuts, never from directive lotto.
+- **Abort early.** A clearly negative WNS after placement on a path of the core = the run fails, stop it. While routing, watch `Number of Nodes with overlaps`: a pass that climbs back to thousands after falling to hundreds, or a WNS that gets worse
+  over three intermediate summaries, does not converge.
 - Device facts (prjxray tilegrid of xc7a50t): clock region X1 starts at slice X36; region rows are slice rows 0-49 / 50-99 / 100-149;
   BRAM column 0 between X7|X8, column 1 X47|X48, column 2 X57|X58; DSP column 0 X11|X12, column 1 X53|X54.
 - **"100 % slices" is not "full", and free LUTs are not room.** Vivado spreads a design over every slice while it can: the A1200 shows
@@ -82,8 +94,12 @@ series of experiments.
 - **VHDL-2008 constructs fail in Vivado here**: `core_sources.tcl` reads VHDL without `-vhdl2008`. `process (all)`
   stopped the VC-20 core (CI 947); GHDL benches run in 2008 mode and do not see it. Check new VHDL with
   `ghdl -a --std=93c -fsynopsys -fexplicit -frelaxed-rules` in the container before pushing.
+- **Reading a reg array at several fixed indices prevents a RAM:** 512 FFs and a 64:1 mux for the UDP header templates of c64u; one read port gave LUTRAM and saved about 370 LUT. Grep for such arrays before hunting elsewhere.
+- **`(* use_dsp = "yes" *)` moves adders into idle DSPs** (c64u mixer: 506 LUT less) **but is not safe by itself:** on `sid_sock_audio` 299,848 of 399,989 samples came out wrong. Compare the synthesised netlist with the old RTL under random
+  stimulus, with a control that must fail. Sharing one datapath over left/right or the voices is the other big lever where the output rate is the sample rate.
 - Verilog: a signal used before its declaration is an implicit net. Lint with yosys (`-noautowire` / `check -assert`).
 - Holding a register in reset blocks software that writes and polls it: reset once on an edge, do not hold.
+- A reset of a mode or latch takes the same path as the one at power-up, so the application sees the same events.
 - A core's full bitstream initialises its block RAM from the bitstream: ROMs and RAM start as built; the application writes what it loads at run time.
 
 ## 4. Timing
@@ -151,17 +167,27 @@ fourth clock costs speed (T248). Then shorten the logic.
 
 ## 5. Host and core interfaces (7-series)
 
-- There is no partition any more (T284): no partition pins, no decoupler, no `contract/`, no partial bitstream.
 - Every non-C64 core draws into a DDR2 frame buffer of the host's pixel layer through `e_*` (RGB565, `*_pixw`); the
   C64 cores (`c64u`, `c128`, `c64scpu`) use the host's vic_scaler (T119). A core that leaves `pix_*` idle still feeds the scaler a free
   running dummy raster so it locks.
-- History: the old DFX edge (247 ports, decoupler, `tools/host_pin.sh --check`) is in the T79/T94 specs.
+- **A device on the C64's I/O bus also answers the monitor's look:** it needs a read view without strobe and side effect, one function for bus read and look (TRX64-Ultimate, `tb_statebus look`). Give the new device state in that bench, or it proves nothing.
+- **One memory access per CPU cycle (T409, Amiga 500).** The 68000 holds /AS after the acknowledge, so a request made from the select alone rose twice: lost bells of the shared folder, wrong words in fast RAM. Ask only with a data strobe, and not
+  again until both strobes were high. Test a CPU port with the real CPU core and count the requests per cycle; a bench that selects once cannot see it.
+
+### 5a. HDMI timing (T390, T418)
+
+- **VSync changes only at the pixel where HSync starts**, in every row. Ours led by the front porch: a capture device stayed black until it was repaired (T390 D1, S3).
+- **A row for `Frame follow` keeps the standard totals** (1080p50: 2640 x 1125) and takes the clock that gives the machine's own frame rate. Never bend the porches to reach a rate. A row is right only for the machine it was made for:
+  the C264 ran the Amiga's rows and made lines of 2641.16 pixels (T418; that this is what the monitor in #592 refuses is likely, not proven).
+- Tables come from `tools/hdmi_modes.py`, never by hand.
+- After the switch the follower needs up to about 30 s to settle: judge the picture after that.
 
 ## 6. Simulation benches
 
-- Benches run on GitHub (`Benches` workflow or `tools/dev.sh`), locally only small ones; the figures below are from the old builder (container `trx64-sim-env:4`, `nice -n 15`, every run in `timeout`, only when
-  no CI job runs there (`docker ps`), at most 2). **Nothing heavy on the Mac.** Leave nothing running.
-- Every bench has a control (mutation or `ctl_*`) that MUST fail; a bench that cannot fail proves nothing.
+- Benches run on GitHub (`Benches` workflow) or through `tools/dev.sh`; on the Mac only small ones. In the shared simulation container: `nice`, every run in `timeout`, containers with a name of your own, and stop only those: CI uses the same images.
+  Leave nothing running.
+- Controls that must fail (mutation, `ctl_*`) are for flash and persistence only (Alex, T174 D5.4). A bench that has one keeps it working.
+- **Run the benches of every file you touch, also those the pipeline does not run.** `tb_c264_follow` failed at the first 576p pixel with the old table too, and nobody had seen it. Start values must be the idle level: high for a negative sync (T418).
 - `ci/sims.sh` reads the bench's verdict from its output: a control's own lines carry the prefix `ctl| ` or its
   expected FAIL reads as the bench's (CI 940). The CI log shows only the last 25 lines of a bench.
 - `ci/sims.txt` budgets are for 16 benches at once on the builder: a bench that takes 3,100 s alone times out at 3,600 s
@@ -191,8 +217,9 @@ fourth clock costs speed (T248). Then shorten the logic.
 - **Plan scope decides what builds** (`ci/plan.py`): a feature branch builds only the host and the cores it names; `main`, `integration`,
   `integ-*`, `release/*` and tags build everything that changed. A host change rebuilds only the host: the large cores build from their own copies of the host files (`mono/host/`),
   not from `host/`.
-- **A file under `host/layers.txt` `shared:` is an input of every large core** (`vendor/icepi/hdmi`, `cores/common`, ...): changing it rebuilds
-  all 14 large cores. Keep vendored files upstream; a fix goes into the fork and its `.diff` (T283 D1).
+- **A file under `host/layers.txt` `shared:` is an input of the host and of every core built here.** A core in its own repository gets a shared change only with its next SDK version, and then needs its own new bitstream. Keep vendored files
+  upstream; a fix goes into the fork and its `.diff` (T283 D1).
+- A change of constants only is still a new place and route for both parts: read both margins again.
 - `.github/workflows/pipeline.yml` ignores `**.md`, `docs/**` and `.claude/**`: a push that changes only those starts no run;
   dispatch `pipeline.yml` by hand when one is needed.
 - **An experimental core's failure makes the run red too** (T100 D9.6). After every run read the bitstream log of each changed

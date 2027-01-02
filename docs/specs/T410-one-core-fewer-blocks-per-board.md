@@ -39,6 +39,12 @@ Proposed, not decided (from the code, nothing built):
 - New in the build: switches per target (`defs` is one value for all), and `rtl_check.py` with the target's list.
 - A setting of a missing block stays registered while its row is hidden: a save writes only the keys the app knows (`Settings::build()`, `coreapp/src/settings.cc`).
 
+- The notation (from the fork session's T417 §3.5, 2027-01-02; fits D1 and D4, so it is the proposal here too): `parts` says what is built; the optional `[target.<board>]` says only what differs: `without` (blocks), `defs` (switches of
+  the build), `replace` (`"<shared file>" = "<board file>"`). No table = everything. No folder whose files win by name. Two additions: a name in `replace` that is not in the core's list of sources makes lint red, as S5 does for
+  `without`; and lint names a board file whose shared file has changed since it was made, because nobody would notice a repair that never reaches that board.
+- The board type comes from the capability word, bits 29:28 (`CAPAB_FPGA_TYPE`), which every bitstream has: 2 = XC7A50T, 3 = XC7A100T, 1 = Ultimate 64 (T417). The register at ITU 0x2A of the proof of concept is not needed. The field
+  has one value left (0).
+
 ## 4. Out
 
 - The host for the Ultimate 64 and its pins: T375.
@@ -58,11 +64,12 @@ Nothing of this spec yet. PoC of the fork session for the Ultimate 64 (2027-01-0
 
 ## 6. Open
 
-- How `core.toml` writes the override: a list of replaced files per board, or a folder per board whose files win by name.
 - A board without an SD slot (Alex on the Ultimate 64, 2027-01-01, translated: "there is no SD reader at all, yet it says SD everywhere"). The table of the proof of concept has no mark for it, so the applications treat the slot as there and empty: the chip
   `SD` in the top bar is fixed (`hc_chips`, `host_core_rows.cc`), as is `SD` in the media lists (`filemgr.cc` `g_chips`, `svclists.cc`), and help texts and messages name the card. Nothing needs a card: the MultiCore folder, settings, patches and reports can be on a
   USB stick. Wanted: one more mark in the table; then no chip, no row, no wait for the card, and texts that name the USB stick only.
-- Where the board type is read from, and where the one table of boards lives (D5): architect. The proof of concept (reported by the fork session, 2027-01-01, not reviewed or merged) has an answer to start from: one byte in the ITU, offset 0x2A,
+- Where the one table of boards lives (where the type is read from: §3, proposed) (D5): architect. The proof of concept (reported by the fork session, 2027-01-01, not reviewed or merged) has an answer to start from: one byte in the ITU, offset 0x2A,
   0 = C64 Ultimate / Elite II (also a bitstream without the register), 1 = Ultimate 64, and one table in the SDK, `host-app/software/system/board_info.h` (sdk-foundation, branch `feat/board-from-bitstream`). Details: T375, last section.
+- A cut made with `defs` is no block, so the app would not learn of it (T417's architect, 2027-01-02). Proposed: the list in the `.cor` also takes such names, and lint checks them against a list of known names. Needed for the PET without the
+  SuperPET model and for the Amiga 500, not for the C264 and the VC-20.
 - Where in the `.cor` the list lies, and what an older host or app does with it.
 - Whether the registry needs a field of its own or reads the list from the `.cor`.

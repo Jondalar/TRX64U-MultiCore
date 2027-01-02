@@ -1,6 +1,6 @@
 # T419 — Cores and ROMs opens from a cache
 
-**Status:** PROPOSED (2027-01-02). **Asked by:** Alex (2027-01-02, translated: "Good point", then "Ok, let us do it that way": a small pull request of its own after #591), for release 0.4.1.
+**Status:** BUILT (2027-01-02), board times below. **Asked by:** Alex (2027-01-02, translated: "Good point", then "Ok, let us do it that way": a small pull request of its own after #591), for release 0.4.1.
 **Repo:** sdk-foundation (`host/app/lib`), then `FOUNDATION` here. No SDK release, no rebuild of a core.
 **Depends on:** T407 (the folder `caches`, `cores.tbl`), T414 (the ROM folder), T319 (the core table).
 
@@ -68,3 +68,12 @@ Proofs (units run on the Mac, 2027-01-02):
 | S4 | `test_coretable`: the page comes back from its report, no scan, no read. Board: open |
 | S5 | `test_romimport` t419: a second search and the start search open no file they know; a file of 1980-01-01 is read every time. Time on the board: open |
 | S6 | `test_coremaint` t419: other bytes under the same size and date: the delete is refused, the file stays, both are read again |
+
+**Board, 2027-01-02** (host b8e1d693, the SD card of the reports, 26 cores, 153 ROM files, over the board's interface):
+
+- The page with the host before (800da6b0): 59.5 s. First opening with this one: 62.6 s (`26 cores read in 2680 ms, ROM files 153 read / 0 remembered in 41430 ms, total 61585 ms`); again: 8.1 s (`0 cores read, 0 read / 153 remembered`); after a
+  restart 9.7 s; after ROM files had changed and the ROM folder was cleared 10.6 s.
+- The search at a start with a missing ROM (VC-20 without BASIC, ROM folder `/SD/roms`): about 2 s when a file of the right name is there; without one 18 s, and 16.9 s the second time with `0 read / 32 remembered in 0 ms`. So P2 is not hashing: the time
+  goes into walking the folders, and this cache does not help there. It happens once per missing ROM, the file is copied to the core.
+- What is left of the page's 8 s is the walk too. The menu stands still meanwhile (one long pass).
+- The update kept menu, settings and the auto start.

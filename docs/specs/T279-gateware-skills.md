@@ -55,6 +55,10 @@ To be written with Alex before the skills are built.
   phase is done (Alex's answer in #195, 2026-12-02), so a DFX core can be built outside against it. A DFX core fits only the host it was built
   against; independence is the large core.
 
+- **D7 (Alex, 2027-01-02, translated: "delete the old version!"):** the user-level copy of `fpga-gateware` that shadowed this repository's file is deleted. Its lessons that were only there (the whole design first, the limit of reading first, abort
+  early, register arrays, `use_dsp`, the monitor's look) are in this repository's file now; its DFX and Gitea parts are not carried over. The repository's file was brought up to date the same day, with the lessons of T390, T409 and T418, and
+  has a second file for the Ultimate 64, `u64-cyclone.md` (T375, T417). The split into three skills stays open.
+
 ## §4 Out
 
 Nothing decided yet.

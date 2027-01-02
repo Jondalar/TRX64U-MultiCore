@@ -1,6 +1,6 @@
 # T415 — "SD" stands on the screen only when a card is in
 
-Status: BUILT (2027-01-01, asked by Alex; reviewed; not merged, not on a board). Release 0.4.1 (Alex, 2027-01-01, translated: "Yes, but then properly."): every place at once, host, cores, web page, terminal and manual. Architect 2027-01-01: FAIL for the first text (two premises were wrong), its corrections are worked in here.
+Status: BUILT (2027-01-01, asked by Alex; reviewed; merged 2027-01-02 with #591; board: S4 passes). Release 0.4.1 (Alex, 2027-01-01, translated: "Yes, but then properly."): every place at once, host, cores, web page, terminal and manual. Architect 2027-01-01: FAIL for the first text (two premises were wrong), its corrections are worked in here.
 
 ## 1. Problem
 
@@ -75,4 +75,4 @@ A patch without a place says what to do: `The patch needs a MultiCore folder. Ma
 compile), `rpt_ok` (old words) and `render_main` (the longer help text did not fit tab 1 at 480p; shortened); the rerun of the red suites: 0.
 After the installer texts: hostapp and hostapp_render once more: 0. The installer itself is built by the pipeline only: not compiled here.
 
-**Open.** core-c128 and core-sinclair texts (§4); released cores (§4); no board step.
+**Open.** core-c128 and core-sinclair texts (§4); released cores (§4); board: a start without a card.
