@@ -48,4 +48,8 @@ Architect 2027-01-02: PASS with notes, taken in here.
 
 - 2027-01-02, trx64-mc/c264 4646cdee, run 53282723157: green with the emulator, timing met on both parts. S1 to S4 pass in the simulation (six runs of `tb_c264_follow`, `tb_c264_same` for `Off` in 9 rows, `tb_c264_modereq`). The bench
   failed on 576p before, with the old table too: its check of the vertical sync compared the very first pixel with a start value of the wrong level; repaired. Open: S6 (0x444454), S7 (Alex, board), S8 (next SDK).
+- 2027-01-02, board (C264 0.9.0, PAL, Elgato capture through OBS, pictures of its window about 7 per second): a test program changes the colour of the whole picture once per frame. `On`: 1080p 154 pictures, 720p 8 upper points of 89 pictures, none
+  torn; 25 s at 1080p without a dark picture; every new lock of the capture at 1080p (4) and 720p (3) sits right. Not seen: whether motion is smooth, a monitor without the capture in between (S7 stays with Alex).
+  576p with `On`: the capture often takes the signal for 480p and shows the picture shifted (4 of 7 new locks that showed a moving picture; `Off` 0 of 7). By its code that is our capture driver: it calls a signal 576p only when one measured value is within 10 counts
+  of that of 50.00 Hz, anything else 480p (`classifyHdmiSignal`, elgato-gchd). When it takes the signal for 576p, the picture is right. So no fault of the core found.
 - trx64-mc/c264 `sdk-0.13`: `hdmi_modes_amiga.vh`, `hdmi_timing.v` (six words), the bench's clocks, README, `FROM`, `PROVENANCE.md`. Here: `tools/hdmi_modes.py`.
