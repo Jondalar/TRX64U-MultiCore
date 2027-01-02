@@ -36,8 +36,8 @@ patched by scripts for Quartus, built by shell scripts on the builder and writte
 | S2 | P1 | On a board without a card slot no row, chip, text or wait names the SD card | emulator pictures with the board type set; board |
 | S3 | P2 | Every shared file builds unpatched with Vivado and with Quartus | both builds from the same commit |
 | S4 | P2 | The bitstreams of 50T and 100T are unchanged by the U64's column: same keys when only its files change | `ci/keys.py` before and after |
-| S5 | P3 | One command builds and packs a core for the Ultimate 64 in a fresh checkout | run on the builder |
-| S6 | P4 | A change of a shared file that breaks the Ultimate 64 makes a run red | a pipeline run, or the builder's run as long as there is no pipeline |
+| S5 | P3 | One command builds and packs a core for the Ultimate 64 in a fresh checkout | a run in a fresh checkout |
+| S6 | P4 | A change of a shared file that breaks the Ultimate 64 makes a run red | a pipeline run |
 | S7 | P5 | A host on the Ultimate 64 offers only files for its chip; a wrong file is refused before anything is written | emulator, unit test of the reader, registry dry run |
 | S8 | P6 | A user with the original firmware installs the host without JTAG and can go back; an interrupted write leaves a board that starts | board; negative control, because it writes the flash |
 | S9 | P7 | The manual says for each feature whether it exists on the Ultimate 64 | review |
@@ -123,7 +123,8 @@ Needed, all from sdk-foundation (`platform/repo/...`, handed to every core repos
 
 ### 3.6 Pipeline and runner
 
-- Alex, 2027-01-01, translated: "Then we build locally on the builder for now." So there is no GitHub run for Quartus yet, and S6 is a run on the builder.
+- Alex, 2027-01-01, translated: "Then we build locally on the builder for now." So there was no GitHub run for Quartus in the proof of concept.
+- Alex, 2027-01-02, translated: "The cores build at Hetzner! That was only an exception for the proof of concept!" So the builder is no part of the product: the lane for the Ultimate 64 goes where the other cores' lanes go, and S5 and S6 are proven there.
 - Measured there: a complete C264 takes about 8 minutes with 4 cores and an 8 GB limit.
 - For later: the lanes come from `ci/dispatch.py` and the order of the builder from `ci/order.py`. A lane `bits:<id>_u64` needs a runner with Quartus.
 - Emulator: whether ue2emu can show this board (board type 1, 60 MHz, 576p and 480p, no card) was not asked. Without it S2 and S7 have no emulator proof. The peer session of ue2emu owns that.
@@ -160,7 +161,7 @@ Needed, all from sdk-foundation (`platform/repo/...`, handed to every core repos
 1. Architect reads T410 and this spec together; they share the notation in `core.toml`.
 2. Application and table (3.1) with the missing marks. It changes nothing on the C64 Ultimate and can be released alone.
 3. Shared sources that both tools read (3.3), block by block, each with a build for 50T and 100T.
-4. Board column and tools (3.4, 3.5), built on the builder. From here the hand-made scripts are gone.
+4. Board column and tools (3.4, 3.5), with the lane at Hetzner. From here the hand-made scripts are gone.
 5. The "Plus/4 XL" fault, then a second core of another kind, to see what 3.3 missed.
 6. Host: protection, update, installer (3.2, 3.8).
 7. Registry, website, pipeline, manual.
