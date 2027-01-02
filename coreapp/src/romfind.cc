@@ -195,7 +195,7 @@ static void make_text_base(const RomSpec &s, RomStatus bad, const char *bad_text
     } else if (bad == ROM_BAD_CONTENT) {
         snprintf(out, outlen, "%s: %s. Put the right file in %s.", s.role, bad_text, put);
     } else if (s.shared) {
-        snprintf(out, outlen, "%s (%s) not found. Looked in roms/%s and in the shared roms folder of the flash, the USB sticks and the SD card.",
+        snprintf(out, outlen, "%s (%s) not found. Looked in roms/%s and in the shared roms folder of the flash, the cards and the sticks.",
                  s.role, nm, folder);
     } else {
         char roots[200] = "";
@@ -204,10 +204,10 @@ static void make_text_base(const RomSpec &s, RomStatus bad, const char *bad_text
             strncat(roots, dirs[r], sizeof(roots) - strlen(roots) - 1);
         }
         if (own_roms[0]) {
-            snprintf(out, outlen, "%s (%s) not found. Looked in %s. Put it in %s, beside the core, or in roms/%s on a USB stick or SD card.",
+            snprintf(out, outlen, "%s (%s) not found. Looked in %s. Put it in %s, beside the core, or in roms/%s on a card or stick.",
                      s.role, nm, roots, own_roms, folder);
         } else {
-            snprintf(out, outlen, "%s (%s) not found. Looked in %s. Put it in roms/%s on a USB stick or SD card.", s.role, nm, roots, folder);
+            snprintf(out, outlen, "%s (%s) not found. Looked in %s. Put it in roms/%s on a card or stick.", s.role, nm, roots, folder);
         }
     }
 }
@@ -493,32 +493,14 @@ int rom_import(CoreFs *fs, const char *folder, const RomSpec *specs, int n, cons
     if (!nl) {
         return 0;
     }
-    char srcs[ROOTS_MAX * 2 + 2][96];
-    int ns = 0;
-    if (first_dir && first_dir[0]) {
-        snprintf(srcs[ns++], sizeof(srcs[0]), "%s", first_dir);
-    }
     const char *const *rr = rom_roots_list();
-    for (int r = 0; rr[r]; r++) {
-        snprintf(srcs[ns++], sizeof(srcs[0]), "%s/roms/%s", rr[r], folder);
-    }
-    int shared_first = ns, shared_end = ns;           // srcs[shared_first .. shared_end) are the shared <root>/roms folders
-    if (any_shared) {
-        const char *const *rr = rom_roots_list();
-        for (int r = 0; rr[r]; r++) {
-            snprintf(srcs[ns++], sizeof(srcs[0]), "%s/roms", rr[r]);
-        }
-    }
-    shared_end = ns;
-    if (old_roms && old_roms[0]) {
-        snprintf(srcs[ns++], sizeof(srcs[0]), "%s", old_roms);
-    }
-    int copied = 0;
-    for (int d = 0; d < ns && nl > 0; d++) {
-        if (!strcasecmp(srcs[d], own_dir)) {
+    char src[96];
+    int copied = 0, kind;
+    for (int d = 0; nl > 0 && rom_place(d, first_dir, rr, folder, any_shared, old_roms, src, sizeof(src), &kind); d++) {
+        if (!strcasecmp(src, own_dir)) {
             continue;
         }
-        int cnt = fs->list_short(srcs[d], imp_list, IMPORT_ENTRIES);
+        int cnt = fs->list_short(src, imp_list, IMPORT_ENTRIES);
         for (int i = 0; i < m && cnt > 0; i++) {
             if (!lack[i]) {
                 continue;
@@ -529,7 +511,7 @@ int rom_import(CoreFs *fs, const char *folder, const RomSpec *specs, int n, cons
                 nl--;
                 continue;
             }
-            bool shared_dir = d >= shared_first && d < shared_end;
+            const bool shared_dir = kind == ROMPLACE_SHARED;
             if (shared_dir && !s.shared) {             // the shared <root>/roms is a source for a device ROM only: a machine ROM there is another machine's
                 continue;
             }
@@ -540,7 +522,7 @@ int rom_import(CoreFs *fs, const char *folder, const RomSpec *specs, int n, cons
                         continue;
                     }
                     char sp[200], dp[200];
-                    snprintf(sp, sizeof(sp), "%s/%s", srcs[d], fe.name);
+                    snprintf(sp, sizeof(sp), "%s/%s", src, fe.name);
                     snprintf(dp, sizeof(dp), "%s/%s", own_dir, fe.name);
                     int got = fs->load(sp, scratch, SCRATCH_MAX);
                     if (got != (int)fe.size || (s.check && !s.check(scratch, fs_size32(fe.size)))) {

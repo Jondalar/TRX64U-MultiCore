@@ -1,7 +1,7 @@
 page menu|Boot menu|UP/DOWN select    RETURN start    RIGHT configs    R check entry    SHIFT R check not ready    V picture
   sub|Pick a core.
   hint|No cores yet. Press F5 to download one, or F3 to add
-a .cor or .cfw from SD or USB.|hidden
+a .cor or .cfw from a card or stick.|hidden
   pos|
   row 0|TRX64 Ultimate (C64)|/SD/cores/trx64.cor|1.0-rc1|ready|ok|auto|FW|SEL
   row 1|VC-20 (PAL)|/Usb0/cores/vc20.cor|0.1|ready|ok||FW|
@@ -38,7 +38,7 @@ page net|Network|UP/DOWN select    LEFT/RIGHT or RETURN change    1-5 tab
 page settings|System|UP/DOWN select    LEFT/RIGHT or RETURN change    1-5 tab    V picture    C colour test
   tab 1|Host menu|SHOWN
     settings.boot|Boot behaviour|Auto|Auto: the auto core starts at power-on, with its auto config. C= or fire on port 1 at power-on shows the menu.|
-    settings.coreapp|Core program|SD card|SD card: a large core's program comes from the SD card at every start; only its bitstream stays in the flash. No fast start, also not for Last at power-on. Stock firmware always uses the flash.|
+    settings.coreapp|Core program|Core medium|Core medium: a large core's program is read from where the core lies at each start; only the bitstream is in flash. No fast start, also not for Last at power-on. Stock firmware uses the flash.|
     settings.hdmi|Picture|from the screen: 1920 x 1080|Only the modes the screen names are offered. A change asks for a key within 12 s, else it goes back. RETURN or V opens the modes.|
     settings.syncpause|Sync pause|0.6 s|How long HDMI stays off when the picture mode changes. Longer helps a screen or capture device that stays black until the cable is replugged. Cores too.|
     settings.confirmtime|Confirm time|12 s|How long 'Keep this picture?' waits for a key before the previous mode comes back. A core takes it at its next start.|
@@ -49,8 +49,8 @@ page settings|System|UP/DOWN select    LEFT/RIGHT or RETURN change    1-5 tab   
     settings.led2|LED 2|Auto|What this LED at P6 shows; Auto: as before, the core sets it. The host follows at once, a core at its next start.|
     settings.led3|LED 3|Auto|What the third LED line at P6 shows; Auto: off. The host follows at once, a core at its next start.|
     settings.setup|Setup|open|The setup wizard of the first start: System Mode, the core folders, the ROMs of each core, the boot menu and the configs. RETURN opens it; <- ends it on any page.|
-    settings.cores|Cores and ROMs|open|Each core's folder, its ROM files and saves. The page imports ROMs from a folder (I) and deletes the files that belong to no core (DEL).|SEL
-    settings.report|Bug report|20261030-140510.txt|RETURN writes report/<date-time>.txt to the MultiCore folder, SD card or USB stick: versions, settings, cores, last log lines. No passwords or keys. Also at /v1/report.|DIV 
+    settings.cores|Cores and ROMs|open|Each core's folder, its ROM files and saves. The page sets the ROM folder (R), imports from it (I) and deletes the files of no core (DEL).|SEL
+    settings.report|Bug report|20261030-140510.txt|RETURN writes report/<date-time>.txt to the MultiCore folder, a card or a stick: versions, settings, cores, last log lines. No passwords or keys. Also at /v1/report.|DIV 
     settings.power_cycle|Power cycle||RETURN asks first, then the ESP32 control module switches the board off and on, as the power button does. What is running ends.|
     settings.power_off|Power off||RETURN asks first, then the ESP32 control module switches the board off. What is running ends; the power button starts it again.|
   tab 2|Network|
@@ -65,7 +65,7 @@ page settings|System|UP/DOWN select    LEFT/RIGHT or RETURN change    1-5 tab   
     settings.appslot|Application slot|512 clusters (2048 KiB)|The room of the application slot in /Flash/trx: a large core's program must fit. LEFT/RIGHT change it by 64 clusters (256 KiB); stored at once, the slot follows at the next start.|
     settings.protect|Protect Flash from updates|on|On: a large core's start locks the host and its app (flash 0x000000-0x3FFFFF) until power-off. LEFT/RIGHT: off.|
     settings.corecheck|Check the core copy|Off|On: every core start checks the core again and compares the copy in the flash: slower. For cores that freeze at the start.|
-    settings.fhbackup|Backup while compacting|DDR2|LEFT/RIGHT: DDR2 (fast) or the SD card / USB stick (survives a power cut).|
+    settings.fhbackup|Backup while compacting|DDR2|LEFT/RIGHT: DDR2 (fast) or a card or stick (survives a power cut).|
     settings.mcfolder|MultiCore folder|no cores yet|RETURN puts everything of MultiCore into its folder, or moves all to another medium or folder ("+ settings": they are in the folder). It asks first; the board restarts at the end.|
     settings.freelost|Free lost clusters||RETURN gives the clusters back that the FAT marks used and no file holds. No file changes.|DIV 
     settings.compact|Compact||RETURN asks first, then every file of /Flash is copied to the backup place and written back in one run each: the free space becomes one run. <- stops it before it deletes.|
@@ -98,8 +98,8 @@ page settings/eth|Ethernet|UP/DOWN select    LEFT/RIGHT or RETURN change    <- b
   eth.gw|Static Gateway|192.168.2.1|muted|dim 
   eth.dns|Static DNS|8.8.8.8|muted|dim 
   note||warn
-page settings/cores|Cores and ROMs|UP/DOWN scroll    I import ROMs    <- back
-  head|Each core keeps its ROMs and saves in a folder beside its .cor.|muted
+page settings/cores|Cores and ROMs|UP/DOWN scroll    R ROM folder    I import ROMs    <- back
+  head|No ROM folder set: R picks one.|muted
   line 0|Cores (folder beside the .cor, its ROM files, its saves)|host
   line 1|SD trx64.cor  no folder yet|muted
   line 2|Usb0 badicon.cor  no folder yet|muted

@@ -660,6 +660,14 @@ public:
         free(rec);
         return ok;
     }
+    bool core_folder(const char *cor_path, char *out, int len, bool *own_board)
+    {
+        uint32_t n = 0;
+        uint8_t *rec = record(cor_path, &n);
+        bool ok = rec && cm_folder_from_record(rec, n, out, len, own_board);
+        free(rec);
+        return ok;
+    }
     // T378: record 11, checked against its SHA-256 as the manifest names it.
     int core_sums(const char *cor_path, RomSum *out, int max)
     {

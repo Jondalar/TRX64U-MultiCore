@@ -193,14 +193,14 @@ static void lists(void)
     Resp o = GETR("/v1/ops");
     CHECK(o.status == 200);
     const OpRegistry *r = ops_of(hostops_ctx());
-    CHECK(r->nops() == 65 && r->nstates() == 17);
+    CHECK(r->nops() == 66 && r->nstates() == 18);
     for (int i = 0; i < r->nops(); i++) {                                     // S1: every operation is described
         const Resp one = GETR(std::string("/v1/ops/") + r->op_at(i)->name);
         CHECK(one.status == 200 && in(o, r->op_at(i)->name) && in(one, "\"title\":\"") && in(one, "\"help\":\"") && (in(one, "\"word\":\"/") || in(one, "\"word\":\"!")));
     }
     CHECK(GETR("/v1/ops/no.such").status == 404 && OP("no.such").status == 404);
     o = GETR("/v1/info");
-    CHECK(o.status == 200 && in(o, "\"api\":2") && in(o, "\"app\":\"host\"") && in(o, "\"ops\":65"));
+    CHECK(o.status == 200 && in(o, "\"api\":2") && in(o, "\"app\":\"host\"") && in(o, "\"ops\":66"));
 
     o = GETR("/v1/state");
     CHECK(o.status == 200 && in(o, "host.version") && in(o, "\"menu.entries\"") && in(o, "question.open"));
@@ -900,7 +900,7 @@ static void w3(void)
     for (const char *n : { "menu.rename", "menu.check", "menu.check_all", "config.default", "config.rename", "config.delete", "config.create", "config.get", "config.set", "config.take",
                            "settings.pick_medium", "files.info", "files.rename", "files.mkdir", "files.set_home", "files.start", "app.open", "app.close", "firmware.convert", "folder.use", "folder.move", "cores.download",
                            "cores.remove", "cores.update_all", "cores.read", "registry.add", "registry.remove", "netdrive.add", "netdrive.set", "netdrive.remove", "netdrive.test", "roms.clean",
-                           "access.pin", "access.key_new", "roms.drop", "esp.inspect", "setup.start", "picture.test", "wifi.scan", "wifi.last", "wifi.disconnect", "wifi.forget" }) {
+                           "access.pin", "access.key_new", "roms.drop", "roms.folder", "esp.inspect", "setup.start", "picture.test", "wifi.scan", "wifi.last", "wifi.disconnect", "wifi.forget" }) {
         const OpDesc *d = svc_desc(n);
         CHECK(ops_of(hostops_ctx())->find_op(n) && d && d->title[0] && d->help[0] && d->word[0]);
     }
@@ -1155,6 +1155,12 @@ static void by_key_and_call(void)
         printf("S2 F8: %-21s %s (%s, %s: %s)\n", k, ok ? "key and call: the same" : "DIFFERENT", was.c_str(), now.c_str(), note.c_str());
         CHECK(ok);
         OP("settings.set", std::string("{\"name\":\"") + k + "\",\"value\":\"" + was + "\"}");
+    }
+
+    // T415 S4, S5: Core program by every word that means the medium (the one of 0.4.0 too) and by "flash"
+    for (const char *v : { "medium", "sd", "SD card", "Core medium" }) {
+        CHECK(OP("settings.set", "{\"name\":\"settings.coreapp\",\"value\":\"flash\"}").status == 200 && val_of("settings.coreapp") == "Flash");
+        CHECK(OP("settings.set", std::string("{\"name\":\"settings.coreapp\",\"value\":\"") + v + "\"}").status == 200 && val_of("settings.coreapp") == "Core medium");
     }
 
     // the MultiCore folder: H in F3 and folder.use ask the same; the move itself needs the board's media (hostsetup.cc is a stub here)
@@ -1628,6 +1634,32 @@ static void t403(void)
     KEY('o');
     CHECK(!hs_home()[0]);
     rmtree("/Usb0/t403");
+}
+
+// T414 S1, S13: the ROM folder by the operation and the state; the import without a path takes it
+static void t414(void)
+{
+    fresh();
+    put("/Usb0/t414/lib/kernal.bin", 8192, 5);
+    hs_romdir_set("");
+    {
+        auto r = OP("roms.import");
+        CHECK(r.status == 400 && in(r, "Set a ROM folder or give one"));
+    }
+    CHECK(OP("roms.folder", "{\"path\":\"/Usb0/t414/lib\"}").status == 200 && !strcmp(hs_romdir(), "/Usb0/t414/lib"));
+    CHECK(in(GETR("/v1/state/roms.folder"), "/Usb0/t414/lib"));
+    CHECK(OP("roms.folder", "{\"path\":\"/Usb0/t414/nowhere\"}").status == 404 && !strcmp(hs_romdir(), "/Usb0/t414/lib"));
+    {
+        auto r = OP("roms.import");
+        CHECK(r.status == 200 && in(r, "\"job\":\""));
+    }
+    for (int i = 0; i < 5 && hostui_test_job_active(); i++) { loop(true); kb_push(KEY_ESCAPE); }
+    loop();
+    CHECK(!hostui_test_job_active());
+    rmtree("/Usb0/t414/lib");
+    CHECK(OP("roms.import").status == 404);
+    CHECK(OP("roms.folder", "{\"path\":\"/\"}").status == 200 && !hs_romdir()[0]);
+    rmtree("/Usb0/t414");
 }
 
 static void t393(void)
@@ -2161,6 +2193,7 @@ int main(int argc, char **argv)
     questions();
     t393();                            // early: the later parts leave pages open (Setup)
     t403();
+    t414();
     wifi();
     asking();
     repair();

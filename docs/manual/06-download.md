@@ -224,8 +224,8 @@ When several checks fail the line reads `Missing: <names>.` and `Connect the net
 
 | Line | Cause |
 |---|---|
-| `Registry app missing - copy the host update (.txu) to /SD/txu, then open F5 again` | `registry.u2a` is neither in `cores/apps` nor in `/Flash/trx`. The folder `txu` in the MultiCore folder is searched too |
-| `Registry app does not match this host - copy the host update (.txu) to /SD/txu, then open F5 again` | The file is from another host version |
+| `Registry app missing - copy the host update (.txu) to txu/ on a card or stick, then open F5 again` | `registry.u2a` is neither in `cores/apps` nor in `/Flash/trx`. The folder `txu` in the MultiCore folder is searched too |
+| `Registry app does not match this host - copy the host update (.txu) to txu/ on a card or stick, then open F5 again` | The file is from another host version |
 | `Not enough memory for the registry app - restart the board, then try again` | The host has no room for the app |
 
 When a `.txu` of the matching update is on an SD card or a USB stick, the host writes the app from it by itself.
@@ -263,7 +263,7 @@ When a `.txu` of the matching update is on an SD card or a USB stick, the host w
 
 ## 6.10 The empty boot menu
 
-6.10.1 An empty boot menu shows `No cores yet. Press F5 to download one, or F3 to add a .cor or .cfw from SD or USB.` (4.2.4). The page stays on the boot menu.
+6.10.1 An empty boot menu shows `No cores yet. Press F5 to download one, or F3 to add a .cor or .cfw from a card or stick.` (4.2.4). The page stays on the boot menu.
 
 ## 6.11 The firmware of Commodore and Gideon
 

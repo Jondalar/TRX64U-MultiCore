@@ -672,6 +672,9 @@ bool hs_joystick_menu_set(bool on) { g_rig_joymenu = on; return true; }
 static char g_rig_home[160];                         // T403: host.cfg [File Browser] Home directory
 const char *hs_home(void) { return g_rig_home; }
 bool hs_home_set(const char *p) { snprintf(g_rig_home, sizeof(g_rig_home), "%s", p); return true; }
+static char g_rig_romdir[160];                        // T414
+const char *hs_romdir(void) { return g_rig_romdir; }
+bool hs_romdir_set(const char *p) { snprintf(g_rig_romdir, sizeof(g_rig_romdir), "%s", p); return true; }
 int g_rig_led[3];                                        // T385: [LED] LED 1..3, 0 (Auto) as host.cfg's default
 int hs_led(int n) { return g_rig_led[n]; }
 bool hs_led_set(int n, int v) { g_rig_led[n] = v; return true; }

@@ -22,6 +22,7 @@ static FILE *R;
 static SdCardManager &M = sd_card_manager;
 static FileManager *FM;
 static t_device_state st() { return M.sd_card->get_state(); }
+static bool hidden() { return (M.sd_dev->info.attrib & AM_HID) != 0; }
 static void poll() { M.poll(); }
 static void after_ms(uint32_t ms) { sdmgr_tick += ms / portTICK_PERIOD_MS; }
 alignas(4) static uint8_t buf[16 * 512];
@@ -33,6 +34,17 @@ int main(int argc, char **argv)
     fflush(stdout); freopen(logp, "w", stdout); setvbuf(stdout, 0, _IOLBF, 0);
     FM = FileManager::getFileManager();
     fc.reset_all(); f_ctrl.v = 0; f_speed.v = 3; memset(&sd_stats, 0, sizeof sd_stats);
+
+    FM->attrib = &M.sd_dev->info.attrib;
+    // T415 S2, S6: the drive is in the root listing only while the slot is not empty
+    CHECK(hidden());                                                                                // before the first poll
+    f_switch.rd = 0; poll(); CHECK(st() == e_device_no_media && hidden() && FM->hidden_at_event.back());                 // no card: no drive
+    f_switch.rd = 0x04; poll(); CHECK(st() == e_device_not_ready && !hidden() && !FM->hidden_at_event.back());          // put in: listed, before it is started
+    poll(); CHECK(st() == e_device_ready && !hidden());
+    f_switch.rd = 0; poll(); CHECK(st() == e_device_no_media && hidden() && FM->hidden_at_event.back());                 // taken out: gone when the event arrives
+    f_switch.rd = 0x04; fc.deaf = true; poll(); poll(); CHECK(st() == e_device_error && !hidden());                      // in, does not answer: listed
+    f_switch.rd = 0; poll(); CHECK(st() == e_device_no_media && hidden());
+    fc.reset_all(); M.sd_card->set_state(e_device_unknown); M.sd_dev->attached = M.sd_dev->detached = 0; FM->events.clear(); f_switch.rd = 0x04;
 
     // ---- 1. a card is there at the start: ready, the volume attached once
     CHECK(st() == e_device_unknown);

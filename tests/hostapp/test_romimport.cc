@@ -52,7 +52,9 @@ struct Ram : FoFs, CmFs {
         h->pos += k;
         return (int)k;
     }
-    bool write(void *hh, const void *buf, uint32_t n) { Bytes &b = files[((H *)hh)->path]; b.insert(b.end(), (const uint8_t *)buf, (const uint8_t *)buf + n); return true; }
+    bool nowrite = false;                                                             // a write fails (a full card)
+    int bad_byte = -1;                                                                // T414: a write of a file that starts with this byte fails
+    bool write(void *hh, const void *buf, uint32_t n) { if (nowrite || (n && *(const uint8_t *)buf == bad_byte)) return false; Bytes &b = files[((H *)hh)->path]; b.insert(b.end(), (const uint8_t *)buf, (const uint8_t *)buf + n); return true; }
     bool close(void *hh) { delete (H *)hh; return true; }
     bool remove(const char *p) { return files.erase(p) || dirs.erase(p); }
     bool rename(const char *a, const char *b) { if (!files.count(a) || files.count(b)) return false; files[b] = files[a]; files.erase(a); return true; }
@@ -79,7 +81,10 @@ struct Ram : FoFs, CmFs {
         }
         return n;
     }
-    bool core_name(const char *p, char *name, int n) { snprintf(name, n, "%s", p); return true; }
+    std::map<std::string, std::string> names, folders;                                // the core's name (else its path) and the record's folder
+    bool core_name(const char *p, char *name, int n) { snprintf(name, n, "%s", names.count(p) ? names[p].c_str() : p); return true; }
+    std::map<std::string, bool> own_boards;                     // the record's flag board_caps
+    bool core_folder(const char *p, char *out, int n, bool *own) { if (!folders.count(p)) return false; snprintf(out, n, "%s", folders[p].c_str()); *own = own_boards.count(p); return true; }
     bool core_roms(const char *p, CmRows *o)
     {
         if (!needs.count(p)) return false;
@@ -143,6 +148,220 @@ static const RiCore *core(const RiPlan *p, const char *label)
 {
     for (int i = 0; i < p->ncores; i++) if (!strcmp(p->core[i].label, label)) return &p->core[i];
     return 0;
+}
+
+// T414: the search before a start
+struct Screen {
+    std::vector<std::string> lines, log;
+    int stop_after = -1;                                                              // the person stops at this look at the keys
+    int looks = 0;
+};
+static bool scr_say(void *c, const char *l) { Screen &s = *(Screen *)c; if (s.lines.empty() || s.lines.back() != l) s.lines.push_back(l); return s.stop_after >= 0 && s.looks++ >= s.stop_after; }
+static void scr_wait(void *, int) {}
+static void scr_log(void *c, const char *l) { ((Screen *)c)->log.push_back(l); }
+static uint32_t scr_now(void *) { return 0; }
+static bool there(const char *p) { return g_ram->dirs.count(p) != 0; }
+static int start_of(Ram &r, const char *set, Screen &s, const char **why)
+{
+    g_ram = &r;
+    r.opened.clear();
+    const RiStartIo io = { &s, scr_say, scr_wait, scr_log, scr_now };
+    return ri_start(r, r, page, there, "/SD/cores/c64.cor", set, io, why);
+}
+static bool said(const Screen &s, const char *what)
+{
+    for (auto &l : s.lines) if (l.find(what) != std::string::npos) return true;
+    return false;
+}
+static bool read_below(const Ram &r, const char *pre)
+{
+    for (auto &p : r.opened) if (!p.compare(0, strlen(pre), pre)) return true;
+    return false;
+}
+static void t414(void)
+{
+    const CmReq kernal = { "", "", "KERNAL", "kernal|kernal.bin", { 8192 }, 1, 0 }, jiffy = { "", "", "JiffyDOS", "jiffy.bin", { 8192 }, 0, 0 },
+                kick = { "", "", "Kickstart", ".rom", { 262144, 524288 }, 1 | 4 | 40 << 4, 0 };
+    const std::string cor = "/SD/cores/c64.cor", own = "/SD/cores/c64/roms/kernal.bin", lib = "/Usb0/lib";
+    const char *why = 0;
+    auto make = [&](Ram &r) {
+        r.folder("/SD/cores");
+        r.put(cor, 10, 1);
+        r.needs[cor] = { kernal, jiffy };
+        r.put(lib + "/a/kernal.bin", 8192, 2);
+        r.put(lib + "/b/kernal.bin", 8192, 3);
+        r.list_dump(cor, 0, lib + "/b/kernal.bin", "901227-03");
+        r.put(lib + "/jiffy.bin", 8192, 4);
+    };
+    {                                                                                 // S4: no folder set: nothing is read, nothing said
+        Ram r; make(r); Screen s;
+        CHECK(start_of(r, "", s, &why) == RI_GO && r.opened.empty() && s.lines.empty() && !r.files.count(own));
+    }
+    {                                                                                 // S2, S5: the ROM comes from the set folder or below it, the listed dump of two files of one name; the optional one with it
+        Ram r; make(r); Screen s;
+        CHECK(start_of(r, lib.c_str(), s, &why) == RI_GO && r.files[own] == r.files[lib + "/b/kernal.bin"] && r.files.count("/SD/cores/c64/roms/jiffy.bin"));
+        CHECK(said(s, "Looking for ROMs in /Usb0/lib") && !said(s, "Not found"));
+        Screen t;                                                                     // S3: the next start: the set folder is not touched, also with its stick away
+        CHECK(start_of(r, lib.c_str(), t, &why) == RI_GO && t.lines.empty() && !read_below(r, "/Usb0"));
+        CHECK(start_of(r, "/Usb1/gone", t, &why) == RI_GO && t.lines.empty());
+    }
+    {                                                                                 // S14: only an optional ROM is missing: no search
+        Ram r; make(r); Screen s;
+        r.put(own, 8192, 9);
+        CHECK(start_of(r, lib.c_str(), s, &why) == RI_GO && s.lines.empty() && !read_below(r, "/Usb0"));
+    }
+    {                                                                                 // S6: the folder is away, or empty: the start goes on, the folder and the ROM are named
+        Ram r; make(r); Screen s, t;
+        CHECK(start_of(r, "/Usb1x/gone", s, &why) == RI_GO && said(s, "/Usb1x/gone is not there:\nkernal"));
+        r.folder("/SD/empty");
+        CHECK(start_of(r, "/SD/empty", t, &why) == RI_GO && said(t, "Not found in /SD/empty:\nkernal"));
+    }
+    {                                                                                 // S7: a write error: the start stops with the reason, no half file stays
+        Ram r; make(r); Screen s;
+        r.nowrite = true;
+        why = 0;
+        CHECK(start_of(r, lib.c_str(), s, &why) == RI_FAILED && why && strstr(why, "kernal.bin not copied"));
+        for (auto &f : r.files) CHECK(f.first.compare(0, 14, "/SD/cores/c64/"));
+    }
+    {                                                                                 // S12: stopped at any look: no file stays half, the core starts nothing
+        for (int k = 0; k < 40; k++) {
+            Ram r; make(r); Screen s;
+            s.stop_after = k;
+            const int rc = start_of(r, lib.c_str(), s, &why);
+            for (auto &f : r.files) {
+                if (!f.first.compare(0, 14, "/SD/cores/c64/")) CHECK(f.second.size() == 8192 && f.first.find(".part") == std::string::npos);
+            }
+            if (rc == RI_GO) { CHECK(r.files.count(own)); break; }
+            CHECK(rc == RI_STOPPED);
+        }
+    }
+    {                                                                                 // S10: the Kickstart folder is empty, several versions: Auto gets the one the import chooses
+        Ram r; Screen s;
+        r.folder("/SD/cores");
+        r.put(cor, 10, 1);
+        r.needs[cor] = { kick };
+        r.put(lib + "/k13.rom", 262144, 5, 34, 5);
+        r.put(lib + "/k31.rom", 524288, 6, 40, 68);
+        CHECK(start_of(r, lib.c_str(), s, &why) == RI_GO && r.files.count("/SD/cores/c64/roms/k31.rom"));
+    }
+    {                                                                                 // S8: the stick is in the other port
+        setloc_volumes_fn() = [](SetVolume *v, int max) {
+            memset(v, 0, sizeof(*v) * 2);
+            snprintf(v[0].name, sizeof(v[0].name), "%s", "SD");
+            snprintf(v[1].name, sizeof(v[1].name), "%s", "Usb0");
+            return max > 1 ? 2 : 0;
+        };
+        Ram r; make(r); Screen s;
+        char at[CM_PATH];
+        g_ram = &r;
+        CHECK(ri_folder("/Usb1/lib", there, at, sizeof(at)) && !strcmp(at, "/Usb0/lib"));
+        CHECK(!ri_folder("/SD/lib", there, at, sizeof(at)) && !strcmp(at, "/SD/lib"));
+        CHECK(start_of(r, "/Usb1/lib", s, &why) == RI_GO && r.files.count(own));
+        setloc_volumes_fn() = 0;
+    }
+    setloc_volumes_fn() = [](SetVolume *v, int max) {                                // the board's volume names (without a source the roots are spelt in lower case)
+        memset(v, 0, sizeof(*v) * 2);
+        snprintf(v[0].name, sizeof(v[0].name), "%s", "SD");
+        snprintf(v[1].name, sizeof(v[1].name), "%s", "Usb0");
+        return max > 1 ? 2 : 0;
+    };
+    {                                                                                 // review 1a: what the core copies from its own old places is not looked for
+        const char *places[] = { "/SD/roms/vic20/kernal.bin", "/SD/cores/roms/kernal.bin", "/flash/roms/vic20/kernal" };
+        for (const char *pl : places) {
+            Ram r; make(r); Screen s;
+            r.folders[cor] = "vic20";
+            r.put(pl, 8192, 7);
+            CHECK(start_of(r, lib.c_str(), s, &why) == RI_GO && s.lines.empty() && !read_below(r, "/Usb0") && !r.files.count(own));
+        }
+    }
+    {                                                                                 // review 1a: one lies in an old place, one does not: only the other comes from the set folder
+        const CmReq basic = { "", "", "BASIC", "basic.bin", { 8192 }, 1, 0 };
+        Ram r; make(r); Screen s;
+        r.needs[cor] = { kernal, basic };
+        r.folders[cor] = "vic20";
+        r.put("/SD/roms/vic20/kernal.bin", 8192, 7);
+        r.put(lib + "/basic.bin", 8192, 8);
+        CHECK(start_of(r, lib.c_str(), s, &why) == RI_GO && r.files.count("/SD/cores/c64/roms/basic.bin") && !r.files.count(own) && !said(s, "Not found"));
+    }
+    {                                                                                 // review 1a: a core of another machine does not read /flash/roms itself: the search goes on
+        Ram r; make(r); Screen s;
+        r.folders[cor] = "vic20";
+        r.put("/flash/roms/kernal.bin", 8192, 7);
+        CHECK(start_of(r, lib.c_str(), s, &why) == RI_GO && r.files.count(own));
+    }
+    {                                                                                 // review 1a: trx64u.cor states its ROMs and is the firmware of a board of its own: it copies them from the flash itself, a VIC-20 ROM of the same name and size is not taken
+        Ram r; make(r); Screen s;
+        r.folders[cor] = "c64";
+        r.own_boards[cor] = true;
+        r.put("/flash/roms/kernal.bin", 8192, 7);
+        r.put(lib + "/kernal.bin", 8192, 2);
+        CHECK(start_of(r, lib.c_str(), s, &why) == RI_GO && s.lines.empty() && !read_below(r, "/Usb0") && !r.files.count(own));
+    }
+    {                                                                                 // review 1a: a core without a record (the compiled table: TRX64U) has them on the flash
+        Ram r; Screen s;
+        r.folder("/SD/cores");
+        r.put(cor, 10, 1);
+        r.names[cor] = "TRX64U";
+        r.put("/flash/roms/kernal.bin", 8192, 7);
+        r.put("/flash/roms/basic.bin", 8192, 7);
+        r.put("/flash/roms/chars.bin", 4096, 7);
+        r.put(lib + "/kernal.bin", 8192, 2);
+        CHECK(start_of(r, lib.c_str(), s, &why) == RI_GO && s.lines.empty() && !read_below(r, "/Usb0") && !r.files.count(own));
+    }
+    setloc_volumes_fn() = 0;
+    {                                                                                 // review 1b: dumps are listed: another file of the name and size is not taken; in a folder named as the core it is
+        Ram r; make(r); Screen s, t;
+        r.files.erase(lib + "/b/kernal.bin");
+        CHECK(start_of(r, lib.c_str(), s, &why) == RI_GO && !r.files.count(own) && said(s, "Not found in /Usb0/lib:\nkernal"));
+        r.put(lib + "/c64/kernal.bin", 8192, 6);
+        CHECK(start_of(r, lib.c_str(), t, &why) == RI_GO && r.files[own] == r.files[lib + "/c64/kernal.bin"]);
+    }
+    {                                                                                 // review 2: a misnamed dump in the core's own folder is copied under the right name
+        Ram r; make(r); Screen s;
+        const std::string odd = "/SD/cores/c64/roms/odd.bin";
+        r.put(odd, 8192, 5);
+        r.sums[cor].clear();
+        r.list_dump(cor, 0, odd, "901227-03");
+        CHECK(start_of(r, "/SD/cores/c64", s, &why) == RI_GO && r.files.count("/SD/cores/c64/roms/kernal") && r.files["/SD/cores/c64/roms/kernal"] == r.files[odd]);
+    }
+    {                                                                                 // review 3: a copy that fails does not end the loop, and stops the start only when the core lacks a ROM
+        Ram r; make(r); Screen s, t;
+        r.bad_byte = 4;                                                               // the optional one
+        why = 0;
+        CHECK(start_of(r, lib.c_str(), s, &why) == RI_GO && r.files.count(own) && !why);
+        Ram q; make(q);
+        q.bad_byte = 3;                                                               // the required one: the next is still copied
+        CHECK(start_of(q, lib.c_str(), t, &why) == RI_FAILED && why && strstr(why, "kernal.bin not copied") && q.files.count("/SD/cores/c64/roms/jiffy.bin") && !q.files.count(own));
+    }
+    {                                                                                 // review 4: a partition stays one; a drive alone has no second place
+        setloc_volumes_fn() = [](SetVolume *v, int max) {
+            memset(v, 0, sizeof(*v) * 2);
+            snprintf(v[0].name, sizeof(v[0].name), "%s", "SD");
+            snprintf(v[1].name, sizeof(v[1].name), "%s", "Usb1/Part2");
+            return max > 1 ? 2 : 0;
+        };
+        Ram r; Screen s;
+        char at[CM_PATH];
+        g_ram = &r;
+        r.folder("/Usb1/Part2/lib");
+        r.folder("/Usb1/lib");
+        CHECK(ri_folder("/Usb0/Part2/lib", there, at, sizeof(at)) && !strcmp(at, "/Usb1/Part2/lib"));
+        CHECK(!ri_folder("/Usb0", there, at, sizeof(at)) && !strcmp(at, "/Usb0"));
+        CHECK(!ri_folder("/Usb0/Part2", there, at, sizeof(at)));
+        setloc_volumes_fn() = 0;
+    }
+    {                                                                                 // review 7: a cut list ends at a name
+        char o[64];
+        ri_cut_names("basic.bin, char.bin", o, sizeof(o), 55);
+        CHECK(!strcmp(o, "basic.bin, char.bin"));
+        ri_cut_names("basic-901226-01.bin, kernal-901227-03.bin, chargen-901225-01.bin", o, sizeof(o), 55);
+        CHECK(!strcmp(o, "basic-901226-01.bin, kernal-901227-03.bin, ..."));
+    }
+    {
+        char o[48];
+        ri_short("/Usb0/a/very/long/path/to/the/folder/of/all/my/roms", o, sizeof(o), 26);
+        CHECK(strlen(o) == 26 && strstr(o, "...") && !strncmp(o, "/Usb0/a/", 8));
+    }
 }
 
 int main()
@@ -365,6 +584,7 @@ int main()
     w.silent = dd;                                                                    // ... and when the medium does not say that it is there
     CHECK(!hc_roms_drop_open(w, w, "/SD/Part2", dir, sizeof(dir), &why) && w.files.size() == 1);
 
+    t414();
     printf("test_romimport: %d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

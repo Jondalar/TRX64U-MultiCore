@@ -24,6 +24,7 @@
 #include "host_core_model.h"
 #include "host_core_cfgov.h"
 #include "host_core_txp.h"
+#include "romimport.h"
 #include <stdio.h>
 #include <string.h>
 #include "hostsetup.h"
@@ -397,9 +398,11 @@ void browse_delete(int armed)
 
 }  // namespace
 
-// T373: I on Cores and ROMs: the browser picks the folder that is searched; the page comes back when the pick or the import ends.
-static void roms_pick_start(void)
+// T373, T414 D8: the browser picks the ROM folder (R; I when none is set); the page comes back when the pick or the import ends.
+static bool g_pick_imports;                     // the pick was I's: the import follows
+static void roms_pick_start(bool then_import)
 {
+    g_pick_imports = then_import;
     hc_cm_close();
     hc_ui_go(HCV_BROWSE);
     hc_fo_pick_roms_start(hc_nav().bpath, hc_nav().bsel);
@@ -414,7 +417,7 @@ void hc_ui_mc_pick_start(void)
     hc_ui_go(HCV_BROWSE);
     hc_fo_pick_mc_start(hc_nav().bpath, hc_nav().bsel);
     hc_nav_set_br_mode(HCB_PICK);
-    hc_ui_note("Open the new folder. It must be on the SD card or a USB stick.", HCT_HOST);
+    hc_ui_note("Open the new folder. It must be on a card or stick.", HCT_HOST);
     g_changed = true;
 }
 
@@ -457,6 +460,19 @@ void hc_ui_pick_confirm(void)
         char path[200];
         const bool mc = hc_fo_pick_mc();
         snprintf(path, sizeof(path), "%s", hc_nav().bpath);
+        if (!mc) {                                                   // T414 D8: the picked folder is the set one now
+            char m[200], was[HC_NOTE_MAX];
+            snprintf(was, sizeof(was), "%s", hc_nav().note);
+            const int st = hostops_board("roms.folder", m, sizeof(m), path);
+            if (st != OPE_OK) {
+                refused(st, was, m);
+                return;                                              // not saved: the pick stays
+            }
+            if (!g_pick_imports) {
+                hc_ui_pick_end();
+                return;
+            }
+        }
         hc_nav_set_br_mode(HCB_NORMAL);
         hc_note_clear();
         if (mc) {
@@ -1005,8 +1021,21 @@ void nd_key(int act, int rawk)
 
 void settings_key(int act, int rawk)
 {
-    if (hc_nav().cm_mode == HCM_LIST && act == HCA_CORES_IMPORT) {
-        roms_pick_start();
+    if (hc_nav().cm_mode == HCM_LIST && (act == HCA_CORES_FOLDER || act == HCA_CORES_IMPORT)) {
+        char at[CM_PATH];
+        if (act == HCA_CORES_FOLDER || !hs_romdir()[0]) {
+            roms_pick_start(act == HCA_CORES_IMPORT);
+        } else if (!ri_folder(hs_romdir(), hc_folder_there, at, sizeof(at))) {
+            char name[48], m[80];
+            ri_short(hs_romdir(), name, sizeof(name), 40);
+            snprintf(m, sizeof(m), "%s is not there. R picks another.", name);
+            hc_cm_say(HCT_WARN, m);
+            g_changed = true;
+        } else {
+            hc_cm_close();                                          // read again when the import ends (hc_ui_cores_reopen)
+            key_op("roms.import", "");
+            g_changed = true;
+        }
         return;
     }
     if (hc_nav().cm_mode != HCM_OFF) {
@@ -1852,6 +1881,16 @@ void hc_ui_input(int k, HcUiResult *res)
     case HCX_BROWSE_PICK:                                 // T139: the browser picks the target folder
         if (int nr = hc_nav_act(ctx, act)) { selmove = (nr & HCN_SELMOVE) != 0; }
         else if (act == HCA_BROWSE_OPEN) { hc_ui_pick_confirm(); }
+        else if (act == HCA_BROWSE_HOME) {                    // T414 D12: no ROM folder, as O clears the home folder on the list of media
+            if (hc_fo_pick_roms() && hs_romdir()[0]) {
+                char m[200];
+                const int st = hostops_board("roms.folder", m, sizeof(m), "/");
+                if (st == OPE_OK) {
+                    hc_ui_pick_end();
+                }
+                hc_ui_note(m, st == OPE_OK ? HCT_OK : HCT_BAD);
+            }
+        }
         else if (act == HCA_BROWSE_PICK_CANCEL && hc_fo_pick_roms()) { hc_ui_pick_end(); }
         else if (act == HCA_BROWSE_PICK_CANCEL) {
             hc_ui_pick_end();

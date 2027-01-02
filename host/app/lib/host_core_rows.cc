@@ -395,7 +395,7 @@ void hc_browse_title(char *out, int n)
 {
     const HcNav &v = hc_nav();
     if (v.br_mode == HCB_PICK) {
-        snprintf(out, n, "%s: %s", hc_fo_pick_roms() ? "Import ROMs from" : hc_fo_pick_mc() ? "Move MultiCore to" : hc_fo_pick_move() ? "Move to" : "Copy to", v.bpath);
+        snprintf(out, n, "%s: %s", hc_fo_pick_roms() ? "ROM folder" : hc_fo_pick_mc() ? "Move MultiCore to" : hc_fo_pick_move() ? "Move to" : "Copy to", v.bpath);
     } else {
         snprintf(out, n, "%s", v.bpath);
     }
@@ -456,13 +456,13 @@ const char *hc_menu_foot(void)
     return hc_foot_page(buf, sizeof(buf), base, HCX_MENU);
 }
 
-// The footer of the list of media; the key that clears the home folder is named only while there is one (T403, UX review)
-static const char *media_foot(int foot)
+// A footer whose key O clears a folder that is set; the key is named only while there is one (T403, UX review; T414 D12)
+static const char *clear_foot(int foot, int ctx, bool set)
 {
     static char buf[240];
     char seg[48];
     const char *base = hc_foot(foot);
-    const char *at = !hs_home()[0] && hc_seg_text(HCX_BROWSE, HCA_BROWSE_HOME, seg, sizeof(seg)) ? strstr(base, seg) : 0;
+    const char *at = !set && hc_seg_text(ctx, HCA_BROWSE_HOME, seg, sizeof(seg)) ? strstr(base, seg) : 0;
     if (!at) {
         return base;
     }
@@ -487,10 +487,10 @@ static const char *browse_foot_base(void)
         return hc_foot(HCF_BR_INSPECT);
     }
     if (v.br_mode == HCB_PICK) {
-        return hc_fo_pick_roms() || hc_fo_pick_mc() ? hc_foot(HCF_BR_PICK_ROMS) : hc_fo_pick_move() ? hc_foot(HCF_BR_PICK_MOVE) : hc_foot(HCF_BR_PICK_COPY);
+        return hc_fo_pick_roms() || hc_fo_pick_mc() ? clear_foot(HCF_BR_PICK_ROMS, HCX_BROWSE_PICK, hc_fo_pick_roms() && hs_romdir()[0]) : hc_fo_pick_move() ? hc_foot(HCF_BR_PICK_MOVE) : hc_foot(HCF_BR_PICK_COPY);
     }
     if (hc_browse_at_media()) {
-        return media_foot(media_is_medium() ? HCF_BR_MEDIA : HCF_BR_NOMED);       // T352: F formats a medium; a network drive is none
+        return clear_foot(media_is_medium() ? HCF_BR_MEDIA : HCF_BR_NOMED, HCX_BROWSE, hs_home()[0] != 0);       // T352: F formats a medium; a network drive is none
     }
     if (hc_marks().count()) {
         return hc_foot(HCF_BR_MARKS);                      // T393 D2: the keys that act on the marks
@@ -1312,9 +1312,9 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         break;
     case SK_COREAPP:
         name = hc_set_name(SK_COREAPP);
-        snprintf(v, sizeof(v), "%s", hs_app_flash() ? "Flash" : "SD card");
+        snprintf(v, sizeof(v), "%s", hs_app_flash() ? "Flash" : "Core medium");
         help = hs_app_flash() ? "Flash: the program is copied to the flash too, so the first start of a core takes longer. Every later start, also Last at power-on, is a fast start from the flash. Stock firmware always does this."
-                              : "SD card: a large core's program comes from the SD card at every start; only its bitstream stays in the flash. No fast start, also not for Last at power-on. Stock firmware always uses the flash.";
+                              : "Core medium: a large core's program is read from where the core lies at each start; only the bitstream is in flash. No fast start, also not for Last at power-on. Stock firmware uses the flash.";
         break;
     case SK_HDMI: {
         name = hc_set_name(SK_HDMI);
@@ -1430,7 +1430,7 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
     case SK_CORES:
         name = hc_set_name(SK_CORES);
         snprintf(v, sizeof(v), "open");
-        help = "Each core's folder, its ROM files and saves. The page imports ROMs from a folder (I) and deletes the files that belong to no core (DEL).";
+        help = "Each core's folder, its ROM files and saves. The page sets the ROM folder (R), imports from it (I) and deletes the files of no core (DEL).";
         break;
     case SK_MCFOLDER:
         name = hc_set_name(SK_MCFOLDER);
@@ -1444,8 +1444,8 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         break;
     case SK_REPORT:
         name = hc_set_name(SK_REPORT);
-        snprintf(v, sizeof(v), "%s", g_rep_last[0] ? g_rep_last : "write to SD/USB");
-        help = "RETURN writes report/<date-time>.txt to the MultiCore folder, SD card or USB stick: versions, settings, cores, last log lines. No passwords or keys. Also at /v1/report.";   // T385: three lines at 480p (tab 1 has fourteen rows)
+        snprintf(v, sizeof(v), "%s", g_rep_last[0] ? g_rep_last : "write a file");
+        help = "RETURN writes report/<date-time>.txt to the MultiCore folder, a card or a stick: versions, settings, cores, last log lines. No passwords or keys. Also at /v1/report.";   // T385: three lines at 480p (tab 1 has fourteen rows)
         break;
     case SK_POWER_CYCLE:
         name = hc_set_name(SK_POWER_CYCLE);
@@ -1472,7 +1472,7 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
     case SK_FHBACKUP:
         name = hc_set_name(SK_FHBACKUP);
         snprintf(v, sizeof(v), "%s", hc_fh_backup_text());
-        help = "LEFT/RIGHT: DDR2 (fast) or the SD card / USB stick (survives a power cut).";
+        help = "LEFT/RIGHT: DDR2 (fast) or a card or stick (survives a power cut).";
         break;
     case SK_FREELOST: {
         name = hc_set_name(SK_FREELOST);
@@ -1635,7 +1635,7 @@ int hc_chips(HcChip *out, int cap)
         snprintf(out[n].text, sizeof(out[n].text), "USB");
         out[n++].ok = g_st.usb;
     }
-    if (n < cap) {
+    if (g_st.sd && n < cap) {                                    // T415: no card, no chip
         snprintf(out[n].text, sizeof(out[n].text), "SD");
         out[n++].ok = g_st.sd;
     }

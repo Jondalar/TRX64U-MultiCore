@@ -2870,7 +2870,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 +            snprintf(a, sizeof(a), "Backup: no room on /%s.", med[most].v.name);
 +            snprintf(b, sizeof(b), "It needs %s, %s are free.", need, has);
 +        } else {
-+            snprintf(a, sizeof(a), "No SD card and no USB stick found.");
++            snprintf(a, sizeof(a), "No card and no stick found.");
 +            snprintf(b, sizeof(b), "Insert one with %s free.", need);
 +        }
 +        static const answer retry[] = { { TX_TRY_AGAIN, NULL, NULL }, { TX_CANCEL, NULL, NULL } };
@@ -3863,7 +3863,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 +        say("6 Backup of the flash, 16 MB\n");
          uint32_t need = FLASH_TOTAL + 0x10000;
          char msg[80];
-         snprintf(msg, sizeof(msg), "No USB/SD with %d.%d MB free.\nInsert one. Retry?", (int)(need / 1000000), (int)((need / 100000) % 10));
+         snprintf(msg, sizeof(msg), "No card or stick with %d.%d MB free.\nInsert one. Retry?", (int)(need / 1000000), (int)((need / 100000) % 10));
 @@ -3121,14 +4599,14 @@
                  place pl[8];
                  int n = list_places(need, pl, 8);
@@ -3937,9 +3937,9 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
      for (;;) {
          clear_log();
 -        console_print(screen, C_HI "Test package" C_NORM " for the %s\n\n", rg->name);
--        console_print(screen, "Test install: writes nothing, backs\nup all 16 MB to USB/SD. Keep its\nTRXFL file: the way back by cable.\nInstall: writes; opens after a pass.\n");
+-        console_print(screen, "Test install: writes nothing, backs\nup all 16 MB to card/stick. Keep its\nTRXFL file: the way back by cable.\nInstall: writes; opens after a pass.\n");
 +        say(C_HI "Test package" C_NORM " for the %s\n\n", rg->name);
-+        say("Test install: writes nothing, backs\nup all 16 MB to USB/SD. Keep its\nTRXFL file: the way back by cable.\nInstall: writes; opens after a pass.\n");
++        say("Test install: writes nothing, backs\nup all 16 MB to card/stick. Keep its\nTRXFL file: the way back by cable.\nInstall: writes; opens after a pass.\n");
          int r = user_interface->popup(passed ? "Test install passed.\nInstall is open." : "Install is locked.\nRun Test install first.", 3, names, keys);
          if (r == 1) {
              passed = test_install(fl);
@@ -4176,7 +4176,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 +            char need[16];
 +            size_text(need, sizeof(need), (uint64_t)backup_need() + 999999);
 +            snprintf(a, sizeof(a), "with %s free. Insert one.", need);
-+            const line t[] = { { PG_GREY, "There is no SD card or USB stick" }, { PG_GREY, a }, { PG_GREY, "" }, { PG_WHITE, TX_AS_IT_WAS } };
++            const line t[] = { { PG_GREY, "There is no card or stick" }, { PG_GREY, a }, { PG_GREY, "" }, { PG_WHITE, TX_AS_IT_WAS } };
 +            if (ask(PG_YELLOW, TX_H_NO_ROOM, retry, 2, 0, t, 4) != 0) {
 +                return_to_menu(TX_H_CANCELLED, TX_NOTHING, "");
 +            }

@@ -121,7 +121,7 @@ def settings_items():
 SUBS = {"settings/wifi": ([("settings.wifi.radio", "toggle", "WiFi", "On", "wifi.radio"), ("settings.wifi.ssid", "info", "Connected to", "home", ""), ("settings.wifi.ip", "info", "IP address", "192.0.2.6", "")],
                           [("wifi.scan", "Scan for access points", False), ("wifi.manual", "Enter by hand", False), ("wifi.disconnect", "Disconnect", True), ("wifi.forget", "Forget", True)], []),
         "settings/eth": ([("settings.eth.dhcp", "toggle", "DHCP", "On", "eth.dhcp"), ("settings.eth.ip", "info", "IP address", "192.0.2.5", "")], [], []),
-        "settings/cores": ([("settings.cores.head", "info", "Cores with ROM needs", "2", "")], [("cores.import", "Import ROMs from a folder", False), ("cores.delete", "Delete unused ROMs", True)], ["Amiga 1200: 1 of 2 ROMs"])}
+        "settings/cores": ([("settings.cores.head", "info", "Cores with ROM needs", "2", "")], [("cores.import", "Import ROMs", False), ("cores.delete", "Delete unused ROMs", True)], ["Amiga 1200: 1 of 2 ROMs"])}
 
 
 def set_data(t):

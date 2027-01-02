@@ -30,7 +30,7 @@ asks for it, or when the core to start cannot start.
 |---|---|
 | `app <version>` | Version of the host application: `0.2.0+<commit>` for a build of `main` (SemVer from the file `VERSION`), `<branch>@<commit>` for a test build, `0.2.0` for a release (T172) |
 | `host <version>` | Version of the running host bitstream (a release: `0.3.0`). A test build adds the host key: `host <version> / <8 digits>`. There is no separate `contract` chip |
-| `SD` | Green when an SD card is present |
+| `SD` | Only while an SD card is in (green); without a card there is no chip |
 | `USB` | Green when a USB medium is present |
 | `LAN <address>`, `WiFi <address>` or `no network` | The address of the cable (first) or of the WiFi. Green with an address |
 
@@ -60,9 +60,9 @@ the Edit menu (7.1), not here.
 
 4.2.3 The note line shows the result of the last action.
 
-4.2.4 With no entries, the page shows `No cores yet. Press F5 to download one, or F3 to add a .cor or .cfw from SD or USB.` (Figure 4-2).
+4.2.4 With no entries, the page shows `No cores yet. Press F5 to download one, or F3 to add a .cor or .cfw from a card or stick.` (Figure 4-2).
 
-![The boot menu with no entry: it tells you to download a core (F5) or add one from SD or USB (F3)](img/host-menu-empty.png)
+![The boot menu with no entry: it tells you to download a core (F5) or add one from a card or stick (F3)](img/host-menu-empty.png)
 
 *Figure 4-2. F1 Boot menu with no entry.*
 
@@ -148,7 +148,7 @@ the phase:
 | Phase | Text |
 |---|---|
 | Check the firmware image or the bundle | `Checking the firmware image...` / `Checking the core...` |
-| Read the core from the SD card | `Reading the core from the SD card...` |
+| Read the core from its medium | `Reading the core...` |
 | The core is in the flash already | `Checking the flash...` |
 | Copy a full firmware to the flash | `Copying core to flash...`, then `Copying core to flash: application` |
 | Hand over | `Handing over...` |

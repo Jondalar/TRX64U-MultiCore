@@ -23,7 +23,7 @@ from the power-on until the menu shows (4.7.3).
 | **F7** | Edit menu | 7 |
 | **F8** (**SHIFT** + **F7**) | System | 8 |
 
-3.2.3 The header shows the address of the board (`LAN <address>` or `WiFi <address>`, the cable first; `no network` without an address), whether a USB stick (`USB`) and an SD card (`SD`) are present, the version of the host bitstream (`host <version>`, a test build adds its key) and the version of the host application (`app`, for example `0.2.0+1a2b3c4d`; a test build shows `<branch>@<commit>`) (4.1.5).
+3.2.3 The header shows the address of the board (`LAN <address>` or `WiFi <address>`, the cable first; `no network` without an address), whether a USB stick is present (`USB`), the chip `SD` while an SD card is in (without a card there is no chip), the version of the host bitstream (`host <version>`, a test build adds its key) and the version of the host application (`app`, for example `0.2.0+1a2b3c4d`; a test build shows `<branch>@<commit>`) (4.1.5).
 
 ![The boot menu: the first entry has the tag auto](img/host-boot-menu.png)
 

@@ -27,6 +27,7 @@ Asked by Alex (2027-01-01, translated): "Instead of only 'install ROMs from fold
 | S12 | P2 | Cancel during the search: back in the menu, no half file | emulator |
 | S13 | P1 | The folder is set and read over REST, web page and terminal; the board shows the same | unit, page |
 | S14 | P2 | Only an optional ROM is missing (JiffyDOS, 1571): no search | unit |
+| S15 | P1 | The ROM folder is cleared at the board and on the web page: no search at a start, the import asks for a folder again | unit, emulator, page |
 
 ## 3. Decision
 
@@ -35,10 +36,16 @@ Asked by Alex (2027-01-01, translated): "Instead of only 'install ROMs from fold
 - D3 (Alex, 2027-01-01, translated: "Let's try it", asked whether the host searches right before the start instead of each core) The host searches, in `hc_start_sequence`, for every start of a TRX core (menu, power-on, restart): after the staging, before
   the last point at which a start can be stopped. It uses the import's code for this one core. The core applications do not change, so it works for every installed core at once.
 - D4 It searches only when a folder is set and the core cannot start with what it has (a ROM it needs, or a complete set, is missing). Optional ROMs found on that walk are copied too. No folder set: nothing is read.
+  What the core copies itself at its start from its old places counts as there (review, 1a): `<root>/roms/<folder>`, `<root>/roms` for a shared drive ROM, the old `roms/` beside the `.cor`, and `/flash/roms` for a core that is the
+  firmware of a board of its own (the flag `board_caps` of its record; checked in the released `trx64u.cor` 0.4.5 and `trx64uk.cor` 0.4.0, which state BASIC, KERNAL and CHAR) or whose `.cor` states no ROM needs. For any other machine a file of
+  that name there is a wrong ROM. The core and the host read the places from one list (`corefolder.h` `rom_place`), the folder name comes from the `.cor`'s record. A ROM found there is not searched; when all needed ones are there:
+  no search and no notice.
 - D5 Matching, renaming, Kickstarts and limits are the import's (T373, T378). It copies without a question and overwrites nothing.
+  One rule is stricter at a start (review, 1b): where the core lists dumps for a ROM, only a listed dump or a file in a folder named after the core is taken, never a file that has only the name and the size (a Kickstart found by its version
+  stays as in the import). ROMs without checksums go by name and size. The import in F8 keeps its rule.
 - D6 The start panel says `Looking for ROMs in <folder>`. Cancel is the start's own. Not found: `Not found in <folder>: <ROMs>` for 2 s and in the start log, then the core starts and shows its message as today. Folder away: the same with
-  `<folder> is not there`. A copy that fails stops the start with the reason.
-- D7 `host.cfg`, `[ROMs] Folder`. Operation `roms.folder` (a path; `/` = none), state `roms.folder`, after the pattern of the home folder (T403). When the path is not there, the same path on the other USB volumes is tried.
+  `<folder> is not there`. A copy that fails is logged, the others still run; the start stops with the reason only when the core then lacks a ROM.
+- D7 `host.cfg`, `[ROMs] Folder`. Operation `roms.folder` (a path; `/` = none), state `roms.folder`, after the pattern of the home folder (T403). When the path is not there, the same path on the other USB volumes is tried (a partition stays one; a drive alone has no second place).
 - D8 F8, Cores and ROMs: the head shows the folder, `R` picks it, `I` imports from it. `roms.import` with a path takes another folder once. Without a path and without a set folder `I` picks as today and the picked folder becomes the set one; a client
   gets `Set a ROM folder or give one`.
 - D9 The web page shows the folder on Cores and ROMs and offers `Set as ROM folder` in its file browser, as for the home folder.
@@ -46,6 +53,7 @@ Asked by Alex (2027-01-01, translated): "Instead of only 'install ROMs from fold
 - D11 Separate, in the foundation: a copy of a ROM in a core that fails half way (full card) removes its file (`corefolder_copy_verified`). Today the half file counts as there. It reaches the cores with their next build.
 
 D4 to D11 are the architect's (2027-01-01) and the coordinator's choice, open to Alex's word.
+- D12 (Alex, 2027-01-01, translated: "The ROM folder shall be deletable, yes.") **O** in the pick of the ROM folder clears it, while one is set, and the page comes back; the key is the one that clears the home folder (T403). The web page offers `Clear ROM folder` on the list of drives. The folder and its files stay.
 
 ## 4. Out
 
@@ -54,8 +62,41 @@ PET a missing ROM of only the chosen model. Zipped ROMs are not read, as in the 
 
 ## 5. Built
 
-Nothing yet.
+2027-01-01, on branch `t414-rom-folder` here and in sdk-foundation (the foundation commit is in `FOUNDATION`).
+
+- `romimport.cc`: `ri_start`, the search before a start (own folder first, then the set folder), `ri_core_one` split out of `ri_cores`, `ri_folder` (the other USB port); the walk reads 128 entries a page.
+- `host_core.cc` calls it in `hc_start_sequence` for a TRX `.cor` through the platform hook `roms`; `hostui.cc` draws the lines and logs `[host] roms: ...`.
+- Setting `[ROMs] Folder` (`hostsetup_board.cc`), operation and state `roms.folder`, `roms.import` without a path; F8 head, `R`, `I`; the web page's `Set as ROM folder`.
+- The places a core copies from: `corefolder.h` `rom_place`, used by `rom_import`, `romset_import` and `ri_start`; the start panel's notice: `trx_start_notice`.
+- D11 in `coreapp/src/corefolder.cc`.
+- Review of 2027-01-01, repaired: the core's old places count (D4), listed dumps only at a start (D5), a misnamed dump is copied under the name the core takes, a failed copy does not end the loop (D6), the USB fallback keeps the partition (D7),
+  the ROM folder is looked at with a plain stat (a network drive that failed once is asked again; a dead one costs one network timeout, then fails at once until it is tried again), a list of missing names ends in `...` at a name, and the start
+  panel shows the names directly under the sentence, without the bar of the step before.
+- Only `R` picks the folder at the board; it is cleared by `roms.folder` with `/` (REST, terminal).
+
+Evidence (suites `hostapp`, `hostapp_render` and `coreapp` PASS on 2027-01-01 after the review's changes, RISC-V build PASS; emulator: `tests/hostapp/emu_t414.py`, 1080p60 and 480p60, 12 of 12 PASS, with the released VC-20 0.11.0 and made-up ROM files; the emulator ends at the
+hand-over to the core, so the core's own run is not seen there):
+
+| # | Evidence |
+|---|---|
+| S1 | unit (`test_romimport`, `test_hostops`); emulator `S1 R sets the folder`. Board: not run |
+| S2 | unit (`test_romimport`, `test_hostcore`); emulator `S2 S9` (`basic.bin`, `char.bin` copied, hand-over). Board: not run |
+| S3 | unit; emulator `S3` (`3 of 3 there`, the set folder not walked) |
+| S4, S5, S7, S8, S10, S14 | unit (`test_romimport`) |
+| S6 | unit; emulator `S6` (missing ROMs named, the start goes on). Board: not run |
+| S9 | emulator `S2 S9` |
+| S11 | not run (board only) |
+| S12 | unit; emulator `S12` (cancel, back in the menu, no file) |
+| S13 | unit (`test_hostops`: set, read, refuse, import). Page: `tests/hostweb/check_romdir.py` (by hand; headless Firefox against `mock_host.py`, whose `roms.folder` and head row the script makes up): `Set as ROM folder` sends `roms.folder`, Cores and ROMs shows the folder. Not against a board |
+
+D11: unit (`test_corefolder`). The review's rules (old places, listed dumps, target name, failed copy, partition, cut list): units in `test_romimport`.
+| S15 | unit (`test_hostcore`: key and foot; `test_hostops`: `/` clears); emulator `S15` at 480p60 (`R`, `O`: no folder, back on Cores and ROMs). Page: `check_romdir.py`, not run again |
+
+**After the UX review (2027-01-01, PASS with small findings):** `Nothing to copy` in place of `No ROM file to copy in this folder`, amber only while a core misses a ROM; `<folder> is not there. R picks another.`; the action is called `Import ROMs` everywhere.
 
 ## 6. Open
 
-- To measure: what the look at the core's ROM folder adds to a normal start; free memory at that point (the plan of a search takes about 145 KB).
+- Board: S1, S2, S6, S11; what the look at the core's ROM folder adds to a normal start (the log line `[host] roms: ... looked in <ms>`; the emulator said 5 to 95 ms, which says nothing about the board); free memory at that point (the plan of a
+  search takes about 145 KB).
+- Not run: a network drive (the one timeout of a dead one), and the direct start's two text rows (the emulator walk starts from the menu).
+- The host does not run the content check a core has for some ROMs: a file in an old place that has the name and the size but fails that check keeps the host from searching, and the core shows its message.

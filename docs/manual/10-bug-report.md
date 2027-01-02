@@ -18,14 +18,14 @@
 
 ![The System page, tab 1, with the row Bug report, before the report is written](img/host-settings.png)
 
-*Figure 10-1. F8 System, tab 1, before the report: the row `Bug report` reads `write to SD/USB`. After the report it shows the file name; without a clock the name starts with `nodate`.*
+*Figure 10-1. F8 System, tab 1, before the report: the row `Bug report` reads `write a file`. After the report it shows the file name; without a clock the name starts with `nodate`.*
 
 10.2.2 If the report cannot be written, the note reads `Bug report not written: <reason>`:
 
 | Reason | Cause |
 |---|---|
-| `no SD card or USB stick` | No medium is present |
-| `no SD card or USB stick takes a folder` | A medium is listed but takes no folder |
+| `no card or stick` | No medium is present |
+| `no card or stick takes a folder` | A medium is listed but takes no folder |
 | `another report is being made` | The host builds another report (for example for the network) |
 
 ## 10.3 Folder and file name

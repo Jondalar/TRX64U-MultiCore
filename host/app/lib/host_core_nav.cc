@@ -486,7 +486,7 @@ bool hc_browse_goto(const char *path, char *why, int cap)
 {
     path = home_resolve(path);
     if (path[0] != '/') {
-        snprintf(why, cap, "an absolute path, like /SD/games");
+        snprintf(why, cap, "an absolute path, like /USB0/games");
         return false;
     }
     if (strcmp(path, "/") && !(g_plat.exists && g_plat.exists(path))) {
@@ -918,3 +918,5 @@ void hc_nav_test_init(void)
     g_nav.view = HCV_MENU;
     g_nav.pm_mode = 0;                  // a bench case may end with the Picture page open
 }
+
+bool hc_folder_there(const char *path) { return g_plat.dir_there && g_plat.dir_there(path); }

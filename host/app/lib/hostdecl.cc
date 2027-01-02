@@ -82,7 +82,7 @@ const HAction ACTIONS[] = {
     // ---- the settings (F8) -----------------------------------------------------------------------------------------------------------
     FIELD("set.boot", "Boot behaviour: next", HVW_SET, "settings.boot", 1, 0, "Auto, Last, Menu; by name (auto, last, menu) with a set"),
     FIELD("set.boot_prev", "Boot behaviour: previous", HVW_SET, "settings.boot", -1, 0, "Menu, Last, Auto; the board's LEFT (T360: the web page's left arrow)"),
-    FIELD("set.coreapp", "Core program: SD card / Flash", HVW_SET, "settings.coreapp", 1, 0, "toggles; by name (sd, flash) with a set (T297 D16)"),
+    FIELD("set.coreapp", "Core program: Core medium / Flash", HVW_SET, "settings.coreapp", 1, 0, "toggles; by name (medium, flash) with a set (T297 D16)"),
     FIELD("set.joymenu", "Joystick in menus: Off / On", HVW_SET, "settings.joymenu", 1, 0, "toggles; by name (off, on) with a set (T287)"),
     FIELD("set.led1", "LED 1: next", HVW_SET, "settings.led1", 1, 0, "Auto, Off, Power, Drive, Drive idle, Hard disk, Audio filter; by name with a set (T385)"),
     FIELD("set.led1_prev", "LED 1: previous", HVW_SET, "settings.led1", -1, 0, "Audio filter back to Auto; the board's LEFT (T385)"),
@@ -109,7 +109,7 @@ const HAction ACTIONS[] = {
     FIELD("set.mcfolder", "MultiCore folder", HVW_SET, "settings.mcfolder", 1, HAF_FLOW, "puts everything into the MultiCore folder, or moves all to another medium or folder; asks first"),
     FIELD("set.cores_open", "Cores and ROMs page", HVW_SET, "settings.cores", 1, 0, "opens the page"),
     FIELD("set.setup_open", "Setup wizard", HVW_SET, "settings.setup", 1, 0, "starts the setup wizard at page 1 (T294)"),
-    FIELD("set.report", "Write the bug report", HVW_SET, "settings.report", 1, HAF_FLOW, "report/<date-time>.txt in the MultiCore folder, else on the SD card or a USB stick"),
+    FIELD("set.report", "Write the bug report", HVW_SET, "settings.report", 1, HAF_FLOW, "report/<date-time>.txt in the MultiCore folder, else on a card or stick"),
     FIELD("set.format", "Format the flash drive", HVW_SET, "settings.format", 2, HAF_FLOW, "asks first (RETURN = yes, <- = no); erases every file on /Flash (T327 D10)"),
     FIELD("set.appslot", "Application slot: 64 clusters more", HVW_SET, "settings.appslot", 1, 0, "256 to 1024 clusters, stored in host.cfg (T327 D6)"),
     FIELD("set.appslot_prev", "Application slot: 64 clusters less", HVW_SET, "settings.appslot", -1, 0, "256 to 1024 clusters, stored in host.cfg (T327 D6)"),
@@ -136,7 +136,8 @@ const HAction ACTIONS[] = {
     // ---- the Ethernet page (over the settings, T328 D13): the WiFi page's rows on the store "Ethernet Settings" ---------------------------------------------------------
     FIELD("eth.dhcp", "Use DHCP (Ethernet)", HVW_SET, "eth.dhcp", 1, 0, "the Ethernet page"),
     // ---- Cores and ROMs (over the settings): the question is the page's own, its answer is Y --------------------------------------------------
-    KEYSF("cores.import", "Import ROMs from a folder", HVW_SET, 0, HAF_FLOW, 0, "the Cores and ROMs page: pick a folder, then a list of what each core gets, then RETURN copies"),
+    KEYSF("cores.folder", "Set the ROM folder", HVW_SET, 0, HAF_FLOW, 0, "the Cores and ROMs page: pick the folder that is imported from and searched when a core starts without a ROM"),
+    KEYSF("cores.import", "Import ROMs", HVW_SET, 0, HAF_FLOW, 0, "the Cores and ROMs page: a list of what each core gets from the ROM folder, then RETURN copies; without one it picks the folder first"),
     KEYSF("cores.delete", "Delete what belongs to no core", HVW_SET, 0, HAF_FLOW | HAF_DESTRUCTIVE | HAF_FIND, "Delete the files that belong to no core?", "the Cores and ROMs page: the page asks twice"),
     // ---- the colour test (tab 1 of F8, the C key; it was the key of the F7 page) ----------------------------------------------------------------
     KEYS("net.colors", "Colour test", HVW_SET, 0, HAF_FIND, 0, -1, "F8 tab 1: the layer proof screen; <- returns"),

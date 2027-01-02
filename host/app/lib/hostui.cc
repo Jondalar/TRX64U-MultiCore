@@ -1105,8 +1105,9 @@ static const HcTakeIo core_take = { cs_board_last, cs_board_has, cs_board_take }
 #define CORE_LIST_KEEP core_list_keep
 #define CORE_SETTLE hc_web_cfg_settle
 #endif
+static int core_roms_start(const char *cor, const HcStartHooks &h, bool direct, const char **why);      // T414, below progress()
 static const HcPlatform core_plat = { core_cfg_load, core_cfg_save, core_cfg_changed, &board_fs, core_log, core_now, core_start_file, core_state_load, core_state_save,
-                                      core_record, core_record_flush, CORE_SEESAW, CORE_LIST_LOAD, CORE_LIST_SAVE, CORE_LIST_KEEP, hostfs_pointer_save, core_folder_make, CORE_SETTLE };
+                                      core_record, core_record_flush, CORE_SEESAW, CORE_LIST_LOAD, CORE_LIST_SAVE, CORE_LIST_KEEP, hostfs_pointer_save, core_folder_make, CORE_SETTLE , core_roms_start };
 
 // ... and of the navigation: the folder listing, and what the screen drops when the list is read anew.
 static int nav_list(const char *path, HostDirEntry *out, int max, int *total)
@@ -1130,6 +1131,12 @@ static void nav_arm_end(uint32_t token, int how) { hostapi_arm_end(token, how); 
 static bool nav_key_local(void) { return hostapi_key_local(); }
 static void nav_ask_gone(void) { hostapi_ask("", 0, 0); }
 static void nav_why(const char *path, char *out, int n) { hostfs_why(path, out, n); }
+// T414: the folder is there. A dead network drive answers after one network timeout, then at once until it is tried again (netshare.h: fast failure while down).
+static bool nav_dir_there(const char *path)
+{
+    FoStat st;
+    return hostfs_fo()->stat(path, &st) && st.dir;
+}
 // T403 D2, D6: the home folder can be opened now. A network drive that was tried and does not answer is not asked again: F3 shows the media at once.
 static bool nav_home_ok(const char *path)
 {
@@ -1146,10 +1153,9 @@ static bool nav_home_ok(const char *path)
         }
     }
 #endif
-    FoStat st;
-    return hostfs_fo()->stat(path, &st) && st.dir;
+    return nav_dir_there(path);
 }
-static const HcNavPlatform nav_plat = { nav_list, nav_exists, nav_arm_end, nav_key_local, 0, nav_ask_gone, nav_free_heap, nav_why, nav_home_ok };
+static const HcNavPlatform nav_plat = { nav_list, nav_exists, nav_arm_end, nav_key_local, 0, nav_ask_gone, nav_free_heap, nav_why, nav_home_ok, nav_dir_there };
 
 static void browse_load(void) { hc_browse_load(); }
 
@@ -4217,6 +4223,7 @@ static int progress(int step, int pct, const char *msg, void *)
     return 0;
 }
 
+// T414 D3, D6: the search before a start (romimport.h ri_start). Its line stands on the start panel; a direct start shows it on its overlay text.
 // hint_r: the start came from a menu entry and was refused while it read the file (missing, changed, damaged): the person is told
 // what to do about the entry. The check at the start of the host is gone (T101 S10); this is where a bad file is found.
 static char st_err_last[240];
@@ -4238,6 +4245,72 @@ static void start_fail(const char *why, bool hint_r = false)
     }
     hostapi_ask("", 0, 0);
     start_screen_close();
+}
+
+namespace {
+struct RomsSay {
+    const HcStartHooks *h;
+    bool direct;
+    char shown[200];
+};
+bool roms_say(void *ctx, const char *line)
+{
+    RomsSay &s = *(RomsSay *)ctx;
+    const bool fresh = strcmp(line, s.shown) != 0;
+    snprintf(s.shown, sizeof(s.shown), "%s", line);
+    char first[160];
+    snprintf(first, sizeof(first), "%s", line);
+    char *rest = strchr(first, '\n');
+    if (rest) {
+        *rest++ = 0;
+    }
+    if (s.direct) {
+#ifndef HOSTUI_RENDER_TEST             // the render bench has no text layer and no direct start
+        if (fresh) {
+            if (!rest && strlen(first) > 40 && (rest = strrchr(first, ' ')) != 0) {      // 40 characters a row
+                *rest++ = 0;
+            }
+            char two[100], names[48] = "";
+            if (rest && line[strlen(first)] == '\n') {          // the missing ROMs: whole names on the one row
+                ri_cut_names(rest, names, sizeof(names), 40);
+                rest = names;
+            }
+            snprintf(two, sizeof(two), "%s%s%s", first, rest ? "\n" : "", rest ? rest : "");
+            ovtext_line(two);
+        }
+#else
+        (void)fresh;
+#endif
+        return s.h->progress(0, 0, NULL, s.h->ctx) != 0;
+    }
+    const bool stop = s.h->progress(st_step, PROGRESS_NONE, first, s.h->ctx) != 0;      // the step stays, the line changes; the bar of the step before goes
+    if (fresh) {
+        start_screen_update(true);
+        if (have_ui && st.err) {
+            trx_start_notice(&st, rest ? rest : "");
+            trx_lv_handler();
+        }
+    }
+    return stop;
+}
+void roms_wait(void *, int ms) { vTaskDelay(pdMS_TO_TICKS(ms)); }
+void roms_log(void *, const char *line)
+{
+    printf("%s\n", line);
+    startrec_event("%s", !strncmp(line, "[host] ", 7) ? line + 7 : line);
+}
+uint32_t roms_now(void *) { return now_ms(); }
+}  // namespace
+
+static int core_roms_start(const char *cor, const HcStartHooks &h, bool direct, const char **why)
+{
+    RomsSay s = { &h, direct, "" };
+    const RiStartIo io = { &s, roms_say, roms_wait, roms_log, roms_now };
+    const int r = ri_start(*host_cores(), *hostfs_fo(), hostfs_page, hc_folder_there, cor, hs_romdir(), io, why);
+    if (!direct && have_ui && st.err && s.shown[0]) {
+        trx_start_notice(&st, "");
+    }
+    return r;
 }
 
 // The menu's way of starting (hostui.cc paints, host_core.cc decides the order: hc_start_sequence). The same sequence serves the direct boot.

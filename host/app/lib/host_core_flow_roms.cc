@@ -17,28 +17,15 @@ using namespace hcf;
 
 namespace {
 
-// malloc: the board's operator new stops the machine when the heap is empty
-RiPlan *plan_new(void)
-{
-    void *m = malloc(sizeof(RiPlan));
-    return m ? new (m) RiPlan : 0;
-}
-
 class RomsJob : public HcJob {
 public:
-    RomsJob(const HcFoEnv &fe, CmFs &c, const char *folder, bool d) : HcJob(*fe.base), fo(fe), cm(c), drop(d), plan(plan_new()), i(0), copied(0), failed(0), stopped(false), last(0), shown(-1)
+    RomsJob(const HcFoEnv &fe, CmFs &c, const char *folder, bool d) : HcJob(*fe.base), fo(fe), cm(c), drop(d), plan(ri_plan_new()), i(0), copied(0), failed(0), stopped(false), last(0), shown(-1)
     {
         kind = 12;
         list.clear();
         snprintf(root, sizeof(root), "%s", folder);
     }
-    ~RomsJob()
-    {
-        if (plan) {
-            plan->~RiPlan();
-            free(plan);
-        }
-    }
+    ~RomsJob() { ri_plan_free(plan); }
 
 protected:
     bool run() override;
@@ -76,7 +63,7 @@ bool RomsJob::on_tick(void *ctx, const char *what, int files)
     if (!j.last || t - j.last > 200) {
         char l[124];
         j.last = t ? t : 1;
-        hp_page(&j.pg, HCT_HOST, "Import ROMs from a folder");
+        hp_page(&j.pg, HCT_HOST, "Import ROMs");
         hp_line(&j.pg, 0, HCT_INK, "Looking for ROM files ...");
         hp_line(&j.pg, 1, HCT_MUTED, what);
         snprintf(l, sizeof(l), "%d found that a core can use", files);
@@ -99,7 +86,7 @@ int RomsJob::on_copy(void *ctx, int phase, uint64_t done, uint64_t total)
         char l[124];
         const RiCopy &c = j.plan->copy[j.i];
         j.shown = pct;
-        hp_page(&j.pg, HCT_HOST, "Import ROMs from a folder");
+        hp_page(&j.pg, HCT_HOST, "Import ROMs");
         snprintf(l, sizeof(l), "Copying %d of %d: %s", j.i + 1, n, c.as);
         hp_line(&j.pg, 0, HCT_INK, l);
         snprintf(l, sizeof(l), "to %s", j.plan->core[c.core].label);
@@ -111,6 +98,17 @@ int RomsJob::on_copy(void *ctx, int phase, uint64_t done, uint64_t total)
         idle(j.env);
     }
     return j.stopped;
+}
+
+// The page is amber only while there is no core or a core still misses a ROM
+static bool roms_lack(const RiPlan &p)
+{
+    for (int c = 0; c < p.ncores; c++) {
+        if (p.core[c].known && p.core[c].after < p.core[c].need) {
+            return true;
+        }
+    }
+    return !p.ncores;
 }
 
 // The list, before the copy (what each core will get) and after it (what it got): the cores that get something, the ones that miss something, then the complete ones.
@@ -214,7 +212,7 @@ bool RomsJob::run()
             return end(false);
         }
         state = HCJ_RESULT;
-        list.draw(env, HCT_BAD, "Import ROMs from a folder", "RETURN back", "Close");
+        list.draw(env, HCT_BAD, "Import ROMs", "RETURN back", "Close");
         HJ_WAIT_KEY(k);
         return end(false);
     }
@@ -228,11 +226,11 @@ bool RomsJob::run()
     if (plan->ncopies) {
         snprintf(t, sizeof(t), "Copy %d ROM %s to the cores?", plan->ncopies, plan->ncopies == 1 ? "file" : "files");
     } else {
-        snprintf(t, sizeof(t), "%s", "No ROM file to copy in this folder");
+        snprintf(t, sizeof(t), "%s", "Nothing to copy");
     }
     snprintf(title, sizeof(title), "%s", t);
     for (;;) {
-        list.draw(env, plan->ncopies ? HCT_HOST : HCT_WARN, title, plan->ncopies ? "RETURN copies    <- cancels" : "RETURN back", plan->ncopies ? "Copy" : "Close");
+        list.draw(env, plan->ncopies || !roms_lack(*plan) ? HCT_HOST : HCT_WARN, title, plan->ncopies ? "RETURN copies    <- cancels" : "RETURN back", plan->ncopies ? "Copy" : "Close");
         do {
             HJ_WAIT_KEY(k);
             if (k == KEY_ESCAPE || k == KEY_BREAK || k == KEY_LEFT || (k == KEY_RETURN && !plan->ncopies)) {

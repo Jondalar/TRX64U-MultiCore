@@ -190,6 +190,7 @@ static const HcKey KEYMAP[] = {
     // F3, the target pick of a copy or move
     K(HCX_BROWSE_PICK, KEY_UP, CURSOR_UP), K(HCX_BROWSE_PICK, KEY_DOWN, CURSOR_DOWN),
     K(HCX_BROWSE_PICK, KEY_LEFT, BROWSE_UP), K(HCX_BROWSE_PICK, KEY_RIGHT, BROWSE_ENTER), K(HCX_BROWSE_PICK, KEY_RETURN, BROWSE_OPEN),
+    LET(HCX_BROWSE_PICK, 'o', BROWSE_HOME),                    // T414 D12: the pick of the ROM folder, while one is set
     K(HCX_BROWSE_PICK, KEY_ESCAPE, BROWSE_PICK_CANCEL), K(HCX_BROWSE_PICK, KEY_BREAK, BROWSE_PICK_CANCEL),
     // F3, the pick of a .cfw/.ue2 to look into
     K(HCX_BROWSE_INSPECT, KEY_UP, CURSOR_UP), K(HCX_BROWSE_INSPECT, KEY_DOWN, CURSOR_DOWN),
@@ -238,7 +239,7 @@ static const HcKey KEYMAP[] = {
     K(HCX_PICMODES, KEY_LEFT, BACK), K(HCX_PICMODES, KEY_ESCAPE, BACK), K(HCX_PICMODES, KEY_BREAK, BACK),
     // F8, Cores and ROMs: the list, then the two questions (Y is yes; RETURN and every other key is no)
     K(HCX_CORES, KEY_UP, CURSOR_UP), K(HCX_CORES, KEY_DOWN, CURSOR_DOWN), K(HCX_CORES, KEY_ESCAPE, BACK), K(HCX_CORES, KEY_BREAK, BACK), K(HCX_CORES, KEY_LEFT, BACK),
-    K(HCX_CORES, KEY_DELETE, CORES_DELETE), K(HCX_CORES, KEY_BACK, CORES_DELETE), LET(HCX_CORES, 'i', CORES_IMPORT),
+    K(HCX_CORES, KEY_DELETE, CORES_DELETE), K(HCX_CORES, KEY_BACK, CORES_DELETE), LET(HCX_CORES, 'r', CORES_FOLDER), LET(HCX_CORES, 'i', CORES_IMPORT),
     K(HCX_CORES_ASK1, KEY_UP, CURSOR_UP), K(HCX_CORES_ASK1, KEY_DOWN, CURSOR_DOWN), LET(HCX_CORES_ASK1, 'y', CORES_YES), K(HCX_CORES_ASK1, KEY_RETURN, CORES_NO),
     K(HCX_CORES_ASK1, HC_KEY_ANY, CORES_NO),
     K(HCX_CORES_ASK2, KEY_UP, CURSOR_UP), K(HCX_CORES_ASK2, KEY_DOWN, CURSOR_DOWN), LET(HCX_CORES_ASK2, 'y', CORES_YES), K(HCX_CORES_ASK2, KEY_RETURN, CORES_NO),
@@ -436,9 +437,9 @@ static const Seg F_SET_JOB[] = { S1("% stops", BACK) };                         
 static const Seg F_SET_WRITE[] = { SX("Writing the drive: do not power off") };                                                                   // tab 3, a flash job past its stop point (the write-back, a restore, Free lost clusters): no key acts
 static const Seg F_ET[] = { SEL, S3("%/% or % change", WIFI_DEC, WIFI_INC, WIFI_ACTIVATE), S1("% back", BACK) };                                // T328 D13: the Ethernet page
 static const Seg F_SET_ASK[] = { S1("% yes", SET_POWER_YES), S1("% no", SET_POWER_NO) };          // T305 D2: the words of the question's note
-static const Seg F_CM_LIST[] = { S2("%/% scroll", CURSOR_UP, CURSOR_DOWN), S1("% import ROMs", CORES_IMPORT), S1("% delete the files of no core", CORES_DELETE), S1("% back", BACK) };
-static const Seg F_CM_EMPTY[] = { S2("%/% scroll", CURSOR_UP, CURSOR_DOWN), S1("% import ROMs", CORES_IMPORT), S1("% back", BACK) };
-static const Seg F_BR_PICK_ROMS[] = { SEL, S1("% opens a folder", BROWSE_OPEN), S1("% up a folder", BROWSE_UP), S1("% on .. or a file uses this folder", BROWSE_OPEN),
+static const Seg F_CM_LIST[] = { S2("%/% scroll", CURSOR_UP, CURSOR_DOWN), S1("% ROM folder", CORES_FOLDER), S1("% import ROMs", CORES_IMPORT), S1("% delete the files of no core", CORES_DELETE), S1("% back", BACK) };
+static const Seg F_CM_EMPTY[] = { S2("%/% scroll", CURSOR_UP, CURSOR_DOWN), S1("% ROM folder", CORES_FOLDER), S1("% import ROMs", CORES_IMPORT), S1("% back", BACK) };
+static const Seg F_BR_PICK_ROMS[] = { SEL, S1("% opens", BROWSE_OPEN), S1("% up", BROWSE_UP), S1("% on .. or a file uses this folder", BROWSE_OPEN), S1("% clear ROM folder", BROWSE_HOME),
                                       S1("% cancels", BROWSE_PICK_CANCEL) };
 static const Seg F_CM_ASK1[] = { S1("% continues", CORES_YES), S1("% or any other key cancels (No)", CORES_NO) };
 static const Seg F_CM_ASK2[] = { S1("% deletes the entries listed", CORES_YES), S1("% or any other key cancels (No)", CORES_NO) };
@@ -1185,6 +1186,7 @@ void hc_ftp_set(bool on) { ftp_state_set(on); }
 // ---- the start sequence ----------------------------------------------------------------------------------------------------------------------
 #include "legacy.h"
 #include "hostsetup.h"
+#include "romstart.h"
 #include "faststart_rec.h"
 #include "blingled.h"
 
@@ -1291,15 +1293,22 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
                 snprintf(ln, sizeof(ln), "[host] staging: %s in flash (checked %u ms), %u ms in all, largest free flash run %u KiB", plan.app_sd ? "bitstream" : "core",
                          (unsigned)plan.ms_check, (unsigned)plan.ms_total, (unsigned)((uint64_t)plan.free_run * plan.cluster / 1024));
             } else if (plan.app_sd) {
-                snprintf(ln, sizeof(ln), "[host] staging: bitstream copied to flash, program from the SD card (SD read %u ms, bitstream %u ms), %u ms in all, largest free flash run %u KiB",
+                snprintf(ln, sizeof(ln), "[host] staging: bitstream copied to flash, program from the core's medium (medium read %u ms, bitstream %u ms), %u ms in all, largest free flash run %u KiB",
                          (unsigned)plan.ms_read, (unsigned)plan.ms_bit, (unsigned)plan.ms_total, (unsigned)((uint64_t)plan.free_run * plan.cluster / 1024));
             } else {
-                snprintf(ln, sizeof(ln), "[host] staging: core copied to flash (SD read %u ms, bitstream %u ms, application %u ms), %u ms in all, largest free flash run %u KiB",
+                snprintf(ln, sizeof(ln), "[host] staging: core copied to flash (medium read %u ms, bitstream %u ms, application %u ms), %u ms in all, largest free flash run %u KiB",
                          (unsigned)plan.ms_read, (unsigned)plan.ms_bit, (unsigned)plan.ms_app, (unsigned)plan.ms_total,
                          (unsigned)((uint64_t)plan.free_run * plan.cluster / 1024));
             }
             g_plat.log(ln);
             hc_record(ln);
+        }
+        // T414 D3: a core that cannot start without a ROM gets it from the ROM folder, while the start can still be stopped. Not a stock firmware (it uses no core folder).
+        if (g_plat.roms && plan.info.from_cor && plan.info.cor_origin == COR_ORIGIN_TRX) {
+            const int r = g_plat.roms(e.path, h, direct, &why);
+            if (r != RI_GO) {
+                return r == RI_STOPPED ? CORE_ABORTED : why;
+            }
         }
         if (direct) {
             if (h.progress(0, 0, NULL, h.ctx)) {                // the last moment the start can stop with nothing loaded

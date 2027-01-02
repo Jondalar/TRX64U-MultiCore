@@ -7,6 +7,7 @@
 #include "host_core_nav.h"
 #include "host_core_txp.h"
 #include "host_core_nd.h"
+#include "romstart.h"
 #include "setloc.h"
 #include "keyboard.h"
 #include <stdio.h>
@@ -53,6 +54,8 @@ static void legends()
     CHECK_S(hc_foot(HCF_BR_MARKS), "UP/DOWN select    SPACE mark    C= A all    C= N none    C copy    M move    DEL delete    LEFT up a folder    V picture");      // T393
     CHECK_S(hc_foot(HCF_BR_PICK_COPY), "UP/DOWN select    RETURN opens a folder    LEFT up a folder    RETURN on .. or a file copies here    <- cancels");
     CHECK_S(hc_foot(HCF_BR_PICK_MOVE), "UP/DOWN select    RETURN opens a folder    LEFT up a folder    RETURN on .. or a file moves here    <- cancels");
+    CHECK_S(hc_foot(HCF_BR_PICK_ROMS), "UP/DOWN select    RETURN opens    LEFT up    RETURN on .. or a file uses this folder    O clear ROM folder    <- cancels");      // T414 D12
+    CHECK(hc_resolve(HCX_BROWSE_PICK, 'o') == HCA_BROWSE_HOME);
     CHECK_S(hc_foot(HCF_BR_ASK), "RETURN replaces the file    any other key cancels");
     CHECK_S(hc_foot(HCF_BR_ASK_REG), "RETURN or Y replaces the file    any other key cancels");      // T271 D14: Replace? Y/N
     CHECK_S(hc_foot(HCF_BR_TXP), "UP/DOWN select    SPACE mark    P register patch    C copy    M move    E rename    N new folder    DEL delete    LEFT up a folder    V picture");
@@ -62,7 +65,7 @@ static void legends()
     CHECK_S(hc_foot(HCF_BR_TXU), "UP/DOWN select    SPACE mark    U update    C copy    M move    E rename    N new folder    DEL delete    LEFT up a folder    V picture");
     CHECK_S(hc_foot(HCF_BR_INSPECT), "UP/DOWN select    RIGHT open folder    LEFT up a folder    RETURN inspects a .cfw/.ue2    <- back");
     CHECK_S(hc_foot(HCF_BR_CFW), "UP/DOWN select    SPACE mark    A add    S start    P package    R restore    C copy    M move    E rename    N new folder    DEL delete    LEFT up    V picture");
-    CHECK_S(hc_foot(HCF_CM_LIST), "UP/DOWN scroll    I import ROMs    DEL delete the files of no core    <- back");
+    CHECK_S(hc_foot(HCF_CM_LIST), "UP/DOWN scroll    R ROM folder    I import ROMs    DEL delete the files of no core    <- back");
     CHECK_S(hc_foot(HCF_CM_ASK1), "Y continues    RETURN or any other key cancels (No)");
     CHECK_S(hc_foot(HCF_CM_ASK2), "Y deletes the entries listed    RETURN or any other key cancels (No)");
     CHECK_S(hc_foot(HCF_WM), "UP/DOWN select    LEFT/RIGHT or RETURN change    S AP list    M enter AP    L last AP    D disconnect    F forget    <- back");
@@ -71,7 +74,7 @@ static void legends()
           && hc_resolve(HCX_PICMODES, KEY_RIGHT) == HCA_NONE && hc_resolve(HCX_PICMODES, 'x') == HCA_NONE);
     CHECK(hc_resolve(HCX_PICMODES, 'v') == HCA_PICTURE_STEP);                                   // V opens the page; on the page it is the global key again
     CHECK(hc_resolve(HCX_SET, KEY_LEFT) == HCA_SET_DEC);       // the closed Picture row is a row of the list: LEFT / RIGHT are consumed in settings_key (Q-D5.1)
-    CHECK_S(hc_foot(HCF_CM_EMPTY), "UP/DOWN scroll    I import ROMs    <- back");
+    CHECK_S(hc_foot(HCF_CM_EMPTY), "UP/DOWN scroll    R ROM folder    I import ROMs    <- back");
     CHECK_S(hc_nav_key(0), "F1");
     CHECK_S(hc_nav_key(1), "F3");
     CHECK_S(hc_nav_key(2), "F5");
@@ -130,7 +133,7 @@ static void resolve()
     CHECK(hc_resolve(HCX_BROWSE_PICK, KEY_RIGHT) == HCA_BROWSE_ENTER && hc_resolve(HCX_BROWSE_INSPECT, KEY_RIGHT) == HCA_BROWSE_ENTER);
     CHECK(hc_resolve(HCX_BROWSE_PICK, 'c') == HCA_NONE && hc_resolve(HCX_BROWSE_INSPECT, 'a') == HCA_NONE);           // the copy / add keys do nothing in a pick
     for (int c = 'a'; c <= 'z'; c++) {                                          // no letter of the browser and no DEL acts in a pick: no format, delete, move, unzip, add, start (V is the picture, on every page)
-        CHECK(c == 'v' || (hc_resolve(HCX_BROWSE_PICK, c) == HCA_NONE && hc_resolve(HCX_BROWSE_INSPECT, c) == HCA_NONE));
+        CHECK(c == 'v' || ((c == 'o' || hc_resolve(HCX_BROWSE_PICK, c) == HCA_NONE) && hc_resolve(HCX_BROWSE_INSPECT, c) == HCA_NONE));
     }
     CHECK(hc_resolve(HCX_BROWSE_PICK, KEY_DELETE) == HCA_NONE && hc_resolve(HCX_BROWSE_PICK, KEY_BACK) == HCA_NONE && hc_resolve(HCX_BROWSE_INSPECT, KEY_DELETE) == HCA_NONE);
     CHECK(hc_resolve(HCX_BROWSE_PICK, KEY_BREAK) == HCA_BROWSE_PICK_CANCEL && hc_resolve(HCX_BROWSE_INSPECT, KEY_ESCAPE) == HCA_BROWSE_PICK_CANCEL);
@@ -535,6 +538,26 @@ static void start_sequence()
         static const HcPlatform none = { p_load, p_save, p_changed };
         hc_init(&none);
     }
+    // T414 S2: the search for the ROMs comes after the staging, before the last point to stop; not for a stock firmware; RI_STOPPED stops the start, RI_FAILED says why
+    {
+        static int rc;
+        HcPlatform plat = { p_load, p_save, p_changed };
+        plat.roms = [](const char *p, const HcStartHooks &, bool direct, const char **why) { stub_calls.push_back(std::string(direct ? "roms direct " : "roms ") + p); *why = "x.bin not copied: full"; return rc; };
+        hc_init(&plat);
+        rc = RI_GO;
+        r = run_seq(true, false, false, HC_START_MENU);
+        CHECK(r.jumped && r.calls.find("legacy_stage") < r.calls.find("roms /SD/a.cor") && r.calls.find("roms /SD/a.cor") < r.calls.find("progress 2 100"));
+        rc = RI_STOPPED;
+        r = run_seq(true, false, false, HC_START_DIRECT);
+        CHECK(!r.jumped && r.why == CORE_ABORTED && has(r.calls, "roms direct /SD/a.cor"));
+        rc = RI_FAILED;
+        r = run_seq(true, false, false, HC_START_MENU);
+        CHECK(!r.jumped && r.why == "x.bin not copied: full" && !has(r.calls, "lock_flash"));
+        r = run_seq(true, false, false, HC_START_MENU, 0, false, "/SD/a.cfw");
+        CHECK(!has(r.calls, "roms"));
+        static const HcPlatform none = { p_load, p_save, p_changed };
+        hc_init(&none);
+    }
     // T290 D9: a stock firmware (.cfw): menu start and direct start alike write a one-shot record and ask for the power cycle (nothing after it when it goes out), and start from
     // here when it cannot; the host writes no persistent record; a large .cor leaves no record
     stub_fast_arm_ok = true;
@@ -636,9 +659,9 @@ static void start_sequence()
         rec.clear();
         r = run_seq(true, false, false, HC_START_MENU);
         CHECK(!has(r.calls, "restage") && has(r.calls, "fast_oneshot"));
-        CHECK_S(line_with("staging:"), "[host] staging: core copied to flash (SD read 9000 ms, bitstream 2500 ms, application 1800 ms), 14000 ms in all, largest free flash run 2000 KiB");
+        CHECK_S(line_with("staging:"), "[host] staging: core copied to flash (medium read 9000 ms, bitstream 2500 ms, application 1800 ms), 14000 ms in all, largest free flash run 2000 KiB");
         CHECK(!rec.empty() && rec[0].compare(0, 8, "staging:") == 0 && has(r.calls, "record_flush"));
-        // T297 D16 (S10): [Start] Core program = SD card: an own large core is staged with app_sd, arms no record, cycles no power and hands over from here; in the flash
+        // T297 D16 (S10): [Start] Core program = Core medium: an own large core is staged with app_sd, arms no record, cycles no power and hands over from here; in the flash
         // already, its application is read from the SD card for that; a stock firmware takes the flash way whatever the setting says
         {
             extern bool stub_app_flash;
@@ -650,7 +673,7 @@ static void start_sequence()
             rec.clear();
             r = run_seq(true, false, false, HC_START_MENU);
             CHECK(has(r.calls, "legacy_stage sd|") && !has(r.calls, "fast_oneshot") && !has(r.calls, "restage") && has(r.calls, "record_flush|lock_flash|av_core|before_jump full|legacy_jump"));
-            CHECK_S(line_with("staging:"), "[host] staging: bitstream copied to flash, program from the SD card (SD read 9000 ms, bitstream 2500 ms), 14000 ms in all, largest free flash run 2000 KiB");
+            CHECK_S(line_with("staging:"), "[host] staging: bitstream copied to flash, program from the core's medium (medium read 9000 ms, bitstream 2500 ms), 14000 ms in all, largest free flash run 2000 KiB");
             stub_in_flash = true;
             lines.clear();
             r = run_seq(true, false, false, HC_START_DIRECT);
