@@ -56,7 +56,8 @@ PoC, sdk-foundation branch `feat/board-from-bitstream` (d52cc7f7, e722faf1; pipe
 Needed:
 
 - Marks in the table for: no SD slot (T410 §6; [T415](T415-sd-only-when-a-card-is-in.md) may already cover the chip in the top bar), one power button instead of three, no clock chip with its set-up, no EDID yet.
-- Every other place that has 100 MHz compiled in: `-DCLOCK_FREQ=100000000` in `app/lib/appflags.mk` stays as a trap for new code. Proposal: remove the define, so that such code does not compile.
+- The places that still ask for the clock while compiling: `sd_card.cc` (`#if CLOCK_FREQ > 50000000`, the SD divider), `esp32.cc` and `wifi_cmd.cc` (`#if CLOCK_FREQ == 66666667`). The define `-DCLOCK_FREQ=100000000` (`app/lib/appflags.mk`) can go only
+  after them, because a missing define counts as 0 in an `#if` and nobody notices. Then lint refuses the name.
 - A test that runs the units once with board type 1. Today the Mac build always says type 0, so the new branches of the code are not tested there.
 - Patches, apps and add-ons (`.txp`, apps): whether any of them assumes 100 MHz or a flash address was not looked at.
 
