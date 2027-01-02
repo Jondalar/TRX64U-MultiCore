@@ -51,7 +51,8 @@ A **T number** (T405) is the number of a spec. A **board step** is a check by ha
 5. Third-party code: origin and licence are in `PROVENANCE.md`. Gideon's sources are changed through a patch in `tools/patches/gideon`, not by hand (#500).
 6. The commits are small, in English, without `Co-Authored-By: Claude` and without a session line.
 
-A draft is for work that others should see early, or that waits for a board test (#205). It says what it waits for.
+A draft is for work that others should see early, or that waits for a board test (#205). Its text says so right after the first paragraph, as a list
+**Draft. To do before it is ready for review** (§5). Before opening one, ask of each point whether it can be done now; what can be done now is done first.
 
 ## 5. The text
 
@@ -66,7 +67,25 @@ line alone (#430)`. Not the activity ("Fix bug", "Update code").
 4. **Checked:** the command or the run number with its commit, the result as a number, what a control showed. For a board: which board, which build, what was
    done and what was seen. A measurement stands beside the value before.
 5. The review: who or what, the reviewed commit, the most important case, what became of the findings.
-6. **Not checked** / **Open:** every gap by name, the board above all, and who can close it. This part is never left out because it looks bad.
+6. **Not checked** / **Open:** every gap by name, the board above all, and what it takes to close it (a board, a part, a decision). This part is never
+   left out because it looks bad.
+
+**A draft, or one that needs another pull request,** has these after the first paragraph, so that nobody has to search for them:
+
+- **Draft. To do before it is ready for review:** numbered checkboxes. Each has the reason, the action, and "Done when" with a result that can be seen.
+- **Before the merge:** steps that come after the review, such as the merge in trx64-mc/sdk-foundation and then the sync of `FOUNDATION`. They never stand in
+  the draft list: the other pull request waits for its review too.
+- **Merge order:** one order with every pull request the text names, and the reason. If another order works too, say what changes then. Where a point of the draft list depends on another
+  pull request, say what becomes of that point if the order is changed.
+- A gap that does not keep it a draft stands under **Not checked** only. Each gap stands in one place.
+- Name a point by its number or its words, never by its place ("the first two points").
+
+> - [ ] **1. Test together with #593.** Both change `coremaint.cc`. Action: rebase on #593, solve the conflict, run the unit tests and the RISC-V build.
+>   Done when: all pass on the combined code.
+
+**Read the finished text once as somebody who knows only the title:** why is it a draft, what is left, what comes first? Then compare its length with the
+half above. Results that the spec already has in §5 are linked, not repeated. After a push or a finished check, the text is read again: the list, the
+commit it names, and the state of the pipeline.
 
 Plain sentences. No praise, no history of the work, no claim without its evidence. A spec's scenarios may stand as a table with evidence and state (#443).
 
@@ -98,4 +117,7 @@ The branch and its worktree go. The open board steps stand in `TODO.md`. The iss
 ## 8. Learnings
 
 - 2026-12-31 (#576): a spec and two skills in one pull request were two changes; the skills moved to #581.
+- 2027-01-02 (#594, trx64-mc/sdk-foundation#42): "This is a draft because of the first two points" pointed at a list in which gaps that keep the draft and
+  gaps that do not stood together, without an action. The same text named #593 as a reason for the draft and said that it could be merged later. Hence the
+  form of a draft in §5.
 - New learnings go here in the change that taught them.
