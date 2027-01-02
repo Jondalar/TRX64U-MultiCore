@@ -207,8 +207,9 @@ MSX, GBA and MSX2 are above 90 % with C2.
 
 1. **First step: C264, VC-20, PET.** They fit without touching what the machine is. That is the "light" variant of Q1.
 2. **Second step:** 8-bit machines with room: Apple IIe, ZX Spectrum, Atari 800. Their rows are calculated again before any work.
-3. **Amiga, C128, SuperCPU: not planned.** Even with C2 they stay at 90 % and more. What would change this is a number, not work: one Quartus synthesis of the machine alone for the Amiga 500 and the C128, because Quartus never saw their big blocks
-   (68000, VIC-II, VDC). If the Amiga 500 then needs less than about 7,350 ALM, it comes back on the list.
+3. **C128 and Amiga 1200: out for now** (D2, decided).
+4. **Amiga 500 and SuperCPU: open.** Even with C2 they stay at 90 % and more. What would change this is a number, not work: one Quartus synthesis of the machine alone for the Amiga 500, because Quartus never saw its big blocks
+   (68000, chipset). If the Amiga 500 then needs less than about 7,350 ALM, it comes back on the list.
 
 **Port strategy**
 
@@ -253,3 +254,4 @@ MSX, GBA and MSX2 are above 90 % with C2.
 - D1 (Alex, 2027-01-02, translated: "The analogue picture stays!!!") The analogue picture is no candidate for a cut on the Ultimate 64. It has to be connected: the about 30 lines to the
   video converter are not identified yet. The proof of concept's sizes do not contain it, because its outputs led nowhere and Quartus removed most of the block (208 ALM, no block memory left).
   Calculated, not built: about 280 ALM and 14 M10K more in every core.
+- D2 (Alex, 2027-01-02, translated: "C128 and Amiga 1200 can go out for now") Neither core is ported to the Ultimate 64 for now. Their rows in §3.10 stay as the reason.
