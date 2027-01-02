@@ -104,8 +104,8 @@ PoC, private tools repository, branch `jtag/u64-sample`, `pinmap/u64/{c264,host,
 bitstream (`icap_c5.v`), project writer (`qsf.py`).
 
 - Proposal: a block `host-platform/board-u64` in sdk-foundation, and one frame for host and cores. Today host and C264 have a frame each, nearly the same.
-- **The pin list is private and is not published without Alex's word.** As long as that holds, the block cannot be complete in a public repository, and no outside author can build for this board. This decides most of 3.5 and 3.6.
-- Rules found on the board that must be kept: load clock 50 MHz and not Quartus' default of 100; the board's reset line driven high; one line that switches the board off must never go low (private pin document).
+- The pin list is public: [u64-pins.md](../u64-pins.md) and `docs/u64-pins.qsf` (Alex, 2027-01-02). So the block can be complete in a public repository, and other authors can build for this board.
+- Rules found on the board that must be kept: load clock 50 MHz and not Quartus' default of 100; the board's reset line driven high; one line that switches the board off must never go low (both in the pin list).
 - The stand-ins copy the Xilinx blocks' behaviour only as far as host and C264 use them. Each further core has to be checked for other uses: clock units, delays, DSP blocks.
 - The chip has four PLLs. A core with more clocks of its own needs a plan for them first.
 
@@ -125,7 +125,7 @@ Needed, all from sdk-foundation (`platform/repo/...`, handed to every core repos
 
 - Alex, 2027-01-01, translated: "Then we build locally on the builder for now." So there is no GitHub run for Quartus yet, and S6 is a run on the builder.
 - Measured there: a complete C264 takes about 8 minutes with 4 cores and an 8 GB limit.
-- For later: the lanes come from `ci/dispatch.py` and the order of the builder from `ci/order.py`. A lane `bits:<id>_u64` needs a runner with Quartus and, while the pins are private, access to them. A run for a fork's pull request must never get them.
+- For later: the lanes come from `ci/dispatch.py` and the order of the builder from `ci/order.py`. A lane `bits:<id>_u64` needs a runner with Quartus.
 - Emulator: whether ue2emu can show this board (board type 1, 60 MHz, 576p and 480p, no card) was not asked. Without it S2 and S7 have no emulator proof. The peer session of ue2emu owns that.
 
 ### 3.7 Registry, website, download in the host
@@ -169,7 +169,7 @@ Needed, all from sdk-foundation (`platform/repo/...`, handed to every core repos
 
 - Q1 Does this become a product for users, or stay a proof of concept for us? **Answered (Alex, 2027-01-02, translated): "It shall become (1) [a product for users], possibly in a 'light' variant, because we do not know yet how we do that with
   the cores."** So steps 6 and 7 are needed. What "light" contains is open and hangs on Q3 and on T410.
-- Q2 May the pin list be published? Without it only we can build for this board.
+- Q2 May the pin list be published? **Answered (Alex, 2027-01-02, translated): "Public."** [u64-pins.md](../u64-pins.md).
 - Q3 Which cores are offered on it first?
 - Q4 Does the cartridge port belong to the first version?
 
