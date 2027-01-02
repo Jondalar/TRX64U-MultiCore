@@ -211,9 +211,19 @@ A download that is interrupted, the same day with the final build: Game Boy 0.4.
 | RETURN | 0.5.0 is the file of the release, `.cor.old` is 0.4.0 byte for byte, the line follows |
 | The button `Change to 0.4.0` on the page, then yes | 0.4.0, the mark `Skipped`, `skip=0.5.0` |
 
-The core's application answered `The core is held` over the network, after the interruption and after a start without one; why was not looked into. The card kept its power, so this is not a power cut. Its file system was not checked afterwards.
+Real power cuts, the same day with the same card and the final build: the outlet of the board was switched off while the files were in the state named. For the second and the third cut `registry.u2a` was a test build that waits 40 s between the renames; it was replaced by the normal one before the next start.
 
-Not tested on a board: a real power cut; an interruption at another moment, such as between the renames; `/previous` in the terminal; U with an update to install; a board with an XC7A100T. T412 was not built or tested together with T419 (#593).
+| Power cut | Files after it | Next start of the host over JTAG | F5 |
+|---|---|---|---|
+| During the download, at 40 % | 0.4.0 byte for byte, the `.part` with a size of 0 bytes | `START the core` with 0.4.0, no line of a repair | removes the `.part`; the update to 0.5.0 works |
+| In the update, after `.cor` became `.cor.old` | no `.cor`; `.cor.old` and `.cor.part` | `a cut update: repaired`, 0.4.0 byte for byte, then `START the core` | the update to 0.5.0 works |
+| In the way back, after its first rename | no `.cor`; `.cor.old` and `.cor.part` | the same | the same |
+
+From this card reader the Game Boy core itself did not run: its application stopped with `This core cannot be started`. That is not T412: the released host 0.3.10 shows the same with the same file after a power-on, and the same file runs when it is started from the USB stick. `medium_root()` in `coreapp/src/mediumwait.cc` knows `/USB1`, but not the name `/USB1L1` of a slot in a reader, so the core does not wait for it.
+
+Also on the board: `/previous gameboy` in the terminal changes back after its question. Cores and ROMs does not list `gameboy.cor.old` among the files of no core. Deleting the core with the operation of the File Browser names the version before in its question; no keeps both files, yes removes both.
+
+Not tested on a board: U with an update to install; a board with an XC7A100T. The card's file system was not checked after the power cuts. T412 and T419 (#593) together were built and ran their unit tests only.
 
 ## §6 Question for Alex
 
