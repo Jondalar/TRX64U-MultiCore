@@ -182,7 +182,7 @@ C64 core, drive, Timewarp engine, monitor and streams) is about 5,500 ALM with n
 ## §11 First measurement on the board (2027-01-01)
 
 Alex connected a U64 (firmware 3.16) with the USB Blaster and allowed writing its flash ("we can always recover the board over JTAG", translated). So far only reading: JTAG SAMPLE while the
-normal firmware runs, about 250 samples a second; the board ran on undisturbed. The pin list with its evidence is private.
+normal firmware runs, about 250 samples a second; the board ran on undisturbed. The pin list: [u64-pins.md](../u64-pins.md) (public since 2027-01-02).
 
 - **Measured:** the address bus A0-A15, the data bus D0-D7, IO1, IO2, cassette motor and write, IEC ATN and CLK (in and out), two user port lines, both LEDs, speaker enable.
 - **Concluded:** R/W, SID select, bus buffer enable, Ethernet transmit enable, the HDMI pairs, the USB chip (ULPI, eight data lines at 1.8 V), the analogue video DAC (1.8 V, about 30 lines).
@@ -207,7 +207,7 @@ normal firmware runs, about 250 samples a second; the board ran on undisturbed. 
   constraints, the pins differ because the FPGA is another one. Real differences: joysticks, keyboard and most of CIA 2 go through a PLD (its source is public in 1541ultimate), HDMI comes from ordinary
   pins instead of a transceiver, and the DDR2 has 8 data lines instead of 16.
 - **DDR2 lines:** address and command lines are solved from the running firmware without a bitstream of our own: 14 of 14 test addresses fit exactly one bit per line. The data strobe, the mask and the clock pair are
-  concluded; which of five constant lines is clock enable, termination or an unused address line is open. The pins are in the private pin map.
+  concluded; which of five constant lines is clock enable, termination or an unused address line is open. The pins: [u64-pins.md](../u64-pins.md).
 - **Picture tests need nobody at the screen:** the capture device takes the board's HDMI picture (720x576, 50 Hz).
 - **Own bitstreams run (2027-01-01):** a test picture (720x576, 50 Hz) over HDMI, seen with the capture device with correct colours; and a DDR2 controller of our own at 125 MHz. The board has **128 MB**, not 32:
   all of it written and read twice, 0 wrong of 33,554,432 words (control with another seed: all wrong). The constant lines are settled by it: clock enable, third bank line, highest address line. Board clock 50 MHz.
@@ -319,7 +319,7 @@ The host is in the flash and starts the C264 and the original 3.16 from its boot
 | Keyboard | A, RETURN, SPACE in a test circuit with the same scanner; Alex in the host's menu: "keys work, R too" (translated) |
 | Joystick | fire in port 2 arrives in the C264 (Alex) |
 | Size and timing of the C264 | 15,048 ALM (81 %), 285 of 308 M10K (93 %); all clocks met, the USB rules included |
-| Not checked | analogue sound, joystick directions, serial port with a real drive, every key, WiFi, other board revisions |
+| Not checked | analogue sound, joystick directions, serial port with a real drive, every key, WiFi |
 | Not connected | cassette, cartridge port, SID sockets, WiFi. The board has no SD card slot (Alex) |
 | 50T and 100T | both build with the shared changes, see below |
 
@@ -345,7 +345,7 @@ C64 Ultimate; what fails only here is a fault of this board's parts. First suspe
 
 ### Where the Ultimate 64 is built (Alex, 2027-01-01, translated)
 
-"Then we build locally on the builder for now." So no GitHub pipeline for Quartus yet; the pin list stays private.
+"Then we build locally on the builder for now." So no GitHub pipeline for Quartus yet. The pin list is public since 2027-01-02 ([u64-pins.md](../u64-pins.md)).
 
 The C264 of branch `poc/u64-cyclone` (b3783ba) was also built for the C64 Ultimate: both meet their timing (worst setup slack 50T 0.034 ns, 100T 0.199 ns), the emulator test passed (run 53180337300 in `trx64-mc/c264`, SDK 0.11.0 without the changes of `feat/board-from-bitstream`). Not run on a board.
 
