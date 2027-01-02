@@ -144,7 +144,7 @@ Needed, all from sdk-foundation (`platform/repo/...`, handed to every core repos
 - **Way back:** the PoC restores a backup over JTAG. A user needs a way without it.
 - **The original firmware** is not ours to publish. The PoC's `.cor` was made from the user's own update file; a tool for users does not exist.
 - **Not connected:** cartridge port, SID sockets, cassette, WiFi, analogue picture. The board has no card slot (Alex).
-- **Not tested:** every key, joystick directions, analogue sound, a real drive on the serial port, other board revisions.
+- **Not tested:** every key, joystick directions, analogue sound and a real drive on the serial port. The pins are the same on every Ultimate 64: the original's one update file serves them all (Alex).
 - **Known fault:** "Plus/4 XL" does not start; it works on the C64 Ultimate (T375).
 - **Which cores fit:** estimates in T375. Only the C264 is built: 81 % of the logic, 93 % of the block memory.
 

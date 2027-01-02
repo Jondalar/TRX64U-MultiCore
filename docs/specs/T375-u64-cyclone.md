@@ -319,7 +319,7 @@ The host is in the flash and starts the C264 and the original 3.16 from its boot
 | Keyboard | A, RETURN, SPACE in a test circuit with the same scanner; Alex in the host's menu: "keys work, R too" (translated) |
 | Joystick | fire in port 2 arrives in the C264 (Alex) |
 | Size and timing of the C264 | 15,048 ALM (81 %), 285 of 308 M10K (93 %); all clocks met, the USB rules included |
-| Not checked | analogue sound, joystick directions, serial port with a real drive, every key, WiFi, other board revisions |
+| Not checked | analogue sound, joystick directions, serial port with a real drive, every key, WiFi |
 | Not connected | cassette, cartridge port, SID sockets, WiFi. The board has no SD card slot (Alex) |
 | 50T and 100T | both build with the shared changes, see below |
 
