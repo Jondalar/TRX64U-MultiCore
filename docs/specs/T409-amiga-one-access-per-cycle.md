@@ -49,3 +49,7 @@ The reporter was told in #537 and #584 (01-01, Alex: "ja bitte") and asked in #5
 Bitstreams (run 53153667166 in trx64-mc/amiga, green): timing met on both parts, WNS +0.053 ns on the XC7A50T and +0.223 ns on the XC7A100T; only the Amiga 500 was built anew.
 
 Open: the board (S4, S5). Until a release with it, the way around #584 is Fast RAM = None; for #537 there is none on this core.
+
+## Release (Alex, 2027-01-02)
+
+"The Amiga is decoupled" (translated): the Amiga core has a release of its own (0.12.0) and the host's 0.4.1 does not wait for the testers of #525, #537 and #584.

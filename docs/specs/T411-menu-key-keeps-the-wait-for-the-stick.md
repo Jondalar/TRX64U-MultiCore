@@ -50,3 +50,7 @@ The reporter's log: C= down at the first sample, decision at 1,810 ms, `MultiCor
 The joined tree (f9150f682): all scenarios of `emu_t358.sh` pass in the emulator. Not checked: the line in `startlog.txt` of a real start, the look of the two rows on a screen.
 
 **Board test, 2027-01-01 (host c50c1185, XC7A50T): not done.** Alex keeps no MultiCore folder on a stick; S4 on a real board is for the reporter of #578.
+
+## Release (Alex, 2027-01-02)
+
+"If the USB tests bring later repairs or follow-up faults, those go into 0.4.2" (translated). So 0.4.1 does not wait for the answers of #575 and #578.
