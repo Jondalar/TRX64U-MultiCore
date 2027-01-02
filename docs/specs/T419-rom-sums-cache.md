@@ -41,3 +41,28 @@ Architect 2027-01-02: FAIL with small repairs, no new structure; all are taken i
 
 - The reading of the folders itself. Its time is measured with this change (D8).
 - The page compares at most 160 ROM files (`CM_FILES`), as before; Alex's board has 153.
+
+## §5 Built
+
+Built 2027-01-02 (sdk-foundation `host/app/lib`, copied by `tools/foundation_sync.py`). The copy also brought `app/sdkpkg/SDK_VERSION` 0.13.0 and `readme.in` of the foundation's 0.13.0 commit; `sdk.pin` is unchanged.
+
+Decided while building, for Alex to see:
+
+- `romsums.h` and `cachefile.h` are headers only, in C++11 (the native tests build with `-std=gnu++11`): `inline` functions with their state inside, no new line in a link list. The counters and the clock of D8 are in `cachefile.h`.
+- `CmOrphan` names the copy by its path. Cost: 80 x 200 bytes more in the static report of the page. The table of the sums takes 1024 x 37 bytes of heap from its first use.
+- `HostPageEntry.mtime` lies in what was padding: an entry is still 272 bytes (`static_assert`).
+- A cancel of the folder pick comes back without a scan too (it is the same way back as a pick or a clearing).
+- `cores.tbl` is written after a scan of the page, after a start search, when the setup wizard closes and, as before, by F5.
+- A file whose length differs from what the listing said is not remembered.
+- D6 is proven by `hc_cm_show` in `test_coretable`: `host_core_ui.cc` (the pick's end) is in no unit test's link.
+
+Proofs (units run on the Mac, 2027-01-02):
+
+| # | Proof |
+|---|---|
+| S1 | `test_coremaint` t419: the second scan opens no ROM file, also after the table was forgotten and read from `romsums.tbl`; `test_coretable`: `cores.tbl` read by `host_table()`, 0 `.cor` reads after it. Time on the board: open |
+| S2 | `test_coremaint` t419: another date reads that file alone, another size the files of that size |
+| S3 | `test_coremaint` t419: file missing, cut, foreign, three bytes, or not writable |
+| S4 | `test_coretable`: the page comes back from its report, no scan, no read. Board: open |
+| S5 | `test_romimport` t419: a second search and the start search open no file they know; a file of 1980-01-01 is read every time. Time on the board: open |
+| S6 | `test_coremaint` t419: other bytes under the same size and date: the delete is refused, the file stays, both are read again |

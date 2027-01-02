@@ -242,13 +242,14 @@ When a `.txu` of the matching update is on an SD card or a USB stick, the host w
 
 ## 6.9 What the host keeps
 
-6.9.1 `registry.idx` and `cores.tbl` lie in the folder `caches` of the MultiCore folder. While no card or stick holds that folder (the settings in the flash), `registry.idx` lies in `/Flash/trx` and what is known about the cores is kept in memory only: after a start, F5 reads the `.cor` files once more (6.6.6). The other files lie where the settings live (8.19), in the folder `trx`; `registry.u2a` lies in `cores/apps`:
+6.9.1 `registry.idx`, `cores.tbl` and `romsums.tbl` (the ROM files the host has read, 8.7.2a) lie in the folder `caches` of the MultiCore folder. While no card or stick holds that folder (the settings in the flash), `registry.idx` lies in `/Flash/trx` and what is known about the cores is kept in memory only: after a start, F5 reads the `.cor` files once more (6.6.6). The other files lie where the settings live (8.19), in the folder `trx`; `registry.u2a` lies in `cores/apps`:
 
 | File | Content |
 |---|---|
 | `registry.u2a` | The registry application (6.1.5) |
 | `registry.idx` | The list of every registry as the host read it last, with the time and the mark of each (6.6.7) |
-| `cores.tbl` | What the host read from each `.cor`: name, version, bitstream, source |
+| `cores.tbl` | What the host read from each `.cor`: name, version, bitstream, source, the ROMs it needs |
+| `romsums.tbl` | The checksum of each ROM file that the host has read, with its size and date (8.7.2a) |
 | `registries.txt` | The registries that you added, one address in a line |
 | `tls.sessions` | The TLS sessions of the host names that the host connected to. A later connection resumes with it and is faster |
 | `host.cfg` | The setting `Show test entries` in the section `[Registry]` |
