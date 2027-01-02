@@ -167,7 +167,8 @@ Needed, all from sdk-foundation (`platform/repo/...`, handed to every core repos
 
 ## §5 Questions for Alex, one at a time
 
-- Q1 Does this become a product for users, or stay a proof of concept for us? Steps 6 and 7 are needed only for the first.
+- Q1 Does this become a product for users, or stay a proof of concept for us? **Answered (Alex, 2027-01-02, translated): "It shall become (1) [a product for users], possibly in a 'light' variant, because we do not know yet how we do that with
+  the cores."** So steps 6 and 7 are needed. What "light" contains is open and hangs on Q3 and on T410.
 - Q2 May the pin list be published? Without it only we can build for this board.
 - Q3 Which cores are offered on it first?
 - Q4 Does the cartridge port belong to the first version?
