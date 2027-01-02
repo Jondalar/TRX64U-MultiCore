@@ -61,6 +61,7 @@ struct Card : FoFs, CmFs {
     bool same_volume(const char *, const char *) { return true; }
     void *open_read(const char *path) { if (!files.count(path)) return 0; return new H{ path, 0 }; }
     bool locked = false;                                // a medium that takes no file
+    bool core_same(const char *p, uint32_t size, uint32_t m) { return files.count(p) && files[p].size() == size && mtime[p] == m; }
     bool large = false;                                 // T407: the .cor files are cores this host reads (only those are kept in the table's file)
     void *open_write(const char *path) { if (locked) return 0; files[path].clear(); return new H{ path, 0 }; }
     int read(void *hh, void *buf, uint32_t n)
@@ -762,6 +763,25 @@ int main(int argc, char **argv)
         CHECK(host_table().entries() == 5 && cm_rom_list(host_table(), &rl) && c.total_reads() == r0);
         host_table_save();
         CHECK(c.files.count("/SD/caches/cores.tbl") == 1);
+        {   // a core starts without a listing of its folder: the same file is not read again, another one (replaced over FTP) is, and its row of before is not used
+            CoreTable t(c);
+            CmRows *rows = new CmRows;
+            CHECK(t.load(c, "/SD/caches/cores.tbl") && t.entries() == 5);
+            const std::string cor = c.reads.begin()->first;
+            const int r1 = c.total_reads();
+            t.core_fresh(cor.c_str());
+            t.core_roms(cor.c_str(), rows);
+            CHECK(t.entries() == 5 && c.total_reads() == r1);
+            const uint32_t was = c.mtime[cor];
+            c.mtime[cor] = ++c.clock;
+            t.core_fresh(cor.c_str());
+            CHECK(t.entries() == 4);
+            t.core_roms(cor.c_str(), rows);
+            CHECK(t.entries() == 5 && c.total_reads() == r1 + 1);
+            c.mtime[cor] = was;
+            c.reads[cor]--;
+            delete rows;
+        }
         static int done;
         HcCmEnv e;
         memset(&e, 0, sizeof(e));

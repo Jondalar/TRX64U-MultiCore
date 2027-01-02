@@ -256,7 +256,7 @@ When a `.txu` of the matching update is on an SD card or a USB stick, the host w
 
 6.9.2 The host shows `registry.idx` at once when F5 opens, with the time of the read (6.2.2). The list and what is known about the cores stay valid over an update of the host.
 
-6.9.2a **`caches` may be deleted.** Everything in it is made again: the next F5 reads the cores and the registries once more, which takes the time that it took the first time. A move of the MultiCore folder (8.20) does not copy it.
+6.9.2a **`caches` may be deleted**; restart the host afterwards, because it also holds the contents in memory. Everything in it is made again: the next F5 reads the cores and the registries once more, which takes the time that it took the first time. A move of the MultiCore folder (8.20) does not copy it.
 
 6.9.3 `tls.sessions` holds keys. The host uses a session for at most 7 days and for no longer than the server allows. It deletes an older one unused. The file stays on the flash drive: no copy goes to an SD card or a USB stick, no bug report holds it, and Compact of F8, tab 3 leaves it out of its backup (8.16).
 

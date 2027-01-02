@@ -35,6 +35,8 @@ Architect 2027-01-02: FAIL with small repairs, no new structure; all are taken i
 - D6 After a pick or a clearing of the ROM folder the page shows the report it has; only an import scans again.
 - D7 Written once, at the end of a scan (also a stopped one), of an import's sort and of a start search, only when changed. Never to the flash; without a MultiCore folder on a card or stick the table lives in the memory only. The path is made
   from the folder of `cores.tbl` in a host header, not in `SETLOC_FILES` (that would change REGAPP_ABI). The move of the MultiCore folder removes the file too.
+- D5a (review 2027-01-02) `cores.tbl` is read at the first listing, not when the board starts, so a stick that comes late is not missed and a direct start does not wait for it. A core's start does not list the folder: `core_fresh` compares
+  the size and date of its `.cor` first, or a core replaced over FTP would start with the ROM rows of the one before.
 - D8 One log line for each scan and each start search: cores read and ms, ROM files read / remembered and ms, total ms. It says what is left.
 
 ## §4 Out
