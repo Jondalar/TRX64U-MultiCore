@@ -276,3 +276,14 @@ Frame follow cannot repair it. Not measured: which accesses wait (STAT_SEL 0 to 
 **The glide (amiga d8124de, c16bc59; the same in the C264):** when the machine's frame changes by up to 1/32, the line length moves there in small steps and the monitor keeps its picture; a bigger change syncs once.
 Known limit (review of 2026-12-28, by reading, no bench phase covers it): when the glide reaches the shortest line a mode allows, the length jumps back to the table's value within one frame. It concerns the narrow modes: 576p (shortest 860,
 table 867: up to 7 pixels a line) and 480p (792, 800). Example: a C264 program that goes from 312 to 308 lines in 576p. Normal PAL and NTSC keep enough distance. The review found nothing that holds the release.
+
+## Part B, 2027-01-02: Initialize of Workbench 1.3 with 512 KB chip RAM (#525)
+
+Report (66dude, #525): 512 KB chip + 512 KB slow RAM, Kickstart 1.3, an image of `Create blank HDF` with 10 MB: "Initialization failed. Not enough memory", about 824,000 bytes free; with 1.5 MB it works.
+Cause, read in `System/Format` of Workbench 1.2 (33.56): it asks for heads x sectors x 512 bytes in one piece with MEMF_CHIP. Our image had 16 heads and 63 sectors: 504 KB of chip RAM, which a machine with 512 KB never has.
+
+- D26 The image for a Kickstart 1.x says 2 heads and 63 sectors (63 KB) and 8 times the cylinders. Every block stays where it was, so sizes, partitions and limits (D14) do not change. The image for 2.04 and later and the
+  folder disk stay at 16 heads. Images made before stay as they are; they are formatted, Initialize is not needed. Alex, 2027-01-02: "#525 ja mach das" (into Amiga 0.12.0, on the 0.4.1 list).
+
+Proof: unit `newhdf` (both cores). `tests/hd/format.sh` in trx64-mc/amiga (FS-UAE, Kickstart 1.3, Format of Workbench 1.2): old layout with 512 KB chip `not enough memory`, new layout with 512 KB formatted, old layout with 1 MB formatted.
+Not checked: Format of Workbench 1.3 itself, the core's own gateware with the new geometry (it takes up to 16 heads and 65535 cylinders from the RDB), a board.
