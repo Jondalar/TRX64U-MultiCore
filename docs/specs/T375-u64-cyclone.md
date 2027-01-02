@@ -320,7 +320,7 @@ The host is in the flash and starts the C264 and the original 3.16 from its boot
 | Joystick | fire in port 2 arrives in the C264 (Alex) |
 | Size and timing of the C264 | 15,048 ALM (81 %), 285 of 308 M10K (93 %); all clocks met, the USB rules included |
 | Not checked | analogue sound, joystick directions, serial port with a real drive, every key, WiFi, other board revisions |
-| Not connected | SD card in the C264, cassette, cartridge port, SID sockets |
+| Not connected | cassette, cartridge port, SID sockets, WiFi. The board has no SD card slot (Alex) |
 | 50T and 100T | both build with the shared changes, see below |
 
 What the board needed and the C64U does not:
@@ -348,3 +348,5 @@ C64 Ultimate; what fails only here is a fault of this board's parts. First suspe
 "Then we build locally on the builder for now." So no GitHub pipeline for Quartus yet; the pin list stays private.
 
 The C264 of branch `poc/u64-cyclone` (b3783ba) was also built for the C64 Ultimate: both meet their timing (worst setup slack 50T 0.034 ns, 100T 0.199 ns), the emulator test passed (run 53180337300 in `trx64-mc/c264`, SDK 0.11.0 without the changes of `feat/board-from-bitstream`). Not run on a board.
+
+What has to change to make this a target of MultiCore: [T417](T417-u64-third-target.md) (draft).
