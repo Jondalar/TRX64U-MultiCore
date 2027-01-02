@@ -259,13 +259,14 @@ int main()
             world("/MultiCore", true);
             file("/SD/MultiCore/caches/cores.tbl", "TABLE");
             file("/SD/MultiCore/caches/registry.idx", "INDEX");
+        file("/SD/MultiCore/caches/romsums.tbl", "SUMS");              // T419 D7
             start();
             CHECK(go(MCW_ALL, to[i], &pl));
             mc_delete_old(env(), &pl);
             start();
             whole("caches");
             CHECK(!F.count(string(to[i]) + "/caches/cores.tbl") && !F.count(string(to[i]) + "/caches/registry.idx"));   // not copied: made again
-            CHECK(!F.count("/SD/MultiCore/caches/cores.tbl") && !F.count("/SD/MultiCore/caches") && !F.count("/SD/MultiCore"));
+            CHECK(!F.count("/SD/MultiCore/caches/cores.tbl") && !F.count("/SD/MultiCore/caches/romsums.tbl") && !F.count("/SD/MultiCore/caches") && !F.count("/SD/MultiCore"));
         }
     }
     where = "T383 D10 steps";

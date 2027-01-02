@@ -162,6 +162,19 @@ int main()
         CHECK(d.load(ram, TBL) && d.rc_row(COR, 3, 7, false, &r) && r.sha == sha && r.have_source && !d.dirty());
     }
 
+    // T419 D5: F8, the setup and the start search get the table of the card through host_cores(); saved by host_table_save, never to the flash
+    CHECK(host_cores() == &host_table() && host_table().entries() >= 1);
+    {
+        const std::string was = ram.files[TBL];
+        ram.files.erase(TBL);
+        pointer(SETM_FLASH, SETS_UNKNOWN);
+        const size_t n = ram.files.size();
+        host_table_save();
+        CHECK(ram.files.size() == n);
+        pointer(SETM_SD, SETS_THERE);
+        ram.files[TBL] = was;
+    }
+
     // F6: a .cor of the boot menu without a row is read once through the table
     const char *OTHER = "/SD/MultiCore/cores/b.cor";
     ram.files[OTHER] = "cor2";

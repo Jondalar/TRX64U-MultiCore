@@ -58,6 +58,10 @@ int main()
     HostPage z = { "zzz", false, o1, 1, 0, 0 };
     for (auto &e : disk) hostpage_add(&z, e.n.c_str(), e.dir, 1);
     CHECK(z.got == 0 && z.total == (int)disk.size());
+    // T419: the entry carries the date
+    HostPage w = { "", false, o1, 1, 0, 0 };
+    hostpage_add(&w, "a.rom", false, 5, 0x5E210007u);
+    CHECK(w.got == 1 && o1[0].mtime == 0x5E210007u && o1[0].size == 5);
     printf("hostpage: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }
