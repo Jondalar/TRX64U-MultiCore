@@ -297,3 +297,4 @@ Each step ends with something that can be used or released by itself. The archit
   Calculated, not built: about 280 ALM and 14 M10K more in every core.
 - D2 (Alex, 2027-01-02, translated: "C128 and Amiga 1200 can go out for now") Neither core is ported to the Ultimate 64 for now. Their rows in §3.10 stay as the reason.
 - D3 (Alex, 2027-01-02, translated: "90 % or 97 % are not bad, as long as placement and timing work") A full chip is no reason to refuse a core. The measure is a build that places, routes and meets its timing.
+- D4 (Alex, 2027-01-02, "ok" to the explanation and the recommendation) The new flash map of §3.2 is the way, not a stronger packer. The application stays packed with LZ4 as today (2,533,936 bytes unpacked, 1,536,080 packed on 2027-01-02).
