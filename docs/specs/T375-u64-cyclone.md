@@ -122,6 +122,8 @@ Sources: Analogue developer FAQ and openFPGA overview.
 
 ## §9 The common part cut to the minimum (2026-12-28, on paper)
 
+**Disproved (2027-01-02):** the built C264 has a common part of 9,811 ALM, not 5,100. The tables of this section are too low by about 4,000 ALM or more. New numbers: [T417](T417-u64-third-target.md) §3.10.
+
 Asked by Alex (translated): "Do that. Gideon's small DDR2, no HDMI, and so on. Redux to the max." This section replaces the numbers of section 2.
 
 **Correction:** section 2 added 1,700 ALM for a DDR2 controller although our own one (782 LUT) is already in every core build. It also counted blocks the U64 has no use for.

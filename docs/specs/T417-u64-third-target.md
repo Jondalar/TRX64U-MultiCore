@@ -27,6 +27,7 @@ patched by scripts for Quartus, built by shell scripts on the builder and writte
 | P6 First installation and update | no installer; the host was written over JTAG |
 | P7 Documentation | says C64 Ultimate and Elite II everywhere |
 | P8 Faults and missing connections | list in §3.8 |
+| P9 Which cores fit | only the C264 is built; the others are calculated in §3.10 |
 
 ## §2 Scenarios
 
@@ -41,6 +42,9 @@ patched by scripts for Quartus, built by shell scripts on the builder and writte
 | S7 | P5 | A host on the Ultimate 64 offers only files for its chip; a wrong file is refused before anything is written | emulator, unit test of the reader, registry dry run |
 | S8 | P6 | A user with the original firmware installs the host without JTAG and can go back; an interrupted write leaves a board that starts | board; negative control, because it writes the flash |
 | S9 | P7 | The manual says for each feature whether it exists on the Ultimate 64 | review |
+| S11 | P9 | A core for the Ultimate 64 that is too big or too slow makes its build red and names the number: logic, block memory, slack | a build with a limit set too low |
+| S12 | P2, P9 | What a core leaves out on the Ultimate 64 is still in its 50T and 100T files | keys and hierarchy reports of all three |
+| S13 | P8 | The analogue picture shows machine and menu (D1) | board, after the lines are identified |
 | S10 | P8 | The core's fixed list of programs that work on the C64 Ultimate works here too; the first entry is "Plus/4 XL" | board |
 
 ## §3 What has to change
@@ -115,7 +119,10 @@ Needed, all from sdk-foundation (`platform/repo/...`, handed to every core repos
 
 - `tools/trx64cfg.py`: a third entry in `PARTS` (`u64`, 5CEBA4, IDCODE 0x02B050DD, type 1). `parts` accepts only `["t50"]` or `["t50", "t100"]` today; `same_app()` takes two files.
 - `ci/keys.py`, `ci/bits.py`: a third kind of target beside `<id>` and `<id>_100t`. The key must hold the Quartus version, the project settings and the board's column, and not the Vivado files.
-- `core.toml`: `[target.u64]` with `without` and the override (T410). The PoC replaces by module name in the file list.
+- `core.toml`: `[target.u64]` with `without` and the override (T410). The PoC replaces by module name in the file list. Only a core with this table gets a file for the Ultimate 64; all others stay as they are.
+- `without` must reach the common part too, not only the core: the cuts of §3.10 that lie there are `jtag`, `wifi`, `tone`, `c64text`, `smooth`, `follow` (names: proposal). `SMOOTH` and `FOLLOW` are parameters already, `NO_JTAG_DBG` and
+  `NO_C64VIDEO` are defines; WiFi and tone have no switch today. `core.toml` has `features` and `defs` for the same purpose, so the new table maps to them and adds no third way.
+- After the build a check reads logic, block memory and slack and is red above the limits (S11).
 - A Quartus build script beside `build_core.tcl`, with a check that fails on a negative slack: Quartus ends without an error then.
 - `tools/build_core.sh`, `build_local.sh`, `pack_core.sh`, `release.py`: third file `<id>_U64.cor` (name: proposal).
 - `trx64mc`: `platform/trx64mc/updates.py` names `t100` where it says what a change costs; no other place in its Python files names a part.
@@ -127,6 +134,9 @@ Needed, all from sdk-foundation (`platform/repo/...`, handed to every core repos
 - Alex, 2027-01-02, translated: "The cores build at Hetzner! That was only an exception for the proof of concept!" So the builder is no part of the product: the lane for the Ultimate 64 goes where the other cores' lanes go, and S5 and S6 are proven there.
 - Measured there: a complete C264 takes about 8 minutes with 4 cores and an 8 GB limit.
 - For later: the lanes come from `ci/dispatch.py` and the order of the builder from `ci/order.py`. A lane `bits:<id>_u64` needs a runner with Quartus.
+- One lane more, and only in repositories whose core has `[target.u64]`. With the first step of §3.10 these are three.
+- The rented server is taken, kept and deleted by `ci/ephemeral/vivado_server.py` and bound to Vivado by name and image. It needs the tool as a parameter, not a second script. A Quartus run needs a small server (4 cores, 8 GB).
+- The plan step (`ci/dispatch.py`) sets one waiting time for all when a 100T file is missing. With a third kind of target the time belongs to the target.
 - Emulator: whether ue2emu can show this board (board type 1, 60 MHz, 576p and 480p, no card) was not asked. Without it S2 and S7 have no emulator proof. The peer session of ue2emu owns that.
 
 ### 3.7 Registry, website, download in the host
@@ -147,7 +157,7 @@ Needed, all from sdk-foundation (`platform/repo/...`, handed to every core repos
 - **Not connected:** cartridge port, SID sockets, cassette, WiFi, analogue picture. The board has no card slot (Alex).
 - **Not tested:** every key, joystick directions, analogue sound and a real drive on the serial port. The pins are the same on every Ultimate 64: the original's one update file serves them all (Alex).
 - **Known fault:** "Plus/4 XL" does not start; it works on the C64 Ultimate (T375).
-- **Which cores fit:** estimates in T375. Only the C264 is built: 81 % of the logic, 93 % of the block memory.
+- **Which cores fit:** §3.10.
 
 ### 3.9 Documentation
 
@@ -156,13 +166,66 @@ Needed, all from sdk-foundation (`platform/repo/...`, handed to every core repos
 - core-example: an example of `[target.u64]`. Registry: README and CONTRIBUTING with the third table.
 - `docs/layering-map.md` and the architecture page (website and wiki) with a third column.
 
+### 3.10 The cores: what goes out, and in which order
+
+From 2027-01-02, by two readers: the architect agent (cores) and this session (common part). **Measured** are only the C264, the host and the sizes on the XC7A50T. Everything else is **calculated** from them, nothing of it was built. Limits: 81 % of
+the logic is proven (14,969 ALM), 85 % is believed (15,708 ALM); 308 M10K.
+
+**Common part** (everything that is not the machine: processor, USB, network, HDMI, analogue picture, menu layers, DDR2):
+
+| State | ALM | M10K | What is missing for the user |
+|---|---:|---:|---|
+| as in the built C264 | 9,811 | 94 | analogue picture (D1) |
+| with the analogue picture | about 10,100 | 108 | nothing |
+| C1: without debug blocks, WiFi, clock chip sequencer, second keyboard unit | about 9,300 | 97 | WiFi, which is not connected on this board today |
+| C2: C1 without tone presets, C64 freeze text, smoothing, Frame follow | about 8,350 | 93 | these four; without Frame follow the picture does not run at the machine's own rate |
+
+Uncertainty of C1 and C2: about 300 ALM. The estimate of T375 section 9 (5,100 ALM) is disproved by the built C264.
+
+**Commodore and Amiga** (core without the common part; range of the ALM about -8 % / +12 %):
+
+| Core | Out | Core ALM | M10K | with 10,100 | with C1 | with C2 | Still usable? |
+|---|---|---:|---:|---:|---:|---:|---|
+| C264 | nothing | 5,240 (measured) | 191 | 83 % | 79 % | 73 % | yes, complete |
+| VC-20 | nothing | 4,700 | 76 | 80 % | 76 % | 71 % | yes, complete |
+| PET | 6809, so no SuperPET; one DOS ROM set instead of two | 5,100 | 171 | 82 % | 78 % | 73 % | yes, every 40 and 80 column PET |
+| Amiga 500 | hard disks, clock chip, shared folder; sprites and bitplanes at OCS width | 8,300 | 110 | 100 % | 95 % | 90 % | yes, with floppies only |
+| C64 SuperCPU | `.crt` emulation, cartridge port, socket sound, turbo page | 9,100 | 159 | 104 % | 100 % | 94 % | partly |
+| C128 | Z80, REU, cartridge port, bus trace, socket sound, turbo page; VDC with 16 KB | 9,300 | 155 | 105 % | 101 % | 96 % | no CP/M, so not a complete C128 |
+| Amiga 1200 | as Amiga 500; frame buffer with 16 bit | 9,450 | 107 | 106 % | 101 % | 96 % | floppy games only |
+
+- C128 and SuperCPU have an analogue block of their own outside the machine, about 300 ALM, which is not in their row.
+- **PET:** with SuperPET and both ROM sets it needs 210 M10K and does not fit. Three chips of the drive keep their RAM in registers, because a reset clears it (`M6532.sv:86`); without that line about 700 ALM less, nothing lost.
+- **C128:** it can start without the Z80 (`c64_bus_arbiter_c128.v`, `z80_first`). The bit that hands over to the Z80 must then be tied off, or a program stops the machine for good (`cpu_rdy` in `c64_top_c128.v`).
+- **Amiga:** whether the chipset keeps real time on the 8-bit DDR2 is not known. The core counts its own stalls, so a short board test answers it.
+- **SuperCPU:** slack 0.021 ns on the XC7A50T; its timing exceptions are written for Vivado's names.
+
+**Other cores**, from the old table of T375 with the new common part, rougher still and without any cut: Apple IIe and ZX Spectrum about 73 % with C1, Atari 800 and Game Boy 81 %, CPC 84 %, NES 87 % (82 % with C2). ZX Next, SNES, Neo Geo,
+MSX, GBA and MSX2 are above 90 % with C2.
+
+**What makes sense (proposal, not decided):**
+
+1. **First step: C264, VC-20, PET.** They fit without touching what the machine is. That is the "light" variant of Q1.
+2. **Second step:** 8-bit machines with room: Apple IIe, ZX Spectrum, Atari 800. Their rows are calculated again before any work.
+3. **Amiga, C128, SuperCPU: not planned.** Even with C2 they stay at 90 % and more. What would change this is a number, not work: one Quartus synthesis of the machine alone for the Amiga 500 and the C128, because Quartus never saw their big blocks
+   (68000, VIC-II, VDC). If the Amiga 500 then needs less than about 7,350 ALM, it comes back on the list.
+
+**Port strategy**
+
+| Core | Steps | Board test |
+|---|---|---|
+| shared, first | one two-port memory block for all; `drive_mem` smaller (200 LUT became 407 ALM); memory attributes for both makers; debug and WiFi switchable | C264 again |
+| C264 | `[target.u64]`, the "Plus/4 XL" fault, analogue picture | program list of S10 |
+| VC-20 | needs the real-time DDR2 port `c_*` for cartridges, which the C264 does not use; then as C264 | cartridge image, drive, both picture rates |
+| PET | RIOT RAMs, `superpet` in `without`, one ROM set by choice at the start | 40 and 80 columns, IEEE drive, tape |
+
 ## §4 Order (proposal)
 
 1. Architect reads T410 and this spec together; they share the notation in `core.toml`.
 2. Application and table (3.1) with the missing marks. It changes nothing on the C64 Ultimate and can be released alone.
 3. Shared sources that both tools read (3.3), block by block, each with a build for 50T and 100T.
 4. Board column and tools (3.4, 3.5), with the lane at Hetzner. From here the hand-made scripts are gone.
-5. The "Plus/4 XL" fault, then a second core of another kind, to see what 3.3 missed.
+5. The cores in the order of §3.10: C264 with its "Plus/4 XL" fault, VC-20, PET. The analogue picture (D1) comes with the C264: the lines are measured on the board first.
 6. Host: protection, update, installer (3.2, 3.8).
 7. Registry, website, pipeline, manual.
 
@@ -171,8 +234,9 @@ Needed, all from sdk-foundation (`platform/repo/...`, handed to every core repos
 - Q1 Does this become a product for users, or stay a proof of concept for us? **Answered (Alex, 2027-01-02, translated): "It shall become (1) [a product for users], possibly in a 'light' variant, because we do not know yet how we do that with
   the cores."** So steps 6 and 7 are needed. What "light" contains is open and hangs on Q3 and on T410.
 - Q2 May the pin list be published? **Answered (Alex, 2027-01-02, translated): "Public."** [u64-pins.md](../u64-pins.md).
-- Q3 Which cores are offered on it first?
+- Q3 Which cores are offered on it first? Proposal: C264, VC-20, PET (§3.10).
 - Q4 Does the cartridge port belong to the first version?
+- Q5 May the PET leave out the SuperPET model on this board? Without that it does not fit.
 
 ## §6 Where the proof of concept lies
 
