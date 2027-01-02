@@ -27,14 +27,23 @@
 | S7 | P1 | A monitor that works today with `Frame follow` keeps its picture | Alex, board |
 | S8 | P2 | The switch keeps HDMI off for the time set in `Sync pause` | unit, emulator |
 
-## §3 Decision (proposal)
+## §3 Decision
 
-- D1 Rows 12 to 14 of the C264 take the porches of rows 0 to 2 and the clock of the Plus/4's PAL frame (28.375 MHz / (312 x 1824) = 49.86048 Hz). The tool's search gives N 297 / M 76 for 720p and 1080p and N 135 / M 38 for 576p, error 0.0 ppm:
-  the line is the standard one without an extra pixel.
-- D2 The table is made by `tools/hdmi_modes.py` (an edition for the C264 beside the Amiga's), not by hand.
-- D3 Only the table and the program words that follow from it (`tools/follow_rom.py build`) change in the gateware.
-- D4 `Frame follow` uses the `Sync pause` at the switch (foundation, `picture.cc`/`follow_apply`). It comes with the next SDK release; no SDK release is made for it.
+Architect 2027-01-02: PASS with notes, taken in here.
+
+- D1 Rows 12 to 14 of the C264 take the porches of rows 0 to 2 and the clock of the Plus/4's PAL frame (28.375 MHz / (312 x 1824) = 49.86048 Hz): N 297 / M 76 for 720p and 1080p, N 135 / M 38 for 576p, error 0. So the settled line is the
+  standard one (1080p: 2640, sometimes 2641 or 2639 in a few lines). While the phase settles, 10 to 20 s after the switch or the menu, lines are up to 2 pixels shorter or 1 longer (1080p). The Amiga's "not slower" margin is not used here: an
+  exact setting exists, and the next one above costs about 61 longer lines, more than the blanking has.
+- D2 The table is made by `tools/hdmi_modes.py c264-gen`, checked by `c264-check`; the machine's frame is a parameter of the Amiga's edition, whose output stays byte for byte.
+- D3 Only the table and the words that follow from it (`tools/follow_rom.py build`) change in the gateware. No logic, but a new place and route for both parts.
+- D4 `Frame follow` uses the `Sync pause` at the switch: in `video_gw_set_follow_io` (`app/video/videomode.cc`), only when the value really changes, never at a start with the same value. Shared code, so the Amigas would get it too, which T395 §5
+  had left out. Open for Alex. It can only come with the next SDK release; C264 0.9.0 goes out without it (Alex, 2027-01-02, translated: "please make the 0.9.0 core including the frame follow fix").
 
 ## §4 Out
 
-- NTSC at 60 Hz: the line is 2196.5 in place of 2200 pixels (720p 1647.4 of 1650). Rows 6 to 8 are the host's rows and serve `Off` too, so NTSC needs rows of its own. To be told to Alex.
+- NTSC at 60 Hz: the line is 2196.5 in place of 2200 pixels (720p 1647.4 of 1650). 227/58 would give 1080p and 720p within 2.2 ppm, 480p has no good setting; it needs rows of its own and logic in `mode_req.v`, not only numbers. #592 is PAL.
+- 310 lines at 576p do not follow any more (the line would be shorter than the follower allows); 311 and 312 do. Rare.
+
+## §5 As built
+
+- trx64-mc/c264 `sdk-0.13`: `hdmi_modes_amiga.vh`, `hdmi_timing.v` (six words), the bench's clocks, README, `FROM`, `PROVENANCE.md`. Here: `tools/hdmi_modes.py`.
