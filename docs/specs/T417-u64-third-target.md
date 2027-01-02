@@ -6,7 +6,7 @@
 **Origin:** Alex, 2027-01-02, translated: what has to be adapted in "host and core app -> SDK; gateware -> building blocks, SDK and CLI tool; CI/CD -> GitHub and runner, registry; documentation?"; "a draft would be good so that the MC session has everything to carry it on".
 **Depends on:** [T410](T410-one-core-fewer-blocks-per-board.md) (leave out and override per board, 0.5.0). Measurements and results: [T375](T375-u64-cyclone.md).
 **Milestone:** open.
-**Architecture:** FAIL on 2027-01-02 (version 9e8c693ac); reworked the same day, second reading open. No code goes to `integration` before the PASS.
+**Architecture:** PASS on 2027-01-02, second reading (efdbc9eac; its notes are worked in). It covers T417 only: nothing that reads `[target.u64]` or puts the list into the `.cor` is built before T410 has taken over the notation and has its own PASS.
 
 How to read it: "PoC" = exists on a branch and ran on one board. "Needed" = does not exist. "Proposal" = mine (Claude), not decided. Decisions of Alex are quoted.
 
@@ -93,7 +93,8 @@ Needed:
   | application, same slot size as on the 100T | 0x240000 | 0x1C0000 |
   | drive | 0x400000 | 4,096,000 bytes |
 
-  The original's start record (12 bytes at 0x290000) stays as a hole in the application's area; boot program, installer and update read and write the application in two pieces. The build limit then holds for all three chips.
+  The original's start record (12 bytes at 0x290000) stays as a hole in the application's area; boot program, installer and update read and write the application in two pieces. The common build limit is then 0x1BFFF4 less the size of the hole. Every update has to write
+  the 12 bytes again, because they lie in a sector that the application's erase clears.
 - **Protection of the host:** with this map the recovery program of the C64 Ultimate has a place. Without it, what a broken application does at power-on was not tried.
 - A stamp that the host can read from an Altera image. The PoC passes it from outside (`COR_STAMP`).
 - One core slot. Two do not fit: two images of the C264 are 4,144,640 bytes, the drive has 4,096,000. [T400](T400-two-core-slots.md) does not apply to this board as long as that is so.
@@ -138,8 +139,10 @@ bitstream (`icap_c5.v`), project writer (`qsf.py`).
 
 - `parts = ["t50", "t100", "u64"]` says what is built. A core without `u64` in it gets no file for this board, and nothing changes for it.
 - `[target.u64]` is optional and says only what differs: `without` (blocks), `defs` (switches of the build), `replace` (a list `"<shared file>" = "<board file>"`). No folder whose files win by name. No table = everything, as T410 D1 says.
-- C264, VC-20 and PET set their switches in `cores/<id>/build.tcl` and clear the ones from outside; the table has to reach that file.
+- C264, VC-20 and PET set their switches in `cores/<id>/build.tcl`, which is in the 50T and 100T keys and is therefore not touched. `build_u64.sh` goes past it: it reads `mono/build_mono.tcl`, which takes `TRX_FEATURES` and `TRX_DEFS` from outside, and
+  passes the switches from `[target.u64]` (checked for C264 and PET, not for the VC-20).
 - The cuts of §3.10 in the common part (`wifi`, `tone`, `c64text`, `smooth`, `follow`) are `defs`, no blocks: T410 S5 makes a name red that is no block. They are needed for the trial of the Amiga 500 only.
+- A cut made with `defs` would be invisible to the application. Point for T410: the list in the `.cor` also takes names that are no gateware block, and lint checks them against a list of known names.
 - The list of sources comes from the core's own Tcl files, read with the Vivado commands replaced, as the PoC does (`fit/list.tcl`). No second list.
 
 **The 50T and 100T keys must not move (S4).** `tools/build_core.sh`, `build_core.tcl`, `stage_core.py`, the folder `cores/<id>/` and every file in `stage.toml` are in them. So, as for the 100T with `build_part.py`:
@@ -253,7 +256,7 @@ MSX, GBA and MSX2 are above 90 % with C2.
 | shared, first | one two-port memory block for all; `drive_mem` smaller (200 LUT became 407 ALM); memory attributes for both makers | C264 again |
 | C264 | `[target.u64]`, the "Plus/4 XL" fault, analogue picture | program list of S10 |
 | VC-20 | needs the real-time DDR2 port `c_*` for cartridges, which the C264 does not use; then as C264 | cartridge image, drive, both picture rates |
-| PET | RIOT RAMs, `superpet` in `without`, one ROM set by choice at the start | 40 and 80 columns, IEEE drive, tape |
+| PET | RIOT RAMs, if Q5 says out: a switch in `defs`, and Model without the value SuperPET, one ROM set by choice at the start | 40 and 80 columns, IEEE drive, tape |
 
 ## §4 Order (proposal)
 
@@ -268,7 +271,7 @@ Each step ends with something that can be used or released by itself. The archit
 ## §5 Questions for Alex, one at a time
 
 - Q1 Does this become a product for users, or stay a proof of concept for us? **Answered (Alex, 2027-01-02, translated): "It shall become (1) [a product for users], possibly in a 'light' variant, because we do not know yet how we do that with
-  the cores."** So steps 6 and 7 are needed. What "light" contains is open and hangs on Q3 and on T410.
+  the cores."** So steps 3 and 4 of §4 are needed. What "light" contains is open and hangs on Q3 and on T410.
 - Q2 May the pin list be published? **Answered (Alex, 2027-01-02, translated): "Public."** [u64-pins.md](../u64-pins.md).
 - Q3 Which cores are offered on it first? Proposal: C264, VC-20, PET (§3.10).
 - Q4 Does the cartridge port belong to the first version?
