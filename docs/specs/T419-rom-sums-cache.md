@@ -21,13 +21,23 @@
 | S5 | P2 | A core's start with a missing ROM uses the sums that are known | unit, board (time) |
 | S6 | P1 | Deleting on the page never trusts a remembered sum alone | unit |
 
-## §3 Decision (proposal)
+## §3 Decision
 
-- D1 A binary file `caches/romsums.tbl` beside `cores.tbl` (T407 D7): per file path, size, date and SHA-256. A row counts while size and date are the same. Limit as in T319 D8: a file replaced by one of the same size and date is not seen.
-- D2 One service for the sums of ROM files; the page (`coremaint.cc`) and the import and start search (`romimport.cc`) ask it.
-- D3 Before `DEL` deletes a file because a copy of it is in a core's folder, both files are read again.
-- D4 The file is written once after a scan, only when something changed, never to the flash of a board whose MultiCore folder is on a card or stick.
+Architect 2027-01-02: FAIL with small repairs, no new structure; all are taken in here.
+
+- D1 One sum for ROM files everywhere: SHA-1 (`Sha1`, `coreapp/src/romsum.h`), the one the import and the start search know dumps by. The SHA-256 used for "are these two files equal" goes (`coremaint.cc`, `romimport.cc`).
+- D2 A binary file `romsums.tbl` in the folder of `cores.tbl`, one service (`host/app/lib/romsums.h`). Row, 36 bytes: 8 bytes of the SHA-1 of the lower-case path, size, date, SHA-1. At most 1024 rows; a full table gives up a row that was not
+  asked for since it was loaded, and if there is none the new one is not kept. The frame of the file (magic, format, checksum, write only when different) moves out of `CoreTable::load/save` and both use it; the format of `cores.tbl` stays.
+- D3 A row counts while size and date are the same. A date before 1980-01-02 is no date: the import and the start search always read such a file; the page may use the remembered sum, it only shows. A file replaced by one of the same size and
+  the same valid date is not seen until `caches` is deleted (the limit Alex was told on 2027-01-02, as with the `.cor` files); the manual says it.
+- D4 A delete never trusts a sum: `CmOrphan` names the copy, and `cm_delete` compares both files byte by byte right before the delete of an old ROM file. Not equal or not readable: refused, the file stays, both rows are forgotten.
+- D5 `cores.tbl` is loaded at the first use of `host_table()` and saved by `host_table_save()`; F8, the setup and the start search get it too, not only F5. After a restart the page does not read every `.cor` again.
+- D6 After a pick or a clearing of the ROM folder the page shows the report it has; only an import scans again.
+- D7 Written once, at the end of a scan (also a stopped one), of an import's sort and of a start search, only when changed. Never to the flash; without a MultiCore folder on a card or stick the table lives in the memory only. The path is made
+  from the folder of `cores.tbl` in a host header, not in `SETLOC_FILES` (that would change REGAPP_ABI). The move of the MultiCore folder removes the file too.
+- D8 One log line for each scan and each start search: cores read and ms, ROM files read / remembered and ms, total ms. It says what is left.
 
 ## §4 Out
 
-- The reading of the folders itself. Its time is measured with this change.
+- The reading of the folders itself. Its time is measured with this change (D8).
+- The page compares at most 160 ROM files (`CM_FILES`), as before; Alex's board has 153.
