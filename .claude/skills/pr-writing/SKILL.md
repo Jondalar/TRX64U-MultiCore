@@ -73,8 +73,9 @@ line alone (#430)`. Not the activity ("Fix bug", "Update code").
 **A draft, or one that needs another pull request,** has these after the first paragraph, so that nobody has to search for them:
 
 - **Draft. To do before it is ready for review:** numbered checkboxes. Each has the reason, the action, and "Done when" with a result that can be seen.
-- **Before the merge:** steps that do not keep it a draft, such as a sync of `FOUNDATION` after the merge in trx64-mc/sdk-foundation.
-- **Merge order:** one order, with the reason. If another order works too, say what changes then. Where a point of the draft list depends on another
+- **Before the merge:** steps that come after the review, such as the merge in trx64-mc/sdk-foundation and then the sync of `FOUNDATION`. They never stand in
+  the draft list: the other pull request waits for its review too.
+- **Merge order:** one order with every pull request the text names, and the reason. If another order works too, say what changes then. Where a point of the draft list depends on another
   pull request, say what becomes of that point if the order is changed.
 - A gap that does not keep it a draft stands under **Not checked** only. Each gap stands in one place.
 - Name a point by its number or its words, never by its place ("the first two points").
