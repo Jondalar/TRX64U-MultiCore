@@ -254,6 +254,7 @@ static int g_close_all = 0;
 void https_close_all(void) { g_close_all++; }                          // T331 P1: the client's destructor ends the kept connections
 
 // ---- T407: the host's core table (coretable.cc, the board's) over the RAM disk ----------------------------------------------------------------
+FoFs *hostfs_fo(void) { return 0; }                                   // host_table() reads cores.tbl through it
 CmFs *hostfs_cm(void) { return 0; }                                    // only host_table() asks for it; the test makes its own table
 void cm_cores_path(const char *medium, const char *pre, char *out, int cap) { snprintf(out, (size_t)cap, "/%s%s/cores", medium, pre); }
 

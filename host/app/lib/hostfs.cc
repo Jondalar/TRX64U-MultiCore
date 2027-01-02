@@ -82,7 +82,12 @@ static int list_infos(const char *path, int max, bool only_bundles, int *total, 
 }
 
 namespace {
-void page_visit(void *c, FileInfo &f) { hostpage_add((HostPage *)c, f.lfname, (f.attrib & AM_DIR) != 0, f.size); }
+void page_visit(void *c, FileInfo &f)
+{
+    const bool dir = (f.attrib & AM_DIR) != 0;
+    const uint32_t m = ((uint32_t)f.date << 16) | f.time;            // as hostfs_stat
+    hostpage_add((HostPage *)c, f.lfname, dir, f.size, dir ? 0 : (m ? m : 1));
+}
 }
 
 static int page_of(const char *path, const char *after, bool after_dir, HostPageEntry *out, int n, int *total, bool all)
@@ -695,6 +700,11 @@ public:
     // entry cannot be read (the table could not tell a later change), a read failed (the probe's COR_ERR_IO, record 6), no memory for the record. A read that
     // fails after the probe keeps the probe's name in *out for this ask (the compiled table then answers the ROMs by that name, T318) and leaves the shared
     // settings to core_setting (shared false).
+    bool core_same(const char *cor_path, uint32_t size, uint32_t mtime)
+    {
+        uint32_t s, m;
+        return hostfs_stat(cor_path, &s, &m) && s == size && m == mtime;
+    }
     bool core_read(const char *cor_path, CmCoreRead *out)
     {
         out->size = out->mtime = 0;

@@ -242,20 +242,21 @@ When a `.txu` of the matching update is on an SD card or a USB stick, the host w
 
 ## 6.9 What the host keeps
 
-6.9.1 `registry.idx` and `cores.tbl` lie in the folder `caches` of the MultiCore folder. While no card or stick holds that folder (the settings in the flash), `registry.idx` lies in `/Flash/trx` and what is known about the cores is kept in memory only: after a start, F5 reads the `.cor` files once more (6.6.6). The other files lie where the settings live (8.19), in the folder `trx`; `registry.u2a` lies in `cores/apps`:
+6.9.1 `registry.idx`, `cores.tbl` and `romsums.tbl` (the ROM files the host has read, 8.7.2a) lie in the folder `caches` of the MultiCore folder. While no card or stick holds that folder (the settings in the flash), `registry.idx` lies in `/Flash/trx` and what is known about the cores is kept in memory only: after a start, F5 reads the `.cor` files once more (6.6.6). The other files lie where the settings live (8.19), in the folder `trx`; `registry.u2a` lies in `cores/apps`:
 
 | File | Content |
 |---|---|
 | `registry.u2a` | The registry application (6.1.5) |
 | `registry.idx` | The list of every registry as the host read it last, with the time and the mark of each (6.6.7) |
-| `cores.tbl` | What the host read from each `.cor`: name, version, bitstream, source |
+| `cores.tbl` | What the host read from each `.cor`: name, version, bitstream, source, the ROMs it needs |
+| `romsums.tbl` | The checksum of each ROM file that the host has read, with its size and date (8.7.2a) |
 | `registries.txt` | The registries that you added, one address in a line |
 | `tls.sessions` | The TLS sessions of the host names that the host connected to. A later connection resumes with it and is faster |
 | `host.cfg` | The setting `Show test entries` in the section `[Registry]` |
 
 6.9.2 The host shows `registry.idx` at once when F5 opens, with the time of the read (6.2.2). The list and what is known about the cores stay valid over an update of the host.
 
-6.9.2a **`caches` may be deleted.** Everything in it is made again: the next F5 reads the cores and the registries once more, which takes the time that it took the first time. A move of the MultiCore folder (8.20) does not copy it.
+6.9.2a **`caches` may be deleted**; restart the host afterwards, because it also holds the contents in memory. Everything in it is made again: the next F5 reads the cores and the registries once more, which takes the time that it took the first time. A move of the MultiCore folder (8.20) does not copy it.
 
 6.9.3 `tls.sessions` holds keys. The host uses a session for at most 7 days and for no longer than the server allows. It deletes an older one unused. The file stays on the flash drive: no copy goes to an SD card or a USB stick, no bug report holds it, and Compact of F8, tab 3 leaves it out of its backup (8.16).
 

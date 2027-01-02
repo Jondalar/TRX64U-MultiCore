@@ -2,6 +2,7 @@
 // missing, a Kickstart by size and version, a name two machines use, nothing overwritten, the originals stay.
 #include "romimport.h"
 #include "hostfs.h"
+#include "romsums.h"
 #include "setloc.h"
 #include <algorithm>
 #include <map>
@@ -22,6 +23,7 @@ struct Ram : FoFs, CmFs {
     std::map<std::string, std::vector<RomSum> > sums;                                 // T378: record 11 of a .cor
     std::set<std::string> opened;                                                     // what was read
     struct H { std::string path; size_t pos; };
+    std::map<std::string, uint32_t> dates;                                            // T419: a file's directory date, 0 without one
     void folder(const std::string &p) { for (size_t s = p.find('/', 1); ; s = p.find('/', s + 1)) { dirs.insert(p.substr(0, s)); if (s == std::string::npos) break; } }
     void put(const std::string &p, size_t n, int seed, int ver = 0, int rev = 0)
     {
@@ -77,6 +79,8 @@ struct Ram : FoFs, CmFs {
             snprintf(out[n].name, sizeof(out[n].name), "%s", e.first.c_str());
             out[n].dir = e.second;
             out[n].size = e.second ? 0 : files[std::string(dir) + "/" + e.first].size();
+            const std::string p = (strcmp(dir, "/") ? std::string(dir) : "") + "/" + e.first;
+            out[n].mtime = dates.count(p) ? dates[p] : 0;
             n++;
         }
         return n;
@@ -124,6 +128,7 @@ static int page(const char *path, const char *after, bool after_dir, HostPageEnt
         if ((after[0] && !(std::make_pair(!after_dir, std::string(after)) < e)) || k >= n) continue;
         snprintf(out[k].name, sizeof(out[k].name), "%s", e.second.c_str());
         out[k].dir = !e.first;
+        out[k].mtime = g_ram->dates.count(std::string(path) + "/" + e.second) ? g_ram->dates[std::string(path) + "/" + e.second] : 0;
         out[k++].size = e.first ? g_ram->files[std::string(path) + "/" + e.second].size() : 0;
     }
     return k;
@@ -364,8 +369,42 @@ static void t414(void)
     }
 }
 
+// T419: a second search opens no file it knows; a file dated 1980-01-01 is read every time
+static void t419(void)
+{
+    const CmReq kernal = { "", "", "KERNAL", "kernal|kernal.bin", { 8192 }, 1, 0 };
+    const std::string cor = "/SD/cores/c64.cor", a = "/SD/in/a/some", b = "/SD/in/b/other";
+    rom_sums().clear();
+    Ram r;
+    r.put(cor, 10, 1);
+    r.needs[cor] = { kernal };
+    r.put(a, 8192, 1);
+    r.put(b, 8192, 2);
+    r.list_dump(cor, 0, a, "v1");
+    r.dates[a] = (uint32_t)((47 << 9 | 1 << 5 | 2) << 16);                            // 2027-01-02
+    r.dates[b] = 0x0021u << 16;                                                       // 1980-01-01
+    for (int again = 0; again < 2; again++) {
+        r.opened.clear();
+        RiPlan *p = plan_of(r, "/SD/in");
+        CHECK(p->ncopies == 1 && gets(p, "SD c64", "kernal", a.c_str()));
+        CHECK((r.opened.count(a) != 0) == !again && r.opened.count(b) == 1);
+        delete p;
+    }
+    // S5: the search before a start uses the same sums
+    Screen s;
+    const char *why = 0;
+    r.folder("/SD/cores/c64/roms");
+    r.bad_byte = 1;                                                                   // its copy fails: the core stays without, the sums are what is looked at
+    CHECK(start_of(r, "/SD/in", s, &why) == RI_FAILED && r.opened.count(b) == 1);
+    bool line = false;
+    for (auto &l : s.log) line = line || l.find("[host] roms search: ") == 0;
+    CHECK(line);
+    rom_sums().clear();
+}
+
 int main()
 {
+    t419();
     const CmReq basic = { "", "", "BASIC", "basic|basic-a.bin", { 8192 }, 1, 0 }, kernal = { "", "", "KERNAL", "kernal|kernal-a.bin", { 8192 }, 1, 0 },
                 chr = { "", "", "Character ROM", "chargen", { 4096 }, 1, 0 }, drive = { "", "", "1541 ROM", "dos1541", { 16384 }, 3, 0 },
                 kick13 = { "", "", "Kickstart", ".rom", { 262144, 524288 }, 1 | 4 | 34 << 4, 0 };

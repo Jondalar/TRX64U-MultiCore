@@ -1,6 +1,7 @@
 // T148 S6: the "Cores and ROMs" maintenance - the scan (per core: folder, ROMs present or missing, saves; orphans; duplicates) and the removal of
 // what belongs to no core (host/app/lib/coremaint.cc) over a RAM disk.
 #include "coremaint.h"
+#include "romsums.h"
 #include "setloc.h"
 #include <stdio.h>
 #include <string.h>
@@ -56,8 +57,11 @@ struct Ram : FoFs, CmFs {
     }
     bool free_bytes(const char *, uint64_t *) { return false; }
     bool same_volume(const char *, const char *) { return true; }
-    void *open_read(const char *path) { if (!files.count(path)) return 0; H *h = new H; h->path = path; h->pos = 0; return h; }
-    void *open_write(const char *) { return 0; }
+    std::map<std::string, uint32_t> dates;               // T419: a file's directory date, 0 without one
+    std::vector<std::string> opened;                     // every file opened for reading
+    bool nowrite = false;                                // a medium that takes no file
+    void *open_read(const char *path) { if (!files.count(path)) return 0; opened.push_back(path); H *h = new H; h->path = path; h->pos = 0; return h; }
+    void *open_write(const char *path) { if (nowrite) return 0; files[path].clear(); H *h = new H; h->path = path; h->pos = 0; return h; }
     int read(void *hh, void *buf, uint32_t n)
     {
         H *h = (H *)hh;
@@ -67,7 +71,8 @@ struct Ram : FoFs, CmFs {
         h->pos += k;
         return (int)k;
     }
-    bool write(void *, const void *, uint32_t) { return false; }
+    bool write(void *hh, const void *buf, uint32_t n) { Bytes &b = files[((H *)hh)->path]; b.insert(b.end(), (const uint8_t *)buf, (const uint8_t *)buf + n); return true; }
+    bool make_dir(const char *path) { dirs.insert(path); return true; }
     bool close(void *hh) { delete (H *)hh; return true; }
     bool remove(const char *path) { std::string p = path; if (files.erase(p)) return true; return dirs.erase(p) > 0; }
     bool rename(const char *, const char *) { return false; }
@@ -102,6 +107,7 @@ struct Ram : FoFs, CmFs {
             strncpy(e.name, (sl == std::string::npos ? rest : rest.substr(0, sl)).c_str(), 55);
             e.dir = sl != std::string::npos;
             e.size = e.dir ? 0 : kv.second.size();
+            e.mtime = e.dir || !dates.count(kv.first) ? 0 : dates[kv.first];
             found[e.name] = e;
         }
         for (auto &p : dirs) {
@@ -145,6 +151,7 @@ static bool slurp(const char *path, Bytes *b)
 
 static Ram *world()
 {
+    rom_sums().clear();
     Ram *r = new Ram;
     // Neo Geo: folder, zoom table ROM there, board fix ROM missing, two saves
     r->put("/SD/cores/neogeo.cor", 100, 1);
@@ -205,6 +212,77 @@ static const CmOrphan *orph_of(const CmReport &rep, const char *path)
 {
     for (int i = 0; i < rep.norph; i++) if (!strcmp(rep.orph[i].path, path)) return &rep.orph[i];
     return 0;
+}
+
+// ---- T419: the sums are remembered -------------------------------------------------------------------------------------------------------------
+static int roms_read(const Ram &r) { int n = 0; for (auto &p : r.opened) n += p.find("romsums.tbl") == std::string::npos; return n; }
+static uint32_t fat_date(int day) { return (uint32_t)(((2027 - 1980) << 9 | 1 << 5 | day) << 16) | 7; }
+
+static void t419(void)
+{
+    const char *const tbl = "/SD/caches/romsums.tbl";
+    const char *old = "/SD/roms/c16/kernal.bin", *own = "/SD/cores/c16/roms/KERNAL.BIN";
+    setloc_set_pointer(SETM_SD, true, 0, "");
+    setloc_set_state(SETS_THERE);
+    snprintf(setloc_global().root, sizeof(setloc_global().root), "/SD");
+    Ram *w = world();
+    uint32_t day = 0;
+    for (auto &f : w->files) w->dates[f.first] = fat_date(1 + day++ % 28);
+    CmReport *rep = new CmReport;
+    // S1: the second scan opens no ROM file, also after a restart (the memory forgets, the file holds the sums)
+    CHECK(cm_scan(*w, *w, rep) && roms_read(*w) > 0 && w->files.count(tbl) == 1);
+    const int deletable = rep->ndelete, dups = rep->ndups;
+    for (int restart = 0; restart < 2; restart++) {
+        if (restart) rom_sums().clear();
+        w->opened.clear();
+        w->prog.clear();
+        CHECK(cm_scan(*w, *w, rep) && roms_read(*w) == 0 && rep->ndelete == deletable && rep->ndups == dups);
+        for (auto &p : w->prog) CHECK(p.find("Comparing") == std::string::npos);
+    }
+    // S2: a file with another date, or another size, is read; it alone
+    w->dates[old] = fat_date(29);
+    w->opened.clear();
+    CHECK(cm_scan(*w, *w, rep) && roms_read(*w) == 1 && w->opened.size() >= 1);
+    w->put("/SD/roms/c16/basic.bin", 8192, 99);
+    w->put("/SD/roms/c16/basic2.bin", 8192, 98);
+    w->opened.clear();
+    CHECK(cm_scan(*w, *w, rep) && roms_read(*w) == 2);                   // the two of the new size
+    // S3: the file is missing, cut, of another format, or cannot be written: the page as without it
+    const Bytes good = w->files[tbl];
+    Bytes cut(good.begin(), good.begin() + good.size() - 5), foreign = good;
+    foreign[0] ^= 1;
+    for (int k = 0; k < 4; k++) {
+        rom_sums().clear();
+        if (k == 0) w->files.erase(tbl); else w->files[tbl] = k == 1 ? cut : k == 2 ? foreign : Bytes(3, 7);
+        w->opened.clear();
+        CHECK(cm_scan(*w, *w, rep) && roms_read(*w) > 0 && rep->ndups == dups + 0);
+    }
+    rom_sums().clear();
+    w->files.erase(tbl);
+    w->nowrite = true;
+    CHECK(cm_scan(*w, *w, rep) && !w->files.count(tbl) && rep->ndups == dups);
+    w->opened.clear();
+    CHECK(cm_scan(*w, *w, rep) && roms_read(*w) == 0);                   // the memory still has them
+    w->nowrite = false;
+    // S6: the remembered sums say "a copy is in a core folder", the copy holds other bytes under the same size and date: refused, the file stays, both are read again
+    const CmOrphan *o = orph_of(*rep, old);
+    CHECK(o && o->deletable && !strcmp(o->copy, own));
+    w->files[own][100] ^= 0xFF;
+    CHECK(cm_scan(*w, *w, rep) && orph_of(*rep, old) && orph_of(*rep, old)->deletable);     // the page only shows what it remembers
+    CmDelete dl;
+    cm_delete(*w, *rep, &dl);
+    CHECK(dl.refused == 1 && w->files.count(old) == 1);
+    w->opened.clear();
+    CHECK(cm_scan(*w, *w, rep) && roms_read(*w) == 2 && orph_of(*rep, old) && !orph_of(*rep, old)->deletable);
+    // without a card or stick for the MultiCore folder nothing is written
+    setloc_set_pointer(SETM_FLASH, false, 0, "");
+    Ram *f = world();
+    CHECK(cm_scan(*f, *f, rep));
+    for (auto &p : f->files) CHECK(p.first.find("romsums") == std::string::npos);
+    rom_sums().clear();
+    delete rep;
+    delete f;
+    delete w;
 }
 
 int main(int argc, char **argv)
@@ -602,6 +680,7 @@ int main(int argc, char **argv)
         delete xr;
         delete x;
     }
+    t419();
     printf("test_coremaint: %d failed\n", fails);
     return fails ? 1 : 0;
 }

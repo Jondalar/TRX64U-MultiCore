@@ -4,6 +4,7 @@
 // scenarios; no mutation tests.
 //   argv[1] = the record of cores/c128/app/desc.toml, argv[2] = the PET's, argv[3] = tests/hostapp/golden/roms_record.toml's (run.sh makes them)
 #include "coretable.h"
+#include "romsums.h"
 #include "coretouch.h"
 #include "wizard.h"
 #include "hostshare.h"
@@ -60,6 +61,7 @@ struct Card : FoFs, CmFs {
     bool same_volume(const char *, const char *) { return true; }
     void *open_read(const char *path) { if (!files.count(path)) return 0; return new H{ path, 0 }; }
     bool locked = false;                                // a medium that takes no file
+    bool core_same(const char *p, uint32_t size, uint32_t m) { return files.count(p) && files[p].size() == size && mtime[p] == m; }
     bool large = false;                                 // T407: the .cor files are cores this host reads (only those are kept in the table's file)
     void *open_write(const char *path) { if (locked) return 0; files[path].clear(); return new H{ path, 0 }; }
     int read(void *hh, void *buf, uint32_t n)
@@ -166,6 +168,7 @@ struct Steps : CmFs {
 };
 
 static Card *g_card;
+FoFs *hostfs_fo(void) { return g_card; }
 CmFs *hostfs_cm(void) { return g_card; }               // host_cores()'s real CmFs (coretable.cc); this test makes its own tables
 
 // What the setup's path and F8 > Cores and ROMs link but never call here: the screen's view context (a coach panel's key names), F8's rows of the settings page
@@ -375,6 +378,7 @@ static bool same_rows(const CmRows &a, const CmRows &b)
 
 static void card_setup(Card &c, const Bytes &c128, const Bytes &pet, const Bytes &roms4)
 {
+    rom_sums().clear();
     c.cor("/SD/cores/c128.cor", "Commodore 128", &c128);
     c.put("/SD/cores/c128/roms/basic.bin", 16384, 1);
     c.put("/SD/cores/c128/saves/a.sav", 100);
@@ -668,8 +672,9 @@ int main(int argc, char **argv)
         printf("T407 S9 PASS: the core table's file: read back; a changed byte, another format or no file gives an empty table; a medium that takes no file is done without\n");
     }
 
+    static Card host_card;                // the one host table is over it for the rest of the program
     {   // the host's table (host_cores) is one, over hostfs_cm(); the newest table is the one the hook reaches
-        Card c;
+        Card &c = host_card;
         card_setup(c, c128, pet, roms4);
         g_card = &c;
         CmFs *h = host_cores();
@@ -738,6 +743,60 @@ int main(int argc, char **argv)
         CHECK(!strcmp(pre, "/TRX64/My Cores"));
         setloc_set_pointer(SETM_FLASH, false, 0);
         printf("T358 D15/D16: a partition as medium and a folder two levels deep keyed apart in the core table\n");
+    }
+
+    {   // T419 D5, D6: host_table() reads cores.tbl at its first use, so no .cor is read again; the page comes back from its report without a scan
+        Card &c = host_card;
+        card_setup(c, c128, pet, roms4);
+        c.large = true;
+        g_card = &c;
+        host_table().touched("/SD");                      // no card or stick named yet: nothing is read; the rows of the block before go (a folder drops what is below it)
+        host_table().touched("/USB0");
+        {
+            CoreTable before(c);
+            CHECK(cm_rom_list(before, &rl) && before.save(c, "/SD/caches/cores.tbl"));
+        }
+        setloc_set_pointer(SETM_SD, true, 0, "");
+        setloc_set_state(SETS_THERE);
+        snprintf(setloc_global().root, sizeof(setloc_global().root), "/SD");
+        const int r0 = c.total_reads();
+        CHECK(host_table().entries() == 5 && cm_rom_list(host_table(), &rl) && c.total_reads() == r0);
+        host_table_save();
+        CHECK(c.files.count("/SD/caches/cores.tbl") == 1);
+        {   // a core starts without a listing of its folder: the same file is not read again, another one (replaced over FTP) is, and its row of before is not used
+            CoreTable t(c);
+            CmRows *rows = new CmRows;
+            CHECK(t.load(c, "/SD/caches/cores.tbl") && t.entries() == 5);
+            const std::string cor = c.reads.begin()->first;
+            const int r1 = c.total_reads();
+            t.core_fresh(cor.c_str());
+            t.core_roms(cor.c_str(), rows);
+            CHECK(t.entries() == 5 && c.total_reads() == r1);
+            const uint32_t was = c.mtime[cor];
+            c.mtime[cor] = ++c.clock;
+            t.core_fresh(cor.c_str());
+            CHECK(t.entries() == 4);
+            t.core_roms(cor.c_str(), rows);
+            CHECK(t.entries() == 5 && c.total_reads() == r1 + 1);
+            c.mtime[cor] = was;
+            c.reads[cor]--;
+            delete rows;
+        }
+        static int done;
+        HcCmEnv e;
+        memset(&e, 0, sizeof(e));
+        e.cm = &host_table();
+        e.fo = &c;
+        e.progress = run_cm_progress;
+        e.done = [](void *) { done++; };
+        CHECK(hc_cm_open(e) && done == 1);
+        const int lines = hc_cm_lines(), f0 = g_run.f8;
+        hc_cm_close();
+        hc_cm_show(e);
+        CHECK(done == 1 && g_run.f8 == f0 && hc_cm_lines() == lines && c.total_reads() == r0);
+        hc_cm_close();
+        setloc_set_pointer(SETM_FLASH, false, 0, "");
+        printf("T419 D5/D6: cores.tbl read by host_table(), %d .cor reads after it; the page back without a scan\n", c.total_reads() - r0);
     }
 
     printf("%s: %d failed\n", fails ? "FAIL" : "PASS", fails);
