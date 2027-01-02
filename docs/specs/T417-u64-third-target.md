@@ -42,7 +42,7 @@ patched by scripts for Quartus, built by shell scripts on the builder and writte
 | S7 | P5 | A host on the Ultimate 64 offers only files for its chip; a wrong file is refused before anything is written | emulator, unit test of the reader, registry dry run |
 | S8 | P6 | A user with the original firmware installs the host without JTAG and can go back; an interrupted write leaves a board that starts | board; negative control, because it writes the flash |
 | S9 | P7 | The manual says for each feature whether it exists on the Ultimate 64 | review |
-| S11 | P9 | A core for the Ultimate 64 that is too big or too slow makes its build red and names the number: logic, block memory, slack | a build with a limit set too low |
+| S11 | P9 | A core for the Ultimate 64 that cannot be placed or routed, or misses its timing, makes its build red; the report names logic, block memory and slack. There is no limit in per cent (D3) | a build with a clock set too fast |
 | S12 | P2, P9 | What a core leaves out on the Ultimate 64 is still in its 50T and 100T files | keys and hierarchy reports of all three |
 | S13 | P8 | The analogue picture shows machine and menu (D1) | board, after the lines are identified |
 | S10 | P8 | The core's fixed list of programs that work on the C64 Ultimate works here too; the first entry is "Plus/4 XL" | board |
@@ -122,7 +122,7 @@ Needed, all from sdk-foundation (`platform/repo/...`, handed to every core repos
 - `core.toml`: `[target.u64]` with `without` and the override (T410). The PoC replaces by module name in the file list. Only a core with this table gets a file for the Ultimate 64; all others stay as they are.
 - `without` must reach the common part too, not only the core: the cuts of §3.10 that lie there are `jtag`, `wifi`, `tone`, `c64text`, `smooth`, `follow` (names: proposal). `SMOOTH` and `FOLLOW` are parameters already, `NO_JTAG_DBG` and
   `NO_C64VIDEO` are defines; WiFi and tone have no switch today. `core.toml` has `features` and `defs` for the same purpose, so the new table maps to them and adds no third way.
-- After the build a check reads logic, block memory and slack and is red above the limits (S11).
+- After the build a check is red when placing or routing failed or a slack is negative, and prints logic and block memory (S11, D3).
 - A Quartus build script beside `build_core.tcl`, with a check that fails on a negative slack: Quartus ends without an error then.
 - `tools/build_core.sh`, `build_local.sh`, `pack_core.sh`, `release.py`: third file `<id>_U64.cor` (name: proposal).
 - `trx64mc`: `platform/trx64mc/updates.py` names `t100` where it says what a change costs; no other place in its Python files names a part.
@@ -168,8 +168,8 @@ Needed, all from sdk-foundation (`platform/repo/...`, handed to every core repos
 
 ### 3.10 The cores: what goes out, and in which order
 
-From 2027-01-02, by two readers: the architect agent (cores) and this session (common part). **Measured** are only the C264, the host and the sizes on the XC7A50T. Everything else is **calculated** from them, nothing of it was built. Limits: 81 % of
-the logic is proven (14,969 ALM), 85 % is believed (15,708 ALM); 308 M10K.
+From 2027-01-02, by two readers: the architect agent (cores) and this session (common part). **Measured** are only the C264, the host and the sizes on the XC7A50T. Everything else is **calculated** from them, nothing of it was built. 81 % of
+the logic is proven (14,969 ALM). Above that nothing is excluded by the number alone: what counts is that placing and timing succeed (D3). 308 M10K is a hard end.
 
 **Common part** (everything that is not the machine: processor, USB, network, HDMI, analogue picture, menu layers, DDR2):
 
@@ -208,8 +208,8 @@ MSX, GBA and MSX2 are above 90 % with C2.
 1. **First step: C264, VC-20, PET.** They fit without touching what the machine is. That is the "light" variant of Q1.
 2. **Second step:** 8-bit machines with room: Apple IIe, ZX Spectrum, Atari 800. Their rows are calculated again before any work.
 3. **C128 and Amiga 1200: out for now** (D2, decided).
-4. **Amiga 500 and SuperCPU: open.** Even with C2 they stay at 90 % and more. What would change this is a number, not work: one Quartus synthesis of the machine alone for the Amiga 500, because Quartus never saw its big blocks
-   (68000, chipset). If the Amiga 500 then needs less than about 7,350 ALM, it comes back on the list.
+4. **Amiga 500 and SuperCPU: a trial decides, not the percentage** (D3). With C2 they are calculated at 90 % and 94 %. Known so far: the C264 at 81 % already touches 97 % of the LABs, so how much more can be packed is open. The Amiga 500
+   comes first; the SuperCPU has the smaller timing margin.
 
 **Port strategy**
 
@@ -255,3 +255,4 @@ MSX, GBA and MSX2 are above 90 % with C2.
   video converter are not identified yet. The proof of concept's sizes do not contain it, because its outputs led nowhere and Quartus removed most of the block (208 ALM, no block memory left).
   Calculated, not built: about 280 ALM and 14 M10K more in every core.
 - D2 (Alex, 2027-01-02, translated: "C128 and Amiga 1200 can go out for now") Neither core is ported to the Ultimate 64 for now. Their rows in §3.10 stay as the reason.
+- D3 (Alex, 2027-01-02, translated: "90 % or 97 % are not bad, as long as placement and timing work") A full chip is no reason to refuse a core. The measure is a build that places, routes and meets its timing.
